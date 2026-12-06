@@ -116,7 +116,6 @@ public struct BrowserTargetOptions: Codable, Equatable, Sendable {
   public let mode: BrowserMode
   public let validationError: String?
   public var opensInNewWindow: Bool
-  public var profileDirectoryBinding: String?
 
   public var hasProfile: Bool {
     profileIdentifier != nil || profileDisplayName != nil
@@ -125,7 +124,7 @@ public struct BrowserTargetOptions: Codable, Equatable, Sendable {
 
   public init(profileIdentifier: String?, profileDisplayName: String?, profileIdentity: String?,
     profileLaunchPath: String?, mode: BrowserMode,
-    validationError: String?, opensInNewWindow: Bool = false, profileDirectoryBinding: String? = nil) {
+    validationError: String?, opensInNewWindow: Bool = false) {
     self.profileIdentifier = profileIdentifier
     self.profileDisplayName = profileDisplayName
     self.profileIdentity = profileIdentity
@@ -133,12 +132,11 @@ public struct BrowserTargetOptions: Codable, Equatable, Sendable {
     self.mode = mode
     self.validationError = validationError
     self.opensInNewWindow = opensInNewWindow
-    self.profileDirectoryBinding = profileDirectoryBinding
   }
 
   private enum CodingKeys: String, CodingKey {
     case profileIdentifier, profileDisplayName, profileIdentity, mode, validationError
-    case opensInNewWindow, profileDirectoryBinding
+    case opensInNewWindow
   }
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -149,7 +147,6 @@ public struct BrowserTargetOptions: Codable, Equatable, Sendable {
     mode = try container.decode(BrowserMode.self, forKey: .mode)
     validationError = try container.decodeIfPresent(String.self, forKey: .validationError)
     opensInNewWindow = try container.decodeIfPresent(Bool.self, forKey: .opensInNewWindow) ?? false
-    profileDirectoryBinding = try container.decodeIfPresent(String.self, forKey: .profileDirectoryBinding)
   }
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
@@ -159,7 +156,6 @@ public struct BrowserTargetOptions: Codable, Equatable, Sendable {
     try container.encode(mode, forKey: .mode)
     try container.encodeIfPresent(validationError, forKey: .validationError)
     if opensInNewWindow { try container.encode(true, forKey: .opensInNewWindow) }
-    try container.encodeIfPresent(profileDirectoryBinding, forKey: .profileDirectoryBinding)
   }
 }
 

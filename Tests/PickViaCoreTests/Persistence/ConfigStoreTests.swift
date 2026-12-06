@@ -48,46 +48,50 @@ final class ConfigStoreTests: XCTestCase {
     XCTAssertEqual(store.loadOutcome(), .failure(.readFailed))
   }
 
-  func testFutureSchemaAndSemanticCorruptionAreQuarantined() throws {
-    let corruptConfigurations = [
-      PickViaConfig(schemaVersion: 99, applications: [], targets: []),
-      PickViaConfig(
-        schemaVersion: PickViaConfig.currentSchemaVersion,
-        applications: [validChrome, validChrome],
-        targets: []
-      ),
-      PickViaConfig(
-        schemaVersion: PickViaConfig.currentSchemaVersion,
-        applications: [validChrome],
-        targets: [copyTarget(validTarget, id: "blank-label", label: "  ")]
-      ),
-      PickViaConfig(
-        schemaVersion: PickViaConfig.currentSchemaVersion,
-        applications: [validChrome],
-        targets: [validTarget, validTarget]
-      ),
-      PickViaConfig(
-        schemaVersion: PickViaConfig.currentSchemaVersion,
-        applications: [validChrome],
-        targets: [copyTarget(validTarget, id: "mismatch", browserID: "missing-browser")]
-      ),
-      PickViaConfig(
-        schemaVersion: PickViaConfig.currentSchemaVersion,
-        applications: [validChrome],
-        targets: [copyTarget(validTarget, id: "bad-profile", profileIdentity: "  ")]
-      ),
-    ]
+  func testFutureSchemaIsQuarantinedAndSemanticErrorsSanitizePerEntry() throws {
+    let futureSchemaDirectory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: futureSchemaDirectory) }
+    let futureFileURL = futureSchemaDirectory.appending(path: "PickViaConfig.json")
+    try JSONEncoder().encode(PickViaConfig(schemaVersion: 99, applications: [], targets: []))
+      .write(to: futureFileURL)
+    XCTAssertEqual(JSONConfigStore(directory: futureSchemaDirectory).loadOutcome(), .recoveredCorruption(.initial))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: futureFileURL.path))
 
-    for config in corruptConfigurations {
-      let directory = try temporaryDirectory()
-      defer { try? FileManager.default.removeItem(at: directory) }
-      let fileURL = directory.appending(path: "PickViaConfig.json")
-      try JSONEncoder().encode(config).write(to: fileURL)
-      let store = JSONConfigStore(directory: directory)
-
-      XCTAssertEqual(store.loadOutcome(), .recoveredCorruption(.initial))
-      XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
-    }
+    let partiallyCorrupt = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [validChrome, validChrome],
+      targets: [
+        validTarget,
+        validTarget,
+        copyTarget(validTarget, id: "blank-label", label: "  "),
+        copyTarget(validTarget, id: "mismatch", browserID: "missing-browser"),
+        copyTarget(validTarget, id: "bad-profile", profileIdentity: "  "),
+      ]
+    )
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fileURL = directory.appending(path: "PickViaConfig.json")
+    try JSONEncoder().encode(partiallyCorrupt).write(to: fileURL)
+    let outcome = JSONConfigStore(directory: directory).loadOutcome()
+    let expectedChrome = RoutedApplication(
+      id: validChrome.id,
+      displayName: validChrome.displayName,
+      bundleIdentifier: validChrome.bundleIdentifier,
+      capabilities: validChrome.capabilities,
+      applicationURL: URL(fileURLWithPath: "/"),
+      browserExecutableURL: nil
+    )
+    XCTAssertEqual(
+      outcome,
+      .loaded(
+        PickViaConfig(
+          schemaVersion: PickViaConfig.currentSchemaVersion,
+          applications: [expectedChrome],
+          targets: [validTarget]
+        )
+      )
+    )
+    XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path))
   }
 
   func testLegacyBrowserFamiliesDecodeUnchanged() throws {
