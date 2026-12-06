@@ -17,6 +17,7 @@ public struct ChooserView: View {
   public let iconSize: PickerIconSize
   public let styles: [RouteTarget.ID: PickerTargetStyle]
   public let reducesMotion: Bool
+  public let usesLiquidGlass: Bool
   public let showsDetails: Bool
   public let onSelection: (RouteTarget.ID) -> Void
   public let onCopyURL: () -> Void
@@ -34,6 +35,7 @@ public struct ChooserView: View {
     styles: [RouteTarget.ID: PickerTargetStyle] = [:],
     reducesMotion: Bool = false,
     showsDetails: Bool = false,
+    usesLiquidGlass: Bool = true,
     onSelection: @escaping (RouteTarget.ID) -> Void,
     onCopyURL: @escaping () -> Void,
     onOpenSettings: @escaping (RouteKind) -> Void,
@@ -47,6 +49,7 @@ public struct ChooserView: View {
     self.iconSize = iconSize
     self.styles = styles
     self.reducesMotion = reducesMotion
+    self.usesLiquidGlass = usesLiquidGlass
     self.showsDetails = showsDetails
     self.onSelection = onSelection
     self.onCopyURL = onCopyURL
@@ -118,7 +121,7 @@ public struct ChooserView: View {
       Divider()
 
       VStack(alignment: .leading, spacing: 6) {
-        HStack {
+        PickViaGlassButtonGroup(glass: usesLiquidGlass, reducesMotion: reducesMotion) {
           if presentation.allowsDetails {
             control(.details) {
               Button(
@@ -141,7 +144,7 @@ public struct ChooserView: View {
 
           }
         }
-        HStack {
+        PickViaGlassButtonGroup(glass: usesLiquidGlass, reducesMotion: reducesMotion) {
           if !presentation.request.isPreview {
             control(.settings) {
               Button(L10n.tr("Settings"), systemImage: "gearshape") {
@@ -156,6 +159,7 @@ public struct ChooserView: View {
           }
         }
       }
+      .pickViaSecondaryButtonStyle(glass: usesLiquidGlass)
       .controlSize(.small)
     }
     .padding(metrics.outerPadding)
@@ -163,8 +167,7 @@ public struct ChooserView: View {
     .frame(maxHeight: maximumContentHeight)
     .transaction { if reducesMotion { $0.disablesAnimations = true } }
     .pickViaLocalization()
-    .background(.regularMaterial)
-    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    .pickViaSurfaceCard(glass: usesLiquidGlass, cornerRadius: 20)
     .onChange(of: highlightedItem, initial: true) {
       if let highlightedItem {
         keyboardFocus = highlightedItem
@@ -291,6 +294,7 @@ public struct ChooserView: View {
         isIndented: indented,
         isSelected: selected,
         metrics: metrics,
+        usesLiquidGlass: LiquidGlassAppearance.isActive(preference: usesLiquidGlass),
         action: { onSelection(row.targetID) }
       )
       .accessibilityIdentifier("picker-target-\(target.id)")
