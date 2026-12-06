@@ -22,8 +22,6 @@ public struct BrowserProfileAccessRow: Identifiable, Equatable, Sendable {
 
 public enum ProfileAccessPresentationState: Equatable, Sendable {
   case idle
-  case automaticPending
   case manualPending
   case presented
-  case suppressedForProcess
 }

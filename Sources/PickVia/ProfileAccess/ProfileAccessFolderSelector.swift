@@ -121,7 +121,7 @@ public final class ProfileAccessFolderSelector: ProfileAccessFolderSelecting {
       !Task.isCancelled,
       activePanel == nil,
       let relativeRoot = descriptor.profileRoot,
-      let marker = BrowserProfileRootValidator.requiredMarker(for: descriptor)
+      let marker = descriptor.requiredProfileMarker
     else { return nil }
     let panel = makePanel()
     activePanel = panel

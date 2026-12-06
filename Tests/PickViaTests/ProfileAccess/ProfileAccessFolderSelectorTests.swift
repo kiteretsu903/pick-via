@@ -82,7 +82,13 @@ final class ProfileAccessFolderSelectorTests: XCTestCase {
       displayName: "Normal Only",
       profileStrategy: .none,
       launchStrategy: .workspace,
-      privateStrategy: .unsupported
+      privateStrategy: .unsupported,
+      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
+        normal: .workspace,
+        browserPrivate: false,
+        profile: false,
+        profilePrivate: false
+      )
     )
 
     let selected = await selector.selectRoot(for: descriptor)
@@ -91,19 +97,25 @@ final class ProfileAccessFolderSelectorTests: XCTestCase {
     XCTAssertEqual(makePanelCallCount, 0)
   }
 
-  func testFolderSelectorDoesNotRequestBroadAccessForSafariShortcutDescriptor() async {
+  func testFolderSelectorDoesNotRequestBroadAccessForBrowserWithoutProfiles() async {
     var makePanelCallCount = 0
     let selector = ProfileAccessFolderSelector(makePanel: {
       makePanelCallCount += 1
       return ProfileAccessOpenPanelDriverSpy(result: nil)
     })
     let descriptor = BrowserDescriptor(
-      bundleIdentifier: "com.example.shortcut",
+      bundleIdentifier: "com.example.workspace",
       family: .safari,
-      displayName: "Shortcut Browser",
-      profileStrategy: .safariShortcut,
+      displayName: "Workspace Browser",
+      profileStrategy: .none,
       launchStrategy: .workspace,
-      privateStrategy: .safariShortcut
+      privateStrategy: .unsupported,
+      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
+        normal: .workspace,
+        browserPrivate: false,
+        profile: false,
+        profilePrivate: false
+      )
     )
 
     let selected = await selector.selectRoot(for: descriptor)
