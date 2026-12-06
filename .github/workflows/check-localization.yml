@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - Localization/**
+      - Sources/**/*.swift
+      - Support/Info.plist
       - Sources/PickViaCore/Resources/**
       - README.md
       - docs/readme/**
@@ -14,6 +16,8 @@ on:
   pull_request:
     paths:
       - Localization/**
+      - Sources/**/*.swift
+      - Support/Info.plist
       - Sources/PickViaCore/Resources/**
       - README.md
       - docs/readme/**

@@ -18,12 +18,13 @@ destination = resources / bundle.name
 if destination.exists():
     shutil.rmtree(destination)
 shutil.copytree(bundle, destination)
-key = 'Open links in the Safari profile you select, using its newly created window.'
 for locale in registry:
     code = locale['code']
-    catalog = json.loads((ROOT / f'Localization/app/{code}.json').read_text())
-    target = resources / f'{code}.lproj/InfoPlist.strings'
+    target = resources / f'{code}.lproj/Localizable.strings'
     target.parent.mkdir(parents=True, exist_ok=True)
-    # A plist is accepted as a native strings table and avoids manual escaping.
-    target.write_bytes(plistlib.dumps({'NSAppleEventsUsageDescription': catalog[key]}, fmt=plistlib.FMT_XML))
-print(f'Embedded {len(registry)} app locales and localized permission descriptions')
+    source = ROOT / f'Sources/PickViaCore/Resources/{code}.lproj/Localizable.strings'
+    shutil.copyfile(source, target)
+    catalog = json.loads((ROOT / f'Localization/app/{code}.json').read_text())
+    permission = {'NSAppleEventsUsageDescription': catalog[info['NSAppleEventsUsageDescription']]}
+    (target.parent / 'InfoPlist.strings').write_bytes(plistlib.dumps(permission, fmt=plistlib.FMT_XML))
+print(f'Embedded {len(registry)} app locales for the app, App Intents and DuckDuckGo permission description')

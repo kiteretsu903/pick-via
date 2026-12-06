@@ -41,7 +41,7 @@ def main():
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f'{source}: empty/non-string translation for {key}')
             value.encode('utf-8', errors='strict')
-            if sorted(re.findall(r'\{\d+\}', value)) != sorted(re.findall(r'\{\d+\}', key)):
+            if sorted(re.findall(r'\{\d+\}|\$\{[A-Za-z_][A-Za-z_0-9]*\}', value)) != sorted(re.findall(r'\{\d+\}|\$\{[A-Za-z_][A-Za-z_0-9]*\}', key)):
                 raise ValueError(f'{source}: changed placeholders for {key}')
         outputs[resources / f'{locale["code"]}.lproj/Localizable.strings'] = '// Generated; edit Localization/app catalogs.\n' + ''.join(f'{quoted(k)} = {quoted(catalog[k])};\n' for k in sorted(catalog))
     for path, content in outputs.items():

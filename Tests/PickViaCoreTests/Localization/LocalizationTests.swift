@@ -45,10 +45,33 @@ struct LocalizationTests {
     #expect(L10n.translate("Language", locale: "ar") == "اللغة")
   }
 
+  @Test func browserWindowMessagesUseTheSelectedLocaleAndPreserveProfileNames() {
+    let profile = "仕事 {1} · Work"
+    let titlesAndHelp = [
+      "Open links in a new window",
+      "Could not save the browser target setting.",
+    ]
+    let accessibilityLabels = [
+      "Open links in a new window for {0}",
+    ]
+    for language in L10n.languages where language.code != "en" {
+      for key in titlesAndHelp {
+        #expect(L10n.translate(key, locale: language.code) != key, "\(language.code): \(key)")
+      }
+      for key in accessibilityLabels {
+        let label = L10n.translate(key, arguments: [profile], locale: language.code)
+        #expect(label != L10n.interpolate(key, arguments: [profile]), "\(language.code): \(key)")
+        #expect(label.components(separatedBy: profile).count == 2, "\(language.code): \(key)")
+        #expect(!label.contains("{0}"), "\(language.code): \(key)")
+      }
+    }
+  }
+
   // Exercises Foundation's native .strings loading for every locale, including
   // script/region resource names that SwiftPM lowercases during packaging.
   @Test func allNativeTablesMatchReviewedCatalogs() throws {
     let root = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     for language in L10n.languages {
       let url = root.appendingPathComponent("Localization/app/\(language.code).json")

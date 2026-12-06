@@ -19,13 +19,18 @@ public enum L10n {
     {
       return bundle
     }
-    return Bundle.module
+    #if PICKVIA_E2E_AUTOMATION
+      // The isolated E2E bundle ships only the app and its icon assets.
+      return Bundle.main
+    #else
+      return Bundle.module
+    #endif
   }()
   public static let languages: [AppLanguage] = {
     guard let url = resourceBundle.url(forResource: "locales", withExtension: "json"),
       let data = try? Data(contentsOf: url),
       let result = try? JSONDecoder().decode([AppLanguage].self, from: data)
-    else { return [] }
+    else { return [AppLanguage(code: "en", name: "English", dir: "ltr")] }
     return result
   }()
   private static let bundles: [String: Bundle] = Dictionary(
