@@ -15,14 +15,16 @@ public struct GeneralPreferences: Equatable, Sendable {
   public var showsURLInChooser: Bool
   public var chooserDensity: Density
   public var reducesPickerMotion: Bool
+  public var usesLiquidGlass: Bool
   public var language: String
 
   public init(showsURLInChooser: Bool = true, chooserDensity: Density = .compact,
-    reducesPickerMotion: Bool = false, language: String = L10n.system
+    reducesPickerMotion: Bool = false, usesLiquidGlass: Bool = true, language: String = L10n.system
   ) {
     self.showsURLInChooser = showsURLInChooser
     self.chooserDensity = chooserDensity
     self.reducesPickerMotion = reducesPickerMotion
+    self.usesLiquidGlass = usesLiquidGlass
     self.language = language
   }
 
