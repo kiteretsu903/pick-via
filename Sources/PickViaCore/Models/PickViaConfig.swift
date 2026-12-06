@@ -17,18 +17,6 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
     self.targets = targets
   }
 
-  public init(
-    schemaVersion: Int,
-    browsers: [BrowserApplication],
-    targets: [BrowserTarget]
-  ) {
-    self.init(
-      schemaVersion: schemaVersion,
-      applications: browsers,
-      targets: targets
-    )
-  }
-
   public var browsers: [RoutedApplication] {
     applications.filter { $0.supports(.web) }
   }
@@ -54,7 +42,7 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
 
-    if schemaVersion <= 2, container.contains(.browsers) {
+    if schemaVersion == 2 {
       let legacy = try LegacyPickViaConfig(from: decoder)
       self.init(
         schemaVersion: legacy.schemaVersion,
@@ -85,7 +73,6 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
                 profileIdentity: target.profileIdentity,
                 profileLaunchPath: nil,
                 mode: target.mode,
-                pendingDefaultMigration: target.pendingDefaultMigration,
                 validationError: target.validationError
               )
             )
@@ -108,14 +95,11 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
     try container.encode(targets, forKey: .targets)
   }
 
-  public func validatedAndMigrated() throws -> PickViaConfig {
-    try validatedAndMigrated(descriptors: BrowserDescriptor.supported)
-  }
-
-  func validatedAndMigrated(
-    descriptors: [BrowserDescriptor]
+  public func validatedAndMigrated(
+    descriptors: [BrowserDescriptor] = BrowserDescriptor.supported
   ) throws -> PickViaConfig {
-    guard (0...Self.currentSchemaVersion).contains(schemaVersion) else {
+    // v1.0 wrote schema 2; v1.1 and later releases wrote schema 3.
+    guard (2...Self.currentSchemaVersion).contains(schemaVersion) else {
       throw ConfigDocumentError.unsupportedSchema
     }
 
@@ -144,8 +128,7 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
       if let browserFamily = application.browserFamily {
         guard
           let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier],
-          descriptor.family == browserFamily,
-          descriptor.hasCompatibleStrategies
+          descriptor.family == browserFamily
         else { throw ConfigDocumentError.invalidBrowser }
       }
     }
@@ -167,6 +150,8 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
       else { throw ConfigDocumentError.invalidTarget }
 
       switch target.capability {
+      case .webmail, .file:
+        throw ConfigDocumentError.invalidTarget
       case .mail:
         guard
           target.origin == .detected,
@@ -185,60 +170,15 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
       }
     }
 
-    let schemaMigratedTargets = targets.map { target in
-      guard
-        schemaVersion < 2,
-        target.origin == .detected,
-        let application = applicationsByID[target.applicationID],
-        let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier],
-        Self.hasFileBackedProfiles(descriptor),
-        let options = target.browserOptions
-      else { return target }
-
-      let hasExplicitProfile =
-        options.profileIdentity != nil
-        || options.profileIdentifier != nil
-        || options.profileDisplayName != nil
-        || options.profileLaunchPath != nil
-      let shouldEnable = !hasExplicitProfile || options.mode == .normal
-
-      return RouteTarget(
-        id: target.id,
-        applicationID: target.applicationID,
-        label: target.label,
-        isEnabled: shouldEnable,
-        sortOrder: target.sortOrder,
-        origin: target.origin,
-        availability: target.availability,
-        capability: .browser(
-          BrowserTargetOptions(
-            profileIdentifier: options.profileIdentifier,
-            profileDisplayName: options.profileDisplayName,
-            profileIdentity: options.profileIdentity,
-            profileLaunchPath: options.profileLaunchPath,
-            mode: options.mode,
-            pendingDefaultMigration: options.pendingDefaultMigration
-              || (hasExplicitProfile && options.mode == .private),
-            validationError: options.validationError
-          )
-        )
-      )
-    }
-
-    let migratedTargets = schemaMigratedTargets.map { target in
+    let migratedTargets = targets.map { target in
       guard
         let application = applicationsByID[target.applicationID],
         let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier],
         let options = target.browserOptions
       else { return target }
-      let hasProfileEvidence =
-        options.profileIdentifier != nil
-        || options.profileDisplayName != nil
-        || options.profileIdentity != nil
-        || options.profileLaunchPath != nil
       guard
         !descriptor.supportsRoute(
-          hasProfile: hasProfileEvidence,
+          hasProfile: options.hasProfile,
           mode: options.mode
         )
       else { return target }
@@ -257,8 +197,11 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
             profileIdentity: options.profileIdentity,
             profileLaunchPath: options.profileLaunchPath,
             mode: options.mode,
-            pendingDefaultMigration: options.pendingDefaultMigration,
-            validationError: options.validationError
+            validationError: descriptor.family == .safari
+              ? "Safari Profile and Private destinations are no longer supported. Choose Safari or another browser."
+              : options.validationError,
+            opensInNewWindow: options.opensInNewWindow,
+            profileDirectoryBinding: options.profileDirectoryBinding
           )
         )
       )
@@ -292,56 +235,19 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
     {
       throw ConfigDocumentError.invalidTarget
     }
-    let hasProfileEvidence =
-      options.profileIdentifier != nil || options.profileDisplayName != nil
-      || options.profileIdentity != nil || options.profileLaunchPath != nil
-    let acceptsPersistedProfileShape =
-      Self.hasFileBackedProfiles(descriptor)
-      || {
-        if descriptor.profileStrategy == .safariShortcut || descriptor.profileStrategy == .safariAccessibility { return true }
-        return false
-      }()
-    guard !hasProfileEvidence || acceptsPersistedProfileShape else {
+    // Published Safari Profile targets keep their identity for an explicit upgrade notice.
+    // They become unavailable below; none is converted into an ordinary Safari target.
+    guard !options.hasProfile || Self.hasFileBackedProfiles(descriptor) || descriptor.family == .safari else {
       throw ConfigDocumentError.invalidTarget
     }
-    if descriptor.profileStrategy == .safariShortcut || descriptor.profileStrategy == .safariAccessibility {
-      guard options.profileLaunchPath == nil else {
-        throw ConfigDocumentError.invalidTarget
-      }
-    }
-    if descriptor.profileStrategy == .safariAccessibility, hasProfileEvidence {
-      guard let identifier = options.profileIdentifier,
-        SafariProfileMenuItem(identifier: identifier) != nil,
-        options.profileIdentity == nil || options.profileIdentity == identifier,
-        options.profileLaunchPath == nil
-      else { throw ConfigDocumentError.invalidTarget }
-    }
-    if options.pendingDefaultMigration {
-      let canonicalID = [application.bundleIdentifier, "", options.mode.rawValue]
-        .joined(separator: "|")
-      let isCanonicalDefault =
-        target.id == canonicalID
-        && options.profileIdentifier == nil
-        && options.profileDisplayName == nil
-        && options.profileIdentity == nil
-        && options.profileLaunchPath == nil
-      let isMigratedPrivateProfile =
-        options.mode == .private
-        && target.id != canonicalID
-        && hasProfileEvidence
-      guard
-        Self.hasFileBackedProfiles(descriptor),
-        target.origin == .detected,
-        isCanonicalDefault || isMigratedPrivateProfile
-      else { throw ConfigDocumentError.invalidTarget }
-    }
+
   }
 
   private static func hasFileBackedProfiles(_ descriptor: BrowserDescriptor) -> Bool {
     switch descriptor.profileStrategy {
     case .chromium, .firefox:
       true
-    case .none, .safariShortcut, .safariAccessibility:
+    case .none:
       false
     }
   }
@@ -375,7 +281,6 @@ private struct LegacyBrowserTarget: Decodable {
   let sortOrder: Int
   let origin: TargetOrigin
   let availability: TargetAvailability
-  let pendingDefaultMigration: Bool
   let validationError: String?
 
   private enum CodingKeys: String, CodingKey {
@@ -390,7 +295,6 @@ private struct LegacyBrowserTarget: Decodable {
     case sortOrder
     case origin
     case availability
-    case pendingDefaultMigration
     case validationError
   }
 
@@ -407,8 +311,6 @@ private struct LegacyBrowserTarget: Decodable {
     sortOrder = try container.decode(Int.self, forKey: .sortOrder)
     origin = try container.decode(TargetOrigin.self, forKey: .origin)
     availability = try container.decode(TargetAvailability.self, forKey: .availability)
-    pendingDefaultMigration =
-      try container.decodeIfPresent(Bool.self, forKey: .pendingDefaultMigration) ?? false
     validationError = try container.decodeIfPresent(String.self, forKey: .validationError)
   }
 }
