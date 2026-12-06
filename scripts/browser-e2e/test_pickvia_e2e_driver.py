@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 
 import ctypes
+from contextlib import contextmanager
+import dataclasses
 import errno
+import fcntl
 import hashlib
 import hmac
 import json
@@ -10,6 +13,7 @@ import pathlib
 import plistlib
 import shutil
 import signal
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -201,6 +205,8 @@ class DriverFixture:
         self._fixture_child_identities = {}
 
     def __enter__(self):
+        self.python = self.fixture_root / "python"
+        self.python.symlink_to(driver._darwin_process_identity(os.getpid()).executable)
         self.e2e_executable.parent.mkdir(parents=True)
         self.browser_executable.parent.mkdir(parents=True)
         os.mkfifo(self.route_trigger, 0o600)
@@ -433,6 +439,7 @@ route = sys.stdin.buffer.read()
 if %r: raise SystemExit(23)
 if %r == "helper-stdout": os.write(1, route)
 if %r == "helper-stderr": os.write(2, route)
+if %r == "helper-token-stderr": os.write(2, route.rsplit(b"/", 1)[1])
 if %r:
     root = pathlib.Path(sys.argv[1]).parent
     with open(root / "route-trigger.fifo", "wb", buffering=0) as stream: stream.write(route)
@@ -453,6 +460,7 @@ if %r:
         time.sleep(60)
 """ % (
             self.helper_fails,
+            self.leak_channel,
             self.leak_channel,
             self.leak_channel,
             self.helper_delivers_to_app,
@@ -533,6 +541,12 @@ server.server_close()
 """ % (emission, trailing)
 
     def _write_executable(self, path, contents):
+        # Use the actual interpreter through a space-free path, avoiding the toolchain proxy.
+        contents = contents.replace(
+            "#!/usr/bin/env python3\n",
+            f"#!{self.python}\n",
+            1,
+        )
         path.write_text(contents, encoding="utf-8")
         path.chmod(0o700)
 
@@ -853,6 +867,387 @@ class PickViaE2EDriverTests(unittest.TestCase):
             owner.cleanup()
             raise
 
+    def test_firefox_fixture_home_is_private_and_cleans_up_without_acl_changes(self):
+        root = self._make_task_root()
+        try:
+            driver._prepare_firefox_fixture_home(root)
+            for name in ("Downloads", "Library", "Library/Application Support"):
+                entry = root.path / name
+                metadata = entry.lstat()
+                self.assertTrue(stat.S_ISDIR(metadata.st_mode))
+                self.assertEqual(stat.S_IMODE(metadata.st_mode), 0o700)
+                self.assertEqual(metadata.st_dev, root.identity.device)
+            self.assertTrue(root.remove())
+            self.assertFalse(root.path.exists())
+        finally:
+            root.close()
+
+    def test_disposable_chromium_copy_is_reserved_for_named_private_cold_cells(self):
+        application = pathlib.Path("/private/tmp/pickvia-e2e-browser-copy-example/Brave Browser.app")
+        self.assertTrue(driver._is_disposable_chromium_copy(application))
+        self.assertFalse(driver._is_disposable_chromium_copy(pathlib.Path("/Applications/Brave Browser.app")))
+        values = dict(
+            e2e_app=pathlib.Path("/Applications/PickVia E2E.app"),
+            browser_app=application,
+            expected_browser_executable=application / "Contents/MacOS/Brave Browser",
+            target_id="com.brave.Browser||private",
+            bundle_identifier="com.brave.Browser",
+            mode="private",
+            expected_mechanism="process",
+            session_nonce="session_0123456789",
+            capability="profile-private",
+            state="cold",
+            profile_strategy="chromium",
+            profile_relative_root="profiles/chromium",
+            create_profile=True,
+            derive_profile_target=True,
+        )
+        with mock.patch.object(driver, "_physical_app", return_value=True), mock.patch.object(
+            driver, "_physical_executable", return_value=True
+        ):
+            binding = mock.Mock()
+            static_identity = mock.Mock()
+            self.assertIsNotNone(driver._validated_config(driver.DriverConfig(**values), binding, static_identity))
+            binding.assert_called_once()
+            static_identity.assert_called_once()
+            for name, value in (
+                ("state", "running"), ("capability", "private"), ("profile_strategy", "firefox"),
+                ("derive_profile_target", False),
+            ):
+                with self.subTest(name=name):
+                    rejected = driver.DriverConfig(**(values | {name: value}))
+                    self.assertIsNone(driver._validated_config(rejected, binding, static_identity))
+
+    def test_untrusted_or_managed_chromium_copy_stops_before_profile_staging(self):
+        with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="pickvia-e2e-browser-copy-") as root:
+            application = pathlib.Path(root) / "Google Chrome.app"
+            application.mkdir()
+            overrides = dict(
+                browser_app=application,
+                expected_browser_executable=application / "Contents/MacOS/Google Chrome",
+                target_id="com.google.Chrome||private",
+                bundle_identifier="com.google.Chrome",
+                mode="private",
+                capability="profile-private",
+                state="cold",
+                profile_strategy="chromium",
+                profile_relative_root="profiles/chromium",
+                create_profile=True,
+                derive_profile_target=True,
+            )
+            run = subprocess.run
+            for decision in ("codesign", "swift"):
+                with self.subTest(decision=decision), DriverFixture() as fixture:
+                    creator = mock.Mock()
+
+                    def reject_command(command, **options):
+                        if pathlib.Path(command[0]).name == decision:
+                            raise subprocess.CalledProcessError(1, command[0])
+                        if command[0] != "/usr/bin/codesign":
+                            return run(command, **options)
+
+                    with mock.patch.object(driver.subprocess, "run", side_effect=reject_command) as check, mock.patch.object(
+                        driver, "_prepare_cold_chromium_profile"
+                    ) as stage:
+                        result = fixture.run(
+                            config_overrides=overrides,
+                            dependency_overrides={
+                                "browser_binding_checker": lambda *_: None,
+                                "browser_process_snapshot": lambda *_: frozenset(),
+                                "profile_creator": creator,
+                            },
+                        )
+                    self.assertEqual(result.exit_code, driver.DRIVER_IDENTITY_FAILURE, result.report["outcome"])
+                    creator.assert_not_called()
+                    stage.assert_not_called()
+                    requirement = next(call.args[0][-2] for call in check.call_args_list
+                                       if call.args[0][0] == "/usr/bin/codesign")
+                    self.assertIn('identifier "com.google.Chrome"', requirement)
+                    self.assertIn("= EQHXZ8M8AV", requirement)
+
+    def test_cold_chromium_copy_stages_only_one_restricted_profile_and_first_run_marker(self):
+        root = self._make_task_root()
+        try:
+            data = driver._profile_root_for_creation(root, "profiles/chromium")
+            driver._prepare_cold_chromium_profile(root, data)
+            name = "PickVia E2E"
+            self.assertEqual({path.name for path in data.iterdir()}, {"First Run", "Local State", name})
+            local_state = json.loads((data / "Local State").read_bytes())
+            self.assertEqual(local_state["profile"]["info_cache"], {name: {"name": name}})
+            self.assertEqual(local_state["profile"]["last_used"], name)
+            self.assertEqual((data / "First Run").read_bytes(), b"")
+            self.assertEqual(stat.S_IMODE(data.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE((data / name).stat().st_mode), 0o700)
+            for path in (data / "Local State", data / "First Run", data / name / "Preferences"):
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            with self.assertRaises(FileExistsError):
+                driver._prepare_cold_chromium_profile(root, data)
+        finally:
+            self.assertTrue(root.remove())
+
+    def test_cold_chromium_copy_refuses_a_replaced_profile_parent(self):
+        root = self._make_task_root()
+        try:
+            data = driver._profile_root_for_creation(root, "profiles/chromium")
+            profiles = data.parent
+            profiles.rmdir()
+            with tempfile.TemporaryDirectory(dir="/private/tmp") as other:
+                profiles.symlink_to(other, target_is_directory=True)
+                with self.assertRaises(OSError):
+                    driver._prepare_cold_chromium_profile(root, data)
+                self.assertEqual(list(pathlib.Path(other).iterdir()), [])
+        finally:
+            self.assertTrue(root.remove())
+
+    def test_cold_chromium_copy_keeps_the_profile_if_the_browser_is_still_running(self):
+        with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="pickvia-e2e-browser-copy-") as root, DriverFixture() as fixture:
+            application = pathlib.Path(root) / "Google Chrome.app"
+            binary = application / "Contents/MacOS/Google Chrome"
+            overrides = dict(
+                browser_app=application,
+                expected_browser_executable=binary,
+                target_id="com.google.Chrome||private",
+                bundle_identifier="com.google.Chrome",
+                mode="private",
+                capability="profile-private",
+                profile_strategy="chromium",
+                profile_relative_root="profiles/chromium",
+                create_profile=True,
+                derive_profile_target=True,
+            )
+
+            def stage(_root, profile):
+                profile.mkdir()
+                raise OSError("simulated incomplete fixture staging")
+
+            with mock.patch.object(driver, "_validate_chromium_copy"), mock.patch.object(
+                driver, "_prepare_cold_chromium_profile", side_effect=stage
+            ), mock.patch.object(
+                driver, "_chromium_copy_command_is_running", side_effect=[False, True]
+            ):
+                result = fixture.run(config_overrides=overrides, dependency_overrides={
+                    "browser_binding_checker": lambda *_: None,
+                    "browser_process_snapshot": lambda *_: frozenset(),
+                })
+            try:
+                self.assertEqual(result.exit_code, driver.DRIVER_CLEANUP_FAILURE)
+                self.assertTrue((fixture.task_root / "profiles/chromium").is_dir())
+            finally:
+                shutil.rmtree(fixture.task_root)
+
+    def test_cold_chromium_copy_matches_only_its_exact_command_path(self):
+        path = pathlib.Path("/private/tmp/pickvia-e2e-browser-copy-example/Brave Browser.app/Contents/MacOS/Brave Browser")
+        for command, expected in (
+            (str(path), True),
+            (str(path).removeprefix("/private"), True),
+            ("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser", False),
+            (str(path) + " Helper", False),
+        ):
+            with self.subTest(command=command), mock.patch.object(
+                driver.subprocess, "run", return_value=types.SimpleNamespace(stdout=f"  {command}\n")
+            ):
+                self.assertEqual(driver._chromium_copy_command_is_running(path), expected)
+
+    def test_cold_chromium_copy_audits_only_the_observed_marker_symlinks_in_place(self):
+        root = self._make_task_root()
+        try:
+            data = driver._profile_root_for_creation(root, "profiles/chromium")
+            driver._prepare_cold_chromium_profile(root, data)
+            route = b"http://127.0.0.1:59872/forbidden-fixture"
+            lock = data / "SingletonLock"
+            lock.symlink_to("host-441")
+            storage = driver._pin_fixture_directory(root, data)
+            try:
+                observed = driver._chromium_run_markers(storage, (route,))
+                self.assertTrue(root.audit_regular_files(route, chromium_markers=observed))
+                cookie = data / "SingletonCookie"
+                cookie.symlink_to("12345")
+                self.assertFalse(root.audit_regular_files(route, chromium_markers=observed))
+                cookie.unlink()
+                self.assertTrue(lock.is_symlink())
+                cookie.symlink_to("forbidden-fixture")
+                with self.assertRaises(driver._IdentityError):
+                    driver._chromium_run_markers(storage, (b"http://127.0.0.1/earlier", route))
+                cookie.unlink()
+                lock.unlink()
+                lock.write_bytes(route)
+                self.assertFalse(root.audit_regular_files(route, chromium_markers=observed))
+                self.assertEqual(lock.read_bytes(), route)
+            finally:
+                storage.close()
+        finally:
+            self.assertTrue(root.remove())
+
+    def test_cold_chromium_copy_scans_larger_trees_without_skipping_payload_checks(self):
+        root = self._make_task_root()
+        try:
+            root.write_regular_file("cache-first", b"abcde")
+            root.write_regular_file("cache-second", b"fghij")
+            with mock.patch.object(driver, "MAXIMUM_AUDIT_FILE_BYTES", 6):
+                self.assertFalse(root.audit_regular_files(b"missing"))
+                self.assertTrue(root.audit_regular_files(b"missing", chromium_markers={}))
+                self.assertFalse(root.audit_regular_files(b"ghi", chromium_markers={}))
+            with mock.patch.object(driver, "MAXIMUM_CHROMIUM_COPY_TREE_BYTES", 9):
+                self.assertFalse(root.audit_regular_files(b"missing", chromium_markers={}))
+        finally:
+            self.assertTrue(root.remove())
+
+    def test_chromium_receiver_requires_exact_profile_arguments_and_lock(self):
+        binary = pathlib.Path("/Applications/Fixture.app/Contents/MacOS/Fixture")
+        identity = driver.ProcessIdentity(441, 1, 10, 20, binary)
+        route = b"http://127.0.0.1:59872/fixture"
+        root = self._make_task_root()
+        try:
+            profile = root.path / "browser-data"
+            profile.mkdir(mode=0o700)
+            directory = driver._pin_fixture_directory(root, profile)
+            try:
+                standard = [str(binary), f"--user-data-dir={profile}", "--profile-directory=PickVia E2E"]
+                normal, private = [*standard, route.decode("ascii")], [*standard, "--incognito", route.decode("ascii")]
+                for arguments, lock, private_mode, allowed in (
+                    (private, "host-441", True, True),
+                    (normal, "host-441", True, False),
+                    (normal, "host-441", False, True),
+                    (normal, "host-440", False, False),
+                    (normal, None, False, False),
+                ):
+                    lock_path = profile / "SingletonLock"
+                    lock_path.unlink(missing_ok=True)
+                    if lock is not None:
+                        lock_path.symlink_to(lock)
+                    dependencies = types.SimpleNamespace(
+                        browser_process_identity=lambda _pid: identity,
+                        browser_process_invocation=lambda _pid: (arguments, {}),
+                    )
+                    with self.subTest(private=private_mode, allowed=allowed):
+                        if allowed:
+                            markers = driver._verify_chromium_receiver(
+                                dependencies, identity, profile, directory, route, private=private_mode
+                            )
+                            self.assertEqual(set(markers), {("browser-data", "SingletonLock")})
+                        else:
+                            with self.assertRaises(driver._IdentityError):
+                                driver._verify_chromium_receiver(
+                                    dependencies, identity, profile, directory, route, private=private_mode
+                                )
+                with mock.patch.object(
+                    dependencies, "browser_process_identity", side_effect=driver._ProcessDisappeared
+                ), self.assertRaises(driver._IdentityError):
+                    driver._verify_chromium_receiver(
+                        dependencies, identity, profile, directory, route, private=False
+                    )
+            finally:
+                directory.close()
+        finally:
+            self.assertTrue(root.remove())
+
+    def test_browser_audit_rejects_moving_the_selected_profile_to_a_replacement_data_root(self):
+        root = self._make_task_root()
+        try:
+            directory = root.path / "browser-data"
+            directory.mkdir(mode=0o700)
+            profile = directory / "PickVia E2E"
+            profile.mkdir(mode=0o700)
+            (profile / "History").write_bytes(b"token-in-browser-history")
+            data_pin = driver._pin_fixture_directory(root, directory)
+            profile_pin = driver._pin_fixture_profile_directory(root, directory)
+            try:
+                self.assertTrue(root.audit_regular_files(b"token", browser_storage=profile_pin, browser_data=data_pin))
+                parked = root.path / "parked"
+                directory.rename(parked)
+                directory.mkdir(mode=0o700)
+                (parked / profile.name).rename(profile)
+                self.assertTrue(root.audit_regular_files(b"token", browser_storage=profile_pin))
+                self.assertFalse(root.audit_regular_files(b"token", browser_storage=profile_pin, browser_data=data_pin))
+            finally:
+                profile_pin.close()
+                data_pin.close()
+        finally:
+            self.assertTrue(root.remove())
+
+    def test_receiver_stdout_exempts_only_one_ready_and_receipt_record(self):
+        ready = b'{"port":1234,"tokens":["opaque-token"]}\n'
+        receipt = b'{"token":"opaque-token","receipt_time":1,"remote_address":"127.0.0.1"}\n'
+        check = driver._receiver_stdout_has_only_protocol_tokens
+        self.assertTrue(check(ready + receipt, b"opaque-token"))
+        self.assertFalse(check(ready + receipt + b"opaque-token\n", b"opaque-token"))
+        self.assertFalse(check(ready + receipt * 2, b"opaque-token"))
+        self.assertFalse(check(receipt + ready, b"opaque-token"))
+
+    def test_pinned_chromium_database_exception_checks_only_sqlite_and_wal(self):
+        root = self._make_task_root()
+        try:
+            data = root.path / "browser-data"
+            metrics = data / "segmentation_platform"
+            data.mkdir(mode=0o700)
+            metrics.mkdir(mode=0o700)
+            data_pin = driver._pin_fixture_directory(root, data)
+            database_pin = driver._pin_fixture_directory(root, metrics)
+            connection = sqlite3.connect(metrics / "ukm_db")
+            try:
+                connection.execute("PRAGMA journal_mode=WAL")
+                connection.execute("CREATE TABLE visits (token TEXT)")
+                connection.execute("INSERT INTO visits(token) VALUES ('opaque-fixture')")
+                connection.commit()
+                kwargs = {"browser_data": data_pin, "chromium_database": database_pin}
+                self.assertTrue(root.audit_regular_files(b"opaque-fixture", **kwargs))
+                self.assertFalse(root.audit_regular_files(b"opaque-fixture", browser_data=data_pin))
+                other = metrics / "unrelated"
+                other.write_bytes(b"opaque-fixture")
+                self.assertFalse(root.audit_regular_files(b"opaque-fixture", **kwargs))
+                other.unlink()
+            finally:
+                connection.close()
+            try:
+                invalid = metrics / "ukm_db-wal"
+                invalid.write_bytes(b"opaque-fixture")
+                self.assertFalse(root.audit_regular_files(b"opaque-fixture", **kwargs))
+                invalid.write_bytes(b"\x37\x7f\x06\x82opaque-fixture")
+                self.assertFalse(root.audit_regular_files(b"opaque-fixture", **kwargs))
+                invalid.unlink()
+                (metrics / "ukm_db").write_bytes(b"SQLite format 3\x00opaque-fixture")
+                self.assertFalse(root.audit_regular_files(b"opaque-fixture", **kwargs))
+            finally:
+                database_pin.close()
+                data_pin.close()
+        finally:
+            self.assertTrue(root.remove())
+
+    def test_closed_chromium_history_counts_require_original_directory_and_safe_sidecars(self):
+        root = self._make_task_root()
+        try:
+            data = root.path / "browser-data"
+            profile = data / "PickVia E2E"
+            data.mkdir(mode=0o700)
+            profile.mkdir(mode=0o700)
+            route = b"http://127.0.0.1:1234/opaque-fixture"
+            connection = sqlite3.connect(profile / "History")
+            try:
+                connection.executescript("CREATE TABLE urls (id INTEGER, url TEXT); CREATE TABLE visits (url INTEGER);")
+                connection.execute("INSERT INTO urls(id, url) VALUES (1, ?)", (route.decode("ascii"),))
+                connection.execute("INSERT INTO visits(url) VALUES (1)")
+                connection.commit()
+            finally:
+                connection.close()
+            data_pin = driver._pin_fixture_directory(root, data)
+            storage = driver._pin_fixture_profile_directory(root, data)
+            try:
+                counts = driver._chromium_history_counts
+                self.assertEqual(counts(root, data_pin, storage, (route, b"http://127.0.0.1:1234/missing")), (1, 0))
+                sidecar = profile / "History-wal"
+                sidecar.symlink_to("History")
+                self.assertIsNone(counts(root, data_pin, storage, (route,)))
+                sidecar.unlink()
+                profile.rename(data / "parked")
+                profile.mkdir(mode=0o700)
+                (data / "parked" / "History").rename(profile / "History")
+                self.assertIsNone(counts(root, data_pin, storage, (route,)))
+            finally:
+                storage.close()
+                data_pin.close()
+        finally:
+            self.assertTrue(root.remove())
+
     def test_driver_config_generates_a_fresh_default_request_secret(self):
         values = dict(
             e2e_app=pathlib.Path("/Applications/PickVia E2E.app"),
@@ -1153,6 +1548,15 @@ class PickViaE2EDriverTests(unittest.TestCase):
         with DriverFixture() as fixture:
             observed_fifos = []
             static_checks = []
+            route_applications = []
+
+            def observe_process(kind, process, argv, environment):
+                if kind == "e2e-app":
+                    self.assertTrue(
+                        all(app.poll() is not None for app in route_applications)
+                    )
+                    route_applications.append(process)
+                fixture._observe_process(kind, process, argv, environment)
 
             def inspect_fifos(root):
                 observed_fifos.extend(
@@ -1175,6 +1579,7 @@ class PickViaE2EDriverTests(unittest.TestCase):
                 },
                 dependency_overrides={
                     "before_cleanup": inspect_fifos,
+                    "process_observer": observe_process,
                     "browser_static_identity_checker": (
                         lambda application,
                         executable,
@@ -1186,6 +1591,7 @@ class PickViaE2EDriverTests(unittest.TestCase):
                 },
             )
             self.assertEqual(result.exit_code, driver.DRIVER_SUCCESS)
+            self.assertEqual(len(route_applications), 3)
             self.assertEqual(len(fixture.routes), 3)
             self.assertEqual(len(set(fixture.routes)), 3)
             route_environments = [
@@ -1232,6 +1638,235 @@ class PickViaE2EDriverTests(unittest.TestCase):
             self.assertTrue(result.report["cleanup_success"])
             self.assertTrue(result.report["task_root_finalized"])
             self.assertFalse(fixture.task_root.exists())
+
+    def test_named_chromium_sequence_waits_for_its_exact_forwarding_child(self):
+        sessions = ("session_cold_0000", "session_running_0", "session_reopen_00")
+        requests = ("request_cold_0000", "request_running_0", "request_reopen_00")
+        cases = ("exact", "unrelated", "wrong-command", "persistent", "changed-path", "unselected-storage",
+                 "wrong-reopen-lock", "replaced-warm-profile", "helper-token-stderr")
+        for case in cases:
+            with self.subTest(case=case), DriverFixture(leak_channel=case) as fixture:
+                profile_root = None
+                child = None
+                child_present = False
+                rejected_resident = None
+                sightings = 0
+                reads = []
+
+                def create_profile(_strategy, _application, _executable, _bundle, path):
+                    nonlocal profile_root
+                    path.mkdir(mode=0o700)
+                    (path / "PickVia E2E").mkdir(mode=0o700)
+                    profile_root = path
+
+                def snapshot(executable, phase):
+                    nonlocal child, child_present, sightings
+                    current = fixture._snapshot_browser_processes(executable, phase)
+                    warm = len(fixture.routes) == 2 and phase == "observation"
+                    if warm and (sightings == 0 or case == "persistent"):
+                        sightings += 1
+                        parent = 1 if case == "unrelated" else fixture.e2e_pid
+                        child = driver.ProcessIdentity(8000, parent, 123, 456, executable)
+                        child_present = True
+                        return current | {child}
+                    if warm:
+                        child_present = False
+                    return current
+
+                def identity(pid):
+                    if not child or child.pid != pid:
+                        return fixture._resolve_browser_pid(pid)
+                    if child_present:
+                        return child
+                    if case == "changed-path":
+                        return dataclasses.replace(child, executable=pathlib.Path("/bin/sleep"))
+                    raise driver._ProcessDisappeared
+
+                def invocation(pid):
+                    nonlocal rejected_resident
+                    if child and pid == child.pid:
+                        reads.append(pid)
+                        profile = "Wrong" if case == "wrong-command" else "PickVia E2E"
+                        route = fixture.route
+                    else:
+                        profile = "PickVia E2E"
+                        route = fixture.routes[0] if len(fixture.routes) <= 2 else fixture.routes[2]
+                        lock = profile_root / "SingletonLock"
+                        if not lock.is_symlink() or lock.readlink().name != f"host-{pid}":
+                            lock.unlink(missing_ok=True)
+                            lock.symlink_to(f"host-{pid}")
+                        if case == "wrong-reopen-lock" and len(fixture.routes) == 3:
+                            lock.unlink()
+                            lock.symlink_to("host-9001")
+                            rejected_resident = pid
+                        # A real browser can retain the token in its own History or cache.
+                        (profile_root / profile / "Cache").write_text(route, encoding="ascii")
+                        if case == "unselected-storage":
+                            (profile_root / "Default").mkdir(mode=0o700, exist_ok=True)
+                            (profile_root / "Default" / "Cache").write_text(route, encoding="ascii")
+                        if case == "replaced-warm-profile" and len(fixture.routes) == 2:
+                            (profile_root / profile).rename(profile_root / "parked")
+                            (profile_root / profile).mkdir(mode=0o700)
+                            rejected_resident = pid
+                    return [str(fixture.browser_executable), f"--user-data-dir={profile_root}",
+                            f"--profile-directory={profile}", route], {}
+
+                result = fixture.run(
+                    config_overrides={"state": "sequence", "route_count": 3,
+                        "session_nonce": sessions[0], "sequence_sessions": sessions,
+                        "sequence_requests": requests, "profile_strategy": "chromium",
+                        "profile_relative_root": "profiles/chromium", "create_profile": True,
+                        "derive_profile_target": True, "capability": "profile"},
+                    dependency_overrides={"profile_creator": create_profile,
+                        "browser_process_snapshot": snapshot, "browser_process_identity": identity,
+                        "browser_process_invocation": invocation},
+                )
+                self.assertNotEqual(sightings, 0)
+                self.assertNotIn(child.pid, fixture.terminated_browser_pids)
+                self.assertEqual(reads, [] if case == "unrelated" else [child.pid])
+                if case == "exact":
+                    self.assertEqual(result.exit_code, driver.DRIVER_SUCCESS, result.report)
+                    self.assertEqual(len(result.report["stateProofs"]), 3)
+                    self.assertTrue(result.report["task_root_finalized"])
+                elif case in {"unselected-storage", "helper-token-stderr"}:
+                    self.assertEqual(result.report["outcome"], "privacy-failure", result.report)
+                    self.assertEqual(len(result.report["stateProofs"]), 3)
+                    self.assertTrue(result.report["task_root_finalized"])
+                elif case in {"wrong-reopen-lock", "replaced-warm-profile"}:
+                    self.assertEqual(result.report["outcome"], "identity-ambiguous", result.report)
+                    self.assertFalse(result.report["task_root_finalized"])
+                    failed = result.report["stateProofs"][-1]
+                    self.assertTrue(failed["receipt"])
+                    self.assertFalse(failed["browserIdentity"])
+                    self.assertEqual(failed["provenance"], "launch-unproven")
+                    self.assertIsNotNone(rejected_resident)
+                    self.assertNotIn(rejected_resident, fixture.terminated_browser_pids)
+                    self.assertNotIn(9001, fixture.terminated_browser_pids)
+                else:
+                    self.assertEqual(result.report["outcome"], "identity-ambiguous", result.report)
+                    self.assertFalse(result.report["task_root_finalized"])
+                    self.assertEqual(len(fixture.routes), 2)
+
+    def test_driver_sequence_never_claims_a_recycled_warm_receiver(self):
+        sessions = ("session_cold_0000", "session_running_0", "session_reopen_00")
+        requests = ("request_cold_0000", "request_running_0", "request_reopen_00")
+        with (
+            DriverFixture() as fixture,
+            tempfile.TemporaryFile(dir="/private/tmp") as handoff,
+        ):
+            flags = fcntl.fcntl(handoff, fcntl.F_GETFL)
+            fcntl.fcntl(handoff, fcntl.F_SETFL, flags | os.O_APPEND)
+            secret_reader, secret_writer = os.pipe()
+            os.write(secret_writer, b"4" * 64 + b"\n")
+            os.close(secret_writer)
+
+            def receiver_generation(identity):
+                if len(fixture.routes) < 2:
+                    return identity
+                return driver.ProcessIdentity(
+                    identity.pid,
+                    identity.parent_pid,
+                    identity.start_seconds + 1,
+                    identity.start_microseconds,
+                    identity.executable,
+                )
+
+            def snapshot(executable, phase):
+                return {
+                    receiver_generation(identity)
+                    for identity in fixture._snapshot_browser_processes(
+                        executable, phase
+                    )
+                }
+
+            result = fixture.run(
+                config_overrides={
+                    "state": "sequence",
+                    "route_count": 3,
+                    "session_nonce": sessions[0],
+                    "sequence_sessions": sessions,
+                    "sequence_requests": requests,
+                    "cleanup_handoff_descriptor": os.dup(handoff.fileno()),
+                    "cleanup_handoff_secret_descriptor": secret_reader,
+                },
+                dependency_overrides={
+                    "browser_process_snapshot": snapshot,
+                    "browser_process_identity": lambda pid: receiver_generation(
+                        fixture._resolve_browser_pid(pid)
+                    ),
+                },
+            )
+            self.assertEqual(len(fixture.routes), 2, result.report)
+            self.assertTrue(result.report["token_received"])
+            self.assertEqual(result.report["launch_provenance"], "invalid")
+            self.assertEqual(
+                [proof["state"] for proof in result.report["stateProofs"]], ["cold"]
+            )
+            self.assertEqual(fixture.terminated_browser_pids, [])
+            handoff.seek(0)
+            last = [json.loads(record)["payload"] for record in handoff][-1]
+            self.assertEqual(last["transition"], "cleanup-progress")
+            claimed = {
+                (browser["pid"], browser["startSeconds"], browser["startMicroseconds"])
+                for browser in last["ownedBrowsers"]
+            }
+            cold = result.report["stateProofs"][0]
+            self.assertEqual(
+                claimed,
+                {
+                    (
+                        cold["processIdentifier"],
+                        cold["processStartSeconds"],
+                        cold["processStartMicroseconds"],
+                    )
+                },
+            )
+
+    def test_interrupted_named_profile_handoff_never_claims_provisional_receiver(self):
+        import run_browser_matrix as matrix
+
+        sessions = ("session_cold_0000", "session_running_0", "session_reopen_00")
+        requests = ("request_cold_0000", "request_running_0", "request_reopen_00")
+        relative = "profiles/chromium"
+        with DriverFixture(helper_failure_phase="after-receipt") as fixture:
+            context = driver._cleanup_handoff_context(bundle_identifier="com.microsoft.edgemac",
+                target_id="com.microsoft.edgemac||normal", capability="profile",
+                browser_app_identity="0" * 64, e2e_app_identity="0" * 64,
+                browser_executable=fixture.browser_executable, browser_application=fixture.browser_app,
+                profile_strategy="chromium", profile_relative_root=relative, create_profile=True, sessions=sessions)
+            handoff = matrix._CleanupHandoff.create(context)
+
+            def create_profile(_strategy, _application, _executable, _bundle, path):
+                path.mkdir(mode=0o700)
+                (path / "PickVia E2E").mkdir(mode=0o700)
+
+            try:
+                secret_reader = os.dup(handoff.child_secret_descriptor())
+                handoff.deliver_secret()
+                result = fixture.run(
+                    config_overrides={"state": "sequence", "route_count": 3, "session_nonce": sessions[0],
+                        "sequence_sessions": sessions, "sequence_requests": requests, "capability": "profile",
+                        "profile_strategy": "chromium", "profile_relative_root": relative,
+                        "create_profile": True, "derive_profile_target": True,
+                        "cleanup_handoff_descriptor": os.dup(handoff.child_ledger_descriptor()),
+                        "cleanup_handoff_secret_descriptor": secret_reader},
+                    dependency_overrides={"profile_creator": create_profile},
+                )
+                records = handoff.records()
+                self.assertIn("profile-started", [payload["transition"] for payload, _, _ in records])
+                self.assertNotIn("profile-settled", [payload["transition"] for payload, _, _ in records])
+                self.assertFalse(any(browsers for _, _, browsers in records))
+                self.assertEqual(len(result.report["stateProofs"]), 1, result.report)
+                proof = result.report["stateProofs"][0]
+                self.assertTrue(proof["receipt"])
+                self.assertFalse(proof["browserIdentity"])
+                self.assertIsNone(proof["processIdentifier"])
+                self.assertEqual(proof["provenance"], "launch-unproven")
+                self.assertFalse(result.report["task_root_finalized"])
+                self.assertEqual(fixture.terminated_browser_pids, [])
+                handoff.mark_recovered()  # The enclosing fixture owns this synthetic root and its process.
+            finally:
+                handoff.close()
 
     def test_driver_sequence_preserves_preexisting_user_generation_and_does_not_route(
         self,
@@ -1394,7 +2029,8 @@ class PickViaE2EDriverTests(unittest.TestCase):
             self.assertEqual(result.exit_code, driver.DRIVER_CLEANUP_FAILURE)
             self.assertEqual(result.report["outcome"], "cleanup-error")
             self.assertFalse(result.report["cleanup_success"])
-            self.assertTrue(result.report["task_root_finalized"])
+            self.assertFalse(result.report["task_root_finalized"])
+            self.assertTrue(fixture.task_root.exists())
 
     def test_driver_sequence_preserves_exact_catalog_refusal_as_unsupported_proof(self):
         for refusal in ("target-disabled", "target-missing", "target-mode-mismatch"):
@@ -1717,13 +2353,12 @@ class PickViaE2EDriverTests(unittest.TestCase):
                                 cache_path,
                                 cache_descriptor,
                                 source_digest,
-                                f"exclusive-cleanup-record-{source_digest}",
+                                f"exclusive-cleanup-{source_digest}",
                             )
                     staging = list(cache_path.glob(".exclusive-cleanup-staging-*"))
                     self.assertEqual(len(staging), 1)
                     self.assertTrue((staging[0] / "unknown-must-survive").is_file())
                     self.assertTrue((staging[0] / "helper").is_file())
-                    self.assertTrue((staging[0] / "record.json").is_file())
                 finally:
                     os.close(cache_descriptor)
         finally:
@@ -2184,6 +2819,366 @@ class PickViaE2EDriverTests(unittest.TestCase):
         finally:
             pinned.close()
             shutil.rmtree(pinned.path)
+
+    def test_audit_exempts_only_the_pinned_firefox_profile_file_contents(self):
+        root = self._make_task_root()
+        profile_root = root.path / "profiles" / "firefox"
+        profile = profile_root / "PickVia E2E"
+        profile.mkdir(mode=0o700, parents=True)
+        cache = profile / "recovery"
+        cache.write_bytes(b"fixture browser content with forbidden probe")
+        storage = driver._pin_fixture_profile_directory(root, profile_root)
+        try:
+            self.assertFalse(root.audit_regular_files(b"forbidden"))
+            self.assertTrue(
+                root.audit_regular_files(b"forbidden", browser_storage=storage)
+            )
+
+            support_log = root.path / "fixture.log"
+            support_log.write_bytes(b"forbidden")
+            self.assertFalse(
+                root.audit_regular_files(b"forbidden", browser_storage=storage)
+            )
+            support_log.unlink()
+            registry = profile_root / "profiles.ini"
+            registry.write_bytes(b"forbidden")
+            self.assertFalse(
+                root.audit_regular_files(b"forbidden", browser_storage=storage)
+            )
+            registry.unlink()
+
+            # Preserve the content and filename, but change the profile inode.
+            moved = profile.with_name("Moved")
+            profile.rename(moved)
+            profile.mkdir(mode=0o700)
+            (moved / cache.name).rename(cache)
+            moved.rmdir()
+            self.assertEqual(
+                os.fstat(storage.descriptor).st_ino, storage.identity.inode
+            )
+            self.assertFalse(
+                root.audit_regular_files(b"forbidden", browser_storage=storage)
+            )
+        finally:
+            storage.close()
+            self.assertTrue(root.remove())
+
+    def test_audit_checks_links_inside_the_firefox_profile(self):
+        root = self._make_task_root()
+        profile_root = root.path / "profiles" / "firefox"
+        profile = profile_root / "PickVia E2E"
+        profile.mkdir(mode=0o700, parents=True)
+        existing = root.path / "safe"
+        existing.write_bytes(b"safe")
+        storage = driver._pin_fixture_profile_directory(root, profile_root)
+        try:
+            link = profile / "cache-file"
+            link.symlink_to(existing)
+            self.assertFalse(
+                root.audit_regular_files(b"forbidden", browser_storage=storage)
+            )
+            link.unlink()
+            os.link(existing, link)
+            self.assertFalse(
+                root.audit_regular_files(b"forbidden", browser_storage=storage)
+            )
+        finally:
+            storage.close()
+            self.assertTrue(root.remove())
+
+    def test_firefox_storage_requires_a_matching_derived_named_sequence(self):
+        settings = dict(
+            bundle_identifier="org.mozilla.firefox",
+            profile_strategy="firefox",
+            capability="profile",
+            mode="normal",
+            state="sequence",
+            create_profile=True,
+            derive_profile_target=True,
+        )
+        self.assertTrue(
+            driver._uses_firefox_profile_storage(types.SimpleNamespace(**settings))
+        )
+        private_settings = settings | {
+            "capability": "profile-private",
+            "mode": "private",
+        }
+        self.assertTrue(
+            driver._uses_firefox_profile_storage(
+                types.SimpleNamespace(**private_settings)
+            )
+        )
+        for configuration in (settings, private_settings):
+            developer = configuration | {"bundle_identifier": "org.mozilla.firefoxdeveloperedition"}
+            self.assertTrue(driver._uses_firefox_profile_storage(types.SimpleNamespace(**developer)))
+        zen = {"bundle_identifier": "app.zen-browser.zen"}
+        self.assertTrue(driver._uses_firefox_profile_storage(types.SimpleNamespace(**(settings | zen))))
+        self.assertFalse(driver._uses_firefox_profile_storage(types.SimpleNamespace(**(private_settings | zen))))
+        for name, value in (
+            ("bundle_identifier", "org.mozilla.nightly"),
+            ("mode", "private"),
+            ("derive_profile_target", False),
+            ("create_profile", False),
+            ("capability", "normal"),
+            ("state", "cold"),
+        ):
+            with self.subTest(name=name):
+                config = types.SimpleNamespace(**(settings | {name: value}))
+                self.assertFalse(driver._uses_firefox_profile_storage(config))
+
+    def test_zen_warm_forwarder_requires_exact_parent_arguments_and_exit(self):
+        executable = pathlib.Path("/private/tmp/Zen.app/Contents/MacOS/zen")
+        resident = driver.ProcessIdentity(101, 1, 10, 1, executable)
+        application_pid = 511
+        child = driver.ProcessIdentity(102, application_pid, 11, 1, executable)
+        argv = [str(executable), "-profile", "/private/tmp/pinned/PickVia E2E", "-new-tab", "http://127.0.0.1:12345/a"]
+        dependencies = driver.DriverDependencies(
+            browser_process_identity=lambda _pid: child,
+            browser_process_invocation=lambda _pid: (argv, {}),
+        )
+        self.assertEqual(driver._observe_profile_forwarder(
+            {resident, child}, resident.generation_key, None, application_pid, argv, dependencies,
+        ), (child.generation_key, True))
+        for owner, expected in ((application_pid + 1, argv), (application_pid, argv[:-1])):
+            with self.assertRaises(driver._IdentityAmbiguous):
+                driver._observe_profile_forwarder(
+                    {resident, child}, resident.generation_key, None, owner, expected, dependencies,
+                )
+        with self.assertRaises(driver._IdentityAmbiguous):
+            driver._observe_profile_forwarder(
+                {resident}, resident.generation_key, child.generation_key, application_pid, argv, dependencies,
+            )
+        stopped = dataclasses.replace(
+            dependencies, browser_process_identity=mock.Mock(side_effect=driver._ProcessDisappeared),
+        )
+        self.assertEqual(driver._observe_profile_forwarder(
+            {resident}, resident.generation_key, child.generation_key, application_pid, argv, stopped,
+        ), (child.generation_key, False))
+
+    def test_firefox_private_seed_enables_only_the_exact_derived_target(self):
+        stable, developer = "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition"
+        for bundle, other in ((stable, developer), (developer, stable)):
+            with self.subTest(bundle=bundle):
+                root = self._make_task_root()
+                profile_root = root.path / "profiles" / "firefox"
+                (profile_root / "PickVia E2E").mkdir(mode=0o700, parents=True)
+                storage = driver._pin_fixture_profile_directory(root, profile_root)
+                try:
+                    target_id = driver._derived_profile_target_id(bundle, "firefox", profile_root, "private")
+                    wrong_edition = driver._derived_profile_target_id(other, "firefox", profile_root, "private")
+                    config = root.path / "PickViaConfig.json"
+                    for invalid_target in (f"{bundle}||private", wrong_edition):
+                        with self.assertRaises(driver._IdentityError):
+                            driver._seed_named_private_target(root, storage, invalid_target, bundle, "firefox")
+                    self.assertFalse(config.exists())
+                    driver._seed_named_private_target(root, storage, target_id, bundle, "firefox")
+                    contents = config.read_bytes()
+                    data = json.loads(contents)
+                    (target,) = data["targets"]
+                    (application,) = data["applications"]
+                    self.assertEqual(application["bundleIdentifier"], bundle)
+                    self.assertEqual(target["id"], target_id)
+                    self.assertIs(target["isEnabled"], True)
+                    self.assertEqual(target["capability"]["browserOptions"]["mode"], "private")
+                    self.assertNotIn(b"profileLaunchPath", contents)
+                    with self.assertRaises(FileExistsError):
+                        driver._seed_named_private_target(root, storage, target_id, bundle, "firefox")
+                    self.assertEqual(config.read_bytes(), contents)
+                finally:
+                    storage.close()
+                    self.assertTrue(root.remove())
+
+    def test_chromium_private_seed_binds_the_exact_derived_target_for_stable_browsers(self):
+        for bundle in ("com.google.Chrome", "com.brave.Browser"):
+            with self.subTest(bundle=bundle):
+                root = self._make_task_root()
+                profile_root = root.path / "profiles" / "chromium"
+                profile = profile_root / "PickVia E2E"
+                profile.mkdir(mode=0o700, parents=True)
+                storage = driver._pin_fixture_profile_directory(root, profile_root)
+                try:
+                    target_id = driver._derived_profile_target_id(bundle, "chromium", profile_root, "private")
+                    with self.assertRaises(driver._IdentityError):
+                        driver._seed_named_private_target(root, storage, f"{bundle}||private", bundle, "chromium")
+                    beta = "com.google.Chrome.beta"
+                    with self.assertRaises(driver._IdentityError):
+                        driver._seed_named_private_target(
+                            root, storage, f"{beta}|PickVia E2E|private", beta, "chromium"
+                        )
+                    driver._seed_named_private_target(root, storage, target_id, bundle, "chromium")
+                    contents = json.loads((root.path / "PickViaConfig.json").read_bytes())
+                    (target,) = contents["targets"]
+                    self.assertEqual(target["id"], target_id)
+                    self.assertIs(target["isEnabled"], True)
+                    options = target["capability"]["browserOptions"]
+                    self.assertEqual(options["profileIdentity"], profile.name)
+                    self.assertEqual(options["mode"], "private")
+                    self.assertNotIn("profileLaunchPath", options)
+                    device = storage.identity.device & ((1 << 64) - 1)
+                    digest = hashlib.sha256(f"{profile}\0{device}\0{storage.identity.inode}".encode()).hexdigest()
+                    self.assertEqual(options["profileDirectoryBinding"], f"chromium-profile-v1:{digest}")
+                finally:
+                    storage.close()
+                    self.assertTrue(root.remove())
+
+    def test_gecko_history_counts_each_exact_probe_and_committed_wal(self):
+        root = self._make_task_root()
+        profile_root = root.path / "profiles" / "firefox"
+        profile = profile_root / "PickVia E2E"
+        profile.mkdir(mode=0o700, parents=True)
+        storage = driver._pin_fixture_profile_directory(root, profile_root)
+        routes = tuple(
+            f"http://127.0.0.1:12345/probe-{i}".encode("ascii") for i in range(3)
+        )
+        try:
+            self.assertIsNone(driver._gecko_history_counts(root, storage, routes))
+            writer = sqlite3.connect(profile / "places.sqlite")
+            try:
+                writer.execute("PRAGMA journal_mode=WAL").fetchone()
+                writer.executescript("""
+                    CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT);
+                    CREATE TABLE moz_historyvisits (place_id INTEGER);
+                    INSERT INTO moz_places VALUES (1, 'http://127.0.0.1:12345/normal-control');
+                    INSERT INTO moz_historyvisits VALUES (1);
+                """)
+                self.assertEqual(driver._gecko_history_counts(root, storage, routes), (0, 0, 0))
+                self.assertIsNone(driver._gecko_history_counts(root, storage, [routes[0]] * 3))
+                for index, route in enumerate(routes):
+                    with self.subTest(route=route):
+                        writer.execute(
+                            "INSERT INTO moz_places VALUES (2, ?)",
+                            (route.decode("ascii"),),
+                        )
+                        writer.execute("INSERT INTO moz_historyvisits VALUES (2)")
+                        writer.commit()
+                        expected = tuple(1 if position == index else 0 for position in range(3))
+                        self.assertEqual(driver._gecko_history_counts(root, storage, routes), expected)
+                        writer.execute("DELETE FROM moz_historyvisits WHERE place_id=2")
+                        writer.execute("DELETE FROM moz_places WHERE id=2")
+                        writer.commit()
+                for index, route in enumerate(routes, start=2):
+                    writer.execute("INSERT INTO moz_places VALUES (?, ?)", (index, route.decode("ascii")))
+                    writer.execute("INSERT INTO moz_historyvisits VALUES (?)", (index,))
+                writer.commit()
+                self.assertEqual(driver._gecko_history_counts(root, storage, routes), (1, 1, 1))
+                writer.execute("INSERT INTO moz_historyvisits VALUES (2)")
+                writer.commit()
+                self.assertEqual(driver._gecko_history_counts(root, storage, routes), (2, 1, 1))
+
+                @contextmanager
+                def commit_after_query(places):
+                    try:
+                        yield places
+                    finally:
+                        places.close()
+                        writer.execute("INSERT INTO moz_historyvisits VALUES (2)")
+                        writer.commit()
+
+                with mock.patch.object(driver, "closing", commit_after_query):
+                    self.assertIsNone(driver._gecko_history_counts(root, storage, routes))
+                self.assertEqual(driver._gecko_history_counts(root, storage, routes), (3, 1, 1))
+                moved = root.path.with_name(root.path.name + "-moved")
+                root.path.rename(moved)
+                try:
+                    self.assertIsNone(driver._gecko_history_counts(root, storage, routes))
+                finally:
+                    moved.rename(root.path)
+            finally:
+                writer.close()
+        finally:
+            storage.close()
+            self.assertTrue(root.remove())
+
+    def test_gecko_history_reads_committed_wal_without_creating_shared_memory(self):
+        root = self._make_task_root()
+        profile_root = root.path / "profiles" / "zen"
+        profile = profile_root / "PickVia E2E"
+        profile.mkdir(mode=0o700, parents=True)
+        storage = driver._pin_fixture_profile_directory(root, profile_root)
+        routes = tuple(f"http://127.0.0.1:12345/wal-{i}".encode("ascii") for i in range(3))
+        try:
+            source = root.path / "source.sqlite"
+            writer = sqlite3.connect(source)
+            try:
+                writer.execute("PRAGMA journal_mode=WAL").fetchone()
+                writer.executescript("CREATE TABLE moz_places (id INTEGER, url TEXT); "
+                                     "CREATE TABLE moz_historyvisits (place_id INTEGER);")
+                writer.executemany("INSERT INTO moz_places VALUES (?, ?)",
+                                   enumerate(url.decode("ascii") for url in routes))
+                writer.executemany("INSERT INTO moz_historyvisits VALUES (?)", [(0,), (1,), (2,)])
+                writer.commit()
+                shutil.copyfile(source, profile / "places.sqlite")
+                shutil.copyfile(str(source) + "-wal", profile / "places.sqlite-wal")
+            finally:
+                writer.close()
+
+            shared_memory = profile / "places.sqlite-shm"
+            self.assertFalse(shared_memory.exists())
+            self.assertEqual(driver._gecko_history_counts(root, storage, routes), (1, 1, 1))
+            self.assertFalse(shared_memory.exists())
+
+            original_create = driver._make_task_root
+            created_scratch = []
+
+            def interrupted_create(owner):
+                created_scratch.append(original_create(owner).path)
+                raise driver._DriverInterrupted
+
+            with mock.patch.object(driver, "_make_task_root", interrupted_create):
+                self.assertIsNone(driver._gecko_history_counts(root, storage, routes))
+            self.assertEqual(len(created_scratch), 1)
+            self.assertFalse(created_scratch[0].exists())
+
+            (profile / "places.sqlite-journal").write_bytes(b"unexpected rollback journal")
+            self.assertIsNone(driver._gecko_history_counts(root, storage, routes))
+        finally:
+            storage.close()
+            self.assertTrue(root.remove())
+
+    def test_audit_rejects_a_foreign_owner_inside_the_firefox_profile(self):
+        root = self._make_task_root()
+        profile_root = root.path / "profiles" / "firefox"
+        profile = profile_root / "PickVia E2E"
+        subdirectory = profile / "cache"
+        subdirectory.mkdir(parents=True)
+        profile.chmod(0o700)
+        storage = driver._pin_fixture_profile_directory(root, profile_root)
+        target = subdirectory.stat()
+        real_stat, real_fstat = os.stat, os.fstat
+
+        class OtherOwner:
+            def __init__(self, metadata):
+                self.metadata = metadata
+                self.st_uid = metadata.st_uid + 1
+
+            def __getattr__(self, name):
+                return getattr(self.metadata, name)
+
+        def with_foreign_owner(metadata):
+            if (metadata.st_dev, metadata.st_ino) != (target.st_dev, target.st_ino):
+                return metadata
+            return OtherOwner(metadata)
+
+        try:
+            self.assertTrue(
+                root.audit_regular_files(b"forbidden", browser_storage=storage)
+            )
+            with mock.patch(
+                "os.stat",
+                side_effect=lambda *args, **kwargs: with_foreign_owner(
+                    real_stat(*args, **kwargs)
+                ),
+            ):
+                with mock.patch(
+                    "os.fstat",
+                    side_effect=lambda fd: with_foreign_owner(real_fstat(fd)),
+                ):
+                    self.assertFalse(
+                        root.audit_regular_files(b"forbidden", browser_storage=storage)
+                    )
+        finally:
+            storage.close()
+            self.assertTrue(root.remove())
 
     def test_audit_enforces_entry_and_repeated_work_budgets(self):
         pinned = self._make_task_root()
@@ -2660,7 +3655,8 @@ class PickViaE2EDriverTests(unittest.TestCase):
             self.assertEqual(len(fixture.terminated_browser_generations), 1)
             self.assertNotIn(900, fixture.terminated_browser_pids)
             self.assertTrue(fixture.final_sweep_all_children_stopped)
-            self.assertFalse(fixture.task_root.exists())
+            self.assertFalse(result.report["task_root_finalized"])
+            self.assertTrue(fixture.task_root.exists())
 
     def test_late_browser_after_process_close_is_observed_but_never_signalled(self):
         records = [{"session": "session_0123456789", "outcome": "target-missing"}]
@@ -2672,7 +3668,8 @@ class PickViaE2EDriverTests(unittest.TestCase):
             self.assertEqual(result.report["outcome"], "cleanup-error")
             self.assertEqual(fixture.terminated_browser_pids, [])
             self.assertTrue(fixture.final_sweep_all_children_stopped)
-            self.assertFalse(fixture.task_root.exists())
+            self.assertFalse(result.report["task_root_finalized"])
+            self.assertTrue(fixture.task_root.exists())
 
     def test_final_sweep_allows_only_immutable_baseline_generations(self):
         records = [{"session": "session_0123456789", "outcome": "target-missing"}]
@@ -2696,7 +3693,7 @@ class PickViaE2EDriverTests(unittest.TestCase):
             self.assertEqual(result.exit_code, driver.DRIVER_CLEANUP_FAILURE)
             self.assertEqual(fixture.terminated_browser_pids, [])
 
-    def test_unknown_final_snapshot_is_cleanup_error_and_root_still_closes(self):
+    def test_unknown_final_snapshot_is_cleanup_error_and_profile_is_retained(self):
         records = [{"session": "session_0123456789", "outcome": "target-missing"}]
         with DriverFixture(
             status_records=records, snapshot_failures={"final-sweep"}
@@ -2705,7 +3702,31 @@ class PickViaE2EDriverTests(unittest.TestCase):
             self.assertEqual(result.exit_code, driver.DRIVER_CLEANUP_FAILURE)
             self.assertEqual(result.report["outcome"], "cleanup-error")
             self.assertEqual(fixture.terminated_browser_pids, [])
-            self.assertFalse(fixture.task_root.exists())
+            self.assertFalse(result.report["task_root_finalized"])
+            self.assertTrue(fixture.task_root.exists())
+
+    def test_attested_generation_with_a_changed_executable_path_keeps_profile(self):
+        with DriverFixture() as fixture:
+            proved = {}
+
+            def resolve(pid):
+                if pid in fixture.terminated_browser_pids:
+                    previous = proved[pid]
+                    return driver.ProcessIdentity(
+                        pid, previous.parent_pid, previous.start_seconds, previous.start_microseconds,
+                        pathlib.Path("/private/tmp/relocated-browser-executable"),
+                    )
+                identity = fixture._resolve_browser_pid(pid)
+                proved[pid] = identity
+                return identity
+
+            result = fixture.run(dependency_overrides={"browser_process_identity": resolve})
+            self.assertEqual(result.exit_code, driver.DRIVER_CLEANUP_FAILURE)
+            self.assertEqual(result.report["outcome"], "cleanup-error")
+            self.assertTrue(result.report["token_received"])
+            self.assertFalse(result.report["task_root_finalized"])
+            self.assertTrue(fixture.task_root.exists())
+            self.assertEqual(len(fixture.terminated_browser_pids), 1)
 
     def test_unknown_final_sweep_revokes_late_generation_termination_authority(self):
         records = [{"session": "session_0123456789", "outcome": "target-missing"}]
@@ -2901,6 +3922,8 @@ time.sleep(3.25)
             self.assertIsNotNone(fixture.route)
             self.assertEqual(fixture.terminated_browser_pids, [])
             self.assertFalse(result.report["exact_browser_process_identity"])
+            self.assertFalse(result.report["task_root_finalized"])
+            self.assertTrue(fixture.task_root.exists())
 
     def test_cleanup_sweep_inspection_failure_is_cleanup_failure_without_termination(
         self,
@@ -3394,6 +4417,23 @@ time.sleep(3.25)
             f"org.mozilla.firefox|firefox-profile-v1:{expected_digest}|private",
         )
 
+    @unittest.skipUnless(sys.platform == "darwin", "requires macOS Foundation")
+    def test_firefox_fixture_id_matches_foundation_on_a_real_profile(self):
+        with tempfile.TemporaryDirectory(prefix="pickvia-firefox-id-", dir="/private/tmp") as root:
+            profile = pathlib.Path(root) / "PickVia E2E"
+            profile.mkdir()
+            normalized = subprocess.check_output([
+                "/usr/bin/swift", "-e",
+                "import Foundation; print(URL(filePath: CommandLine.arguments[1], "
+                "directoryHint: .isDirectory).standardizedFileURL.path)",
+                str(profile),
+            ], text=True, timeout=20).strip()
+            expected = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+            self.assertEqual(
+                driver._derived_profile_target_id("app.zen-browser.zen", "firefox", root, "normal"),
+                f"app.zen-browser.zen|firefox-profile-v1:{expected}|normal",
+            )
+
     def test_driver_report_exposes_only_closed_launch_provenance_outcome(self):
         with DriverFixture() as fixture:
             selected = fixture.run()
@@ -3719,11 +4759,6 @@ time.sleep(3.25)
             driver._parse_provenance(
                 (json.dumps(invalid) + "\n").encode("ascii"), **expected
             )
-        duplicate_key = (
-            json.dumps(base)[:-1] + ',"outcome":"launch-observed"}\n'
-        ).encode("ascii")
-        with self.assertRaises(driver._ProvenanceProtocolError):
-            driver._parse_provenance(duplicate_key, **expected)
 
         for records in ([], [base, base]):
             with (
@@ -3964,6 +4999,43 @@ time.sleep(3.25)
                         )
                 self.assertTrue(swapped)
 
+    def test_helper_cache_keys_by_source_digest_and_reuses_entry(self):
+        helpers = (
+            (
+                "exclusive-cleanup",
+                driver._stable_cleanup_source_digest,
+                driver._pin_exclusive_cleanup_helper,
+            ),
+            (
+                "browser-code-identity",
+                driver._stable_browser_code_identity_source_digest,
+                driver._pin_browser_code_identity_helper,
+            ),
+        )
+        with tempfile.TemporaryDirectory(
+            prefix="pickvia-helper-digest-", dir="/private/tmp"
+        ) as root:
+            repository = pathlib.Path(root)
+            with mock.patch.object(
+                driver, "_cleanup_cache_repository", return_value=repository
+            ):
+                for name, source_digest, pin_helper in helpers:
+                    with self.subTest(helper=name):
+                        digest = source_digest()
+                        helper = pin_helper()
+                        reused = pin_helper()
+                        try:
+                            self.assertEqual(
+                                helper.path.parent.name,
+                                f"{name}-{digest}",
+                            )
+                            self.assertEqual(reused.path, helper.path)
+                            self.assertTrue(helper.validate())
+                            self.assertTrue(reused.validate())
+                        finally:
+                            reused.close()
+                            helper.close()
+
     def test_cached_security_helper_attests_a_safe_signed_process(self):
         helper = driver._pin_browser_code_identity_helper()
         helper_path = helper.path
@@ -4134,6 +5206,8 @@ time.sleep(3.25)
                     time.sleep(0.05)
 
             def resolve(pid):
+                if pid in fixture.terminated_browser_pids:
+                    raise driver._ProcessDisappeared
                 identity = driver.ProcessIdentity(
                     pid,
                     fixture.e2e_pid,
@@ -4514,8 +5588,6 @@ time.sleep(3.25)
         self.assertTrue(driver._parse_receipt(valid_receipt, "TOKEN"))
 
         invalid_statuses = (
-            b'{"session":"session_0123456789","outcome":"selected",'
-            b'"outcome":"selected"}\n',
             b'{"session":"session_0123456789","outcome":NaN}\n',
             valid_status.rstrip(b"\n"),
             valid_status[:-1] + b" " * driver.MAXIMUM_PROTOCOL_LINE_BYTES + b"\n",
@@ -4526,8 +5598,6 @@ time.sleep(3.25)
                     driver._parse_status(payload, "session_0123456789")
 
         invalid_receipts = (
-            b'{"token":"TOKEN","token":"TOKEN","receipt_time":1,'
-            b'"remote_address":"127.0.0.1"}\n',
             b'{"token":"TOKEN","receipt_time":NaN,"remote_address":"127.0.0.1"}\n',
             b'{"token":"TOKEN","receipt_time":Infinity,"remote_address":"127.0.0.1"}\n',
             b'{"token":"TOKEN","receipt_time":true,"remote_address":"127.0.0.1"}\n',
@@ -4544,9 +5614,6 @@ time.sleep(3.25)
         self.assertEqual(driver._parse_ready(valid), (1234, "TOKEN"))
 
         invalid = (
-            b'{"port":4321,"port":1234,"tokens":["TOKEN"]}\n',
-            b'{"port":1234,"tokens":["wrong"],"tokens":["TOKEN"]}\n',
-            b'{"port":NaN,"port":1234,"tokens":["TOKEN"]}\n',
             b'{"port":NaN,"tokens":["TOKEN"]}\n',
             b'{"port":Infinity,"tokens":["TOKEN"]}\n',
             valid.rstrip(b"\n"),

@@ -61,10 +61,11 @@ binary_contains() {
 install_build_contract() {
   local fixture="$1"
 
-  mkdir -p "$fixture/scripts/browser-e2e"
+  mkdir -p "$fixture/scripts/browser-e2e" "$fixture/Support"
   cp "$repo_root/scripts/build-e2e-app.sh" "$fixture/scripts/build-e2e-app.sh"
   cp "$repo_root/scripts/browser-e2e/build_e2e_bundle.py" \
     "$fixture/scripts/browser-e2e/build_e2e_bundle.py"
+  cp "$repo_root/Support/PickVia.entitlements" "$fixture/Support/PickVia.entitlements"
 }
 
 assert_symlinked_root_is_rejected_before_swift() {

@@ -316,6 +316,10 @@ class SmokeAppIdentityTests(unittest.TestCase):
         resources.mkdir()
         (resources / "PickVia.icns").write_bytes(b"icon")
         (resources / "PickViaMenuBarTemplate.png").write_bytes(b"menu")
+        metadata = resources / "Metadata.appintents"
+        metadata.mkdir()
+        (metadata / "extract.actionsdata").write_bytes(b'{"actions":{}}')
+        (metadata / "version.json").write_bytes(b'{}')
         signature = self.app / "Contents" / "_CodeSignature"
         signature.mkdir()
         (signature / "CodeResources").write_bytes(b"signature")

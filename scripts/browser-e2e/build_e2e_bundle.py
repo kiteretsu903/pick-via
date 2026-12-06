@@ -193,8 +193,9 @@ def copy_descriptor(source_fd, directory_fd, name, mode, expected_source):
 def read_source(path):
     descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
     try:
-        record, _ = stable_file_record(descriptor)
-        os.lseek(descriptor, 0, os.SEEK_SET)
+        before = os.fstat(descriptor)
+        if not stat.S_ISREG(before.st_mode):
+            raise BundleBuildError("bundle source is not regular")
         contents = bytearray()
         while True:
             chunk = os.read(descriptor, 65_536)
@@ -202,7 +203,7 @@ def read_source(path):
                 break
             contents.extend(chunk)
         after = os.fstat(descriptor)
-        if tuple(getattr(after, field) for field in STABLE_FIELDS) != record:
+        if any(getattr(before, field) != getattr(after, field) for field in STABLE_FIELDS):
             raise BundleBuildError("bundle source changed during read")
         return bytes(contents)
     finally:
@@ -259,7 +260,7 @@ def run_hook(repo_root, phase):
 
 
 def main(arguments):
-    if len(arguments) != 10:
+    if len(arguments) not in (10, 11):
         return 1
     repo_root = pathlib.Path(arguments[0])
     app_path = pathlib.Path(arguments[1])
@@ -271,10 +272,12 @@ def main(arguments):
     icon_path = pathlib.Path(arguments[7])
     menu_path = pathlib.Path(arguments[8])
     app_existed = arguments[9] == "true"
+    intents_source = pathlib.Path(arguments[10]) / "Metadata.appintents" if len(arguments) == 11 and arguments[10] else None
     contents_expected = os.fstat(contents_fd)
     app_expected = os.fstat(app_fd)
     source_expected = stable_file_record(scratch_fd)
     children = []
+    intent_child = None
     try:
         for name, phase in (
             ("MacOS", "before-macos-open"),
@@ -285,17 +288,24 @@ def main(arguments):
             descriptor, metadata = bind_child(contents_fd, name)
             children.append((name, descriptor, metadata))
         child_map = {name: descriptor for name, descriptor, _ in children}
+        resources = child_map["Resources"]
+        resource_names = {"PickVia.icns", "PickViaMenuBarTemplate.png"}
+        intent_names = {"extract.actionsdata", "version.json"}
+        intent_entry = "Metadata.appintents"
+        had_intents = intents_source is not None and intent_entry in os.listdir(resources)
         if app_existed:
             exact_entries(child_map["MacOS"], {"PickVia"})
-            exact_entries(
-                child_map["Resources"],
-                {"PickVia.icns", "PickViaMenuBarTemplate.png"},
-            )
+            exact_entries(resources, resource_names | ({intent_entry} if had_intents else set()))
             exact_entries(child_map["_CodeSignature"], {"CodeResources"})
             validate_single_link_file(child_map["_CodeSignature"], "CodeResources")
         else:
             for _, descriptor, _ in children:
                 exact_entries(descriptor, set())
+        if intents_source is not None:
+            if not had_intents:
+                os.mkdir(intent_entry, dir_fd=resources)
+            intent_child = bind_child(resources, intent_entry)
+            exact_entries(intent_child[0], intent_names if had_intents else set())
         run_hook(repo_root, "before-scratch-copy")
         if stable_file_record(scratch_fd) != source_expected:
             raise BundleBuildError("pinned scratch executable changed")
@@ -320,6 +330,12 @@ def main(arguments):
             plistlib.dumps(values, fmt=plistlib.FMT_XML, sort_keys=True),
             0o644,
         )
+        if intent_child is not None:
+            intent_fd, metadata = intent_child
+            validate_child(resources, intent_entry, intent_fd, metadata)
+            for filename in sorted(intent_names):
+                write_bytes(intent_fd, filename, read_source(intents_source / filename), 0o644)
+            validate_child(resources, intent_entry, intent_fd, metadata)
         write_bytes(child_map["Resources"], "PickVia.icns", read_source(icon_path), 0o644)
         write_bytes(
             child_map["Resources"],
@@ -339,7 +355,8 @@ def main(arguments):
             validate_child(contents_fd, name, descriptor, metadata)
         os.fchdir(app_fd)
         completed = subprocess.run(
-            ["/usr/bin/codesign", "--force", "--deep", "--sign", "-", "."],
+            ["/usr/bin/codesign", "--force", "--entitlements",
+             os.fspath(repo_root / "Support/PickVia.entitlements"), "--sign", "-", "."],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -356,10 +373,13 @@ def main(arguments):
             raise BundleBuildError("bundle signing failed")
         exact_entries(contents_fd, {"Info.plist", "MacOS", "Resources", "_CodeSignature"})
         exact_entries(child_map["MacOS"], {"PickVia"})
-        exact_entries(
-            child_map["Resources"],
-            {"PickVia.icns", "PickViaMenuBarTemplate.png"},
-        )
+        exact_entries(resources, resource_names | ({intent_entry} if intent_child is not None else set()))
+        if intent_child is not None:
+            intent_fd, metadata = intent_child
+            validate_child(resources, intent_entry, intent_fd, metadata)
+            exact_entries(intent_fd, intent_names)
+            for filename in intent_names:
+                validate_single_link_file(intent_fd, filename)
         exact_entries(child_map["_CodeSignature"], {"CodeResources"})
         validate_single_link_file(child_map["_CodeSignature"], "CodeResources")
         for name, descriptor, metadata in children:
@@ -368,6 +388,8 @@ def main(arguments):
     except (BundleBuildError, OSError, plistlib.InvalidFileException, subprocess.TimeoutExpired):
         return 1
     finally:
+        if intent_child is not None:
+            os.close(intent_child[0])
         for _, descriptor, _ in reversed(children):
             os.close(descriptor)
 

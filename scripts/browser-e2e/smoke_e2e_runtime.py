@@ -177,9 +177,11 @@ class PinnedApplication:
         },
         "Contents/MacOS": {"PickVia": "file"},
         "Contents/Resources": {
+            "Metadata.appintents": "directory",
             "PickVia.icns": "file",
             "PickViaMenuBarTemplate.png": "file",
         },
+        "Contents/Resources/Metadata.appintents": {"extract.actionsdata": "file", "version.json": "file"},
         "Contents/_CodeSignature": {"CodeResources": "file"},
     }
     maximum_bundle_bytes = 64 * 1_024 * 1_024
@@ -535,6 +537,8 @@ class ExactProcess:
         *,
         environment,
         stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         identity_resolver=driver._darwin_process_identity,
         identity_timeout=0.5,
         expected_executable=None,
@@ -545,8 +549,8 @@ class ExactProcess:
         process = subprocess.Popen(
             [os.fspath(argument) for argument in arguments],
             stdin=stdin,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=stdout,
+            stderr=stderr,
             env=dict(environment),
             close_fds=True,
             start_new_session=True,
