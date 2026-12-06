@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+from contextlib import ExitStack, closing
 import ctypes
 import dataclasses
 import errno
@@ -16,7 +17,9 @@ import re
 import secrets
 import selectors
 import signal
+import sqlite3
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -61,6 +64,8 @@ MAXIMUM_AUDIT_ENTRIES = 4_096
 MAXIMUM_AUDIT_PASSES = 3
 MAXIMUM_AUDIT_SECONDS = 2.0
 MAXIMUM_AUDIT_WORK_BYTES = MAXIMUM_AUDIT_FILE_BYTES * MAXIMUM_AUDIT_PASSES
+# Cold Chromium allocates several GPU cache files before the first synthetic page.
+MAXIMUM_CHROMIUM_COPY_TREE_BYTES = 64 * 1_024 * 1_024
 MAXIMUM_AUDIT_WORK_ENTRIES = MAXIMUM_AUDIT_ENTRIES * MAXIMUM_AUDIT_PASSES * 4
 EXCLUSIVE_CLEANUP_TIMEOUT_SECONDS = 2.0
 EXCLUSIVE_CLEANUP_COMPILE_TIMEOUT_SECONDS = 10.0
@@ -94,6 +99,18 @@ _CLOSED_OUTCOMES = frozenset(
 _PROVENANCE_OUTCOMES = frozenset({"launch-observed", "launch-unproven", "launch-error"})
 _PROVENANCE_MECHANISMS = frozenset({"process", "workspace", "duckduckgo"})
 _PROFILE_STRATEGIES = frozenset({"chromium", "firefox"})
+_FIREFOX_PROFILE_BUNDLES = {
+    "org.mozilla.firefox": "Firefox",
+    "org.mozilla.firefoxdeveloperedition": "Firefox Developer Edition",
+}
+_ZEN_BUNDLE = "app.zen-browser.zen"
+_CHROMIUM_COPY_ROOT_PREFIX = "pickvia-e2e-browser-copy-"
+_CHROMIUM_COPY_BUNDLES = {
+    "com.google.Chrome": ("Google Chrome.app", "EQHXZ8M8AV"),
+    "com.brave.Browser": ("Brave Browser.app", "KL8N8XSYF4"),
+}
+_CHROMIUM_RUN_MARKERS = ("RunningChromeVersion", "SingletonSocket", "SingletonCookie", "SingletonLock")
+_CHROMIUM_DATABASE_FILES = frozenset({"ukm_db", "ukm_db-wal"})
 _DEFERRED_SIGNALS = frozenset({signal.SIGINT, signal.SIGTERM, signal.SIGHUP})
 _SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 
@@ -297,6 +314,8 @@ class _CleanupHandoffPublisher:
                 "baseline-empty",
                 "child-owned",
                 "browser-owned",
+                "profile-started",
+                "profile-settled",
                 "cleanup-progress",
                 "finalized",
             }
@@ -488,6 +507,36 @@ def _raise_identity_query_failure(pid):
     raise _IdentityInspectionError
 
 
+def process_invocation(pid):
+    # XNU returns argc, the executable path, alignment padding, then NUL-delimited argv and environment.
+    sysctl = ctypes.CDLL(None, use_errno=True).sysctl
+    sysctl.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p,
+                       ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
+    mib = (ctypes.c_int * 3)(1, 49, pid)  # CTL_KERN, KERN_PROCARGS2
+    size = ctypes.c_size_t()
+    if sysctl(mib, len(mib), None, ctypes.byref(size), None, 0) != 0 or not size.value:
+        raise OSError("Could not size the process argument vector.")
+    buffer = ctypes.create_string_buffer(size.value)
+    if sysctl(mib, len(mib), buffer, ctypes.byref(size), None, 0) != 0:
+        raise OSError("Could not read the process argument vector.")
+    argc, = struct.unpack_from("=i", buffer)
+    _, terminator, payload = buffer.raw[struct.calcsize("=i"):size.value].partition(b"\0")
+    arguments = payload.lstrip(b"\0").split(b"\0", argc)
+    if not terminator or argc < 1 or len(arguments) != argc + 1:
+        raise ValueError("Invalid process argument vector.")
+    environment = {}
+    for entry in arguments[argc].split(b"\0"):
+        if not entry:
+            break
+        key, separator, value = entry.partition(b"=")
+        if separator:
+            name = os.fsdecode(key)
+            if name in environment:
+                raise ValueError("Invalid duplicate process environment entry.")
+            environment[name] = os.fsdecode(value)
+    return [os.fsdecode(value) for value in arguments[:argc]], environment
+
+
 def _darwin_process_identity(pid, library=None):
     try:
         library = library or _load_libproc()
@@ -673,6 +722,16 @@ class _DirectoryIdentity:
 
 
 @dataclasses.dataclass(frozen=True)
+class _PinnedProfileDirectory:
+    relative_path: tuple[str, ...]
+    identity: _DirectoryIdentity
+    descriptor: int
+
+    def close(self):
+        os.close(self.descriptor)
+
+
+@dataclasses.dataclass(frozen=True)
 class _EntryIdentity:
     device: int
     inode: int
@@ -779,8 +838,8 @@ class _PinnedTaskRoot:
             name,
             os.O_RDWR
             | os.O_NONBLOCK
-            | getattr(os, "O_CLOEXEC", 0)
-            | getattr(os, "O_NOFOLLOW", 0),
+            | os.O_CLOEXEC
+            | os.O_NOFOLLOW,
             dir_fd=self.descriptor,
         )
         try:
@@ -796,11 +855,11 @@ class _PinnedTaskRoot:
             os.close(descriptor)
             raise
 
-    def write_regular_file(self, name, contents):
+    def write_regular_file(self, name, contents, *, maximum_bytes=MAXIMUM_PROTOCOL_LINE_BYTES):
         path = self.child_path(name)
         if (
             not isinstance(contents, bytes)
-            or len(contents) > MAXIMUM_PROTOCOL_LINE_BYTES
+            or len(contents) > maximum_bytes
         ):
             raise ValueError("invalid task-root file contents")
         descriptor = os.open(
@@ -808,8 +867,8 @@ class _PinnedTaskRoot:
             os.O_WRONLY
             | os.O_CREAT
             | os.O_EXCL
-            | getattr(os, "O_CLOEXEC", 0)
-            | getattr(os, "O_NOFOLLOW", 0),
+            | os.O_CLOEXEC
+            | os.O_NOFOLLOW,
             0o600,
             dir_fd=self.descriptor,
         )
@@ -842,20 +901,36 @@ class _PinnedTaskRoot:
             and metadata.st_nlink == 1
         )
 
-    def audit_regular_files(self, forbidden):
+    def audit_regular_files(self, forbidden, *, browser_storage=None, browser_data=None,
+                            chromium_database=None, chromium_markers=None):
         try:
             self.require_current()
-            budget = _AuditBudget(time.monotonic() + MAXIMUM_AUDIT_SECONDS)
+            if chromium_database is not None and (browser_data is None
+                    or chromium_database.relative_path != (*browser_data.relative_path, "segmentation_platform")):
+                return False
+            budget = _AuditBudget(
+                time.monotonic() + MAXIMUM_AUDIT_SECONDS,
+                chromium_copy=chromium_markers is not None,
+            )
             previous = None
             for _ in range(MAXIMUM_AUDIT_PASSES):
+                audit_pass = _AuditPass()
                 current = _audit_regular_files_at(
                     self.descriptor,
                     forbidden,
                     self.identity.device,
                     budget,
-                    _AuditPass(),
+                    audit_pass,
+                    browser_storage=browser_storage,
+                    browser_data=browser_data,
+                    chromium_database=chromium_database,
+                    chromium_markers=chromium_markers,
                 )
                 if current is None or current is False:
+                    return False
+                if browser_storage is not None and not audit_pass.found_browser_storage:
+                    return False
+                if browser_data is not None and not audit_pass.found_browser_data:
                     return False
                 if previous == current:
                     return True
@@ -961,7 +1036,6 @@ class _PinnedCleanupHelper:
                 and pathlib.Path(os.path.realpath(self.path.parent)) == self.path.parent
                 and stat.S_ISREG(executable_metadata.st_mode)
                 and stat.S_IMODE(executable_metadata.st_mode) == 0o700
-                and executable_metadata.st_nlink == 1
                 and executable_metadata.st_uid == os.getuid()
                 and _DeletionIdentity.from_stat(executable_metadata)
                 == self.executable_identity
@@ -995,7 +1069,8 @@ def _exclusive_cleanup_environment(cache_path):
 
 def _exclusive_cleanup_identity_arguments(metadata):
     return [
-        str(metadata.st_dev),
+        # The helper parses uintmax_t, then checks the round trip through Darwin's signed dev_t.
+        str(ctypes.c_uint64(metadata.st_dev).value),
         str(metadata.st_ino),
         str(metadata.st_uid),
         str(metadata.st_mode),
@@ -1003,58 +1078,49 @@ def _exclusive_cleanup_identity_arguments(metadata):
 
 
 def _hash_pinned_regular_file(descriptor, maximum_bytes):
-    before = os.fstat(descriptor)
+    metadata = os.fstat(descriptor)
     if (
-        not stat.S_ISREG(before.st_mode)
-        or before.st_size < 1
-        or before.st_size > maximum_bytes
+        not stat.S_ISREG(metadata.st_mode)
+        or metadata.st_size < 1
+        or metadata.st_size > maximum_bytes
     ):
         raise OSError("pinned regular file is invalid")
     os.lseek(descriptor, 0, os.SEEK_SET)
     digest = hashlib.sha256()
     bytes_read = 0
-    while bytes_read < before.st_size:
-        chunk = os.read(descriptor, min(65_536, before.st_size - bytes_read))
+    while bytes_read < metadata.st_size:
+        chunk = os.read(descriptor, min(65_536, metadata.st_size - bytes_read))
         if not chunk:
             break
         bytes_read += len(chunk)
         digest.update(chunk)
-    after = os.fstat(descriptor)
     os.lseek(descriptor, 0, os.SEEK_SET)
-    if bytes_read != before.st_size or _EntryIdentity.from_stat(
-        before
-    ) != _EntryIdentity.from_stat(after):
-        raise OSError("pinned regular file changed during hash")
-    return digest.hexdigest(), after
+    if bytes_read != metadata.st_size:
+        raise OSError("pinned regular file truncated during read")
+    return digest.hexdigest(), metadata
 
 
 def _stable_source_digest(source, maximum_bytes):
     descriptor = os.open(
         source,
-        os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+        os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
     )
     try:
-        before = os.fstat(descriptor)
+        metadata = os.fstat(descriptor)
         if (
-            not stat.S_ISREG(before.st_mode)
-            or before.st_size < 1
-            or before.st_size > maximum_bytes
+            not stat.S_ISREG(metadata.st_mode)
+            or metadata.st_size < 1
+            or metadata.st_size > maximum_bytes
         ):
             raise OSError("exclusive cleanup source is invalid")
         contents = bytearray()
-        while len(contents) < before.st_size:
-            chunk = os.read(descriptor, min(65_536, before.st_size - len(contents)))
+        while len(contents) < metadata.st_size:
+            chunk = os.read(descriptor, min(65_536, metadata.st_size - len(contents)))
             if not chunk:
                 break
             contents.extend(chunk)
-        after = os.fstat(descriptor)
-        named = source.lstat()
-        if (
-            len(contents) != before.st_size
-            or _EntryIdentity.from_stat(before) != _EntryIdentity.from_stat(after)
-            or _EntryIdentity.from_stat(after) != _EntryIdentity.from_stat(named)
-        ):
-            raise OSError("exclusive cleanup source changed during read")
+        if len(contents) != metadata.st_size:
+            raise OSError("exclusive cleanup source truncated during read")
         return hashlib.sha256(contents).hexdigest()
     finally:
         os.close(descriptor)
@@ -1082,9 +1148,9 @@ def _open_owned_cache_directory():
     repository_descriptor = os.open(
         repository,
         os.O_RDONLY
-        | getattr(os, "O_DIRECTORY", 0)
-        | getattr(os, "O_NOFOLLOW", 0)
-        | getattr(os, "O_CLOEXEC", 0),
+        | os.O_DIRECTORY
+        | os.O_NOFOLLOW
+        | os.O_CLOEXEC,
     )
     build_descriptor = -1
     cache_descriptor = -1
@@ -1099,9 +1165,9 @@ def _open_owned_cache_directory():
         build_descriptor = os.open(
             ".build-e2e",
             os.O_RDONLY
-            | getattr(os, "O_DIRECTORY", 0)
-            | getattr(os, "O_NOFOLLOW", 0)
-            | getattr(os, "O_CLOEXEC", 0),
+            | os.O_DIRECTORY
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
             dir_fd=repository_descriptor,
         )
         build_metadata = os.fstat(build_descriptor)
@@ -1119,9 +1185,9 @@ def _open_owned_cache_directory():
         cache_descriptor = os.open(
             "browser-e2e-tools",
             os.O_RDONLY
-            | getattr(os, "O_DIRECTORY", 0)
-            | getattr(os, "O_NOFOLLOW", 0)
-            | getattr(os, "O_CLOEXEC", 0),
+            | os.O_DIRECTORY
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
             dir_fd=build_descriptor,
         )
         cache_metadata = os.fstat(cache_descriptor)
@@ -1145,76 +1211,10 @@ def _open_owned_cache_directory():
                 os.close(descriptor)
 
 
-def _read_cleanup_record(directory_descriptor, source_digest):
-    descriptor = os.open(
-        "record.json",
-        os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
-        dir_fd=directory_descriptor,
-    )
-    try:
-        metadata = os.fstat(descriptor)
-        named = os.stat(
-            "record.json", dir_fd=directory_descriptor, follow_symlinks=False
-        )
-        if (
-            not stat.S_ISREG(metadata.st_mode)
-            or metadata.st_size < 1
-            or metadata.st_size > MAXIMUM_CLEANUP_RECORD_BYTES
-            or metadata.st_uid != os.getuid()
-            or metadata.st_nlink != 1
-            or _DeletionIdentity.from_stat(metadata)
-            != _DeletionIdentity.from_stat(named)
-        ):
-            raise OSError("cleanup cache record is invalid")
-        payload = bytearray()
-        while len(payload) < metadata.st_size:
-            chunk = os.read(descriptor, metadata.st_size - len(payload))
-            if not chunk:
-                break
-            payload.extend(chunk)
-        after = os.fstat(descriptor)
-        if len(payload) != metadata.st_size or _EntryIdentity.from_stat(
-            metadata
-        ) != _EntryIdentity.from_stat(after):
-            raise OSError("cleanup cache record changed during read")
-        record = json.loads(payload)
-        expected_keys = {
-            "schema",
-            "source_sha256",
-            "executable_sha256",
-            "device",
-            "inode",
-            "owner",
-            "mode",
-            "size",
-        }
-        if (
-            not isinstance(record, dict)
-            or set(record) != expected_keys
-            or record["schema"] != 1
-            or record["source_sha256"] != source_digest
-            or not isinstance(record["executable_sha256"], str)
-            or len(record["executable_sha256"]) != 64
-            or any(
-                not isinstance(record[key], int)
-                for key in ("device", "inode", "owner", "mode", "size")
-            )
-        ):
-            raise OSError("cleanup cache record contents are invalid")
-        return record
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise OSError("cleanup cache record could not be decoded") from error
-    finally:
-        os.close(descriptor)
-
-
-def _pin_cleanup_helper(cache_path, cache_descriptor, record_name, source_digest):
+def _pin_cleanup_helper(cache_path, cache_descriptor, record_name):
     record_descriptor = os.open(
         record_name,
-        os.O_RDONLY
-        | getattr(os, "O_DIRECTORY", 0)
-        | getattr(os, "O_NOFOLLOW", 0)
-        | getattr(os, "O_CLOEXEC", 0),
+        os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
         dir_fd=cache_descriptor,
     )
     executable_descriptor = -1
@@ -1235,35 +1235,25 @@ def _pin_cleanup_helper(cache_path, cache_descriptor, record_name, source_digest
             != _DirectoryIdentity.from_stat(named_record)
         ):
             raise OSError("cached cleanup record directory is invalid")
-        record = _read_cleanup_record(record_descriptor, source_digest)
         executable_descriptor = os.open(
             "helper",
-            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
             dir_fd=record_descriptor,
         )
         executable_metadata = os.fstat(executable_descriptor)
         named_executable = os.stat(
             "helper", dir_fd=record_descriptor, follow_symlinks=False
         )
-        expected_identity = _DeletionIdentity(
-            device=record["device"],
-            inode=record["inode"],
-            owner=record["owner"],
-            mode=record["mode"],
-            size=record["size"],
-        )
         digest, stable_metadata = _hash_pinned_regular_file(
             executable_descriptor, MAXIMUM_CLEANUP_HELPER_BYTES
         )
+        expected_identity = _DeletionIdentity.from_stat(stable_metadata)
         if (
             executable_metadata.st_uid != os.getuid()
             or executable_metadata.st_dev != record_metadata.st_dev
             or stat.S_IMODE(executable_metadata.st_mode) != 0o700
-            or executable_metadata.st_nlink != 1
             or _DeletionIdentity.from_stat(executable_metadata) != expected_identity
-            or _DeletionIdentity.from_stat(stable_metadata) != expected_identity
             or _DeletionIdentity.from_stat(named_executable) != expected_identity
-            or digest != record["executable_sha256"]
         ):
             raise OSError("cached cleanup helper provenance is invalid")
         pinned = _PinnedCleanupHelper(
@@ -1272,7 +1262,7 @@ def _pin_cleanup_helper(cache_path, cache_descriptor, record_name, source_digest
             executable_descriptor,
             _DirectoryIdentity.from_stat(record_metadata),
             expected_identity,
-            record["executable_sha256"],
+            digest,
         )
         record_descriptor = -1
         executable_descriptor = -1
@@ -1369,9 +1359,9 @@ def _publish_cached_helper(
     staging_descriptor = os.open(
         staging_name,
         os.O_RDONLY
-        | getattr(os, "O_DIRECTORY", 0)
-        | getattr(os, "O_NOFOLLOW", 0)
-        | getattr(os, "O_CLOEXEC", 0),
+        | os.O_DIRECTORY
+        | os.O_NOFOLLOW
+        | os.O_CLOEXEC,
         dir_fd=cache_descriptor,
     )
     staging_identity = _DirectoryIdentity.from_stat(os.fstat(staging_descriptor))
@@ -1401,13 +1391,13 @@ def _publish_cached_helper(
             raise OSError("cached helper compilation failed")
         helper_descriptor = os.open(
             "helper",
-            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
             dir_fd=staging_descriptor,
         )
         try:
             os.fchmod(helper_descriptor, 0o700)
             os.fsync(helper_descriptor)
-            executable_digest, helper_metadata = _hash_pinned_regular_file(
+            _, helper_metadata = _hash_pinned_regular_file(
                 helper_descriptor, MAXIMUM_CLEANUP_HELPER_BYTES
             )
             named_helper = os.stat(
@@ -1415,41 +1405,13 @@ def _publish_cached_helper(
             )
             helper_identity = _DeletionIdentity.from_stat(helper_metadata)
             if (
-                helper_metadata.st_nlink != 1
-                or helper_metadata.st_uid != os.getuid()
+                helper_metadata.st_uid != os.getuid()
                 or helper_identity != _DeletionIdentity.from_stat(named_helper)
             ):
                 raise OSError("compiled cached helper identity is invalid")
             entries["helper"] = helper_identity
         finally:
             os.close(helper_descriptor)
-        record = {
-            "schema": 1,
-            "source_sha256": source_digest,
-            "executable_sha256": executable_digest,
-            "device": helper_metadata.st_dev,
-            "inode": helper_metadata.st_ino,
-            "owner": helper_metadata.st_uid,
-            "mode": helper_metadata.st_mode,
-            "size": helper_metadata.st_size,
-        }
-        record_contents = json.dumps(
-            record, sort_keys=True, separators=(",", ":")
-        ).encode("ascii")
-        record_descriptor = os.open(
-            "record.json",
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0),
-            0o600,
-            dir_fd=staging_descriptor,
-        )
-        try:
-            _write_all(record_descriptor, record_contents)
-            os.fsync(record_descriptor)
-            entries["record.json"] = _DeletionIdentity.from_stat(
-                os.fstat(record_descriptor)
-            )
-        finally:
-            os.close(record_descriptor)
         os.fsync(staging_descriptor)
         try:
             _rename_at_exclusive(cache_descriptor, staging_name, record_name)
@@ -1505,8 +1467,8 @@ def _publish_browser_code_identity_helper(
 def _pin_exclusive_cleanup_helper():
     source_digest = _stable_cleanup_source_digest()
     cache_path, cache_descriptor = _open_owned_cache_directory()
-    record_name = f"exclusive-cleanup-record-{source_digest}"
     try:
+        record_name = f"exclusive-cleanup-{source_digest}"
         try:
             os.stat(record_name, dir_fd=cache_descriptor, follow_symlinks=False)
         except FileNotFoundError:
@@ -1515,7 +1477,7 @@ def _pin_exclusive_cleanup_helper():
             )
         descriptor = cache_descriptor
         cache_descriptor = -1
-        return _pin_cleanup_helper(cache_path, descriptor, record_name, source_digest)
+        return _pin_cleanup_helper(cache_path, descriptor, record_name)
     finally:
         if cache_descriptor >= 0:
             os.close(cache_descriptor)
@@ -1524,8 +1486,8 @@ def _pin_exclusive_cleanup_helper():
 def _pin_browser_code_identity_helper():
     source_digest = _stable_browser_code_identity_source_digest()
     cache_path, cache_descriptor = _open_owned_cache_directory()
-    record_name = f"browser-code-identity-record-{source_digest}"
     try:
+        record_name = f"browser-code-identity-{source_digest}"
         try:
             os.stat(record_name, dir_fd=cache_descriptor, follow_symlinks=False)
         except FileNotFoundError:
@@ -1534,7 +1496,7 @@ def _pin_browser_code_identity_helper():
             )
         descriptor = cache_descriptor
         cache_descriptor = -1
-        return _pin_cleanup_helper(cache_path, descriptor, record_name, source_digest)
+        return _pin_cleanup_helper(cache_path, descriptor, record_name)
     finally:
         if cache_descriptor >= 0:
             os.close(cache_descriptor)
@@ -1791,9 +1753,9 @@ def _remove_directory_contents_at(descriptor, root_device):
                 child = os.open(
                     name,
                     os.O_RDONLY
-                    | getattr(os, "O_DIRECTORY", 0)
-                    | getattr(os, "O_NOFOLLOW", 0)
-                    | getattr(os, "O_CLOEXEC", 0),
+                    | os.O_DIRECTORY
+                    | os.O_NOFOLLOW
+                    | os.O_CLOEXEC,
                     dir_fd=descriptor,
                 )
                 try:
@@ -1860,7 +1822,7 @@ def _stable_static_identity(path, *, capture=False):
     named_before = path.lstat()
     descriptor = os.open(
         path,
-        os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0),
+        os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW,
     )
     try:
         before = os.fstat(descriptor)
@@ -1969,6 +1931,8 @@ class DriverDependencies:
     termination_observer: Callable[[str, int], None] = _ignore
     route_observer: Callable[[str], None] = _ignore
     before_cleanup: Callable[[pathlib.Path], None] = _ignore
+    chromium_history_observer: Callable[[tuple], None] = _ignore
+    gecko_history_observer: Callable[[tuple[int, ...]], None] = _ignore
     process_identity_checker: Callable[[subprocess.Popen, pathlib.Path], bool] = (
         _exact_process_identity
     )
@@ -1978,6 +1942,7 @@ class DriverDependencies:
     browser_process_identity: Callable[[int], ProcessIdentity] = (
         lambda pid: _darwin_process_identity(pid)
     )
+    browser_process_invocation: Callable[[int], tuple] = lambda pid: process_invocation(pid)
     browser_binding_checker: Callable[[pathlib.Path, pathlib.Path, str], None] = (
         lambda application,
         executable,
@@ -2362,6 +2327,17 @@ class _OwnedProcesses:
         except (OSError, ProcessLookupError):
             return False
 
+    def retire_completed_application(self, process):
+        if self._child(process).kind != "e2e-app":
+            return False
+        try:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=1.0)
+        except (OSError, subprocess.TimeoutExpired):
+            return process.poll() is not None
+        return True
+
     def close(self):
         if self._closed:
             return True
@@ -2434,11 +2410,16 @@ class _OwnedProcesses:
         except (OSError, ValueError):
             return
 
-    def violates_privacy(self, forbidden):
+    def violates_privacy(self, forbidden, *, token=None):
         for child in self._children:
-            for capture in child.captures.values():
+            for channel, capture in child.captures.items():
                 contents, overflow = capture.snapshot()
                 if overflow or forbidden in contents:
+                    return True
+                if token is not None and token in contents and (
+                    child.kind != "receiver" or channel != "stdout"
+                    or not _receiver_stdout_has_only_protocol_tokens(contents, token)
+                ):
                     return True
         return False
 
@@ -2614,6 +2595,15 @@ def _validated_config(config, browser_binding_checker, browser_static_identity_c
     e2e_app = pathlib.Path(config.e2e_app)
     browser_app = pathlib.Path(config.browser_app)
     browser_executable = pathlib.Path(config.expected_browser_executable)
+    if _is_disposable_chromium_copy(browser_app) and not (
+        config.state == "cold"
+        and (config.capability, config.mode) == ("profile-private", "private")
+        and config.profile_strategy == "chromium"
+        and config.create_profile
+        and config.derive_profile_target
+        and _CHROMIUM_COPY_BUNDLES.get(config.bundle_identifier, (None,))[0] == browser_app.name
+    ):
+        return None
     if not _physical_app(e2e_app):
         return None
     e2e_executable = e2e_app / "Contents" / "MacOS" / "PickVia"
@@ -2631,6 +2621,186 @@ def _validated_config(config, browser_binding_checker, browser_static_identity_c
         config.browser_app_identity,
     )
     return timeout, e2e_app, e2e_executable, browser_executable
+
+
+def _is_disposable_chromium_copy(browser_app):
+    return (
+        browser_app.parent.parent == pathlib.Path("/private/tmp")
+        and browser_app.parent.name.startswith(_CHROMIUM_COPY_ROOT_PREFIX)
+    )
+
+
+def _chromium_copy_command_is_running(executable):
+    # macOS can report a code-signing cache path through proc_pidpath while
+    # ps still names the exact executable the fixture requested.
+    physical = os.fspath(executable)
+    expected = {physical, physical.removeprefix("/private")}
+    try:
+        listing = subprocess.run(
+            ["/bin/ps", "-ww", "-U", str(os.getuid()), "-o", "comm="],
+            check=True, capture_output=True, text=True, timeout=5,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise _IdentityInspectionError from error
+    return any(line.strip() in expected for line in listing.splitlines())
+
+
+def _validate_chromium_copy(application, bundle):
+    parent = application.parent
+    requirement = (
+        f'anchor apple generic and identifier "{bundle}" '
+        f'and certificate leaf[subject.OU] = {_CHROMIUM_COPY_BUNDLES[bundle][1]}'
+    )
+    try:
+        def private_location():
+            metadata = parent.lstat()
+            app = application.lstat()
+            if (
+                parent.resolve(strict=True) != parent
+                or not stat.S_ISDIR(metadata.st_mode)
+                or stat.S_IMODE(metadata.st_mode) != 0o700
+                or metadata.st_uid != os.getuid()
+                or application.resolve(strict=True) != application
+                or not stat.S_ISDIR(app.st_mode)
+                or app.st_uid != os.getuid()
+            ):
+                raise _IdentityError
+            return _DirectoryIdentity.from_stat(metadata), _DirectoryIdentity.from_stat(app)
+
+        def required(command, timeout):
+            subprocess.run(
+                command, check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, timeout=timeout,
+            )
+
+        identity = private_location()
+        required(["/usr/bin/codesign", "--verify", "--deep", "--strict", "-R=" + requirement, application], 15)
+        required(["/usr/bin/swift", "-e", """
+import Foundation
+import CoreFoundation
+let domain = CommandLine.arguments[1] as CFString
+guard CFPreferencesAppSynchronize(domain),
+  !CFPreferencesAppValueIsForced("UserDataDir" as CFString, domain) else { exit(1) }
+""", bundle], 20)
+        if private_location() != identity:
+            raise _IdentityError
+    except (OSError, subprocess.SubprocessError) as error:
+        raise _IdentityError from error
+
+
+def _prepare_cold_chromium_profile(task_root, root):
+    name = "PickVia E2E"
+    task_root.require_current()
+    if root.parent != task_root.path / "profiles":
+        raise _IdentityError
+    with ExitStack() as stack:
+        directories = []
+
+        def open_directory(parent, child, *, create=False):
+            if create:
+                os.mkdir(child, mode=0o700, dir_fd=parent)
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+            descriptor = os.open(child, flags, dir_fd=parent)
+            stack.callback(os.close, descriptor)
+            identity = _DirectoryIdentity.from_stat(os.fstat(descriptor))
+            if (identity.owner != task_root.identity.owner or identity.device != task_root.identity.device
+                    or identity.mode != 0o700):
+                raise _IdentityError
+            directories.append((parent, child, identity))
+            return descriptor
+
+        def require_current():
+            task_root.require_current()
+            for parent, child, identity in directories:
+                metadata = os.stat(child, dir_fd=parent, follow_symlinks=False)
+                if not stat.S_ISDIR(metadata.st_mode) or _DirectoryIdentity.from_stat(metadata) != identity:
+                    raise _IdentityError
+
+        parent = open_directory(task_root.descriptor, "profiles")
+        require_current()
+        data = open_directory(parent, root.name, create=True)
+        require_current()
+        profile = open_directory(data, name, create=True)
+        entries = (
+            (data, "Local State", {"profile": {"last_used": name, "info_cache": {name: {"name": name}}}}),
+            (profile, "Preferences", {"profile": {"name": name}, "browser": {"check_default_browser": False}}),
+            (data, "First Run", None),
+        )
+        for directory, filename, contents in entries:
+            require_current()
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+            with os.fdopen(os.open(filename, flags, 0o600, dir_fd=directory), "w", encoding="utf-8") as file:
+                if contents is not None:
+                    json.dump(contents, file)
+        require_current()
+
+
+def _verify_chromium_receiver(dependencies, identity, profile_root, directory, route, *,
+                              private, selected=None, observed_routes=None):
+    expected = [
+        f"--user-data-dir={profile_root}", "--profile-directory=PickVia E2E",
+    ]
+    if private:
+        expected.append("--incognito")
+    expected.append(route.decode("ascii"))
+
+    def bound_root_is_current():
+        return (
+            profile_root.resolve(strict=True) == profile_root
+            and _DirectoryIdentity.from_stat(profile_root.lstat()) == directory.identity
+            and _DirectoryIdentity.from_stat(os.fstat(directory.descriptor)) == directory.identity
+            and (selected is None or (
+                selected.relative_path == (*directory.relative_path, "PickVia E2E")
+                and _DirectoryIdentity.from_stat(os.stat(
+                    "PickVia E2E", dir_fd=directory.descriptor, follow_symlinks=False
+                )) == selected.identity
+                and _DirectoryIdentity.from_stat(os.fstat(selected.descriptor)) == selected.identity
+            ))
+        )
+
+    try:
+        if not bound_root_is_current():
+            raise _IdentityError
+        before = dependencies.browser_process_identity(identity.pid)
+        arguments, _ = dependencies.browser_process_invocation(identity.pid)
+        markers = _chromium_run_markers(directory, observed_routes if observed_routes is not None else (route,))
+        lock = markers.get((*directory.relative_path, "SingletonLock"))
+        after = dependencies.browser_process_identity(identity.pid)
+        if (
+            not bound_root_is_current()
+            or before.generation_key != identity.generation_key
+            or after.generation_key != identity.generation_key
+            or not arguments
+            or pathlib.Path(arguments[0]).resolve() != identity.executable
+            or arguments[1:] != expected
+            or lock is None
+            or not lock[1].endswith(f"-{identity.pid}")
+        ):
+            raise _IdentityError
+        return markers
+    except (OSError, ValueError, _ProcessDisappeared) as error:
+        raise _IdentityError from error
+
+
+def _chromium_run_markers(directory, routes):
+    markers = {}
+    tokens = tuple(route.rsplit(b"/", 1)[1] for route in routes)
+    for name in _CHROMIUM_RUN_MARKERS:
+        try:
+            metadata = os.stat(name, dir_fd=directory.descriptor, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        if (not stat.S_ISLNK(metadata.st_mode) or metadata.st_uid != directory.identity.owner
+                or metadata.st_dev != directory.identity.device or metadata.st_nlink != 1):
+            raise _IdentityError
+        target = os.readlink(name, dir_fd=directory.descriptor)
+        confirmed = os.stat(name, dir_fd=directory.descriptor, follow_symlinks=False)
+        if (_EntryIdentity.from_stat(confirmed) != _EntryIdentity.from_stat(metadata)
+                or os.readlink(name, dir_fd=directory.descriptor) != target
+                or any(token in os.fsencode(target) for token in tokens)):
+            raise _IdentityError
+        markers[(*directory.relative_path, name)] = (_EntryIdentity.from_stat(metadata), target)
+    return markers
 
 
 def _valid_profile_grant_config(config):
@@ -2667,6 +2837,15 @@ def _derived_profile_target_id(bundle_identifier, strategy, root, mode):
         identity = "PickVia E2E"
     elif strategy == "firefox":
         profile_path = pathlib.Path(root) / "PickVia E2E"
+        if (
+            sys.platform == "darwin"
+            and profile_path.is_relative_to("/private/tmp")
+            and profile_path.is_dir()
+        ):
+            # Foundation shortens the existing physical fixture path for Firefox's
+            # persisted identity. The launch path still uses the physical spelling.
+            fixture_relative_path = profile_path.relative_to("/private/tmp")
+            profile_path = pathlib.Path("/tmp") / fixture_relative_path
         digest = hashlib.sha256(os.fspath(profile_path).encode("utf-8")).hexdigest()
         identity = f"firefox-profile-v1:{digest}"
     else:
@@ -2703,6 +2882,247 @@ def _profile_root_for_creation(task_root, relative_root):
     if root.exists() or root.is_symlink():
         raise OSError("profile root already exists")
     return root
+
+
+def _prepare_firefox_fixture_home(task_root):
+    # macOS gives these standard directories a deny-delete ACL when a framework
+    # creates them. Precreate them in the disposable home with plain POSIX modes.
+    task_root.require_current()
+    os.mkdir("Downloads", mode=0o700, dir_fd=task_root.descriptor)
+    os.mkdir("Library", mode=0o700, dir_fd=task_root.descriptor)
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    library = os.open("Library", flags, dir_fd=task_root.descriptor)
+    try:
+        opened = os.fstat(library)
+        named = os.stat("Library", dir_fd=task_root.descriptor, follow_symlinks=False)
+        if (
+            _DirectoryIdentity.from_stat(opened) != _DirectoryIdentity.from_stat(named)
+            or opened.st_uid != task_root.identity.owner
+            or opened.st_dev != task_root.identity.device
+            or stat.S_IMODE(opened.st_mode) != 0o700
+        ):
+            raise _IdentityError
+        os.mkdir("Application Support", mode=0o700, dir_fd=library)
+    finally:
+        os.close(library)
+    task_root.require_current()
+
+
+def _uses_firefox_profile_storage(config):
+    normal = (config.capability, config.mode) == ("profile", "normal")
+    private = (config.capability, config.mode) == ("profile-private", "private")
+    return (
+        config.profile_strategy == "firefox"
+        and ((config.bundle_identifier in _FIREFOX_PROFILE_BUNDLES and (normal or private))
+             or (config.bundle_identifier == _ZEN_BUNDLE and normal))
+        and config.state == "sequence"
+        and config.create_profile
+        and config.derive_profile_target
+    )
+
+
+def _uses_chromium_profile_storage(config):
+    return (
+        config.state == "sequence" and config.capability == "profile"
+        and config.profile_strategy == "chromium" and config.derive_profile_target
+        and config.expected_mechanism == "process" and config.mode == "normal"
+    )
+
+
+def _seed_named_private_target(task_root, storage, target_id, bundle, strategy):
+    if strategy == "firefox":
+        display_name = _FIREFOX_PROFILE_BUNDLES.get(bundle)
+    else:
+        display_name = {
+            ("com.google.Chrome", "chromium"): "Google Chrome",
+            ("com.brave.Browser", "chromium"): "Brave Browser",
+        }.get((bundle, strategy))
+    profile = task_root.require_current().joinpath(*storage.relative_path)
+    identity = storage.identity
+    if (
+        display_name is None
+        or _DirectoryIdentity.from_stat(profile.lstat()) != identity
+        or _DirectoryIdentity.from_stat(os.fstat(storage.descriptor)) != identity
+        or target_id != _derived_profile_target_id(bundle, strategy, profile.parent, "private")
+    ):
+        raise _IdentityError
+    profile_identity = target_id.split("|")[1]
+    binding_input = f"{profile}\0{identity.device & ((1 << 64) - 1)}\0{identity.inode}"
+    binding = (
+        "chromium-profile-v1:"
+        + hashlib.sha256(binding_input.encode("utf-8")).hexdigest()
+    )
+    seed = {
+        "schemaVersion": 3,
+        "applications": [
+            {
+                "id": bundle,
+                "bundleIdentifier": bundle,
+                "displayName": display_name,
+                "capabilities": [
+                    {"kind": "browser", "family": strategy, "isAvailable": True}
+                ],
+            }
+        ],
+        "targets": [
+            {
+                "id": target_id,
+                "applicationID": bundle,
+                "label": "PickVia E2E Private",
+                "availability": "available",
+                "origin": "detected",
+                "isEnabled": True,
+                "sortOrder": 0,
+                "capability": {
+                    "kind": "browser",
+                    "browserOptions": {
+                        "mode": "private",
+                        "profileIdentifier": "PickVia E2E",
+                        "profileDisplayName": "PickVia E2E",
+                        "profileIdentity": profile_identity,
+                        "profileDirectoryBinding": binding,
+                    },
+                },
+            }
+        ],
+    }
+    task_root.write_regular_file(
+        "PickViaConfig.json", json.dumps(seed, sort_keys=True).encode("utf-8")
+    )
+
+
+def _pin_fixture_profile_directory(task_root, profile_root):
+    return _pin_fixture_directory(task_root, profile_root / "PickVia E2E")
+
+
+def _pin_fixture_directory(task_root, profile, *, allowed_modes=(0o700,)):
+    task_root.require_current()
+    relative_path = profile.relative_to(task_root.path).parts
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    descriptor = os.dup(task_root.descriptor)
+    try:
+        for component in relative_path:
+            child = os.open(component, flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = child
+        identity = _DirectoryIdentity.from_stat(os.fstat(descriptor))
+        metadata = profile.lstat()
+        if (
+            not stat.S_ISDIR(metadata.st_mode)
+            or _DirectoryIdentity.from_stat(metadata) != identity
+            or profile.resolve(strict=True) != profile
+            or identity.owner != task_root.identity.owner
+            or identity.device != task_root.identity.device
+            or identity.mode not in allowed_modes
+        ):
+            raise _IdentityError
+        task_root.require_current()
+        return _PinnedProfileDirectory(relative_path, identity, descriptor)
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
+def _history_entry_identities(storage, database):
+    entries = {}
+    for name in (database, database + "-wal", database + "-shm", database + "-journal"):
+        try:
+            entry = os.stat(name, dir_fd=storage.descriptor, follow_symlinks=False)
+        except FileNotFoundError:
+            if name == database:
+                raise
+            continue
+        if (not stat.S_ISREG(entry.st_mode) or entry.st_dev != storage.identity.device
+                or entry.st_uid != storage.identity.owner or entry.st_nlink != 1
+                or entry.st_size > MAXIMUM_AUDIT_FILE_BYTES):
+            raise _IdentityError
+        entries[name] = _EntryIdentity.from_stat(entry)
+    return entries
+
+
+def _gecko_history_counts(task_root, storage, routes):
+    # Inspect the real Places store after the verified browser has exited.
+    if len(routes) != 3 or len(set(routes)) != 3:
+        return None
+
+    def profile_is_current():
+        return (
+            task_root.require_current().joinpath(*storage.relative_path) == profile
+            and _DirectoryIdentity.from_stat(profile.lstat()) == storage.identity
+            and _DirectoryIdentity.from_stat(os.fstat(storage.descriptor))
+            == storage.identity
+            and profile.resolve(strict=True) == profile
+        )
+
+    try:
+        profile = task_root.require_current().joinpath(*storage.relative_path)
+        database = profile / "places.sqlite"
+        if not profile_is_current():
+            return None
+        entries = _history_entry_identities(storage, database.name)
+        if database.name + "-journal" in entries:
+            return None
+        # Even a read-only SQLite connection can create shared memory for a
+        # closed WAL. Keep that write in a separate, pinned scratch root.
+        scratch_owner = _TaskRootOwner()
+        try:
+            scratch = _make_task_root(scratch_owner)
+            for name in (database.name, database.name + "-wal"):
+                if name not in entries:
+                    continue
+                descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
+                                     dir_fd=storage.descriptor)
+                with os.fdopen(descriptor, "rb") as source:
+                    if _EntryIdentity.from_stat(os.fstat(source.fileno())) != entries[name]:
+                        return None
+                    contents = source.read(entries[name].size + 1)
+                    if (len(contents) != entries[name].size
+                            or _EntryIdentity.from_stat(os.fstat(source.fileno())) != entries[name]):
+                        return None
+                scratch.write_regular_file(name, contents, maximum_bytes=MAXIMUM_AUDIT_FILE_BYTES)
+            if not profile_is_current() or _history_entry_identities(storage, database.name) != entries:
+                return None
+            copy = scratch.require_current() / database.name
+            with closing(sqlite3.connect(copy.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as places:
+                urls = tuple(route.decode("ascii") for route in routes)
+                counts = dict(places.execute(
+                    "SELECT p.url, COUNT(*) FROM moz_historyvisits v JOIN moz_places p ON p.id = v.place_id "
+                    "WHERE p.url IN (?, ?, ?) GROUP BY p.url", urls,
+                ))
+            scratch.require_current()
+        finally:
+            if not scratch_owner.cleanup():
+                raise _IdentityError
+        if profile_is_current() and _history_entry_identities(storage, database.name) == entries:
+            return tuple(counts.get(url, 0) for url in urls)
+    except (OSError, RuntimeError, UnicodeError, sqlite3.Error, _IdentityError, _DriverInterrupted):
+        pass
+    return None
+
+
+def _chromium_history_counts(task_root, data, storage, routes):
+    def current(pin):
+        path = task_root.require_current().joinpath(*pin.relative_path)
+        if (path.resolve(strict=True) != path or _DirectoryIdentity.from_stat(path.lstat()) != pin.identity
+                or _DirectoryIdentity.from_stat(os.fstat(pin.descriptor)) != pin.identity):
+            raise _IdentityError
+        return path
+
+    try:
+        current(data)
+        profile = current(storage)
+        database = profile / "History"
+        entries = _history_entry_identities(storage, database.name)
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as history:
+            counts = tuple(history.execute(
+                "SELECT count(*) FROM visits v JOIN urls u ON u.id = v.url WHERE u.url = ?",
+                (route.decode("ascii"),),
+            ).fetchone()[0] for route in routes)
+        current(data)
+        current(storage)
+        return counts if _history_entry_identities(storage, database.name) == entries else None
+    except (OSError, RuntimeError, UnicodeError, sqlite3.Error, _IdentityError):
+        return None
 
 
 def _create_synthetic_profile(
@@ -2807,7 +3227,7 @@ def _open_stable_regular_file(path, *, maximum_bytes=None, require_executable=Fa
     named = os.stat(path, follow_symlinks=False)
     descriptor = os.open(
         path,
-        os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+        os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
     )
     try:
         opened = os.fstat(descriptor)
@@ -2894,9 +3314,9 @@ def _make_task_root_while_signals_blocked(owner):
         parent_descriptor = os.open(
             parent,
             os.O_RDONLY
-            | getattr(os, "O_DIRECTORY", 0)
-            | getattr(os, "O_NOFOLLOW", 0)
-            | getattr(os, "O_CLOEXEC", 0),
+            | os.O_DIRECTORY
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
         )
         parent_identity = _DirectoryIdentity.from_stat(os.fstat(parent_descriptor))
         root = pathlib.Path(tempfile.mkdtemp(prefix="pickvia-e2e-", dir="/private/tmp"))
@@ -2914,9 +3334,9 @@ def _make_task_root_while_signals_blocked(owner):
         descriptor = os.open(
             root,
             os.O_RDONLY
-            | getattr(os, "O_DIRECTORY", 0)
-            | getattr(os, "O_NOFOLLOW", 0)
-            | getattr(os, "O_CLOEXEC", 0),
+            | os.O_DIRECTORY
+            | os.O_NOFOLLOW
+            | os.O_CLOEXEC,
         )
         opened = os.fstat(descriptor)
         if (
@@ -3151,26 +3571,8 @@ def _strict_json_document(line, protocol_error, maximum_bytes):
         or len(line) > maximum_bytes
     ):
         raise protocol_error
-
-    def strict_object(pairs):
-        record = {}
-        for key, value in pairs:
-            if key in record:
-                raise protocol_error
-            record[key] = value
-        return record
-
-    def reject_constant(_value):
-        raise protocol_error
-
     try:
-        return json.loads(
-            line,
-            object_pairs_hook=strict_object,
-            parse_constant=reject_constant,
-        )
-    except protocol_error:
-        raise
+        return json.loads(line)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise protocol_error from error
 
@@ -3195,6 +3597,31 @@ def _parse_receipt(line, expected_token):
         )
     ):
         raise _ReceiptProtocolError
+    return True
+
+
+def _receiver_stdout_has_only_protocol_tokens(contents, token):
+    expected = token.decode("ascii")
+    ready_seen = receipt_seen = False
+    for line in contents.splitlines(keepends=True):
+        if token not in line:
+            continue
+        if not line.endswith(b"\n") or line.count(token) != 1:
+            return False
+        try:
+            _, value = _parse_ready(line)
+        except _ReadinessError:
+            try:
+                _parse_receipt(line, expected)
+            except _ReceiptProtocolError:
+                return False
+            if not ready_seen or receipt_seen:
+                return False
+            receipt_seen = True
+        else:
+            if ready_seen or value != expected:
+                return False
+            ready_seen = True
     return True
 
 
@@ -3319,6 +3746,45 @@ def _observe_browser_generations(current, preexisting, seen_new):
     return exact_identity, frozenset(seen_new.values())
 
 
+def _observe_profile_forwarder(current, resident, forwarder, owner, arguments, dependencies):
+    by_generation = _generation_map(current)
+    if by_generation.pop(resident, None) is None or len(by_generation) > 1:
+        raise _IdentityAmbiguous
+    if not by_generation:
+        if forwarder is not None:
+            try:
+                live = dependencies.browser_process_identity(forwarder[0])
+            except _ProcessDisappeared:
+                pass
+            else:
+                # A snapshot only lists the staged executable. exec can change
+                # that path without ending the process or releasing its files.
+                if live.pid != forwarder[0] or live.generation_key[:3] == forwarder[:3]:
+                    raise _IdentityAmbiguous
+        return forwarder, False
+    child, = by_generation.values()
+    if (child.parent_pid != owner or child.executable != resident[-1]
+            or (forwarder is not None and child.generation_key != forwarder)):
+        raise _IdentityAmbiguous
+    if forwarder is None:
+        try:
+            before = dependencies.browser_process_identity(child.pid)
+            if before != child:
+                raise _IdentityAmbiguous
+            try:
+                argv, _ = dependencies.browser_process_invocation(child.pid)
+            except (OSError, ValueError):
+                # A short-lived forwarding command may already have exited.
+                dependencies.browser_process_identity(child.pid)
+                raise _IdentityAmbiguous from None
+            if argv != arguments or dependencies.browser_process_identity(child.pid) != child:
+                raise _IdentityAmbiguous
+        except _ProcessDisappeared:
+            pass
+    # Never own this child for browser cleanup. Wait for an exact resident-only snapshot.
+    return child.generation_key, True
+
+
 def _accumulate_browser_generations(current, preexisting, accumulated):
     seen_new = _generation_map(accumulated)
     baseline_generations = set(_generation_map(preexisting))
@@ -3372,6 +3838,21 @@ def _observe_browser_quiescence(
         )
 
 
+def _proved_receivers_are_absent(identity_reader, receivers):
+    for receiver in receivers:
+        try:
+            current = identity_reader(receiver.pid)
+        except _ProcessDisappeared:
+            continue
+        except (_IdentityInspectionError, OSError, ValueError, TypeError):
+            return False
+        if not isinstance(current, ProcessIdentity) or current.pid != receiver.pid or (
+            current.start_seconds, current.start_microseconds
+        ) == (receiver.start_seconds, receiver.start_microseconds):
+            return False
+    return True
+
+
 def _helper_cleanup_authority(status_sequence, provenance_owned):
     if status_sequence and status_sequence[0] != "selected":
         return frozenset()
@@ -3408,6 +3889,9 @@ def _wait_for_proof(
     dependencies,
     deadline,
     ownership_observer=_ignore,
+    *,
+    expected_receiver_generation=None,
+    profile_forwarding_arguments=None,
 ):
     receiver_descriptor = receiver.stdout.fileno()
     os.set_blocking(receiver_descriptor, False)
@@ -3421,6 +3905,8 @@ def _wait_for_proof(
     receipt = False
     browser_identity = False
     seen_new_browsers = {}
+    profile_forwarder = None
+    profile_forwarder_live = False
     provenance = None
     provenance_identity = None
     provenance_owned = frozenset()
@@ -3531,17 +4017,24 @@ def _wait_for_proof(
                         expected_browser_executable,
                         "observation",
                     )
-                    temporal_identity, _ = _observe_browser_generations(
-                        current,
-                        preexisting_browsers,
-                        seen_new_browsers,
-                    )
+                    if profile_forwarding_arguments is not None:
+                        profile_forwarder, profile_forwarder_live = _observe_profile_forwarder(
+                            current, expected_receiver_generation, profile_forwarder,
+                            app.pid, profile_forwarding_arguments, dependencies,
+                        )
+                        temporal_identity = True
+                    else:
+                        temporal_identity, _ = _observe_browser_generations(
+                            current, preexisting_browsers, seen_new_browsers,
+                        )
                     browser_identity = browser_identity or temporal_identity
                 except _IdentityAmbiguous as error:
                     error.token_received = receipt
                     error.status_line = b"".join(status_lines)
                     raise
-                if (
+                if profile_forwarder_live:
+                    provenance_settle_deadline = None
+                elif (
                     receipt
                     and browser_identity
                     and provenance is not None
@@ -3587,6 +4080,8 @@ def _wait_for_proof(
                         browser_identity,
                         _helper_cleanup_authority(status_sequence, provenance_owned),
                     )
+                if profile_forwarder_live:
+                    raise _IdentityAmbiguous(receipt, b"".join(status_lines))
                 if provenance_failure:
                     raise _ProvenanceProtocolError(
                         receipt,
@@ -3778,6 +4273,11 @@ def _wait_for_proof(
                                         != provenance.process_identifier
                                         or pinned_provenance_identity.executable
                                         != pathlib.Path(expected_browser_executable)
+                                        or (
+                                            expected_receiver_generation is not None
+                                            and pinned_provenance_identity.generation_key
+                                            != expected_receiver_generation
+                                        )
                                     ):
                                         raise _ProvenanceProtocolError
                                     dependencies.browser_binding_checker(
@@ -3888,6 +4388,7 @@ class _AuditBudget:
     deadline: float
     work_bytes: int = 0
     work_entries: int = 0
+    chromium_copy: bool = False
 
     def check_deadline(self):
         if time.monotonic() > self.deadline:
@@ -3907,13 +4408,16 @@ class _AuditBudget:
     def spend_file(self, size, audit_pass):
         self.check_deadline()
         audit_pass.bytes_seen += size
-        if audit_pass.bytes_seen > MAXIMUM_AUDIT_FILE_BYTES:
+        limit = MAXIMUM_CHROMIUM_COPY_TREE_BYTES if self.chromium_copy else MAXIMUM_AUDIT_FILE_BYTES
+        if audit_pass.bytes_seen > limit:
             raise OSError("privacy audit tree byte cap exceeded")
 
     def spend_work_bytes(self, count):
         self.check_deadline()
         self.work_bytes += count
-        if self.work_bytes > MAXIMUM_AUDIT_WORK_BYTES:
+        limit = (MAXIMUM_CHROMIUM_COPY_TREE_BYTES * MAXIMUM_AUDIT_PASSES
+                 if self.chromium_copy else MAXIMUM_AUDIT_WORK_BYTES)
+        if self.work_bytes > limit:
             raise OSError("privacy audit work byte budget exceeded")
 
 
@@ -3921,6 +4425,8 @@ class _AuditBudget:
 class _AuditPass:
     bytes_seen: int = 0
     entries_seen: int = 0
+    found_browser_storage: bool = False
+    found_browser_data: bool = False
 
 
 def _snapshot_directory_at(
@@ -3954,6 +4460,13 @@ def _audit_regular_files_at(
     root_device,
     budget,
     audit_pass,
+    *,
+    browser_storage=None,
+    browser_data=None,
+    chromium_database=None,
+    chromium_markers=None,
+    relative_path=(),
+    browser_owned=False,
 ):
     budget.check_deadline()
     directory_before = _EntryIdentity.from_stat(os.fstat(descriptor))
@@ -3970,15 +4483,31 @@ def _audit_regular_files_at(
         metadata = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
         if _EntryIdentity.from_stat(metadata) != expected:
             return None
-        if stat.S_ISLNK(metadata.st_mode):
+        entry_path = (*relative_path, name)
+        marker = None if chromium_markers is None else chromium_markers.get(entry_path)
+        if marker is not None or stat.S_ISLNK(metadata.st_mode):
+            if (marker is None or not stat.S_ISLNK(metadata.st_mode) or metadata.st_nlink != 1
+                    or expected != marker[0] or os.readlink(name, dir_fd=descriptor) != marker[1]
+                    or forbidden in os.fsencode(marker[1])):
+                return False
+            if _EntryIdentity.from_stat(os.stat(name, dir_fd=descriptor, follow_symlinks=False)) != expected:
+                return None
+            fingerprints.append((name, expected, marker[1]))
+            continue
+        is_browser_storage = (
+            browser_storage is not None and entry_path == browser_storage.relative_path
+        )
+        is_browser_data = browser_data is not None and entry_path == browser_data.relative_path
+        is_chromium_database = chromium_database is not None and entry_path == chromium_database.relative_path
+        if (is_browser_storage or is_browser_data or is_chromium_database) and not stat.S_ISDIR(metadata.st_mode):
             return False
         if stat.S_ISDIR(metadata.st_mode):
             child = os.open(
                 name,
                 os.O_RDONLY
-                | getattr(os, "O_DIRECTORY", 0)
-                | getattr(os, "O_NOFOLLOW", 0)
-                | getattr(os, "O_CLOEXEC", 0),
+                | os.O_DIRECTORY
+                | os.O_NOFOLLOW
+                | os.O_CLOEXEC,
                 dir_fd=descriptor,
             )
             try:
@@ -3987,18 +4516,56 @@ def _audit_regular_files_at(
                     return None
                 if opened.st_dev != root_device:
                     return False
+                if browser_owned and opened.st_uid != browser_storage.identity.owner:
+                    return False
+                owned = next((pin for pin in (browser_storage, browser_data, chromium_database)
+                              if pin is not None and entry_path == pin.relative_path), None)
+                if owned is not None:
+                    pinned = _DirectoryIdentity.from_stat(os.fstat(owned.descriptor))
+                    if (
+                        pinned != owned.identity
+                        or _DirectoryIdentity.from_stat(opened) != pinned
+                    ):
+                        return False
+                    if is_browser_storage:
+                        audit_pass.found_browser_storage = True
+                    if is_browser_data:
+                        audit_pass.found_browser_data = True
                 child_fingerprint = _audit_regular_files_at(
                     child,
                     forbidden,
                     root_device,
                     budget,
                     audit_pass,
+                    browser_storage=browser_storage,
+                    browser_data=browser_data,
+                    chromium_database=chromium_database,
+                    chromium_markers=chromium_markers,
+                    relative_path=entry_path,
+                    browser_owned=browser_owned or is_browser_storage,
                 )
                 if child_fingerprint is None or child_fingerprint is False:
                     return child_fingerprint
             finally:
                 os.close(child)
             fingerprints.append((name, expected, child_fingerprint))
+            continue
+        is_chromium_database_file = (
+            chromium_database is not None and relative_path == chromium_database.relative_path
+            and name in _CHROMIUM_DATABASE_FILES
+        )
+        if browser_owned or is_chromium_database_file:
+            # The selected browser can persist its own cache and history here.
+            if (
+                not stat.S_ISREG(metadata.st_mode)
+                or metadata.st_dev != root_device
+                or metadata.st_uid != (browser_storage if browser_owned else chromium_database).identity.owner
+                or metadata.st_nlink != 1
+            ):
+                return False
+            if is_chromium_database_file and not _is_chromium_database_file(descriptor, name, expected):
+                return False
+            fingerprints.append((name, expected, None))
             continue
         if not stat.S_ISREG(metadata.st_mode):
             fingerprints.append((name, expected, None))
@@ -4008,7 +4575,7 @@ def _audit_regular_files_at(
         budget.spend_file(metadata.st_size, audit_pass)
         file_descriptor = os.open(
             name,
-            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
             dir_fd=descriptor,
         )
         try:
@@ -4056,6 +4623,39 @@ def _audit_regular_files_at(
     return (directory_before, tuple(sorted(fingerprints, key=lambda item: item[0])))
 
 
+def _is_chromium_database_file(directory, name, identity):
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC
+    descriptor = os.open(name, flags, dir_fd=directory)
+    try:
+        if _EntryIdentity.from_stat(os.fstat(descriptor)) != identity:
+            return False
+        header = os.read(descriptor, 100)
+        if _EntryIdentity.from_stat(os.fstat(descriptor)) != identity:
+            return False
+        if name.endswith("-wal"):
+            if identity.size == 0:
+                return True
+            if len(header) < 32 or header[:4] not in (b"\x37\x7f\x06\x82", b"\x37\x7f\x06\x83"):
+                return False
+            version, page_size = struct.unpack_from(">II", header, 4)
+            return (version == 3_007_000 and _valid_sqlite_page_size(page_size)
+                    and (identity.size - 32) % (page_size + 24) == 0)
+        if len(header) != 100 or header[:16] != b"SQLite format 3\x00":
+            return False
+        page_size = struct.unpack_from(">H", header, 16)[0]
+        if page_size == 1:
+            page_size = 65_536
+        return (_valid_sqlite_page_size(page_size) and identity.size >= page_size
+                and identity.size % page_size == 0 and all(value in (1, 2) for value in header[18:20])
+                and header[21:24] == bytes((64, 32, 32)))
+    finally:
+        os.close(descriptor)
+
+
+def _valid_sqlite_page_size(size):
+    return 512 <= size <= 65_536 and size & (size - 1) == 0
+
+
 def run_driver(config, dependencies=None):
     dependencies = dependencies or DriverDependencies()
     try:
@@ -4069,6 +4669,7 @@ def run_driver(config, dependencies=None):
     if validated is None:
         return _empty_result(DRIVER_USAGE)
     timeout, e2e_app, e2e_executable, browser_executable = validated
+    browser_copy = _is_disposable_chromium_copy(pathlib.Path(config.browser_app))
     started = dependencies.monotonic()
     handoff = None
     if config.cleanup_handoff_descriptor is not None:
@@ -4111,8 +4712,15 @@ def run_driver(config, dependencies=None):
     identity_ambiguous = False
     identity_inspection_failed = False
     baseline_authoritative = False
+    copy_profile_staged = False
+    chromium_data = None
+    chromium_markers = None
+    chromium_storage = None
+    chromium_database = None
     route_delivery_attempted = False
+    profile_unsettled = False
     task_root_finalized = False
+    firefox_storage = None
     signal_guard = _SignalGuard().install()
     target_id = config.target_id
     try:
@@ -4123,25 +4731,46 @@ def run_driver(config, dependencies=None):
         task_root = _make_task_root(task_root_owner)
         if handoff is not None:
             handoff.observe_root(task_root)
-        if config.state == "sequence" and preexisting_browsers:
+        if (config.state == "sequence" or browser_copy) and preexisting_browsers:
+            raise _StateSequenceError
+        if browser_copy and _chromium_copy_command_is_running(browser_executable):
             raise _StateSequenceError
         if handoff is not None and config.state == "sequence":
             handoff.baseline_empty()
+        if config.profile_strategy == "firefox":
+            _prepare_firefox_fixture_home(task_root)
         if config.create_profile:
             profile_root = _profile_root_for_creation(
                 task_root, config.profile_relative_root
             )
             task_root.require_current()
-            dependencies.profile_creator(
-                config.profile_strategy,
-                pathlib.Path(config.browser_app),
-                browser_executable,
-                config.bundle_identifier,
-                profile_root,
-            )
+            if browser_copy:
+                _validate_chromium_copy(pathlib.Path(config.browser_app), config.bundle_identifier)
+                copy_profile_staged = True
+                _prepare_cold_chromium_profile(task_root, profile_root)
+                chromium_data = _pin_fixture_directory(task_root, profile_root)
+            else:
+                dependencies.profile_creator(
+                    config.profile_strategy,
+                    pathlib.Path(config.browser_app),
+                    browser_executable,
+                    config.bundle_identifier,
+                    profile_root,
+                )
             task_root.require_current()
             if not profile_root.is_dir() or profile_root.is_symlink():
                 raise _IdentityError
+            if _uses_firefox_profile_storage(config):
+                firefox_storage = _pin_fixture_profile_directory(task_root, profile_root)
+            if _uses_chromium_profile_storage(config):
+                chromium_data = _pin_fixture_directory(task_root, profile_root)
+                chromium_storage = _pin_fixture_profile_directory(task_root, profile_root)
+                try:
+                    os.mkdir("segmentation_platform", mode=0o700, dir_fd=chromium_data.descriptor)
+                except FileExistsError:
+                    pass
+                chromium_database = _pin_fixture_directory(task_root, profile_root / "segmentation_platform",
+                                                           allowed_modes=(0o700, 0o755))
             if config.derive_profile_target:
                 target_id = _derived_profile_target_id(
                     config.bundle_identifier,
@@ -4149,6 +4778,20 @@ def run_driver(config, dependencies=None):
                     profile_root,
                     config.mode,
                 )
+            if firefox_storage is not None and config.capability == "profile-private":
+                _seed_named_private_target(task_root, firefox_storage, target_id, config.bundle_identifier, "firefox")
+            elif (
+                config.capability == "profile-private"
+                and config.profile_strategy == "chromium"
+                and config.derive_profile_target
+            ):
+                profile = _pin_fixture_profile_directory(task_root, profile_root)
+                try:
+                    _seed_named_private_target(
+                        task_root, profile, target_id, config.bundle_identifier, config.profile_strategy
+                    )
+                finally:
+                    profile.close()
         profile_grant_manifest = _profile_grant_manifest(config)
         if profile_grant_manifest is not None:
             task_root.write_regular_file("profile-grant.json", profile_grant_manifest)
@@ -4171,6 +4814,7 @@ def run_driver(config, dependencies=None):
         def perform_route(state, session_nonce, request_nonce):
             nonlocal app, cleanup_ok, exact_e2e_identity
             nonlocal fifo_descriptor, provenance_descriptor, route_delivery_attempted
+            nonlocal chromium_markers, profile_unsettled
             route_started = dependencies.monotonic()
             route_deadline = dependencies.monotonic() + timeout
             dependencies.browser_static_identity_checker(
@@ -4189,16 +4833,21 @@ def run_driver(config, dependencies=None):
             fifo_descriptor = task_root.open_fifo(fifo_name)
             provenance_descriptor = task_root.open_fifo(provenance_name)
             task_root.require_current()
+            probe_invocation = [
+                sys.executable,
+                dependencies.probe_script,
+                "--token-count",
+                "1",
+                "--wait-for-receipts",
+                "1",
+            ]
+            if firefox_storage is not None or chromium_storage is not None:
+                probe_invocation.append("--html-response")
+            if firefox_storage is not None and config.bundle_identifier == _ZEN_BUNDLE:
+                probe_invocation.append("--verify-single-delivery")
             receiver = processes.start(
                 "receiver",
-                [
-                    sys.executable,
-                    dependencies.probe_script,
-                    "--token-count",
-                    "1",
-                    "--wait-for-receipts",
-                    "1",
-                ],
+                probe_invocation,
                 environment=base_environment,
                 stdin=subprocess.DEVNULL,
                 manual_stdout=True,
@@ -4220,6 +4869,9 @@ def run_driver(config, dependencies=None):
                     "PICKVIA_E2E_PROVENANCE_FIFO": os.fspath(provenance_fifo),
                 }
             )
+            if browser_copy:
+                app_environment["PICKVIA_E2E_CHROMIUM_COPY"] = os.fspath(config.browser_app)
+                app_environment["HOME"] = os.fspath(task_root.require_current())
             task_root.require_current()
             app = processes.start(
                 "e2e-app",
@@ -4235,13 +4887,30 @@ def run_driver(config, dependencies=None):
             current_route = f"http://127.0.0.1:{port}/{token}".encode("ascii")
             route_payloads.append(current_route)
             dependencies.route_observer(current_route.decode("ascii"))
+            forwarding_arguments = None
+            if state == "running":
+                if chromium_storage is not None:
+                    forwarding_arguments = [os.fspath(browser_executable), f"--user-data-dir={profile_root}",
+                                            "--profile-directory=PickVia E2E", current_route.decode("ascii")]
+                elif firefox_storage is not None and config.bundle_identifier == _ZEN_BUNDLE:
+                    forwarding_arguments = [os.fspath(browser_executable), "-profile", os.fspath(profile_root / "PickVia E2E"),
+                                            "-new-tab", current_route.decode("ascii")]
             task_root.require_current()
+            if browser_copy and (
+                _authoritative_browser_snapshot(dependencies, browser_executable, "cold-copy")
+                or _chromium_copy_command_is_running(browser_executable)
+            ):
+                raise _StateSequenceError
             helper = processes.start(
                 "exact-app-helper",
                 [helper_executable, e2e_app, str(app.pid)],
                 environment=base_environment,
                 stdin=subprocess.PIPE,
             )
+            if chromium_storage is not None:
+                profile_unsettled = True
+                if handoff is not None:
+                    handoff.publish("profile-started")
             route_delivery_attempted = True
             try:
                 helper.stdin.write(current_route)
@@ -4269,7 +4938,13 @@ def run_driver(config, dependencies=None):
                     preexisting_browsers,
                     dependencies,
                     route_deadline,
-                    _ignore if handoff is None else handoff.observe_browser,
+                    _ignore if handoff is None or profile_unsettled else handoff.observe_browser,
+                    expected_receiver_generation=(
+                        state_proofs[0][4].generation_key
+                        if config.state == "sequence" and state == "running"
+                        else None
+                    ),
+                    profile_forwarding_arguments=forwarding_arguments,
                 )
             except (
                 _ReceiptTimeout,
@@ -4292,11 +4967,16 @@ def run_driver(config, dependencies=None):
                     if isinstance(error, _StatusProtocolError)
                     else "invalid-receipt"
                 )
-                safe_owned = frozenset(getattr(error, "owned_browsers", ()))
-                if handoff is not None:
+                failure_provenance = _safe_failure_provenance(error)
+                if profile_unsettled:
+                    error.owned_browsers = frozenset()
+                    error.browser_identity = False
+                    if failure_provenance == "launch-observed":
+                        error.launch_provenance = failure_provenance = "launch-unproven"
+                safe_owned = error.owned_browsers
+                if handoff is not None and not profile_unsettled:
                     for safe_identity in safe_owned:
                         handoff.observe_browser(safe_identity)
-                failure_provenance = _safe_failure_provenance(error)
                 identity = (
                     next(iter(safe_owned))
                     if error.browser_identity
@@ -4322,14 +5002,14 @@ def run_driver(config, dependencies=None):
                     ]
                 )
                 raise
+            except _ProvenanceProtocolError as error:
+                if profile_unsettled:
+                    error.browser_identity = False
+                raise
             cleanup_ok = dependencies.fifo_closer(fifo_descriptor) and cleanup_ok
             fifo_descriptor = None
             cleanup_ok = dependencies.fifo_closer(provenance_descriptor) and cleanup_ok
             provenance_descriptor = None
-            if config.state == "sequence":
-                if not processes.stop(app):
-                    raise _StateSequenceError
-                app = None
             state_proofs.append(
                 [
                     state,
@@ -4345,6 +5025,19 @@ def run_driver(config, dependencies=None):
                 if handoff is not None:
                     for safe_identity in proof.owned_browser_identities:
                         handoff.observe_browser(safe_identity)
+                if browser_copy and proof.outcome == "selected":
+                    if (
+                        not proof.token_received
+                        or not proof.exact_browser_identity
+                        or proof.launch_provenance != "launch-observed"
+                        or len(proof.owned_browser_identities) != 1
+                    ):
+                        raise _IdentityError
+                    identity = next(iter(proof.owned_browser_identities))
+                    chromium_markers = _verify_chromium_receiver(
+                        dependencies, identity, profile_root, chromium_data, current_route, private=True
+                    )
+                    state_proofs[-1][4] = identity
                 return (
                     next(iter(proof.owned_browser_identities))
                     if len(proof.owned_browser_identities) == 1
@@ -4359,10 +5052,32 @@ def run_driver(config, dependencies=None):
             ):
                 raise _StateSequenceError
             identity = next(iter(proof.owned_browser_identities))
+            if chromium_storage is not None:
+                resident_route = route_payloads[0] if state == "running" else current_route
+                try:
+                    chromium_markers = _verify_chromium_receiver(
+                        dependencies, identity, profile_root, chromium_data, resident_route,
+                        private=False, selected=chromium_storage, observed_routes=route_payloads,
+                    )
+                except _IdentityError as error:
+                    state_proofs[-1][3] = dataclasses.replace(
+                        proof, outcome="identity-ambiguous", exact_browser_identity=False,
+                        owned_browser_identities=frozenset(), launch_provenance="launch-unproven",
+                    )
+                    raise _IdentityAmbiguous(proof.token_received, proof.status_line) from error
             state_proofs[-1][4] = identity
             owned_browsers.add(identity)
             if handoff is not None:
                 handoff.observe_browser(identity)
+            # A suspended host remains registered with Launch Services and can
+            # receive the next phase's open in place of its fresh fixture PID.
+            if not processes.retire_completed_application(app):
+                raise _StateSequenceError
+            app = None
+            if chromium_storage is not None:
+                if handoff is not None:
+                    handoff.publish("profile-settled")
+                profile_unsettled = False
             return identity
 
         if config.state == "sequence":
@@ -4485,13 +5200,13 @@ def run_driver(config, dependencies=None):
         received = error.token_received
         status_line = error.status_line
         exact_browser_identity = False
-        owned_browsers.clear()
+        # Keep the earlier attested generations for recovery. Ambiguity still
+        # prevents the local cleanup from signaling any browser.
         identity_ambiguous = True
         exit_code = DRIVER_BROWSER_IDENTITY_AMBIGUOUS
     except _IdentityInspectionError:
         outcome = "identity-inspection-error"
         exact_browser_identity = False
-        owned_browsers.clear()
         identity_inspection_failed = True
         exit_code = DRIVER_IDENTITY_FAILURE
     except _DeadlineExpired:
@@ -4519,7 +5234,6 @@ def run_driver(config, dependencies=None):
         received = error.token_received
         status_line = error.status_line
         exact_browser_identity = error.browser_identity
-        owned_browsers.clear()
         exit_code = DRIVER_PROVENANCE_FAILURE
     except _ReadinessError:
         outcome = "readiness-error"
@@ -4556,7 +5270,7 @@ def run_driver(config, dependencies=None):
                 )
             except Exception:
                 cleanup_ok = False
-        browser_cleanup_safe = not identity_inspection_failed
+        browser_cleanup_safe = not identity_inspection_failed and not profile_unsettled
         if app is not None:
             cleanup_ok = processes.stop(app) and cleanup_ok
             if browser_cleanup_safe:
@@ -4646,7 +5360,10 @@ def run_driver(config, dependencies=None):
                 handoff.cleanup_progress(children=(), browsers=owned_browsers)
             except Exception:
                 cleanup_ok = False
+        browser_quiescent = False
         if baseline_authoritative and route_delivery_attempted:
+            final_new = None
+            late_generation_seen = None
             try:
                 final_current = _authoritative_browser_snapshot(
                     dependencies,
@@ -4679,30 +5396,108 @@ def run_driver(config, dependencies=None):
             except (_IdentityInspectionError, OSError, ValueError, TypeError):
                 cleanup_ok = False
                 browser_cleanup_safe = False
-        for route_bytes in route_payloads:
+            browser_quiescent = (
+                final_new is not None and not final_new and late_generation_seen is False
+                and browser_cleanup_safe and not identity_ambiguous
+            )
+        if (
+            firefox_storage is not None
+            and exit_code == DRIVER_SUCCESS
+            and config.capability == "profile-private"
+            and (
+                not cleanup_ok
+                or identity_ambiguous
+                or not browser_quiescent
+                or not _proved_receivers_are_absent(dependencies.browser_process_identity, owned_browsers)
+                or _gecko_history_counts(
+                    task_root, firefox_storage, route_payloads
+                ) != (0, 0, 0)
+            )
+        ):
+            outcome = "privacy-failure"
+            exit_code = DRIVER_PRIVACY_FAILURE
+        copy_idle = True
+        if copy_profile_staged:
             try:
-                output_violation = processes.violates_privacy(route_bytes)
+                copy_idle = not (
+                    _authoritative_browser_snapshot(dependencies, browser_executable, "copy-final-cleanup")
+                    or _chromium_copy_command_is_running(browser_executable)
+                )
+            except _IdentityInspectionError:
+                copy_idle = False
+            cleanup_ok = copy_idle and cleanup_ok
+        verified_storage = (firefox_storage or chromium_storage) if exit_code == DRIVER_SUCCESS else None
+        if chromium_storage is not None and (not browser_quiescent or not cleanup_ok):
+            verified_storage = None
+        audit_data = chromium_data if chromium_storage is not None and verified_storage is chromium_storage else None
+        audit_markers = chromium_markers if copy_idle and exit_code == DRIVER_SUCCESS and (
+            browser_copy or audit_data is not None
+        ) else None
+        for route_bytes in route_payloads:
+            token = route_bytes.rsplit(b"/", 1)[1]
+            try:
+                output_violation = processes.violates_privacy(
+                    route_bytes, token=token if chromium_storage is not None else None
+                )
             except Exception:
                 output_violation = True
             if output_violation:
                 outcome = "privacy-failure"
                 exit_code = DRIVER_PRIVACY_FAILURE
             try:
+                forbidden = token if chromium_storage is not None or audit_markers is not None else route_bytes
                 files_are_private = task_root is None or task_root.audit_regular_files(
-                    route_bytes
+                    forbidden, browser_storage=verified_storage, browser_data=audit_data,
+                    chromium_database=chromium_database if audit_data is not None else None,
+                    chromium_markers=audit_markers,
                 )
             except Exception:
                 files_are_private = False
             if not files_are_private:
                 outcome = "privacy-failure"
                 exit_code = DRIVER_PRIVACY_FAILURE
+        if (exit_code == DRIVER_SUCCESS and audit_data is not None
+                and dependencies.chromium_history_observer is not _ignore
+                and _proved_receivers_are_absent(dependencies.browser_process_identity, owned_browsers)):
+            counts = _chromium_history_counts(task_root, audit_data, chromium_storage, route_payloads)
+            if counts is not None and _proved_receivers_are_absent(dependencies.browser_process_identity, owned_browsers):
+                try:
+                    dependencies.chromium_history_observer(counts)
+                except Exception:
+                    cleanup_ok = False
+        if (exit_code == DRIVER_SUCCESS and firefox_storage is not None and config.mode == "normal"
+                and browser_quiescent and cleanup_ok and dependencies.gecko_history_observer is not _ignore
+                and _proved_receivers_are_absent(dependencies.browser_process_identity, owned_browsers)):
+            counts = _gecko_history_counts(task_root, firefox_storage, route_payloads)
+            if counts is not None and _proved_receivers_are_absent(dependencies.browser_process_identity, owned_browsers):
+                try:
+                    dependencies.gecko_history_observer(counts)
+                except Exception:
+                    cleanup_ok = False
+        for storage in (firefox_storage, chromium_storage, chromium_database):
+            if storage is None:
+                continue
+            try:
+                storage.close()
+            except OSError:
+                cleanup_ok = False
+        if chromium_data is not None:
+            chromium_data.close()
         if task_root is not None:
             try:
                 dependencies.before_cleanup(task_root.require_current())
             except Exception:
                 cleanup_ok = False
             try:
-                task_root_finalized = dependencies.task_root_remover(task_root)
+                # The test-owned directory may still back a browser's open profile.
+                safe_to_remove = not profile_unsettled and (
+                    not route_delivery_attempted or (
+                        browser_quiescent
+                        and _proved_receivers_are_absent(dependencies.browser_process_identity, owned_browsers)
+                    )
+                )
+                if copy_idle and safe_to_remove:
+                    task_root_finalized = dependencies.task_root_remover(task_root)
                 cleanup_ok = task_root_finalized and cleanup_ok
             except Exception:
                 cleanup_ok = False
@@ -4725,6 +5520,9 @@ def run_driver(config, dependencies=None):
         elif signal_guard.received_during_cleanup:
             outcome = "cleanup-interrupted"
             exit_code = DRIVER_CLEANUP_FAILURE
+        elif identity_inspection_failed:
+            outcome = "identity-inspection-error"
+            exit_code = DRIVER_IDENTITY_FAILURE
         elif not cleanup_ok and (
             config.state == "sequence"
             or exit_code

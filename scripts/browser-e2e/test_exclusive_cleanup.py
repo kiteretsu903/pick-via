@@ -5,12 +5,15 @@ import pathlib
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 
-
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 SOURCE = SCRIPT_DIR / "exclusive_cleanup.c"
+sys.path.insert(0, str(SCRIPT_DIR))
+
+from pickvia_e2e_driver import _exclusive_cleanup_identity_arguments  # noqa: E402
 
 
 class ExclusiveCleanupTests(unittest.TestCase):
@@ -72,14 +75,8 @@ class ExclusiveCleanupTests(unittest.TestCase):
             str(root_fd),
             self.root.name,
             quarantine,
-            str(root_metadata.st_dev),
-            str(root_metadata.st_ino),
-            str(root_metadata.st_uid),
-            str(root_metadata.st_mode),
-            str(parent_metadata.st_dev),
-            str(parent_metadata.st_ino),
-            str(parent_metadata.st_uid),
-            str(parent_metadata.st_mode),
+            *_exclusive_cleanup_identity_arguments(root_metadata),
+            *_exclusive_cleanup_identity_arguments(parent_metadata),
         ]
 
     def _run(self, *, arguments=None, pass_fds=(), environment=None):

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Security
 
@@ -31,6 +32,17 @@ private func attest(
   expectedExecutablePath: String,
   expectedBundleIdentifier: String
 ) -> Bool {
+  var architecture = proc_archinfo()
+  let architectureSize = Int32(MemoryLayout<proc_archinfo>.size)
+  guard proc_pidinfo(processIdentifier, PROC_PIDARCHINFO, 0, &architecture, architectureSize)
+    == architectureSize
+  else { return false }
+
+  // A universal binary can run a different CPU subtype than Security selects by default.
+  let slice = [
+    kSecCodeAttributeArchitecture as String: NSNumber(value: architecture.p_cputype),
+    kSecCodeAttributeSubarchitecture as String: NSNumber(value: architecture.p_cpusubtype),
+  ] as CFDictionary
   let attributes =
     [kSecGuestAttributePid as String: NSNumber(value: processIdentifier)]
     as CFDictionary
@@ -53,9 +65,10 @@ private func attest(
     SecCodeCopyPath(runningStaticCode, [], &runningCodePath) == errSecSuccess,
     let runningCodePath,
     canonicalPath((runningCodePath as URL).path) == canonicalPath(expectedCodePath),
-    SecStaticCodeCreateWithPath(
+    SecStaticCodeCreateWithPathAndAttributes(
       URL(fileURLWithPath: expectedCodePath) as CFURL,
       [],
+      slice,
       &expectedStaticCode
     ) == errSecSuccess,
     let expectedStaticCode,
