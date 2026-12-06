@@ -73,37 +73,20 @@ public enum ProfileGrantPersistence: Equatable, Sendable {
   case currentSessionOnly
 }
 
-public enum ProfileRootAccessState: Equatable, Sendable {
-  case missing
-  case granted
-  case revoked
-}
-
 public enum ProfileRootAccessProvenance: Equatable, Sendable {
-  case none
   case currentSessionGrant
   case persistentBookmark
   case refreshedPersistentBookmark
 }
 
-public struct ProfileRootAccessResult: Sendable {
-  public let state: ProfileRootAccessState
-  public let lease: ProfileRootLease?
-  public let provenance: ProfileRootAccessProvenance
-
-  public init(
-    state: ProfileRootAccessState,
-    lease: ProfileRootLease?,
-    provenance: ProfileRootAccessProvenance = .none
-  ) {
-    self.state = state
-    self.lease = lease
-    self.provenance = provenance
-  }
+public enum ProfileRootAccess: Sendable {
+  case missing
+  case revoked
+  case granted(ProfileRootLease, provenance: ProfileRootAccessProvenance)
 }
 
 public protocol ProfileRootAccessProviding: Sendable {
-  func beginAccess(for bundleIdentifier: String) -> ProfileRootAccessResult
+  func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess
 }
 
 public protocol ProfileAccessManaging: ProfileRootAccessProviding {
@@ -119,8 +102,8 @@ public enum ProfileAccessManagementError: Error, Equatable, Sendable {
 public struct MissingProfileAccessManager: ProfileAccessManaging, Sendable {
   public init() {}
 
-  public func beginAccess(for bundleIdentifier: String) -> ProfileRootAccessResult {
-    ProfileRootAccessResult(state: .missing, lease: nil)
+  public func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess {
+    .missing
   }
 
   public func installGrant(
@@ -210,13 +193,13 @@ public final class ProfileAccessCoordinator: ProfileAccessManaging, @unchecked S
     }
   }
 
-  public func beginAccess(for bundleIdentifier: String) -> ProfileRootAccessResult {
+  public func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess {
     lock.withLock {
       let bookmark: Data?
       do {
         bookmark = try store.bookmark(for: bundleIdentifier)
       } catch {
-        return ProfileRootAccessResult(state: .revoked, lease: nil)
+        return .revoked
       }
 
       if let bookmark {
@@ -224,12 +207,11 @@ public final class ProfileAccessCoordinator: ProfileAccessManaging, @unchecked S
       }
 
       guard let root = sessionRoots[bundleIdentifier] else {
-        return ProfileRootAccessResult(state: .missing, lease: nil)
+        return .missing
       }
       let didStart = resourceAccess.startAccessing(root)
-      return ProfileRootAccessResult(
-        state: .granted,
-        lease: makeLease(root: root, stopsScopedAccess: didStart),
+      return .granted(
+        makeLease(root: root, stopsScopedAccess: didStart),
         provenance: .currentSessionGrant
       )
     }
@@ -245,7 +227,7 @@ public final class ProfileAccessCoordinator: ProfileAccessManaging, @unchecked S
   private func beginPersistentAccess(
     bookmark: Data,
     bundleIdentifier: String
-  ) -> ProfileRootAccessResult {
+  ) -> ProfileRootAccess {
     do {
       let resolved = try bookmarkCodec.resolve(bookmark)
       let provenance: ProfileRootAccessProvenance
@@ -257,15 +239,14 @@ public final class ProfileAccessCoordinator: ProfileAccessManaging, @unchecked S
         provenance = .persistentBookmark
       }
       guard resourceAccess.startAccessing(resolved.root) else {
-        return ProfileRootAccessResult(state: .revoked, lease: nil)
+        return .revoked
       }
-      return ProfileRootAccessResult(
-        state: .granted,
-        lease: makeLease(root: resolved.root, stopsScopedAccess: true),
+      return .granted(
+        makeLease(root: resolved.root, stopsScopedAccess: true),
         provenance: provenance
       )
     } catch {
-      return ProfileRootAccessResult(state: .revoked, lease: nil)
+      return .revoked
     }
   }
 
