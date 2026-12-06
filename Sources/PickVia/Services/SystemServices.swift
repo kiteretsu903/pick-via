@@ -4,9 +4,12 @@ import PickViaCore
 import ServiceManagement
 
 public enum SchemeStatus: Equatable, Sendable {
-  case isDefault
-  case notDefault
-  case unknown
+  case isDefault, notDefault, unknown
+}
+
+enum DefaultLinkGroup {
+  case web, mail
+  var schemes: [String] { self == .web ? ["http", "https"] : ["mailto"] }
 }
 
 public struct DefaultHandlerStatus: Equatable, Sendable {
@@ -46,82 +49,56 @@ public final class MacOSDefaultHandlerService: DefaultHandlerServicing {
   private let workspace: NSWorkspace
   private let applicationURL: URL
 
-  public init(
-    workspace: NSWorkspace = .shared,
-    applicationURL: URL = Bundle.main.bundleURL
-  ) {
+  public init(workspace: NSWorkspace = .shared, applicationURL: URL = Bundle.main.bundleURL) {
     self.workspace = workspace
     self.applicationURL = applicationURL
   }
 
   public func status() -> DefaultHandlerStatus {
-    DefaultHandlerStatus(
-      http: status(for: "http"),
-      https: status(for: "https"),
-      mailto: status(for: "mailto")
-    )
+    DefaultHandlerStatus(http: status(for: "http"), https: status(for: "https"), mailto: status(for: "mailto"))
+  }
+
+  private func status(for scheme: String) -> SchemeStatus {
+    let sample = URL(string: scheme == "mailto" ? "mailto:pickvia@invalid" : "\(scheme)://pickvia.invalid")!
+    return Self.status(handlerURL: workspace.urlForApplication(toOpen: sample), applicationURL: applicationURL,
+      bundleIdentifierForURL: { Bundle(url: $0)?.bundleIdentifier })
   }
 
   public func requestDefault(for schemes: [String]) async throws {
     for scheme in schemes {
-      try await setDefaultApplication(for: scheme)
+      try await workspace.setDefaultApplication(at: applicationURL, toOpenURLsWithScheme: scheme)
     }
   }
 
-  private func status(for scheme: String) -> SchemeStatus {
-    guard let sampleURL = URL(string: "\(scheme)://pickvia.invalid") else { return .unknown }
-
-    return Self.status(
-      handlerURL: workspace.urlForApplication(toOpen: sampleURL),
-      applicationURL: applicationURL,
-      bundleIdentifierForURL: { Bundle(url: $0)?.bundleIdentifier }
-    )
-  }
-
-  static func status(
-    handlerURL: URL?,
-    applicationURL: URL,
-    bundleIdentifierForURL: (URL) -> String?
-  ) -> SchemeStatus {
+  static func status(handlerURL: URL?, applicationURL: URL, bundleIdentifierForURL: (URL) -> String?) -> SchemeStatus {
     guard let handlerURL else { return .unknown }
-    if normalized(handlerURL) == normalized(applicationURL) {
+    if handlerURL.standardizedFileURL.resolvingSymlinksInPath() == applicationURL.standardizedFileURL.resolvingSymlinksInPath() {
       return .isDefault
     }
-    guard
-      let handlerBundleIdentifier = bundleIdentifierForURL(handlerURL),
-      let applicationBundleIdentifier = bundleIdentifierForURL(applicationURL)
-    else {
+    guard let handlerID = bundleIdentifierForURL(handlerURL), let ownID = bundleIdentifierForURL(applicationURL) else {
       return .notDefault
     }
-    return handlerBundleIdentifier == applicationBundleIdentifier ? .isDefault : .notDefault
-  }
-
-  private static func normalized(_ url: URL) -> URL {
-    url.standardizedFileURL.resolvingSymlinksInPath()
-  }
-
-  private func setDefaultApplication(for scheme: String) async throws {
-    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-      workspace.setDefaultApplication(
-        at: applicationURL,
-        toOpenURLsWithScheme: scheme
-      ) { error in
-        if let error {
-          continuation.resume(throwing: error)
-        } else {
-          continuation.resume()
-        }
-      }
-    }
+    return handlerID == ownID ? .isDefault : .notDefault
   }
 }
-
-public typealias MacOSDefaultBrowserService = MacOSDefaultHandlerService
 
 @MainActor
 public protocol LoginItemServicing: AnyObject {
   var isEnabled: Bool { get }
+  var registrationStatus: LoginItemStatus { get }
   func setEnabled(_ enabled: Bool) throws
+  func openLoginItems()
+}
+
+public enum LoginItemStatus: String, Equatable, Sendable {
+  case off, enabled, needsApproval, unavailable
+
+  var isRegistered: Bool { self == .enabled || self == .needsApproval }
+}
+
+extension LoginItemServicing {
+  public var registrationStatus: LoginItemStatus { isEnabled ? .enabled : .off }
+  public func openLoginItems() {}
 }
 
 @MainActor
@@ -133,7 +110,17 @@ public final class MacOSLoginItemService: LoginItemServicing {
   }
 
   public var isEnabled: Bool {
-    service.status == .enabled
+    registrationStatus == .enabled
+  }
+
+  public var registrationStatus: LoginItemStatus {
+    switch service.status {
+    case .enabled: .enabled
+    case .notRegistered: .off
+    case .requiresApproval: .needsApproval
+    case .notFound: .unavailable
+    @unknown default: .unavailable
+    }
   }
 
   public func setEnabled(_ enabled: Bool) throws {
@@ -143,6 +130,8 @@ public final class MacOSLoginItemService: LoginItemServicing {
       try service.unregister()
     }
   }
+
+  public func openLoginItems() { SMAppService.openSystemSettingsLoginItems() }
 }
 
 @MainActor
@@ -182,37 +171,22 @@ public final class UserDefaultsPreferences: PreferencesStoring {
 
 @MainActor
 public protocol AppRouting: AnyObject {
-  func accept(_ url: URL)
+  func accept(_ invocation: RouteInvocation, context: RoutingContext)
+  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void
+  func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot
+  func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws
   func preview(_ url: URL)
   func refreshCurrent()
+  func setContextualChooserSettingsOpen(_ isOpen: Bool)
+  func excludeNewChooserRule(_ ruleID: RoutingRule.ID, for requestID: UUID)
 }
 
-extension AppRouting {
-  public func refreshCurrent() {}
-}
-
-@MainActor
-public final class RoutingCoordinatorAdapter: AppRouting {
-  private let coordinator: RoutingCoordinator
-  private let previewAction: (URL) -> Void
-
-  public init(
-    coordinator: RoutingCoordinator,
-    previewAction: @escaping (URL) -> Void
-  ) {
-    self.coordinator = coordinator
-    self.previewAction = previewAction
-  }
-
-  public func accept(_ url: URL) {
-    coordinator.enqueue(url)
-  }
-
-  public func preview(_ url: URL) {
-    previewAction(url)
+extension RoutingCoordinator: AppRouting {
+  public func accept(_ invocation: RouteInvocation, context: RoutingContext) {
+    enqueue(invocation, context: context)
   }
 
   public func refreshCurrent() {
-    coordinator.refreshCurrentPresentation()
+    refreshCurrentPresentation()
   }
 }
