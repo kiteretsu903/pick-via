@@ -7,9 +7,9 @@ import XCTest
 final class DefaultBrowserServiceTests: XCTestCase {
   func testSameBundleIdentifierIsDefaultWhenRegisteredPathDiffers() {
     let runningApplication = URL(fileURLWithPath: "/current/PickVia.app")
-    let registeredHandler = URL(fileURLWithPath: "/old-build/PickVia.app")
+    let registeredHandler = URL(fileURLWithPath: "/alternate/PickVia.app")
 
-    let status = MacOSDefaultBrowserService.status(
+    let status = MacOSDefaultHandlerService.status(
       handlerURL: registeredHandler,
       applicationURL: runningApplication,
       bundleIdentifierForURL: { _ in "dev.bozhenpeng.PickVia" }
@@ -21,7 +21,7 @@ final class DefaultBrowserServiceTests: XCTestCase {
   func testExactPathIsDefaultWhenBundleMetadataIsUnavailable() {
     let application = URL(fileURLWithPath: "/Applications/PickVia.app")
 
-    let status = MacOSDefaultBrowserService.status(
+    let status = MacOSDefaultHandlerService.status(
       handlerURL: application,
       applicationURL: application,
       bundleIdentifierForURL: { _ in nil }
@@ -31,7 +31,7 @@ final class DefaultBrowserServiceTests: XCTestCase {
   }
 
   func testDifferentBundleIdentifierIsNotDefault() {
-    let status = MacOSDefaultBrowserService.status(
+    let status = MacOSDefaultHandlerService.status(
       handlerURL: URL(fileURLWithPath: "/Applications/Safari.app"),
       applicationURL: URL(fileURLWithPath: "/Applications/PickVia.app"),
       bundleIdentifierForURL: { url in
@@ -43,7 +43,7 @@ final class DefaultBrowserServiceTests: XCTestCase {
   }
 
   func testMissingHandlerIsUnknown() {
-    let status = MacOSDefaultBrowserService.status(
+    let status = MacOSDefaultHandlerService.status(
       handlerURL: nil,
       applicationURL: URL(fileURLWithPath: "/Applications/PickVia.app"),
       bundleIdentifierForURL: { _ in "dev.bozhenpeng.PickVia" }
@@ -51,4 +51,5 @@ final class DefaultBrowserServiceTests: XCTestCase {
 
     XCTAssertEqual(status, .unknown)
   }
+
 }
