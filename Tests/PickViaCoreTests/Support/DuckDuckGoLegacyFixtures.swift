@@ -2,7 +2,7 @@ import Foundation
 
 @testable import PickViaCore
 
-// Reproduce the on-disk format shipped before Session.json. Production writes only journals.
+// Reproduce Process.json and Quarantine.json written by v1.3/v1.4. v1.5+ writes journals.
 extension DuckDuckGoManagedStateStore {
   func writeLegacy(_ marker: DuckDuckGoManagedProcessMarker, for session: DuckDuckGoManagedSession)
     throws

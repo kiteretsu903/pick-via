@@ -109,7 +109,6 @@ public enum DuckDuckGoApplicationManagerError: Error, Equatable, Sendable {
 }
 
 public enum DuckDuckGoAppleEvent: Equatable, Sendable {
-  case reopen
   case openURL(URL)
 }
 
@@ -141,6 +140,10 @@ public struct SystemDuckDuckGoApplicationManager: DuckDuckGoApplicationManaging 
   public func launch(_ request: DuckDuckGoApplicationLaunchRequest) async throws
     -> DuckDuckGoApplicationSnapshot
   {
+    try requireBrowserInstallation(
+      at: request.applicationURL,
+      bundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier
+    )
     let configuration = Self.configuration(for: request)
     let application = try await withCheckedThrowingContinuation {
       (continuation: CheckedContinuation<NSRunningApplication, any Error>) in
@@ -297,25 +300,15 @@ public struct SystemDuckDuckGoAppleEventSender: DuckDuckGoAppleEventSending {
     for event: DuckDuckGoAppleEvent,
     processIdentifier: Int32
   ) -> NSAppleEventDescriptor {
-    let eventClass: AEEventClass
-    let eventID: AEEventID
-    switch event {
-    case .reopen:
-      eventClass = AEEventClass(kCoreEventClass)
-      eventID = AEEventID(kAEReopenApplication)
-    case .openURL:
-      eventClass = 0x4755_524C
-      eventID = 0x4755_524C
-    }
-
     let value = NSAppleEventDescriptor(
-      eventClass: eventClass,
-      eventID: eventID,
+      eventClass: 0x4755_524C,
+      eventID: 0x4755_524C,
       targetDescriptor: NSAppleEventDescriptor(processIdentifier: processIdentifier),
       returnID: AEReturnID(kAutoGenerateReturnID),
       transactionID: AETransactionID(kAnyTransactionID)
     )
-    if case .openURL(let url) = event {
+    switch event {
+    case .openURL(let url):
       value.setParam(
         NSAppleEventDescriptor(string: url.absoluteString),
         forKeyword: keyDirectObject

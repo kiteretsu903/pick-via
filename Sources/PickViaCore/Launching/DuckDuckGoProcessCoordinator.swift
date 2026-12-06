@@ -43,7 +43,7 @@ enum DuckDuckGoRoutingError: Error, Equatable, Sendable {
 
 public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
   private enum ManagedIdentityEvaluation {
-    case confirmed
+    case confirmed(DuckDuckGoApplicationSnapshot)
     case ambiguous
     case stale
   }
@@ -158,7 +158,8 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     applicationURL: URL,
     mode: BrowserMode
   ) async throws -> Int32 {
-    let trustedApplicationURL = Self.canonicalFileURL(applicationURL)
+    try requirePhysicalBrowserPath(applicationURL)
+    let trustedApplicationURL = applicationURL
     let expectedExecutableURL = Self.canonicalFileURL(
       trustedApplicationURL.appending(path: "Contents/MacOS/DuckDuckGo")
     )
@@ -259,8 +260,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
         processIdentifier: record.marker.processIdentifier
       )
       switch Self.evaluateManagedIdentity(snapshot, marker: record.marker) {
-      case .confirmed:
-        guard let snapshot else { continue }
+      case .confirmed(let snapshot):
         inventory.confirmed.append(
           LiveManagedProcess(record: record, snapshot: snapshot)
         )
@@ -304,9 +304,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
       )
     }
 
-    logger.debug(
-      "Sending DuckDuckGo URL event to PID \(existing.processIdentifier, privacy: .public)"
-    )
+    logger.debug("Opening selected DuckDuckGo process \(existing.processIdentifier, privacy: .public)")
     try Task.checkCancellation()
     try await events.send(.openURL(url), processIdentifier: existing.processIdentifier)
     try Task.checkCancellation()
@@ -372,6 +370,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     }
 
     let launched: DuckDuckGoApplicationSnapshot
+    let quarantine: QuarantinedLaunch
     do {
       try Task.checkCancellation()
       launched = try await applications.launch(
@@ -384,7 +383,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
           activates: false
         )
       )
-      quarantinedLaunches[session.identifier] = QuarantinedLaunch(
+      quarantine = QuarantinedLaunch(
         session: session,
         marker: DuckDuckGoLaunchQuarantineMarker(
           identifier: session.identifier,
@@ -394,6 +393,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
           executablePath: executableURL.path
         )
       )
+      quarantinedLaunches[session.identifier] = quarantine
     } catch {
       if Self.removeSessionIfPossible(stateStore, identifier: session.identifier) {
         quarantinedLaunches.removeValue(forKey: session.identifier)
@@ -412,9 +412,6 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     }
 
     do {
-      guard let quarantine = quarantinedLaunches[session.identifier] else {
-        throw DuckDuckGoRoutingError.processIdentityMismatch
-      }
       try stateStore.saveQuarantine(quarantine.marker, for: session)
     } catch {
       await rollbackFreshLaunch(launched, session: session)
@@ -466,25 +463,18 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
       throw DuckDuckGoRoutingError.readinessTimeout
     }
     guard
-      Self.evaluateManagedIdentity(ready, marker: marker) == .confirmed
+      case .confirmed = Self.evaluateManagedIdentity(ready, marker: marker)
     else {
       throw DuckDuckGoRoutingError.processIdentityMismatch
     }
 
-    try await deliverFireURL(url, to: ready.processIdentifier)
+    try await sendPrivateURL(url: url, processIdentifier: ready.processIdentifier)
     return launchProcessIdentifier
   }
 
-  private func deliverFireURL(_ url: URL, to processIdentifier: Int32) async throws {
+  private func sendPrivateURL(url: URL, processIdentifier: Int32) async throws {
     try Task.checkCancellation()
-    logger.debug(
-      "Sending DuckDuckGo reopen event to PID \(processIdentifier, privacy: .public)"
-    )
-    try await events.send(.reopen, processIdentifier: processIdentifier)
-    try Task.checkCancellation()
-    logger.debug(
-      "Sending DuckDuckGo URL event to PID \(processIdentifier, privacy: .public)"
-    )
+    logger.debug("Sending DuckDuckGo URL event to PID \(processIdentifier, privacy: .public)")
     try await events.send(.openURL(url), processIdentifier: processIdentifier)
     try Task.checkCancellation()
     guard await applications.activate(processIdentifier: processIdentifier) else {
@@ -510,13 +500,12 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
         throw DuckDuckGoRoutingError.readinessTimeout
       }
       guard
-        Self.evaluateManagedIdentity(snapshot, marker: process.record.marker)
-          == .confirmed
+        case .confirmed = Self.evaluateManagedIdentity(snapshot, marker: process.record.marker)
       else {
         throw DuckDuckGoRoutingError.processIdentityMismatch
       }
     }
-    try await deliverFireURL(url, to: snapshot.processIdentifier)
+    try await sendPrivateURL(url: url, processIdentifier: snapshot.processIdentifier)
     return try Self.positiveProcessIdentifier(snapshot.processIdentifier)
   }
 
@@ -690,7 +679,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     else {
       return .stale
     }
-    return .confirmed
+    return .confirmed(snapshot)
   }
 
   private static func markerMatchesApplication(

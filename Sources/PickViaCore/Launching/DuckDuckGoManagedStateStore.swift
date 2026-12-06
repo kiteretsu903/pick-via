@@ -124,7 +124,6 @@ public protocol DuckDuckGoManagedStateStoring: Sendable {
     for session: DuckDuckGoManagedSession
   ) throws
   func quarantineEntries() throws -> [DuckDuckGoLaunchQuarantineEntry]
-  func quarantineRecords() throws -> [DuckDuckGoLaunchQuarantineRecord]
   func removeQuarantine(for session: DuckDuckGoManagedSession) throws
   func removeSession(identifier: UUID) throws
 }
@@ -147,39 +146,18 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
   private let removalWillDeleteEntry: (@Sendable (String) throws -> Void)?
 
   public init(rootDirectory: URL = Self.defaultRootDirectory) {
-    self.rootDirectory = rootDirectory.standardizedFileURL
-    removalDidOpenRoot = nil
-    removalWillOpenSession = nil
-    removalWillDeleteEntry = nil
+    self.init(rootDirectory: rootDirectory, removalDidOpenRoot: nil)
   }
 
   init(
-    rootDirectory: URL,
-    removalDidOpenRoot: @escaping @Sendable () throws -> Void
+    rootDirectory: URL = Self.defaultRootDirectory,
+    removalDidOpenRoot: (@Sendable () throws -> Void)? = nil,
+    removalWillOpenSession: (@Sendable () throws -> Void)? = nil,
+    removalWillDeleteEntry: (@Sendable (String) throws -> Void)? = nil
   ) {
     self.rootDirectory = rootDirectory.standardizedFileURL
     self.removalDidOpenRoot = removalDidOpenRoot
-    removalWillOpenSession = nil
-    removalWillDeleteEntry = nil
-  }
-
-  init(
-    rootDirectory: URL,
-    removalWillOpenSession: @escaping @Sendable () throws -> Void
-  ) {
-    self.rootDirectory = rootDirectory.standardizedFileURL
-    removalDidOpenRoot = nil
     self.removalWillOpenSession = removalWillOpenSession
-    removalWillDeleteEntry = nil
-  }
-
-  init(
-    rootDirectory: URL,
-    removalWillDeleteEntry: @escaping @Sendable (String) throws -> Void
-  ) {
-    self.rootDirectory = rootDirectory.standardizedFileURL
-    removalDidOpenRoot = nil
-    removalWillOpenSession = nil
     self.removalWillDeleteEntry = removalWillDeleteEntry
   }
 
@@ -311,7 +289,8 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
       else { continue }
 
       let session = derivedSession(identifier: identifier)
-      // A new journal supersedes both legacy files, even if it is unreadable.
+      // v1.3/v1.4 wrote Process.json and Quarantine.json. v1.5 introduced Session.json,
+      // which supersedes both published formats even when it is unreadable.
       if try entryExists(at: session.journalURL, fileManager: fileManager) {
         if let journal = try? readJournal(for: session), case .managed(let marker) = journal {
           result.append(DuckDuckGoManagedSessionRecord(session: session, marker: marker))
@@ -339,13 +318,6 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
     for session: DuckDuckGoManagedSession
   ) throws {
     try writeJournal(.pending(marker), identifier: marker.identifier, for: session)
-  }
-
-  public func quarantineRecords() throws -> [DuckDuckGoLaunchQuarantineRecord] {
-    try quarantineEntries().compactMap { entry in
-      guard case .valid(let record) = entry else { return nil }
-      return record
-    }
   }
 
   public func quarantineEntries() throws -> [DuckDuckGoLaunchQuarantineEntry] {

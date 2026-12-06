@@ -33,29 +33,19 @@ struct DuckDuckGoSystemAdaptersTests {
     }
   }
 
-  @Test func reopenDescriptorUsesCoreReopenEvent() {
-    let value = SystemDuckDuckGoAppleEventSender.descriptor(
-      for: .reopen,
-      processIdentifier: 123
-    )
-    let expectedTarget = NSAppleEventDescriptor(processIdentifier: 123)
-    let actualTarget = value.attributeDescriptor(forKeyword: keyAddressAttr)
-
-    #expect(value.eventClass == kCoreEventClass)
-    #expect(value.eventID == kAEReopenApplication)
-    #expect(actualTarget?.descriptorType == expectedTarget.descriptorType)
-    #expect(actualTarget?.data == expectedTarget.data)
-  }
-
   @Test func urlDescriptorUsesGURLAndExactDirectObject() {
     let url = URL(string: "https://example.com/exact?x=1")!
     let value = SystemDuckDuckGoAppleEventSender.descriptor(
       for: .openURL(url),
       processIdentifier: 456
     )
+    let expectedTarget = NSAppleEventDescriptor(processIdentifier: 456)
+    let actualTarget = value.attributeDescriptor(forKeyword: keyAddressAttr)
 
     #expect(value.eventClass == 0x4755_524C)
     #expect(value.eventID == 0x4755_524C)
+    #expect(actualTarget?.descriptorType == expectedTarget.descriptorType)
+    #expect(actualTarget?.data == expectedTarget.data)
     #expect(
       value.paramDescriptor(forKeyword: keyDirectObject)?.stringValue
         == url.absoluteString

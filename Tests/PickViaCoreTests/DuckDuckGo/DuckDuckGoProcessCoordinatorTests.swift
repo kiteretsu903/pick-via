@@ -96,7 +96,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(await fixture.applications.terminatedPIDs.isEmpty)
   }
 
-  @Test func firstFireRouteLaunchesWithoutURLThenReopensThenSendsURL() async throws {
+  @Test func firstPrivateRouteLaunchesIsolatedThenSendsURL() async throws {
     let fixture = try CoordinatorFixture(compatibility: .fire)
     defer { fixture.removeRoot() }
     let url = URL(string: "https://example.com/fire")!
@@ -123,7 +123,6 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(await fixture.applications.waitTimeouts == [.seconds(5)])
     #expect(
       await fixture.events.invocations == [
-        .init(event: .reopen, processIdentifier: 7001),
         .init(event: .openURL(url), processIdentifier: 7001),
       ]
     )
@@ -136,7 +135,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(record.marker.executablePath == fixture.executableURL.path)
   }
 
-  @Test func validManagedProcessIsReusedWithReopenBeforeURL() async throws {
+  @Test func validManagedProcessIsReusedForTheSelectedURL() async throws {
     let fixture = try CoordinatorFixture(
       compatibility: .fire,
       existingManagedPIDs: [7001]
@@ -156,7 +155,6 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(await fixture.applications.waitTimeouts.isEmpty)
     #expect(
       await fixture.events.invocations == [
-        .init(event: .reopen, processIdentifier: 7001),
         .init(event: .openURL(url), processIdentifier: 7001),
       ]
     )
@@ -214,7 +212,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     )
 
     #expect(await fixture.applications.waitTimeouts == [.seconds(5)])
-    #expect(await fixture.events.invocations.map(\.processIdentifier) == [7001, 7001])
+    #expect(await fixture.events.invocations.map(\.processIdentifier) == [7001])
   }
 
   @Test func concurrentFireRoutesSerializeAroundTheFirstLaunch() async throws {
@@ -281,9 +279,37 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(await fixture.applications.launches.count == 1)
     #expect(
       await fixture.events.invocations.map(\.event) == [
-        .reopen, .openURL(firstURL),
+        .openURL(firstURL),
       ]
     )
+  }
+
+  @Test func queuedRouteDoesNotFollowAReplacedSelectedApplication() async throws {
+    let fixture = try CoordinatorFixture(compatibility: .fire, suspendsLaunch: true)
+    defer { fixture.removeRoot() }
+    let firstURL = URL(string: "https://example.com/first")!
+    let first = Task {
+      try await fixture.coordinator.open(url: firstURL,
+        applicationURL: fixture.applicationURL, mode: .private)
+    }
+    await fixture.applications.waitUntilLaunchCount(1)
+    let selected = fixture.root.appending(path: "Selected.app")
+    let replacement = fixture.root.appending(path: "Replacement.app")
+    try FileManager.default.createDirectory(at: selected, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: false)
+    let selectedPhysicalURL = selected.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
+    let queued = Task {
+      try await fixture.coordinator.open(url: URL(string: "https://example.com/queued")!,
+        applicationURL: selectedPhysicalURL, mode: .private)
+    }
+    for _ in 0..<20 { await Task.yield() }
+    try FileManager.default.removeItem(at: selected)
+    try FileManager.default.createSymbolicLink(at: selected, withDestinationURL: replacement)
+    await fixture.applications.resumeSuspendedLaunches()
+    _ = try await first.value
+    await #expect(throws: BrowserLauncher.selectedInstallationChanged) { try await queued.value }
+    #expect(await fixture.applications.launches.count == 1)
+    #expect(await fixture.events.invocations.map(\.event) == [.openURL(firstURL)])
   }
 
   @Test func newestManagedProcessIsReused() async throws {
@@ -299,7 +325,7 @@ struct DuckDuckGoProcessCoordinatorTests {
       mode: .private
     )
 
-    #expect(await fixture.events.invocations.map(\.processIdentifier) == [7002, 7002])
+    #expect(await fixture.events.invocations.map(\.processIdentifier) == [7002])
   }
 
   @Test func ordinaryRouteExcludesEveryManagedPIDAndUsesNewestUnmanaged() async throws {
@@ -671,7 +697,7 @@ struct DuckDuckGoProcessCoordinatorTests {
       #expect(error.code == -1744)
     }
     #expect(await fixture.applications.launches.count == 1)
-    #expect(await fixture.events.invocations.map(\.event) == [.reopen])
+    #expect(await fixture.events.invocations.map(\.event) == [.openURL(URL(string: "https://example.com/no-consent")!)])
     #expect(await fixture.applications.terminatedPIDs.isEmpty)
     #expect(try fixture.realStore.records().count == 1)
   }
@@ -691,7 +717,7 @@ struct DuckDuckGoProcessCoordinatorTests {
         mode: .private
       )
     }
-    #expect(await fixture.events.invocations.map(\.event) == [.reopen, .openURL(url)])
+    #expect(await fixture.events.invocations.map(\.event) == [.openURL(url)])
     #expect(await fixture.applications.terminatedPIDs.isEmpty)
     #expect(try fixture.realStore.records().count == 1)
   }
@@ -1032,7 +1058,7 @@ struct DuckDuckGoProcessCoordinatorTests {
         $0.processIdentifier == 7001
       }
     )
-    #expect(await recoveredEvents.invocations.map(\.processIdentifier) == [8002, 8002])
+    #expect(await recoveredEvents.invocations.map(\.processIdentifier) == [8002])
   }
 
   @Test func nilDateDurableQuarantineSurvivesCoordinatorRestart() async throws {
@@ -1201,7 +1227,7 @@ struct DuckDuckGoProcessCoordinatorTests {
       url: URL(string: "https://example.com/restart")!,
       applicationURL: fixture.applicationURL, mode: .private)
     #expect(await fixture.applications.launches.count == 1)
-    #expect(await events.invocations.map(\.processIdentifier) == [7001, 7001])
+    #expect(await events.invocations.map(\.processIdentifier) == [7001])
   }
 
   @Test func destructiveRollbackRequiresExactLaunchDate() async throws {
@@ -1224,7 +1250,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(fixture.sessionDirectoryNames().count == 1)
   }
 
-  @Test func ordinaryLaunchResolvesApplicationWithoutPrivateCompatibilityCheck() async throws {
+  @Test func ordinaryLaunchUsesTheDiscoveredPhysicalApplicationWithoutPrivateCompatibilityCheck() async throws {
     let parent = FileManager.default.temporaryDirectory.appending(
       path: "PickVia-DuckDuckGo-Link-\(UUID())",
       directoryHint: .isDirectory
@@ -1261,14 +1287,14 @@ struct DuckDuckGoProcessCoordinatorTests {
       stateStore: DuckDuckGoManagedStateStore(rootDirectory: root)
     )
 
+    let resolvedApplicationURL = linkedApplicationURL.standardizedFileURL
+      .resolvingSymlinksInPath().standardizedFileURL
     try await coordinator.open(
       url: URL(string: "https://example.com/resolved")!,
-      applicationURL: linkedApplicationURL,
+      applicationURL: resolvedApplicationURL,
       mode: .normal
     )
 
-    let resolvedApplicationURL = linkedApplicationURL.standardizedFileURL
-      .resolvingSymlinksInPath().standardizedFileURL
     #expect(checker.receivedURLs.isEmpty)
     #expect(
       await applications.launches.only?.applicationURL == resolvedApplicationURL
@@ -1430,7 +1456,7 @@ struct DuckDuckGoProcessCoordinatorTests {
         $0.processIdentifier == 7101 || $0.processIdentifier == 7201
       }
     )
-    #expect(await fixture.events.invocations.map(\.processIdentifier) == [8002, 8002])
+    #expect(await fixture.events.invocations.map(\.processIdentifier) == [8002])
     #expect(FileManager.default.fileExists(atPath: session.sessionDirectory.path))
   }
 
@@ -1484,7 +1510,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     )
 
     #expect(await fixture.applications.launches.isEmpty)
-    #expect(await fixture.events.invocations.map(\.processIdentifier) == [7701, 7701])
+    #expect(await fixture.events.invocations.map(\.processIdentifier) == [7701])
     #expect(!FileManager.default.fileExists(atPath: session.quarantineURL.path))
     #expect(try fixture.realStore.records().map(\.marker.processIdentifier) == [7701])
   }
@@ -1712,7 +1738,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     )
 
     #expect(await fixture.applications.launches.count == 1)
-    #expect(await fixture.events.invocations.map(\.processIdentifier) == [8001, 8001])
+    #expect(await fixture.events.invocations.map(\.processIdentifier) == [8001])
   }
 
   @Test func corruptQuarantineBlocksProcessReuseAndStartupDeletion() async throws {
@@ -2318,10 +2344,6 @@ private final class FailingDuckDuckGoManagedStateStore:
       throw TestFailure.quarantine
     }
     try underlying.saveQuarantine(marker, for: session)
-  }
-
-  func quarantineRecords() throws -> [DuckDuckGoLaunchQuarantineRecord] {
-    try underlying.quarantineRecords()
   }
 
   func quarantineEntries() throws -> [DuckDuckGoLaunchQuarantineEntry] {
