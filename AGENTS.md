@@ -1,0 +1,26 @@
+# PickVia
+
+macOS app that routes web links, mailto links and files to the app, Profile or
+Private mode a rule or the user selects.
+
+- Deliver the original payload (URL, query, fragment, mailto fields, file)
+  unchanged to exactly the selected destination. When a delivery result is
+  uncertain, require an explicit user choice instead of silently retrying or
+  substituting another destination.
+- Keep upgrade paths only for formats a published release wrote (`v*` tags;
+  `git show <tag>:<path>` shows its writer). Change unreleased formats directly,
+  without compatibility shims.
+- Tests and drivers use disposable support roots, browser profiles and receiver
+  apps; cleanup removes only state PickVia created. A launched process is not
+  proof of delivery; verify native UI/delivery changes with receiver receipts
+  via `scripts/routing-e2e/` (`--help` lists each driver).
+- `python3 scripts/check.py` runs the checks your change needs and names any
+  review or native evidence it calls for. Get an independent `gpt-6-astra`
+  (`xhigh`) review for substantive routing, persistence or process-ownership
+  changes.
+- Keep technical docs minimal and in English: put enforceable rules in tests,
+  lints or `scripts/check.py`, keep local invariants in code comments next to
+  their owner, update [ARCHITECTURE.md](ARCHITECTURE.md) only when a top-level
+  boundary changes, and update `Localization/readme/` and `docs/releases/` for
+  user-visible changes. Turn recurring failures into tests or lints instead of
+  adding standalone wiki or archive Markdown.
