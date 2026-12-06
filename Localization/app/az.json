@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "Bir yol hissəsi daxilində * və bir neçə hissə boyunca ** istifadə edin. Xüsusi simvolları kodlanmış yolları yazıldığı kimi uyğunlaşdırın.",
   "Use Current Profile": "Cari profildən istifadə et",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "Faylı PickVia-da açmaq üçün Finder-in Birlikdə aç menyusundan istifadə edin. PickVia-nı bu növ üçün standart etmək üçün Finder-də Məlumat al → Birlikdə aç → Hamısını dəyiş istifadə edin.",
+  "Use Liquid Glass": "Liquid Glass istifadə et",
   "Use a single-line picker name of up to 80 characters.": "Seçim pəncərəsi üçün ən çox 80 simvoldan ibarət birsətirli ad istifadə edin.",
   "Use app name": "Tətbiqin adından istifadə et",
   "Used the configured action.": "Təyin olunmuş əməliyyat istifadə edildi.",

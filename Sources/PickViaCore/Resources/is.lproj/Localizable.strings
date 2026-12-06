@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "Notaðu * innan eins slóðarhluta og ** yfir fleiri hluta. Berðu kóðaðar slóðir saman nákvæmlega eins og þær eru skrifaðar.";
 "Use Current Profile" = "Nota núverandi snið";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "Notaðu valmyndina Open With í Finder til að opna skrá í PickVia. Til að gera PickVia sjálfgefið fyrir þessa gerð skaltu velja Get Info → Open With → Change All í Finder.";
+"Use Liquid Glass" = "Nota Liquid Glass";
 "Use a single-line picker name of up to 80 characters." = "Notaðu nafn í einni línu með allt að 80 stöfum í valglugganum.";
 "Use app name" = "Nota heiti forritsins";
 "Used the configured action." = "Stillta aðgerðin var notuð.";

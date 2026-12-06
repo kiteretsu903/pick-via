@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "በአንድ የዱካ ክፍል ውስጥ * እና በብዙ ክፍሎች ላይ ** ተጠቀም። ልዩ ቁምፊዎቻቸው በኮድ የተጻፉ ዱካዎችን እንደተጻፉት አዛምድ።";
 "Use Current Profile" = "የአሁኑን መገለጫ ተጠቀም";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "ፋይልን በPickVia ለመክፈት የFinder በዚህ ክፈት ምናሌን ተጠቀም። PickVia ለዚህ አይነት ነባሪ ለማድረግ፣ በFinder ውስጥ መረጃ አግኝ → በዚህ ክፈት → ሁሉንም ቀይር ተጠቀም።";
+"Use Liquid Glass" = "Liquid Glass ተጠቀም";
 "Use a single-line picker name of up to 80 characters." = "እስከ 80 ቁምፊዎች ያለው ባለአንድ መስመር የመምረጫ ስም ተጠቀም።";
 "Use app name" = "የመተግበሪያውን ስም ተጠቀም";
 "Used the configured action." = "የተዋቀረው እርምጃ ተጠቅሟል።";

@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "Uża * f’segment wieħed tal-mogħdija u ** f’diversi segmenti. Qabbel il-mogħdijiet ikkodifikati kif inhuma miktuba.",
   "Use Current Profile": "Uża l-Profil Attwali",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "Uża l-menu Iftaħ Bi ta’ Finder biex tiftaħ fajl f’PickVia. Biex tagħmel PickVia d-default għal dan it-tip, uża Ikseb Informazzjoni → Iftaħ Bi → Ibdel Kollox f’Finder.",
+  "Use Liquid Glass": "Uża Liquid Glass",
   "Use a single-line picker name of up to 80 characters.": "Uża isem ta’ linja waħda sa 80 karattru fit-tieqa tal-għażla.",
   "Use app name": "Uża l-isem tal-app",
   "Used the configured action.": "Intużat l-azzjoni konfigurata.",

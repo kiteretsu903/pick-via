@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "Kasuta ühe teeosa piires märki * ja üle teeosade märki **. Paomärkidega teed peavad sobima täpselt kirjapildi järgi.",
   "Use Current Profile": "Kasuta praegust profiili",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "Faili avamiseks PickVias kasuta Finderi menüüd Ava rakendusega. PickVia määramiseks selle tüübi vaikevalikuks vali Finderis Hangi teavet → Ava rakendusega → Muuda kõiki.",
+  "Use Liquid Glass": "Kasuta Liquid Glassi",
   "Use a single-line picker name of up to 80 characters.": "Kasuta kuni 80 märgist koosnevat üherealist valikuakna nime.",
   "Use app name": "Kasuta rakenduse nime",
   "Used the configured action.": "Kasutati seadistatud toimingut.",

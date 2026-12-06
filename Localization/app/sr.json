@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "Користите * унутар једног сегмента путање, а ** кроз више сегмената. Путање са кодираним знаковима поредите како су написане.",
   "Use Current Profile": "Користи тренутни профил",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "Користите мени Отвори помоћу у Finder-у да отворите датотеку у PickVia. Да PickVia буде подразумевана апликација за овај тип, у Finder-у изаберите Информације → Отвори помоћу → Промени све.",
+  "Use Liquid Glass": "Користи Liquid Glass",
   "Use a single-line picker name of up to 80 characters.": "Користите назив прозора за избор у једном реду, са највише 80 знакова.",
   "Use app name": "Користи назив апликације",
   "Used the configured action.": "Коришћена је подешена радња.",

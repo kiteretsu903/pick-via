@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "Käytä merkkiä * yhden polkusegmentin sisällä ja merkintää ** useiden segmenttien yli. Vertaa koodattuja polkuja sellaisina kuin ne on kirjoitettu.";
 "Use Current Profile" = "Käytä nykyistä profiilia";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "Avaa tiedosto PickViassa Finderin Avaa ohjelmassa -valikosta. Aseta PickVia tämän tyypin oletusohjelmaksi valitsemalla Finderissa Näytä tietoja → Avaa ohjelmassa → Muuta kaikki.";
+"Use Liquid Glass" = "Käytä Liquid Glassia";
 "Use a single-line picker name of up to 80 characters." = "Käytä valintaikkunassa enintään 80 merkin pituista yksirivistä nimeä.";
 "Use app name" = "Käytä apin nimeä";
 "Used the configured action." = "Käytettiin määritettyä toimintoa.";

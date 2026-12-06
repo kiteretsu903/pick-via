@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "Isticmaal * gudaha hal qayb oo waddada ah iyo ** si aad uga gudubto qaybo badan. U waafaji waddooyinka koodhaysan sida loo qoray.";
 "Use Current Profile" = "Isticmaal borofaylka hadda jira";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "Isticmaal liiska Open With ee Finder si aad fayl ugu furto PickVia. Si PickVia looga dhigo doorashada caadiga ah ee noocan, isticmaal Get Info → Open With → Change All gudaha Finder.";
+"Use Liquid Glass" = "Isticmaal Liquid Glass";
 "Use a single-line picker name of up to 80 characters." = "Isticmaal magac daaqadda doorashada oo hal sadar ah kana kooban ugu badnaan 80 xaraf.";
 "Use app name" = "Isticmaal magaca abka";
 "Used the configured action." = "Waxaa la isticmaalay ficilka la dejiyay.";

@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "പാതയിലെ ഒരു ഭാഗത്തിനുള്ളിൽ * ഉപയോഗിക്കുക; ഒന്നിലധികം ഭാഗങ്ങൾക്ക് ** ഉപയോഗിക്കുക. എസ്കേപ്പ് ചെയ്ത പാതകൾ എഴുതിയിരിക്കുന്നതുപോലെ പൊരുത്തപ്പെടുത്തുക.";
 "Use Current Profile" = "നിലവിലെ പ്രൊഫൈൽ ഉപയോഗിക്കുക";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "PickVia-യിൽ ഫയൽ തുറക്കാൻ Finder-ലെ Open With മെനു ഉപയോഗിക്കുക. ഈ തരത്തിന് PickVia സ്ഥിരസ്ഥിതിയാക്കാൻ Finder-ൽ Get Info → Open With → Change All ഉപയോഗിക്കുക.";
+"Use Liquid Glass" = "Liquid Glass ഉപയോഗിക്കുക";
 "Use a single-line picker name of up to 80 characters." = "തിരഞ്ഞെടുപ്പ് ജാലകത്തിന് 80 അക്ഷരങ്ങളിൽ കവിയാത്ത, ഒറ്റ വരിയിലുള്ള പേര് ഉപയോഗിക്കുക.";
 "Use app name" = "ആപ്പിന്റെ പേര് ഉപയോഗിക്കുക";
 "Used the configured action." = "ക്രമീകരിച്ച പ്രവർത്തനം ഉപയോഗിച്ചു.";

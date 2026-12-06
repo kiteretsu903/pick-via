@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "मार्गाच्या एका भागामध्ये * आणि अनेक भागांमध्ये ** वापरा. एस्केप केलेले मार्ग जसे लिहिले आहेत तसेच जुळवा.",
   "Use Current Profile": "सध्याची प्रोफाइल वापरा",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "PickVia मध्ये फाइल उघडण्यासाठी Finder मधील यात उघडा मेनू वापरा. या प्रकारासाठी PickVia डीफॉल्ट करण्यासाठी Finder मधील माहिती मिळवा → यात उघडा → सर्व बदला वापरा.",
+  "Use Liquid Glass": "Liquid Glass वापरा",
   "Use a single-line picker name of up to 80 characters.": "निवड विंडोसाठी जास्तीत जास्त 80 वर्णांचे एकाच ओळीतील नाव वापरा.",
   "Use app name": "ॲपचे नाव वापरा",
   "Used the configured action.": "सेट केलेली क्रिया वापरली.",

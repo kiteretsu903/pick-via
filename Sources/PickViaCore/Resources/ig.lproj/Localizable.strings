@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "Jiri * n'ime otu akụkụ ụzọ, jiri ** gafee akụkụ dị iche iche. Dakọtara ụzọ nwere akara mgbapụ dịka e dere ha.";
 "Use Current Profile" = "Jiri profaịlụ ugbu a";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "Jiri menu Jiri mepee nke Finder imepe faịlụ na PickVia. Iji mee PickVia ndabara maka ụdị a, jiri Nweta ozi → Jiri mepee → Gbanwee ha niile na Finder.";
+"Use Liquid Glass" = "Jiri Liquid Glass";
 "Use a single-line picker name of up to 80 characters." = "Jiri aha windo nhọrọ nke nwere naanị otu ahịrị na akara na-erughị ma ọ bụ hà 80.";
 "Use app name" = "Jiri aha ngwa";
 "Used the configured action." = "Ejiri omume a haziri.";

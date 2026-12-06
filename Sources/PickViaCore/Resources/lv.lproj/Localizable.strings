@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "Izmantojiet * vienā ceļa segmentā un ** vairākos segmentos. Ekranētos ceļus salīdziniet tieši tā, kā tie uzrakstīti.";
 "Use Current Profile" = "Izmantot pašreizējo profilu";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "Lai atvērtu failu lietotnē PickVia, izmantojiet Finder izvēlni Atvērt ar. Lai iestatītu PickVia kā noklusējumu šim tipam, Finder izmantojiet Iegūt informāciju → Atvērt ar → Mainīt visu.";
+"Use Liquid Glass" = "Izmantot Liquid Glass";
 "Use a single-line picker name of up to 80 characters." = "Izvēles logā izmantojiet vienas rindas nosaukumu ar ne vairāk kā 80 rakstzīmēm.";
 "Use app name" = "Izmantot lietotnes nosaukumu";
 "Used the configured action." = "Tika izmantota konfigurētā darbība.";

@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "လမ်းကြောင်းအပိုင်းတစ်ခုအတွင်း * ကို သုံးပြီး အပိုင်းများကို ဖြတ်ကျော်ရန် ** ကို သုံးပါ။ ကုဒ်ပြောင်းထားသော လမ်းကြောင်းများကို ရေးထားသည့်အတိုင်း ကိုက်ညီစစ်ဆေးပါ။",
   "Use Current Profile": "လက်ရှိပရိုဖိုင်ကို သုံးရန်",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "PickVia တွင် ဖိုင်ဖွင့်ရန် Finder ၏ ၎င်းဖြင့်ဖွင့်ရန် မီနူးကို သုံးပါ။ ဤအမျိုးအစားအတွက် PickVia ကို မူလရွေးချယ်မှုအဖြစ် သတ်မှတ်ရန် Finder တွင် အချက်အလက်ရယူရန် → ၎င်းဖြင့်ဖွင့်ရန် → အားလုံးပြောင်းရန် ကို သုံးပါ။",
+  "Use Liquid Glass": "Liquid Glass ကို အသုံးပြုရန်",
   "Use a single-line picker name of up to 80 characters.": "ရွေးချယ်ဝင်းဒိုးအမည်ကို အက္ခရာ 80 အထိပါသော တစ်ကြောင်းတည်းဖြင့် ရေးပါ။",
   "Use app name": "အက်ပ်အမည်ကို သုံးရန်",
   "Used the configured action.": "သတ်မှတ်ထားသော လုပ်ဆောင်ချက်ကို အသုံးပြုခဲ့သည်။",

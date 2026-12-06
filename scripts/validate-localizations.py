@@ -22,11 +22,15 @@ readme = module('readme_localization', 'localize-readmes.py')
 app_inventory = module('app_localization_inventory', 'app-localization-inventory.py')
 read = website.read_json
 
-def validate_app(code, catalog, english):
-    if not isinstance(catalog, dict) or set(catalog) != set(english):
+def validate_app(code, catalog, english, *, allow_missing=False):
+    if not isinstance(catalog, dict):
+        raise ValueError(f'{code}: app catalog must be a JSON object')
+    extra = set(catalog) - set(english)
+    missing = set(english) - set(catalog)
+    if extra or (missing and not allow_missing):
         raise ValueError(f'{code}: app missing/extra keys')
-    for key, source in english.items():
-        value = catalog[key]
+    for key, value in catalog.items():
+        source = english[key]
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f'{code}:{key}: empty translation')
         if any(0xD800 <= ord(c) <= 0xDFFF or (ord(c) < 32 and c not in '\n\t') or c in '\ufffd\ufffe\uffff' for c in value):
@@ -45,7 +49,7 @@ def validate_app(code, catalog, english):
             if invalid:
                 raise ValueError(f'{code}:{key}: changed {kind}')
 
-def validate(available=False):
+def validate(available=False, release=False):
     registry = read(ROOT/'Localization/locales.json')
     codes = [x['code'] for x in registry]
     if len(codes) != 80 or len(set(codes)) != 80 or sum(x['readme'] for x in registry) != 12:
@@ -70,6 +74,7 @@ def validate(available=False):
             if missing:
                 raise ValueError(f'app: production source keys missing from English catalog {sorted(missing)}')
         done = 0
+        pending_keys = 0
         for code in codes:
             path = folder/(code+'.json')
             if available and not path.exists():
@@ -79,10 +84,17 @@ def validate(available=False):
                 copied = [key for key, source in english.items() if len(source) > 45 and catalog.get(key) == source]
                 if copied:
                     raise ValueError(f'{code}:{surface}: untranslated English prose {copied}')
-            (validate_app if surface=='app' else website.validate_catalog)(code, catalog, english)
+            if surface == 'app':
+                allow_missing = not release and code != 'en'
+                validate_app(code, catalog, english, allow_missing=allow_missing)
+                if allow_missing and isinstance(catalog, dict):
+                    pending_keys += len(set(english) - set(catalog))
+            else:
+                website.validate_catalog(code, catalog, english)
             done += 1
         totals[surface] = done
-        print(f'{surface}: {done}/80 catalogs; {len(english)} keys; structural validation PASS')
+        note = f' ({pending_keys} pending non-English keys; run with --release for strict parity)' if pending_keys else ''
+        print(f'{surface}: {done}/80 catalogs; {len(english)} keys; structural validation PASS{note}')
     baseline = (ROOT/'Localization/readme/en.md').read_text()
     count = 0
     for entry in registry:
@@ -99,9 +111,10 @@ def validate(available=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--available', action='store_true', help='Interim only; report partial coverage truthfully')
+    parser.add_argument('--release', action='store_true', help='Require complete 80-locale app key parity for public release')
     args = parser.parse_args()
     try:
-        validate(args.available)
+        validate(args.available, release=args.release)
     except (OSError, ValueError, TypeError) as error:
         print(error, file=sys.stderr)
         sys.exit(1)

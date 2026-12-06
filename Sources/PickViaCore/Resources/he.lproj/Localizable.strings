@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "יש להשתמש ב-* בתוך מקטע נתיב אחד וב-** בין מקטעים. נתיבים עם תווי מילוט מותאמים כפי שנכתבו.";
 "Use Current Profile" = "שימוש בפרופיל הנוכחי";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "כדי לפתוח קובץ ב-PickVia, יש להשתמש בתפריט ״פתיחה באמצעות״ ב-Finder. כדי להגדיר את PickVia כברירת המחדל לסוג זה, יש להשתמש ב״קבלת מידע״ → ״פתיחה באמצעות״ → ״שינוי הכול״ ב-Finder.";
+"Use Liquid Glass" = "שימוש ב-Liquid Glass";
 "Use a single-line picker name of up to 80 characters." = "יש להשתמש בשם לחלון הבחירה בשורה אחת, באורך של עד 80 תווים.";
 "Use app name" = "שימוש בשם היישום";
 "Used the configured action." = "נעשה שימוש בפעולה שהוגדרה.";

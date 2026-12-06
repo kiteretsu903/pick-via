@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "Erabili * bide-zati baten barruan eta ** hainbat zatitan zehar. Alderatu ihes-sekuentziak dituzten bideak idatzita dauden bezala.",
   "Use Current Profile": "Erabili uneko profila",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "Erabili Finder-en Ireki honekin menua fitxategi bat PickVia-n irekitzeko. PickVia mota honetarako lehenetsia izateko, erabili Lortu informazioa → Ireki honekin → Aldatu guztiak Finder-en.",
+  "Use Liquid Glass": "Erabili Liquid Glass",
   "Use a single-line picker name of up to 80 characters.": "Erabili gehienez 80 karaktereko lerro bakarreko izena hautatzailean.",
   "Use app name": "Erabili aplikazioaren izena",
   "Used the configured action.": "Konfiguratutako ekintza erabili da.",

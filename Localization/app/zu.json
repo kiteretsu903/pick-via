@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "Sebenzisa u-* ngaphakathi kwengxenye eyodwa yendlela no-** ukuze udlule izingxenye. Qhathanisa izindlela ezibhalwe ngekhodi njengoba zinjalo.",
   "Use Current Profile": "Sebenzisa iphrofayela yamanje",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "Sebenzisa imenyu ye-Open With ku-Finder ukuze uvule ifayela ku-PickVia. Ukuze wenze i-PickVia ibe ezenzakalelayo kulolu hlobo, sebenzisa i-Get Info → Open With → Change All ku-Finder.",
+  "Use Liquid Glass": "Sebenzisa i-Liquid Glass",
   "Use a single-line picker name of up to 80 characters.": "Sebenzisa igama lomugqa owodwa ewindini lokukhetha elinezinhlamvu ezifika ku-80.",
   "Use app name": "Sebenzisa igama lohlelo lokusebenza",
   "Used the configured action.": "Kusetshenziswe isenzo esisethiwe.",

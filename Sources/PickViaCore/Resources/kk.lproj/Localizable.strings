@@ -308,6 +308,7 @@
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "Жолдың бір бөлігінде *, ал бірнеше бөлігінде ** пайдаланыңыз. Экрандалған жолдарды жазылған күйінде салыстырыңыз.";
 "Use Current Profile" = "Ағымдағы профильді пайдалану";
 "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder." = "Файлды PickVia ішінде ашу үшін Finder ішіндегі Көмегімен ашу мәзірін пайдаланыңыз. Осы түр үшін PickVia қолданбасын әдепкі ету үшін Finder ішіндегі Ақпарат алу → Көмегімен ашу → Барлығын өзгерту пәрмендерін пайдаланыңыз.";
+"Use Liquid Glass" = "Liquid Glass пайдалану";
 "Use a single-line picker name of up to 80 characters." = "Таңдау терезесі үшін 80 таңбадан аспайтын бір жолдық атауды пайдаланыңыз.";
 "Use app name" = "Қолданба атауын пайдалану";
 "Used the configured action." = "Бапталған әрекет қолданылды.";
