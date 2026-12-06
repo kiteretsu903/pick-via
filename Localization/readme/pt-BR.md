@@ -6,6 +6,8 @@ O PickVia ajuda você a escolher o aplicativo certo para um link da web, um link
 
 **A próxima versão, com foco nas funções essenciais, está em desenvolvimento neste branch.** O download público continua sendo a [v1.5.1](https://github.com/kiteretsu903/pick-via/releases/tag/v1.5.1), que não inclui todas as mudanças descritas abaixo. As capturas mostram a interface em inglês.
 
+Na próxima versão, o Liquid Glass vem ativado por padrão no macOS 26 ou posterior. Desative-o em Geral → Comportamento para usar materiais clássicos e botões com bordas. A mudança é imediata; o macOS 14–15 usa a aparência clássica.
+
 [Site](https://kiteretsu903.github.io/pick-via/) · [Versões públicas](https://github.com/kiteretsu903/pick-via/releases) · [Preparação do lançamento](docs/releases/refocus-readiness.md)
 
 ## Idiomas

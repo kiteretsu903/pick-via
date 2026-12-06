@@ -6,6 +6,8 @@ PickViaは、ウェブリンク、メールリンク、ファイルを開く適�
 
 **このブランチでは、機能を絞り込んだ次のバージョンを開発しています。** 公開ダウンロードは引き続き[v1.5.1](https://github.com/kiteretsu903/pick-via/releases/tag/v1.5.1)で、以下の変更すべてが含まれているわけではありません。スクリーンショットは英語画面です。
 
+次のバージョンでは、macOS 26以降でLiquid Glassが標準で有効になります。「一般」→「動作」でオフにすると、従来のマテリアルと枠付きボタンに切り替わります。変更はすぐに反映されます。macOS 14〜15では従来の外観を使用します。
+
 [ウェブサイト](https://kiteretsu903.github.io/pick-via/) · [公開リリース](https://github.com/kiteretsu903/pick-via/releases) · [リリースの準備](docs/releases/refocus-readiness.md)
 
 ## 対応言語
