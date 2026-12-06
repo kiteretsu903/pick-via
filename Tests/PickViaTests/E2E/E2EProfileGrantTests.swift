@@ -35,15 +35,10 @@
       ]
       for makeFixture in fixtureMakers {
         let fixture = try makeFixture()
-        let coordinator = ProfileGrantCoordinatorSpy(
-          persistence: .persistent,
-          accessRoot: fixture.root
-        )
 
         let validatedGrant = try E2EProfileGrantInstaller.installIfPresent(
           control: fixture.control,
-          descriptors: [fixture.descriptor],
-          coordinator: coordinator
+          descriptors: [fixture.descriptor]
         )
 
         XCTAssertEqual(validatedGrant?.descriptor, fixture.descriptor)
@@ -58,43 +53,16 @@
           validatedGrant?.profileIdentifier,
           expectedProfileIdentifier
         )
-        XCTAssertEqual(
-          coordinator.installations, [fixture.descriptor.bundleIdentifier: fixture.root])
-        XCTAssertEqual(
-          coordinator.beginAccessBundleIdentifiers, [fixture.descriptor.bundleIdentifier])
-        XCTAssertEqual(coordinator.endedLeaseRoots, [fixture.root])
       }
     }
 
-    func testCurrentSessionOnlyGrantIsAcceptedWhenImmediatelyVisible() throws {
-      let fixture = try makeChromiumFixture()
-      let coordinator = ProfileGrantCoordinatorSpy(
-        persistence: .currentSessionOnly,
-        accessRoot: fixture.root
-      )
-
-      _ = try E2EProfileGrantInstaller.installIfPresent(
-        control: fixture.control,
-        descriptors: [fixture.descriptor],
-        coordinator: coordinator
-      )
-
-      XCTAssertEqual(coordinator.installations.count, 1)
-      XCTAssertEqual(coordinator.beginAccessBundleIdentifiers.count, 1)
-    }
-
     func testMissingManifestIsAnExplicitNoOp() throws {
-      let coordinator = ProfileGrantCoordinatorSpy()
-
       let validatedGrant = try E2EProfileGrantInstaller.installIfPresent(
         control: control(bundleIdentifier: "com.microsoft.edgemac"),
-        descriptors: [try descriptor(bundleIdentifier: "com.microsoft.edgemac")],
-        coordinator: coordinator
+        descriptors: [try descriptor(bundleIdentifier: "com.microsoft.edgemac")]
       )
 
       XCTAssertNil(validatedGrant)
-      XCTAssertTrue(coordinator.installations.isEmpty)
-      XCTAssertTrue(coordinator.beginAccessBundleIdentifiers.isEmpty)
     }
 
     func testRejectsWrongBundleAndStrategy() throws {
@@ -116,8 +84,7 @@
         XCTAssertThrowsError(
           try E2EProfileGrantInstaller.installIfPresent(
             control: fixture.control,
-            descriptors: [fixture.descriptor],
-            coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root)
+            descriptors: [fixture.descriptor]
           )
         )
       }
@@ -139,22 +106,20 @@
         schemaVersion: 2, bundleIdentifier: descriptor.bundleIdentifier,
         strategy: "chromium", relativeRoot: "chromium")
       try writeManifest(manifest, control: valid)
-      let coordinator = ProfileGrantCoordinatorSpy(accessRoot: root)
       let grant = try XCTUnwrap(E2EProfileGrantInstaller.installIfPresent(
-        control: valid, descriptors: [descriptor], coordinator: coordinator))
+        control: valid, descriptors: [descriptor]))
       XCTAssertTrue(grant.matchesTarget(
         control: valid, descriptor: descriptor, profileIdentifier: "Profile 2", profileDirectory: second))
       XCTAssertFalse(grant.matchesTarget(
         control: valid, descriptor: descriptor, profileIdentifier: "Profile 1", profileDirectory: first))
       let decoy = control(bundleIdentifier: descriptor.bundleIdentifier, profile: "Profile 1", mode: .private)
       XCTAssertThrowsError(try E2EProfileGrantInstaller.installIfPresent(
-        control: decoy, descriptors: [descriptor], coordinator: coordinator))
+        control: decoy, descriptors: [descriptor]))
 
       try FileManager.default.removeItem(at: first)
       try FileManager.default.createSymbolicLink(at: first, withDestinationURL: second)
       XCTAssertThrowsError(try E2EProfileGrantInstaller.installIfPresent(
-        control: valid, descriptors: [descriptor], coordinator: coordinator))
-      XCTAssertEqual(coordinator.installations.count, 1)
+        control: valid, descriptors: [descriptor]))
     }
 
     func testRejectsUnsupportedSchemaMalformedAndNonClosedManifestJSON() throws {
@@ -174,8 +139,7 @@
         XCTAssertThrowsError(
           try E2EProfileGrantInstaller.installIfPresent(
             control: fixture.control,
-            descriptors: [fixture.descriptor],
-            coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root)
+            descriptors: [fixture.descriptor]
           )
         )
       }
@@ -196,7 +160,7 @@
       for document in invalidDocuments {
         try writeManifestData(Data(document.utf8), control: fixture.control)
         XCTAssertThrowsError(
-          try install(fixture, coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root)),
+          try install(fixture),
           document
         )
       }
@@ -226,8 +190,7 @@
         XCTAssertThrowsError(
           try E2EProfileGrantInstaller.installIfPresent(
             control: fixture.control,
-            descriptors: [fixture.descriptor],
-            coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root)
+            descriptors: [fixture.descriptor]
           ),
           relativeRoot
         )
@@ -249,13 +212,13 @@
         control: fixture.control
       )
       XCTAssertThrowsError(
-        try install(fixture, coordinator: ProfileGrantCoordinatorSpy(accessRoot: physical))
+        try install(fixture)
       )
 
       try writeManifest(fixture.manifest, control: fixture.control)
       try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: physical.path)
       XCTAssertThrowsError(
-        try install(fixture, coordinator: ProfileGrantCoordinatorSpy(accessRoot: physical))
+        try install(fixture)
       )
 
       try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: physical.path)
@@ -263,7 +226,6 @@
         try E2EProfileGrantInstaller.installIfPresent(
           control: fixture.control,
           descriptors: [fixture.descriptor],
-          coordinator: ProfileGrantCoordinatorSpy(accessRoot: physical),
           currentUID: getuid() &+ 1
         )
       )
@@ -286,7 +248,7 @@
           break
         }
         XCTAssertThrowsError(
-          try install(fixture, coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root)),
+          try install(fixture),
           mutation
         )
       }
@@ -296,12 +258,12 @@
       for count in [0, 2] {
         let chromium = try makeChromiumFixture(profileCount: count)
         XCTAssertThrowsError(
-          try install(chromium, coordinator: ProfileGrantCoordinatorSpy(accessRoot: chromium.root))
+          try install(chromium)
         )
 
         let firefox = try makeFirefoxFixture(profileCount: count)
         XCTAssertThrowsError(
-          try install(firefox, coordinator: ProfileGrantCoordinatorSpy(accessRoot: firefox.root))
+          try install(firefox)
         )
       }
     }
@@ -321,7 +283,7 @@
         )
         try replaceRestricted(marker, at: fixture.root.appending(path: "Local State"))
         XCTAssertThrowsError(
-          try install(fixture, coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root)),
+          try install(fixture),
           malformedEntry
         )
       }
@@ -330,12 +292,12 @@
     func testRejectsWrongSyntheticProfileNameAndEscapingFirefoxProfile() throws {
       let chromium = try makeChromiumFixture(displayName: "Personal")
       XCTAssertThrowsError(
-        try install(chromium, coordinator: ProfileGrantCoordinatorSpy(accessRoot: chromium.root))
+        try install(chromium)
       )
 
       let firefox = try makeFirefoxFixture(firefoxPath: "../escaped.default")
       XCTAssertThrowsError(
-        try install(firefox, coordinator: ProfileGrantCoordinatorSpy(accessRoot: firefox.root))
+        try install(firefox)
       )
 
       let normalizedTraversal = try makeFirefoxFixture(
@@ -348,52 +310,8 @@
         )
       )
       XCTAssertThrowsError(
-        try install(
-          normalizedTraversal,
-          coordinator: ProfileGrantCoordinatorSpy(accessRoot: normalizedTraversal.root)
-        )
+        try install(normalizedTraversal)
       )
-    }
-
-    func testRejectsStaleRevokedMissingAndWrongRootAccessAfterInstall() throws {
-      let fixture = try makeChromiumFixture()
-      let otherRoot = supportRoot.appending(path: "profiles/other", directoryHint: .isDirectory)
-      try FileManager.default.createDirectory(at: otherRoot, withIntermediateDirectories: false)
-      try FileManager.default.setAttributes(
-        [.posixPermissions: 0o700], ofItemAtPath: otherRoot.path)
-
-      for coordinator in [
-        ProfileGrantCoordinatorSpy(ungranted: .revoked),
-        ProfileGrantCoordinatorSpy(ungranted: .missing),
-        ProfileGrantCoordinatorSpy(accessRoot: otherRoot),
-      ] {
-        XCTAssertThrowsError(try install(fixture, coordinator: coordinator))
-      }
-    }
-
-    func testRejectsRealCoordinatorAccessThatRefreshedAStaleBookmark() throws {
-      let fixture = try makeChromiumFixture()
-      let store = StaleProfileGrantStore()
-      let codec = StaleProfileGrantBookmarkCodec(root: fixture.root)
-      let resourceAccess = StaleProfileGrantResourceAccess()
-      let coordinator = ProfileAccessCoordinator(
-        store: store,
-        bookmarkCodec: codec,
-        resourceAccess: resourceAccess
-      )
-
-      XCTAssertThrowsError(
-        try E2EProfileGrantInstaller.installIfPresent(
-          control: fixture.control,
-          descriptors: [fixture.descriptor],
-          coordinator: coordinator
-        )
-      )
-      XCTAssertEqual(codec.makeBookmarkCallCount, 2)
-      XCTAssertEqual(codec.resolveCallCount, 1)
-      XCTAssertEqual(store.savedBookmarks.count, 2)
-      XCTAssertEqual(resourceAccess.startedRoots, [fixture.root])
-      XCTAssertEqual(resourceAccess.stoppedRoots, [fixture.root])
     }
 
     func testRejectsManifestSymlinkAndPermissiveManifestMode() throws {
@@ -403,14 +321,14 @@
       try FileManager.default.moveItem(at: manifest, to: external)
       try FileManager.default.createSymbolicLink(at: manifest, withDestinationURL: external)
       XCTAssertThrowsError(
-        try install(fixture, coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root))
+        try install(fixture)
       )
 
       try FileManager.default.removeItem(at: manifest)
       try FileManager.default.moveItem(at: external, to: manifest)
       try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: manifest.path)
       XCTAssertThrowsError(
-        try install(fixture, coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root))
+        try install(fixture)
       )
     }
 
@@ -446,7 +364,7 @@
         application: fixture.application,
         target: fixture.target
       )
-      guard case .profileExecutable(_, let arguments, _) = launchPlan.action else {
+      guard case .executable(_, let arguments) = launchPlan.action else {
         return XCTFail("Expected the granted profile to produce a pinned executable plan")
       }
       XCTAssertEqual(
@@ -551,14 +469,10 @@
       assertShapeMismatch(fixture, control: copy(fixture.control, targetID: externalID), target: forged)
     }
 
-    private func install(
-      _ fixture: ProfileGrantFixture,
-      coordinator: ProfileGrantCoordinatorSpy
-    ) throws {
+    private func install(_ fixture: ProfileGrantFixture) throws {
       _ = try E2EProfileGrantInstaller.installIfPresent(
         control: fixture.control,
-        descriptors: [fixture.descriptor],
-        coordinator: coordinator
+        descriptors: [fixture.descriptor]
       )
     }
 
@@ -617,15 +531,10 @@
     private func makeGrantedSelectionFixture(
       _ fixture: ProfileGrantFixture, directoryName: String
     ) throws -> GrantedProfileSelectionFixture {
-      let coordinator = ProfileGrantCoordinatorSpy(
-        persistence: .currentSessionOnly,
-        accessRoot: fixture.root
-      )
       let grant = try XCTUnwrap(
         E2EProfileGrantInstaller.installIfPresent(
           control: fixture.control,
-          descriptors: [fixture.descriptor],
-          coordinator: coordinator
+          descriptors: [fixture.descriptor]
         )
       )
       let applicationURL = URL(
@@ -638,7 +547,7 @@
           bundleIdentifier: fixture.descriptor.bundleIdentifier,
           applicationURL: applicationURL
         ),
-        profileRootAccess: coordinator,
+        profileRootOverrides: [fixture.descriptor.bundleIdentifier: fixture.root],
         preservesGrantedChromiumProfileRootPath: true,
         homeDirectory: supportRoot
       )
@@ -875,110 +784,18 @@
     func applicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
       bundleIdentifier == self.bundleIdentifier ? applicationURL : nil
     }
+
+    func matchesBrowserInstallation(at application: URL, bundleIdentifier: String) -> Bool {
+      bundleIdentifier == self.bundleIdentifier
+        && application.standardizedFileURL.resolvingSymlinksInPath().path
+          == applicationURL.standardizedFileURL.resolvingSymlinksInPath().path
+    }
   }
 
   private struct ProfileGrantExecutableValidator: ExecutableValidating {
     func isExecutableFile(at url: URL) -> Bool { true }
   }
 
-  private final class ProfileGrantCoordinatorSpy: ProfileAccessManaging, @unchecked Sendable {
-    private let persistence: ProfileGrantPersistence
-    private let ungranted: ProfileRootAccess?
-    private let accessRoot: URL?
-    private(set) var installations: [String: URL] = [:]
-    private(set) var beginAccessBundleIdentifiers: [String] = []
-    private(set) var endedLeaseRoots: [URL] = []
-
-    init(
-      persistence: ProfileGrantPersistence = .persistent,
-      ungranted: ProfileRootAccess? = nil,
-      accessRoot: URL? = nil
-    ) {
-      self.persistence = persistence
-      self.ungranted = ungranted
-      self.accessRoot = accessRoot
-    }
-
-    func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess {
-      beginAccessBundleIdentifiers.append(bundleIdentifier)
-      if let ungranted { return ungranted }
-      guard let accessRoot else { return .missing }
-      return .granted(
-        ProfileRootLease(root: accessRoot) { [weak self] in
-          self?.endedLeaseRoots.append(accessRoot)
-        },
-        provenance: persistence == .persistent ? .persistentBookmark : .currentSessionGrant
-      )
-    }
-
-    func installGrant(
-      root: URL,
-      for bundleIdentifier: String
-    ) throws -> ProfileGrantPersistence {
-      installations[bundleIdentifier] = root
-      return persistence
-    }
-
-    func persistence(for bundleIdentifier: String) -> ProfileGrantPersistence? {
-      persistence
-    }
-
-    func removeGrant(for bundleIdentifier: String) throws {}
-  }
-
-  private final class StaleProfileGrantStore: ProfileAccessStoring, @unchecked Sendable {
-    private var bookmark: Data?
-    private(set) var savedBookmarks: [Data] = []
-
-    func bookmark(for bundleIdentifier: String) throws -> Data? {
-      bookmark
-    }
-
-    func save(_ bookmark: Data, for bundleIdentifier: String) throws {
-      self.bookmark = bookmark
-      savedBookmarks.append(bookmark)
-    }
-
-    func remove(for bundleIdentifier: String) throws {
-      bookmark = nil
-    }
-  }
-
-  private final class StaleProfileGrantBookmarkCodec: ProfileBookmarkCoding, @unchecked Sendable {
-    private let root: URL
-    private(set) var makeBookmarkCallCount = 0
-    private(set) var resolveCallCount = 0
-
-    init(root: URL) {
-      self.root = root
-    }
-
-    func makeReadOnlyBookmark(for root: URL) throws -> Data {
-      makeBookmarkCallCount += 1
-      return Data("bookmark-\(makeBookmarkCallCount)".utf8)
-    }
-
-    func resolve(_ bookmark: Data) throws -> ResolvedProfileBookmark {
-      resolveCallCount += 1
-      return ResolvedProfileBookmark(root: root, isStale: true)
-    }
-  }
-
-  private final class StaleProfileGrantResourceAccess: SecurityScopedResourceAccessing,
-    @unchecked Sendable
-  {
-    private(set) var startedRoots: [URL] = []
-    private(set) var stoppedRoots: [URL] = []
-
-    func startAccessing(_ url: URL) -> Bool {
-      startedRoots.append(url)
-      return true
-    }
-
-    func stopAccessing(_ url: URL) {
-      stoppedRoots.append(url)
-    }
-  }
   private struct UnusedProfileGrantDuckDuckGoRouter: DuckDuckGoRouting {
     func open(url: URL, applicationURL: URL, mode: BrowserMode) async throws -> Int32 {
       throw LaunchFailure(message: "Unexpected DuckDuckGo routing in a Profile-grant test.")

@@ -75,7 +75,7 @@
 
     private var preferences: [String] {
       [String(action.model.showsURLInChooser), String(action.model.chooserDensity.rawValue),
-        String(action.model.reducesPickerMotion), String(action.navigation.menuBar.showsMenuBarItem)]
+        String(action.model.reducesPickerMotion), String(action.model.usesLiquidGlass), String(action.navigation.menuBar.showsMenuBarItem)]
     }
 
     private func languagePopup() async throws -> AXUIElement {
