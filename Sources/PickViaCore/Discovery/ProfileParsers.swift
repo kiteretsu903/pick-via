@@ -1,10 +1,12 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 public struct DiscoveredProfile: Equatable, Sendable {
   public let identifier: String
   public let displayName: String
   public let directoryURL: URL?
+  public let directoryBinding: String?
   public let launchIdentifier: String
   public let isDefault: Bool
 
@@ -15,19 +17,26 @@ public struct DiscoveredProfile: Equatable, Sendable {
     launchIdentifier: String? = nil,
     isDefault: Bool = false
   ) {
+    self.init(
+      identifier: identifier, displayName: displayName, directoryURL: directoryURL,
+      launchIdentifier: launchIdentifier, isDefault: isDefault,
+      directoryBinding: BrowserProfileDirectoryIdentity.identifier(forProfilePath: directoryURL?.path))
+  }
+
+  init(
+    identifier: String, displayName: String, directoryURL: URL?,
+    launchIdentifier: String?, isDefault: Bool, directoryBinding: String?
+  ) {
     self.identifier = identifier
     self.displayName = displayName
     self.directoryURL = directoryURL
+    self.directoryBinding = directoryBinding
     self.launchIdentifier = launchIdentifier ?? identifier
     self.isDefault = isDefault
   }
 }
 
 public enum ChromiumProfileParser {
-  public static func parse(data: Data) throws -> [DiscoveredProfile] {
-    try parse(data: data, baseDirectory: nil)
-  }
-
   public static func parse(data: Data, baseDirectory: URL) throws -> [DiscoveredProfile] {
     guard baseDirectory.isFileURL, (baseDirectory.path as NSString).isAbsolutePath else {
       throw ChromiumProfileParserError.invalidBaseDirectory
@@ -67,9 +76,9 @@ public enum ChromiumProfileParser {
     .sorted { $0.identifier < $1.identifier }
   }
 
-  private static func isSafeProfileIdentifier(
+  static func isSafeProfileIdentifier(
     _ identifier: String,
-    baseDirectory: URL?
+    baseDirectory: URL? = nil
   ) -> Bool {
     guard
       !identifier.isEmpty,
@@ -252,8 +261,34 @@ public enum FirefoxProfileIdentity {
     let hexadecimal = digest.map { String(format: "%02x", $0) }.joined()
     return prefix + hexadecimal
   }
+}
 
-  static func identifier(forLegacyValue value: String) -> String {
-    identifier(forNormalizedPath: value)
+public enum BrowserProfileDirectoryIdentity {
+  private static let prefix = "chromium-profile-v1:"
+
+  static func isOpaqueIdentifier(_ value: String) -> Bool {
+    let digest = value.utf8.dropFirst(prefix.utf8.count)
+    return value.hasPrefix(prefix) && digest.count == SHA256.byteCount * 2
+      && digest.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+  }
+
+  public static func identifier(forProfilePath path: String?) -> String? {
+    guard let path, (path as NSString).isAbsolutePath else { return nil }
+    return path.withCString { name in
+      guard let resolved = realpath(name, nil) else { return nil }
+      defer { free(resolved) }
+      var metadata = stat()
+      guard String(cString: resolved) == path, lstat(name, &metadata) == 0,
+        metadata.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+      else { return nil }
+      return identifier(path: path, device: UInt64(bitPattern: Int64(metadata.st_dev)), inode: metadata.st_ino)
+    }
+  }
+
+  static func identifier(path: String, device: UInt64, inode: UInt64) -> String {
+    let profile = "\(path)\u{0}\(device)\u{0}\(inode)"
+    let digest = SHA256.hash(data: Data(profile.utf8))
+    // Preserve previously saved Chromium bindings. Gecko uses the same directory proof.
+    return prefix + digest.map { String(format: "%02x", $0) }.joined()
   }
 }
