@@ -2,18 +2,33 @@ import Foundation
 import Observation
 import PickViaCore
 
+private extension PickViaShortcutKind {
+  var routeKind: RouteKind {
+    switch self {
+    case .browser: .web
+    case .mail: .mail
+    }
+  }
+}
+
 @MainActor
 @Observable
 public final class AppModel {
+  private static let webDefaultUnconfirmed = "PickVia was not made the default browser for HTTP and HTTPS. You can try again."
+  private static let mailDefaultUnconfirmed = "PickVia was not made the default mail app. You can try again."
+
   public private(set) var config: PickViaConfig = .initial
   public private(set) var defaultStatus: DefaultHandlerStatus = .unknown
-  public private(set) var launchesAtLogin = false
+  public private(set) var loginItemStatus: LoginItemStatus = .off
+  public var launchesAtLogin: Bool { loginItemStatus == .enabled }
   public private(set) var errorMessage: String?
+  private(set) var isRequestingDefault = false
   public private(set) var mailErrorMessage: String?
   public private(set) var configurationRecovery: ConfigurationRecoveryState = .none
   public private(set) var profileAccessRows: [BrowserProfileAccessRow] = []
   public private(set) var profileAccessPresentation: ProfileAccessPresentationState = .idle
   public private(set) var isProfileAccessSurfaceActive = false
+  public let routingPolicySettings: RoutingPolicySettings
 
   public var configurationRecoveryMessage: String? {
     switch configurationRecovery {
@@ -26,17 +41,49 @@ public final class AppModel {
     }
   }
 
+  private var generalPreferences = GeneralPreferences()
+
   public var showsURLInChooser: Bool {
-    didSet {
-      guard isLoaded else { return }
-      preferences.set(showsURLInChooser, forKey: PreferenceKey.showsURLInChooser)
+    get { generalPreferences.showsURLInChooser }
+    set {
+      updateGeneralPreferences({ $0.showsURLInChooser = newValue }) {
+        preferences.set(newValue, forKey: PreferenceKey.showsURLInChooser)
+      }
     }
   }
 
   public var chooserDensity: ChooserDensity {
-    didSet {
-      guard isLoaded else { return }
-      preferences.set(chooserDensity.rawValue, forKey: PreferenceKey.chooserDensity)
+    get { generalPreferences.chooserDensity }
+    set {
+      updateGeneralPreferences({ $0.chooserDensity = newValue }) {
+        preferences.set(newValue.rawValue, forKey: PreferenceKey.chooserDensity)
+      }
+    }
+  }
+
+
+  var reducesPickerMotion: Bool {
+    get { generalPreferences.reducesPickerMotion }
+    set {
+      updateGeneralPreferences({ $0.reducesPickerMotion = newValue }) {
+        preferences.set(newValue, forKey: PreferenceKey.reducesPickerMotion)
+      }
+    }
+  }
+
+  var languageSelection: String {
+    get { generalPreferences.language }
+    set {
+      updateGeneralPreferences({ $0.language = newValue }) {
+        #if PICKVIA_E2E_AUTOMATION
+          let defaults = UserDefaults.standard
+          var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+          arguments[L10n.preferenceKey] = newValue
+          defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        #else
+          UserDefaults.standard.set(newValue, forKey: L10n.preferenceKey)
+        #endif
+      }
     }
   }
 
@@ -47,8 +94,8 @@ public final class AppModel {
     }
   }
 
-  public var browsers: [BrowserApplication] { config.browsers }
-  public var targets: [BrowserTarget] { config.targets }
+  public var browsers: [RoutedApplication] { config.browsers }
+  public var targets: [RouteTarget] { config.targets }
   public var mailApplications: [RoutedApplication] {
     config.applications.filter { $0.supports(.mail) }
   }
@@ -59,12 +106,12 @@ public final class AppModel {
     let overrides = targetedProfileAccessOverlays.reduce(
       into: [String: ProfileMetadataStatus]()
     ) { result, entry in
-      result[entry.key] = entry.value.browser?.metadataStatus ?? .accessRevoked
+      result[entry.key] = entry.value?.metadataStatus ?? .accessRevoked
     }
     let targetedDiscoveries = targetedProfileAccessOverlays.reduce(
       into: [String: DiscoveredBrowser]()
     ) { result, entry in
-      if let browser = entry.value.browser {
+      if let browser = entry.value {
         result[entry.key] = browser
       }
     }
@@ -82,7 +129,6 @@ public final class AppModel {
 
   public var canRequestDefaultBrowser: Bool {
     canContinueOnboardingReview
-      && !hasUnresolvedAutomaticProfileAccess
       && canPresentOrdinaryAppSurface
   }
 
@@ -99,32 +145,14 @@ public final class AppModel {
   }
 
   public var canContinueMailReview: Bool {
-    config.targets.contains { target in
-      guard
-        target.routeKind == .mail,
-        target.isEnabled,
-        target.availability == .available,
-        let application = config.applications.first(where: {
-          $0.id == target.applicationID
-        })
-      else { return false }
-      return application.isAvailable(for: .mail)
-    }
+    _ = config
+    return !routingSnapshot(for: .mail).targets.isEmpty
   }
 
-  public var hasUnresolvedAutomaticProfileAccess: Bool {
-    switch profileAccessPresentation {
-    case .automaticPending:
-      true
-    case .presented:
-      isAutomaticProfileAccessFlowPresented
-    case .idle, .manualPending, .suppressedForProcess:
-      false
-    }
-  }
 
   public var canFinishProfileAccess: Bool {
-    profileAccessRows.contains { row in
+    guard profileAccessPresentation != .idle else { return false }
+    return profileAccessRows.contains { row in
       switch row.state {
       case .granted:
         true
@@ -136,12 +164,14 @@ public final class AppModel {
     }
   }
 
-  public var shouldAutomaticallyPresentProfileAccess: Bool {
-    profileAccessPresentation == .automaticPending
-  }
 
   public var canPresentOrdinaryAppSurface: Bool {
     !isProfileAccessSurfaceActive
+  }
+
+  func whenOrdinarySurfaceIsAvailable(_ action: @escaping @MainActor () -> Void) {
+    if canPresentOrdinaryAppSurface { action() }
+    else { deferredRequests.append(action) }
   }
 
   private let configStore: any ConfigStoring
@@ -155,13 +185,11 @@ public final class AppModel {
   private let profileAccess: any ProfileAccessManaging
   private let profileRootValidator: BrowserProfileRootValidator
   private var authoritativeConfig: PickViaConfig = .initial
-  private var authoritativeTargetIDByRuntimeTargetID: [RouteTarget.ID: RouteTarget.ID] = [:]
   private var isLoaded = false
   private var latestAuthoritativeBrowserScan: BrowserScanResult?
-  private var targetedProfileAccessOverlays: [String: TargetedProfileAccessOverlay] = [:]
-  private var isAutomaticProfileAccessFlowPresented = false
-  private var deferredAcceptedURLs: [URL] = []
-  private var isContextualChooserSettingsSessionActive = false
+  private var targetedProfileAccessOverlays: [String: DiscoveredBrowser?] = [:]
+  private var deferredRequests: [@MainActor () -> Void] = []
+  private(set) var isContextualChooserSettingsSessionActive = false
 
   public init(
     configStore: any ConfigStoring,
@@ -173,7 +201,8 @@ public final class AppModel {
     routing: any AppRouting,
     targetSnapshot: MutableTargetSnapshot? = nil,
     profileAccess: any ProfileAccessManaging = MissingProfileAccessManager(),
-    profileRootValidator: BrowserProfileRootValidator = BrowserProfileRootValidator()
+    profileRootValidator: BrowserProfileRootValidator = BrowserProfileRootValidator(),
+    routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings()
   ) {
     self.configStore = configStore
     self.browserCatalog = browserCatalog
@@ -185,13 +214,13 @@ public final class AppModel {
     self.targetSnapshot = targetSnapshot
     self.profileAccess = profileAccess
     self.profileRootValidator = profileRootValidator
-    showsURLInChooser = true
-    chooserDensity = .compact
+    self.routingPolicySettings = routingPolicySettings
     onboardingStep = 1
   }
 
   public func load() throws {
     guard !isLoaded else { return }
+    loadGeneralPreferences()
 
     let loadOutcome = configStore.loadOutcome()
     let loadedConfig: PickViaConfig
@@ -207,49 +236,37 @@ public final class AppModel {
     }
     authoritativeConfig = loadedConfig
 
-    let browserFallback = BrowserCatalog.runtimeSanitizedFallbackResult(loadedConfig)
-    let runtimeFallback = mailCatalog.runtimeSanitizedFallback(browserFallback.config)
-    let fallbackTargetIdentities = browserFallback.authoritativeTargetIDByRuntimeTargetID
+    let browserFallback = BrowserCatalog.runtimeSanitizedFallback(loadedConfig)
+    let runtimeFallback = mailCatalog.runtimeSanitizedFallback(browserFallback)
 
     if configurationRecovery != .loadFailed {
       var persistedCandidate = loadedConfig
       var runtimeCandidate = runtimeFallback
-      var candidateTargetIdentities = fallbackTargetIdentities
       var browserChanged = false
       var mailChanged = false
 
       let browserScan = browserCatalog.scanResult()
       if browserScan.isAuthoritative {
         recordAuthoritativeScan(browserScan)
-        do {
-          let reconciled = browserCatalog.reconcile(
-            discovered: browserScan.browsers,
-            with: persistedCandidate
-          )
-          let validatedRuntime = try replacingRouteSlice(
-            .web,
-            in: runtimeCandidate,
-            with: reconciled
-          ).validatedAndMigrated()
-          let validatedPersisted = try replacingRouteSlice(
-            .web,
-            in: persistedCandidate,
-            with: reconciled
-          ).validatedAndMigrated()
-          browserChanged = validatedPersisted != persistedCandidate
-          runtimeCandidate = validatedRuntime
-          persistedCandidate = validatedPersisted
-          candidateTargetIdentities = replacingTargetIdentityMapping(
-            for: .web,
-            current: candidateTargetIdentities,
-            runtime: validatedRuntime
-          )
-        } catch {
-          errorMessage = "Browser discovery produced a configuration that could not be committed."
-        }
-        if !browserScan.warnings.isEmpty,
-          configurationRecovery == .none,
-          errorMessage == nil
+        let reconciled = browserCatalog.reconcile(
+          discovered: browserScan.browsers,
+          with: persistedCandidate
+        )
+        let nextRuntime = replacingRouteSlice(
+          .web,
+          in: runtimeCandidate,
+          with: reconciled
+        )
+        let nextPersisted = replacingRouteSlice(
+          .web,
+          in: persistedCandidate,
+          with: reconciled
+        )
+        browserChanged = nextPersisted != persistedCandidate
+        runtimeCandidate = nextRuntime
+        persistedCandidate = nextPersisted
+        if !browserScan.profileAccessIssues.isEmpty,
+          configurationRecovery == .none
         {
           errorMessage =
             "Some browser profile metadata could not be read. Existing targets were preserved."
@@ -257,34 +274,24 @@ public final class AppModel {
       } else if configurationRecovery == .none {
         errorMessage = "Browser discovery could not be completed. Existing targets were preserved."
       }
-      updateAutomaticProfileAccessRows(from: browserScan)
+      rebuildProfileAccessRows(using: browserScan)
 
       let mailScan = mailCatalog.scanResult()
       if mailScan.isAuthoritative {
-        do {
-          let reconciled = mailCatalog.reconcile(mailScan, with: persistedCandidate)
-          let validatedRuntime = try replacingRouteSlice(
-            .mail,
-            in: runtimeCandidate,
-            with: reconciled
-          ).validatedAndMigrated()
-          let validatedPersisted = try replacingRouteSlice(
-            .mail,
-            in: persistedCandidate,
-            with: reconciled
-          ).validatedAndMigrated()
-          mailChanged = validatedPersisted != persistedCandidate
-          runtimeCandidate = validatedRuntime
-          persistedCandidate = validatedPersisted
-          candidateTargetIdentities = replacingTargetIdentityMapping(
-            for: .mail,
-            current: candidateTargetIdentities,
-            runtime: validatedRuntime
-          )
-        } catch {
-          mailErrorMessage =
-            "Mail application discovery produced a configuration that could not be committed."
-        }
+        let reconciled = mailCatalog.reconcile(mailScan, with: persistedCandidate)
+        let nextRuntime = replacingRouteSlice(
+          .mail,
+          in: runtimeCandidate,
+          with: reconciled
+        )
+        let nextPersisted = replacingRouteSlice(
+          .mail,
+          in: persistedCandidate,
+          with: reconciled
+        )
+        mailChanged = nextPersisted != persistedCandidate
+        runtimeCandidate = nextRuntime
+        persistedCandidate = nextPersisted
       } else {
         mailErrorMessage =
           "Mail application discovery could not be completed. Existing choices were preserved."
@@ -292,13 +299,10 @@ public final class AppModel {
 
       if browserChanged || mailChanged {
         do {
-          try configStore.save(persistedCandidate)
-          authoritativeConfig = persistedCandidate
+          authoritativeConfig = try saveConfiguration(persistedCandidate)
           config = runtimeCandidate
-          authoritativeTargetIDByRuntimeTargetID = candidateTargetIdentities
         } catch {
           config = runtimeFallback
-          authoritativeTargetIDByRuntimeTargetID = fallbackTargetIdentities
           if browserChanged {
             errorMessage =
               "Browser discovery produced a configuration that could not be committed."
@@ -311,18 +315,12 @@ public final class AppModel {
       } else {
         authoritativeConfig = persistedCandidate
         config = runtimeCandidate
-        authoritativeTargetIDByRuntimeTargetID = candidateTargetIdentities
       }
       targetSnapshot?.publish(config)
     } else {
       config = .initial
-      authoritativeTargetIDByRuntimeTargetID = [:]
     }
-    showsURLInChooser = preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true
-    chooserDensity = .fromPersistedValue(
-      preferences.integer(forKey: PreferenceKey.chooserDensity)
-    )
-    launchesAtLogin = loginItem.isEnabled
+    refreshLoginItemStatus()
     defaultStatus = defaultBrowser.status()
     let persistedVersion =
       preferences.integer(forKey: PreferenceKey.onboardingVersion) ?? 1
@@ -344,6 +342,25 @@ public final class AppModel {
     isLoaded = true
   }
 
+  private func loadGeneralPreferences() {
+    let language = UserDefaults.standard.string(forKey: L10n.preferenceKey) ?? L10n.system
+    generalPreferences = GeneralPreferences(
+      showsURLInChooser: preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true,
+      chooserDensity: .fromPersistedValue(preferences.integer(forKey: PreferenceKey.chooserDensity)),
+      reducesPickerMotion: preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false,
+      language: GeneralPreferences.isLanguageIdentifier(language) ? language : L10n.system)
+  }
+
+  private func updateGeneralPreferences(
+    _ edit: (inout GeneralPreferences) -> Void, persist: () -> Void
+  ) {
+    var updated = generalPreferences
+    edit(&updated)
+    guard GeneralPreferences.isLanguageIdentifier(updated.language) else { return }
+    generalPreferences = updated
+    if isLoaded { persist() }
+  }
+
   public func advanceOnboarding() {
     switch onboardingStep {
     case Onboarding.firstStep:
@@ -355,27 +372,58 @@ public final class AppModel {
     }
   }
 
+  func goBackInOnboarding() {
+    guard canPresentOrdinaryAppSurface else { return }
+    switch onboardingStep {
+    case Onboarding.browserReviewStep, Onboarding.defaultBrowserStep, Onboarding.defaultMailStep:
+      onboardingStep -= 1
+      errorMessage = nil
+      mailErrorMessage = nil
+    default:
+      break
+    }
+  }
+
+  var setupOwnsWebDefault: Bool { ownsDefaultLinks(.web) }
+  var setupOwnsMailDefault: Bool { ownsDefaultLinks(.mail) }
+
+  func continueWithCurrentDefault(_ group: DefaultLinkGroup) {
+    guard canPresentOrdinaryAppSurface else { return }
+    refreshDefaultStatus()
+    switch (group, onboardingStep) {
+    case (.web, Onboarding.defaultBrowserStep) where canRequestDefaultBrowser && setupOwnsWebDefault:
+      errorMessage = nil
+      onboardingStep = Onboarding.mailReviewStep
+    case (.mail, Onboarding.defaultMailStep) where canContinueMailReview && setupOwnsMailDefault:
+      mailErrorMessage = nil
+      onboardingStep = Onboarding.completedStep
+    default:
+      break
+    }
+  }
+
+  private func ownsDefaultLinks(_ group: DefaultLinkGroup) -> Bool {
+    return group == .web ? defaultStatus.isDefaultBrowser : defaultStatus.mailto == .isDefault
+  }
+
   public func rescan() throws {
     let scan = browserCatalog.scanResult()
     guard scan.isAuthoritative else {
       errorMessage = "Browser discovery could not be completed. Existing targets were preserved."
-      updateAutomaticProfileAccessRows(from: scan)
+      rebuildProfileAccessRows(using: scan)
       return
     }
     recordAuthoritativeScan(scan)
-    do {
-      try commitAuthoritativeScan(scan, refreshRouting: true)
-    } catch {
+    do { try commitAuthoritativeScan(scan, refreshRouting: true) }
+    catch {
       errorMessage = "Browser discovery produced a configuration that could not be committed."
-      updateAutomaticProfileAccessRows(from: scan)
+      rebuildProfileAccessRows(using: scan)
       throw error
     }
-    errorMessage =
-      scan.warnings.isEmpty
-      ? nil
-      : "Some browser profile metadata could not be read. Existing targets were preserved."
-    updateAutomaticProfileAccessRows(from: scan)
+    errorMessage = scan.profileAccessIssues.isEmpty ? nil : "Some browser profile metadata could not be read. Existing targets were preserved."
+    rebuildProfileAccessRows(using: scan)
   }
+
 
   public func rescanMailApplications() throws {
     let scan = mailCatalog.scanResult()
@@ -387,24 +435,18 @@ public final class AppModel {
 
     do {
       let reconciled = mailCatalog.reconcile(scan, with: authoritativeConfig)
-      let authoritativeUpdate = try replacingRouteSlice(
+      let authoritativeUpdate = replacingRouteSlice(
         .mail,
         in: authoritativeConfig,
         with: reconciled
-      ).validatedAndMigrated()
-      let runtimeUpdate = try replacingRouteSlice(
+      )
+      let runtimeUpdate = replacingRouteSlice(
         .mail,
         in: config,
         with: reconciled
-      ).validatedAndMigrated()
-      try configStore.save(authoritativeUpdate)
-      authoritativeConfig = authoritativeUpdate
-      config = runtimeUpdate
-      authoritativeTargetIDByRuntimeTargetID = replacingTargetIdentityMapping(
-        for: .mail,
-        current: authoritativeTargetIDByRuntimeTargetID,
-        runtime: runtimeUpdate
       )
+      authoritativeConfig = try saveConfiguration(authoritativeUpdate)
+      config = runtimeUpdate
       targetSnapshot?.publish(runtimeUpdate)
       refreshRoutingUnlessContextualSettings()
       mailErrorMessage = nil
@@ -417,17 +459,12 @@ public final class AppModel {
 
   public func openProfileAccessManager() {
     guard canPresentOrdinaryAppSurface else { return }
-    guard profileAccessPresentation != .automaticPending,
-      !isAutomaticProfileAccessFlowPresented
-    else { return }
     profileAccessRows = manualProfileAccessRows(from: latestAuthoritativeBrowserScan)
-    isAutomaticProfileAccessFlowPresented = false
     profileAccessPresentation = .manualPending
   }
 
   public func userRequestedRescan() throws {
     guard canPresentOrdinaryAppSurface else { return }
-    isAutomaticProfileAccessFlowPresented = false
     profileAccessPresentation = .idle
     try rescan()
   }
@@ -468,9 +505,7 @@ public final class AppModel {
     }
 
     let targeted = browserCatalog.scanResult(for: bundleIdentifier)
-    targetedProfileAccessOverlays[bundleIdentifier] = TargetedProfileAccessOverlay(
-      browser: targeted
-    )
+    targetedProfileAccessOverlays.updateValue(targeted, forKey: bundleIdentifier)
     profileAccessRows[index].state = targetedProfileAccessState(
       targeted,
       persistence: persistence
@@ -498,7 +533,7 @@ public final class AppModel {
     }
     profileAccessRows = manualProfileAccessRows(from: scan)
     errorMessage =
-      scan.warnings.isEmpty
+      scan.profileAccessIssues.isEmpty
       ? nil
       : "Some browser profile metadata could not be read. Existing targets were preserved."
   }
@@ -520,47 +555,32 @@ public final class AppModel {
       throw error
     }
     profileAccessRows = manualProfileAccessRows(from: scan)
-    isAutomaticProfileAccessFlowPresented = false
     profileAccessPresentation = .idle
     errorMessage =
-      scan.warnings.isEmpty
+      scan.profileAccessIssues.isEmpty
       ? nil
       : "Some browser profile metadata could not be read. Existing targets were preserved."
   }
 
   public func skipProfileAccess() {
-    isAutomaticProfileAccessFlowPresented = false
-    profileAccessPresentation = .suppressedForProcess
+    profileAccessPresentation = .idle
   }
 
   public func closeProfileAccess() {
-    isAutomaticProfileAccessFlowPresented = false
-    profileAccessPresentation = .suppressedForProcess
+    profileAccessPresentation = .idle
   }
 
   public func profileAccessDidPresent() {
-    switch profileAccessPresentation {
-    case .automaticPending:
-      isAutomaticProfileAccessFlowPresented = true
-      profileAccessPresentation = .presented
-      isProfileAccessSurfaceActive = true
-    case .manualPending:
-      isAutomaticProfileAccessFlowPresented = false
-      profileAccessPresentation = .presented
-      isProfileAccessSurfaceActive = true
-    case .idle, .presented, .suppressedForProcess:
-      break
-    }
+    guard profileAccessPresentation == .manualPending else { return }
+    profileAccessPresentation = .presented
+    isProfileAccessSurfaceActive = true
   }
-
   public func profileAccessDidDismiss() {
     guard isProfileAccessSurfaceActive else { return }
     isProfileAccessSurfaceActive = false
-    let urls = deferredAcceptedURLs
-    deferredAcceptedURLs.removeAll(keepingCapacity: true)
-    for url in urls {
-      routing.accept(url)
-    }
+    let requests = deferredRequests
+    deferredRequests.removeAll(keepingCapacity: true)
+    for dispatch in requests { dispatch() }
   }
 
   public func reportProfileAccessCommitFailure() {
@@ -578,6 +598,7 @@ public final class AppModel {
 
   public func settingsDidClose() {
     isContextualChooserSettingsSessionActive = false
+    routing.setContextualChooserSettingsOpen(false)
     routing.refreshCurrent()
     if configurationRecovery == .recoveredCorruption {
       configurationRecovery = .none
@@ -586,56 +607,157 @@ public final class AppModel {
 
   public func chooserSettingsDidOpen(for _: RouteKind) {
     isContextualChooserSettingsSessionActive = true
+    routing.setContextualChooserSettingsOpen(true)
   }
 
-  public func accept(url: URL) {
-    do {
-      let validated = try URLValidator.validate(url)
-      if isProfileAccessSurfaceActive {
-        deferredAcceptedURLs.append(validated.url)
-      } else {
-        routing.accept(validated.url)
-      }
-      errorMessage = nil
-    } catch {
-      errorMessage = "Only valid HTTP, HTTPS, and mailto URLs can be opened."
+  func chooserDomainRuleReviewDidOpen(for request: RoutingRequest, rule: RoutingRule) {
+    chooserSettingsDidOpen(for: request.kind)
+    if request.kind == .mail {
+      routing.excludeNewChooserRule(rule.id, for: request.id)
     }
+  }
+
+  public func accept(url: URL, context: RoutingContext = RoutingContext()) {
+    do {
+      accept(try RouteInvocation(url: url), context: context)
+    } catch {
+      errorMessage = "Enter a valid link."
+    }
+  }
+
+  func accept(_ invocation: RouteInvocation, context: RoutingContext) {
+    deliverWhenReady(invocation, context: context)
+    errorMessage = nil
+  }
+
+
+  func registerShortcutActions() {
+    shortcutActions().register()
+  }
+
+  func shortcutActions() -> PickViaShortcutActions {
+    PickViaShortcutActions(destinations: { [weak self] kind in
+      guard let self else { throw PickViaShortcutFailure(message: "PickVia routing is unavailable.") }
+      return namedShortcutDestinations(kind)
+    }, open: { [weak self] kind, targetID, url in
+      guard let self, canPresentOrdinaryAppSurface else {
+        throw PickViaShortcutFailure(message: "Finish setting up browser profiles in PickVia and try again.")
+      }
+      do { try await routing.openShortcutURL(url, in: targetID, kind: kind.routeKind) }
+      catch let error as LaunchFailure { throw PickViaShortcutFailure(message: L10n.tr(error.message)) }
+    })
+  }
+  func namedShortcutDestinations(_ kind: PickViaShortcutKind) -> [PickViaShortcutDestination] {
+    let snapshot = routing.shortcutDestinations(for: kind.routeKind)
+    return snapshot.targets.compactMap { target in
+      guard let app = snapshot.applications.first(where: { $0.id == target.applicationID }) else { return nil }
+      let name = target.label == app.displayName ? target.label : "\(app.displayName) · \(target.label)"
+      return PickViaShortcutDestination(id: target.id, name: name)
+    }
+  }
+
+  public func accept(nativeFileURL fileURL: URL, context: RoutingContext = RoutingContext()) {
+    guard let invocation = validatedFileInvocation(fileURL) else {
+      errorMessage = "Enter a valid local file."
+      return
+    }
+    deliverWhenReady(invocation, context: context)
+    errorMessage = nil
+  }
+
+  private func validatedFileInvocation(_ url: URL) -> RouteInvocation? {
+    guard routingPolicySettings.fileCatalog.acceptsInput(url) else { return nil }
+    return try? RouteInvocation(nativeFileURL: url)
+  }
+
+  private func deliverWhenReady(_ invocation: RouteInvocation, context: RoutingContext) {
+    if isProfileAccessSurfaceActive {
+      deferredRequests.append(routing.prepareDeferredRequest(invocation, context: context))
+    } else { routing.accept(invocation, context: context) }
+  }
+  enum RoutingPreviewError: Error, Equatable {
+    case invalidInput
+  }
+
+
+  func previewRoutingPolicy(
+    _ policy: RoutingPolicy, url: URL, kind: RouteKind, context: RoutingContext
+  ) async -> Result<RoutingDecision, RoutingPreviewError> {
+    guard kind == .web || kind == .mail, let validated = try? URLValidator.validate(url), validated.kind == kind else {
+      return .failure(.invalidInput)
+    }
+    let request = RoutingRequest(kind: kind, url: validated.url, context: context, isPreview: true)
+    return .success(RoutingPolicyEvaluator.decide(request, policy: policy, available: routingSnapshot(for: kind)))
+  }
+  var webmailDestinations: [WebmailDestination] {
+    routingPolicySettings.policies.webmailDestinations ?? []
+  }
+
+  func routingSnapshot(for kind: RouteKind) -> RoutingTargetSnapshot {
+    if let targetSnapshot { return targetSnapshot.availableSnapshot(for: kind) }
+    let fallback = MutableTargetSnapshot(webmailDestinations: webmailDestinations)
+    fallback.publish(config)
+    return fallback.availableSnapshot(for: kind)
+  }
+  func webmailBrowserChoices(for provider: WebmailProvider) -> [RouteTarget] {
+    routingSnapshot(for: .web).eligible(for: RoutingRequest(kind: .web, url: provider.endpoint)).targets
+  }
+
+  func webmailBrowserLabel(for targetID: RouteTarget.ID) -> String? {
+    guard let target = config.targets.first(where: { $0.id == targetID && $0.routeKind == .web }),
+      let application = config.applications.first(where: { $0.id == target.applicationID })
+    else { return nil }
+    return target.label == application.displayName ? target.label : "\(application.displayName) · \(target.label)"
+  }
+
+  func addWebmailTarget(provider: WebmailProvider, browserTargetID: RouteTarget.ID) throws {
+    let destination = WebmailDestination(provider: provider, browserTargetID: browserTargetID)
+    guard webmailBrowserChoices(for: provider).contains(where: { $0.id == browserTargetID }),
+      !webmailDestinations.contains(where: { $0.id == destination.id })
+    else { throw RoutingPolicyError.invalidWebmailDestination }
+    try saveWebmailDestinations(webmailDestinations + [destination])
+  }
+
+  func setWebmailTargetEnabled(id: RouteTarget.ID, enabled: Bool) throws {
+    var destinations = webmailDestinations
+    guard let index = destinations.firstIndex(where: { $0.id == id }) else {
+      throw RoutingPolicyError.invalidWebmailDestination
+    }
+    destinations[index].isEnabled = enabled
+    try saveWebmailDestinations(destinations)
+  }
+
+  func removeWebmailTarget(id: RouteTarget.ID) throws {
+    try saveWebmailDestinations(webmailDestinations.filter { $0.id != id })
+  }
+
+  private func saveWebmailDestinations(_ destinations: [WebmailDestination]) throws {
+    try routingPolicySettings.saveWebmail(destinations)
+    targetSnapshot?.publishWebmail(destinations)
+    if !isContextualChooserSettingsSessionActive { routing.refreshCurrent() }
   }
 
   public func previewChooser(kind: RouteKind) {
     guard canPresentOrdinaryAppSurface else { return }
-    let previewURL =
-      switch kind {
-      case .web:
-        URL(string: "https://pickvia.invalid/chooser-preview")!
-      case .mail:
-        URL(string: "mailto:pickvia-preview@invalid")!
-      }
-    routing.preview(previewURL)
-  }
-
-  public func requestDefaultBrowser() async {
-    guard canRequestDefaultBrowser else { return }
-
-    // Status is authoritative; refresh it even when the consent API throws.
-    _ = try? await defaultBrowser.requestDefault(for: ["http", "https"])
-    refreshDefaultStatus()
-
-    if hasConfirmedDefaultStatus {
-      if onboardingStep == Onboarding.defaultBrowserStep {
-        onboardingStep = Onboarding.mailReviewStep
-      }
-      errorMessage = nil
-    } else {
-      if onboardingStep >= Onboarding.completedStep {
-        onboardingStep = Onboarding.defaultBrowserStep
-      }
-      errorMessage =
-        "PickVia was not made the default browser for HTTP and HTTPS. You can try again."
+    switch kind {
+    case .web: routing.preview(URL(string: "https://pickvia.invalid/chooser-preview")!)
+    case .mail: routing.preview(URL(string: "mailto:pickvia-preview@invalid")!)
+    case .file: break
     }
   }
 
+  public func requestDefaultBrowser() async {
+    guard canRequestDefaultBrowser, !isRequestingDefault else { return }
+    isRequestingDefault = true
+    defer { isRequestingDefault = false }
+    // macOS may complete registration before reporting a declined operation.
+    _ = try? await defaultBrowser.requestDefault(for: ["http", "https"])
+    refreshDefaultStatus()
+    if defaultStatus.isDefaultBrowser { errorMessage = nil; onboardingStep = max(onboardingStep, Onboarding.mailReviewStep) }
+    else { errorMessage = Self.webDefaultUnconfirmed }
+  }
   public func continueMailReview() {
+    recheckWebOwnershipDuringMailSetup()
     guard
       onboardingStep == Onboarding.mailReviewStep,
       canContinueMailReview
@@ -644,42 +766,46 @@ public final class AppModel {
   }
 
   public func requestDefaultMail() async {
+    guard !isRequestingDefault else { return }
+    isRequestingDefault = true
+    defer { isRequestingDefault = false }
     _ = try? await defaultBrowser.requestDefault(for: ["mailto"])
     refreshDefaultStatus()
-
-    guard onboardingStep == Onboarding.defaultMailStep else { return }
     if defaultStatus.mailto == .isDefault {
-      onboardingStep = Onboarding.completedStep
       mailErrorMessage = nil
-    } else {
-      mailErrorMessage =
-        "PickVia was not made the default mail app. You can try again."
+      if isMailSetupStep(onboardingStep) { onboardingStep = Onboarding.completedStep }
     }
+    else { mailErrorMessage = Self.mailDefaultUnconfirmed }
   }
-
   public func skipMailSetup() {
-    guard
-      onboardingStep == Onboarding.mailReviewStep
-        || onboardingStep == Onboarding.defaultMailStep
-    else { return }
+    recheckWebOwnershipDuringMailSetup()
+    guard isMailSetupStep(onboardingStep) else { return }
     mailErrorMessage = nil
     onboardingStep = Onboarding.completedStep
   }
 
   public func setLaunchAtLogin(_ enabled: Bool) {
-    let previous = launchesAtLogin
-    launchesAtLogin = enabled
-    errorMessage = nil
-
-    do {
-      try loginItem.setEnabled(enabled)
-    } catch {
-      launchesAtLogin = previous
-      errorMessage = "The launch-at-login setting could not be changed."
-    }
+    refreshLoginItemStatus()
+    guard loginItemStatus != .unavailable, loginItemStatus.isRegistered != enabled else { return }
+    // macOS may change the item before reporting a failed operation.
+    _ = try? loginItem.setEnabled(enabled)
+    refreshLoginItemStatus()
+    let confirmed = enabled ? loginItemStatus.isRegistered : loginItemStatus == .off
+    if !confirmed { errorMessage = Self.loginItemChangeError }
+    else if errorMessage == Self.loginItemChangeError { errorMessage = nil }
   }
 
-  public func renameTarget(id: BrowserTarget.ID, label: String) throws {
+  private static let loginItemChangeError = "The launch-at-login setting could not be changed."
+
+  func refreshLoginItemStatus() {
+    let current = loginItem.registrationStatus
+    if current != loginItemStatus && errorMessage == Self.loginItemChangeError { errorMessage = nil }
+    loginItemStatus = current
+  }
+
+  func openLoginItems() { loginItem.openLoginItems() }
+
+  public func renameTarget(id: RouteTarget.ID, label: String) throws {
     let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !label.isEmpty else { throw TargetEditingError.blankLabel }
     try persistTargetUpdates([
@@ -687,7 +813,7 @@ public final class AppModel {
     ])
   }
 
-  public func setTargetEnabled(id: BrowserTarget.ID, isEnabled: Bool) throws {
+  public func setTargetEnabled(id: RouteTarget.ID, isEnabled: Bool) throws {
     guard let target = config.targets.first(where: { $0.id == id }) else {
       throw TargetEditingError.targetNotFound
     }
@@ -704,12 +830,12 @@ public final class AppModel {
     try persistTargetUpdates([
       TargetUpdate(
         runtimeTargetID: id,
-        edit: .setEnabled(isEnabled, clearsPendingDefaultMigration: true)
+        edit: .setEnabled(isEnabled)
       )
     ])
   }
 
-  public func setTargetMode(id: BrowserTarget.ID, mode: BrowserMode) throws {
+  public func setTargetMode(id: RouteTarget.ID, mode: BrowserMode) throws {
     guard let target = config.targets.first(where: { $0.id == id }) else {
       throw TargetEditingError.targetNotFound
     }
@@ -719,7 +845,7 @@ public final class AppModel {
     guard target.origin == .manual || target.mode == mode else {
       throw TargetEditingError.detectedTargetIdentityIsImmutable
     }
-    guard let browser = supportedAvailableBrowser(id: target.browserID, in: config) else {
+    guard let browser = supportedAvailableBrowser(id: target.applicationID, in: config) else {
       throw TargetEditingError.browserUnavailableOrUnsupported
     }
     guard
@@ -736,7 +862,7 @@ public final class AppModel {
   }
 
   public func setTargetProfile(
-    id: BrowserTarget.ID,
+    id: RouteTarget.ID,
     profileIdentifier: String?
   ) throws {
     guard let target = config.targets.first(where: { $0.id == id }) else {
@@ -748,16 +874,10 @@ public final class AppModel {
     guard target.origin == .manual || target.profileIdentifier == profileIdentifier else {
       throw TargetEditingError.detectedTargetIdentityIsImmutable
     }
-    guard let browser = supportedAvailableBrowser(id: target.browserID, in: config) else {
+    guard let browser = supportedAvailableBrowser(id: target.applicationID, in: config) else {
       throw TargetEditingError.browserUnavailableOrUnsupported
     }
     if target.origin == .detected {
-      try persistTargetUpdates([
-        TargetUpdate(
-          runtimeTargetID: id,
-          edit: .clearBrowserPendingDefaultMigration
-        )
-      ])
       return
     }
 
@@ -794,6 +914,58 @@ public final class AppModel {
     ])
   }
 
+  func setTargetOpensInNewWindow(id: RouteTarget.ID, enabled: Bool) throws {
+    guard let target = config.targets.first(where: { $0.id == id }) else {
+      throw TargetEditingError.targetNotFound
+    }
+    guard target.routeKind == .web else { throw TargetEditingError.routeKindMismatch }
+    if enabled {
+      guard let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: target.applicationID),
+        descriptor.supportsNewWindow(hasProfile: targetHasProfileEvidence(target), mode: target.mode)
+      else { throw TargetEditingError.routeCapabilityUnsupported }
+      if [.chromium, .firefox].contains(descriptor.family), targetHasProfileEvidence(target) {
+        guard let binding = currentBrowserProfileBinding(for: target),
+          target.profileDirectoryBinding == binding
+        else { throw TargetEditingError.invalidProfileIdentity }
+      }
+    }
+    try persistTargetUpdates([
+      TargetUpdate(
+        runtimeTargetID: id, edit: .setBrowserOpensInNewWindow(enabled))
+    ])
+  }
+
+
+  func confirmCurrentBrowserProfile(
+    id: RouteTarget.ID, expectedPath: String, expectedBinding: String
+  ) throws {
+    guard let target = config.targets.first(where: { $0.id == id }),
+      target.availability == .available, targetHasProfileEvidence(target),
+      let family = BrowserDescriptor.descriptor(forBundleIdentifier: target.applicationID)?.family,
+      [.chromium, .firefox].contains(family),
+      target.profileLaunchPath == expectedPath,
+      currentBrowserProfileBinding(for: target) == expectedBinding
+    else { throw TargetEditingError.invalidProfileIdentity }
+    try persistTargetUpdates([
+      TargetUpdate(
+        runtimeTargetID: id,
+        edit: .setBrowserProfileDirectoryBinding(expectedBinding))
+    ])
+  }
+
+  func currentBrowserProfileBinding(for target: RouteTarget) -> String? {
+    guard let path = target.browserOptions?.profileLaunchPath else { return nil }
+    switch profileAccess.beginAccess(for: target.applicationID) {
+    case .revoked:
+      return nil
+    case .missing:
+      return BrowserProfileDirectoryIdentity.identifier(forProfilePath: path)
+    case .granted(let lease, _):
+      defer { lease.end() }
+      return BrowserProfileDirectoryIdentity.identifier(forProfilePath: path)
+    }
+  }
+
   public func setMailTargetEnabled(
     id: RouteTarget.ID,
     isEnabled: Bool
@@ -807,7 +979,7 @@ public final class AppModel {
     try persistTargetUpdates([
       TargetUpdate(
         runtimeTargetID: id,
-        edit: .setEnabled(isEnabled, clearsPendingDefaultMigration: false)
+        edit: .setEnabled(isEnabled)
       )
     ])
   }
@@ -833,7 +1005,7 @@ public final class AppModel {
       orderedMail.enumerated().map { index, target in
         TargetUpdate(
           runtimeTargetID: target.id,
-          edit: .setSortOrder(index, clearsPendingDefaultMigration: false)
+          edit: .setSortOrder(index)
         )
       },
       ordering: .mail,
@@ -850,10 +1022,6 @@ public final class AppModel {
     else { throw TargetEditingError.invalidMove }
 
     let moved = offsets.map { ordered[$0] }
-    let movedIDs = Set(moved.map(\.id))
-    let originalIndexByID = Dictionary(
-      uniqueKeysWithValues: ordered.enumerated().map { ($0.element.id, $0.offset) }
-    )
     for index in offsets.reversed() {
       ordered.remove(at: index)
     }
@@ -863,11 +1031,7 @@ public final class AppModel {
       ordered.enumerated().map { index, target in
         TargetUpdate(
           runtimeTargetID: target.id,
-          edit: .setSortOrder(
-            index,
-            clearsPendingDefaultMigration:
-              originalIndexByID[target.id] != index || movedIDs.contains(target.id)
-          )
+          edit: .setSortOrder(index)
         )
       },
       ordering: .web,
@@ -877,17 +1041,17 @@ public final class AppModel {
 
   @discardableResult
   public func addManualTarget(
-    browserID: BrowserApplication.ID,
+    browserID: RoutedApplication.ID,
     profileIdentifier: String?,
     label: String,
     mode: BrowserMode
-  ) throws -> BrowserTarget.ID {
+  ) throws -> RouteTarget.ID {
     let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !label.isEmpty else { throw TargetEditingError.blankLabel }
     guard let browser = supportedAvailableBrowser(id: browserID, in: config) else {
       throw TargetEditingError.browserUnavailableOrUnsupported
     }
-    let selectedProfile: BrowserTarget?
+    let selectedProfile: RouteTarget?
     if profileIdentifier == nil {
       selectedProfile = nil
     } else {
@@ -912,13 +1076,11 @@ public final class AppModel {
       )
     else { throw TargetEditingError.routeCapabilityUnsupported }
 
-    let authoritativeSelectedProfile: BrowserTarget?
+    let authoritativeSelectedProfile: RouteTarget?
     if let selectedProfile {
       guard
-        let authoritativeSelectedID =
-          authoritativeTargetIDByRuntimeTargetID[selectedProfile.id],
         let target = authoritativeConfig.targets.first(where: {
-          $0.id == authoritativeSelectedID
+          $0.id == selectedProfile.id
         })
       else { throw TargetEditingError.targetNotFound }
       authoritativeSelectedProfile = target
@@ -929,7 +1091,7 @@ public final class AppModel {
     let id = UUID().uuidString
     let sortOrder =
       (config.targets.lazy.filter { $0.routeKind == .web }.map(\.sortOrder).max() ?? -1) + 1
-    let runtimeTarget = BrowserTarget(
+    let runtimeTarget = RouteTarget(
       id: id,
       browserID: browserID,
       label: label,
@@ -941,9 +1103,10 @@ public final class AppModel {
       isEnabled: true,
       sortOrder: sortOrder,
       origin: .manual,
-      availability: .available
+      availability: .available,
+      profileDirectoryBinding: selectedProfile?.profileDirectoryBinding
     )
-    let authoritativeTarget = BrowserTarget(
+    let authoritativeTarget = RouteTarget(
       id: id,
       browserID: browserID,
       label: label,
@@ -955,7 +1118,8 @@ public final class AppModel {
       isEnabled: true,
       sortOrder: sortOrder,
       origin: .manual,
-      availability: .available
+      availability: .available,
+      profileDirectoryBinding: authoritativeSelectedProfile?.profileDirectoryBinding
     )
     try persistInsertedTarget(
       runtime: runtimeTarget,
@@ -964,12 +1128,30 @@ public final class AppModel {
     return id
   }
 
-  public func removeManualTarget(id: BrowserTarget.ID) throws {
+  public func removeManualTarget(id: RouteTarget.ID) throws {
     guard let target = config.targets.first(where: { $0.id == id }) else {
       throw TargetEditingError.targetNotFound
     }
+    guard target.routeKind == .web else { throw TargetEditingError.routeKindMismatch }
     guard target.origin == .manual else { throw TargetEditingError.detectedTargetCannotBeRemoved }
     try persistRemovedTarget(runtimeTargetID: id)
+    // The target has already been removed. A later customization save retries cleanup
+    // if the separate routing policy file could not be updated here.
+    try? routingPolicySettings.prunePickerCustomizations(retaining: pickerCustomizationTargetIDs)
+  }
+
+  func savePickerCustomization(key: String, style: PickerTargetStyle, for target: RouteTarget,
+    replacingExistingKey: Bool = false) throws {
+    let exists: Bool
+    if case .file(let handlerID) = target.capability {
+      exists = routingPolicySettings.fileHandlers.contains { $0.id == handlerID }
+    } else { exists = config.targets.contains { $0.id == target.id && $0.routeKind == target.routeKind } }
+    guard exists else { throw TargetEditingError.targetNotFound }
+    try routingPolicySettings.savePickerCustomization(key: key, style: style, for: target.id, kind: target.routeKind,
+      retaining: pickerCustomizationTargetIDs, replacingExistingKey: replacingExistingKey)
+  }
+  private var pickerCustomizationTargetIDs: Set<RouteTarget.ID> {
+    Set(authoritativeConfig.targets.map(\.id)).union(config.targets.map(\.id))
   }
 
   private func commitAuthoritativeScan(
@@ -980,24 +1162,19 @@ public final class AppModel {
       discovered: scan.browsers,
       with: authoritativeConfig
     )
-    let authoritativeUpdate = try replacingRouteSlice(
+    let authoritativeUpdate = replacingRouteSlice(
       .web,
       in: authoritativeConfig,
       with: reconciled
-    ).validatedAndMigrated()
-    let runtimeUpdate = try replacingRouteSlice(
+    )
+    let runtimeUpdate = replacingRouteSlice(
       .web,
       in: config,
       with: reconciled
-    ).validatedAndMigrated()
-    try configStore.save(authoritativeUpdate)
-    authoritativeConfig = authoritativeUpdate
-    config = runtimeUpdate
-    authoritativeTargetIDByRuntimeTargetID = replacingTargetIdentityMapping(
-      for: .web,
-      current: authoritativeTargetIDByRuntimeTargetID,
-      runtime: runtimeUpdate
     )
+
+    authoritativeConfig = try saveConfiguration(authoritativeUpdate)
+    config = runtimeUpdate
     targetSnapshot?.publish(runtimeUpdate)
     if refreshRouting {
       refreshRoutingUnlessContextualSettings()
@@ -1021,31 +1198,23 @@ public final class AppModel {
         let runtimeIndex = runtimeTargets.firstIndex(where: {
           $0.id == update.runtimeTargetID
         }),
-        let authoritativeTargetID =
-          authoritativeTargetIDByRuntimeTargetID[update.runtimeTargetID],
         let authoritativeIndex = authoritativeTargets.firstIndex(where: {
-          $0.id == authoritativeTargetID
+          $0.id == update.runtimeTargetID
         })
       else { throw TargetEditingError.targetNotFound }
 
       let currentRuntimeTarget = runtimeTargets[runtimeIndex]
       let currentAuthoritativeTarget = authoritativeTargets[authoritativeIndex]
-      guard
-        currentAuthoritativeTarget.routeKind == currentRuntimeTarget.routeKind,
-        currentAuthoritativeTarget.applicationID == currentRuntimeTarget.applicationID
-      else { throw TargetEditingError.targetNotFound }
 
       runtimeTargets[runtimeIndex] = try applying(
         update.edit,
         to: currentRuntimeTarget,
-        in: config,
-        role: .runtime
+        in: config
       )
       authoritativeTargets[authoritativeIndex] = try applying(
         update.edit,
         to: currentAuthoritativeTarget,
-        in: authoritativeConfig,
-        role: .authoritative
+        in: authoritativeConfig
       )
     }
 
@@ -1059,10 +1228,8 @@ public final class AppModel {
       }
       let orderedAuthoritativeTargets = try orderedRuntimeTargetIDs.map { runtimeTargetID in
         guard
-          let authoritativeTargetID =
-            authoritativeTargetIDByRuntimeTargetID[runtimeTargetID],
           let target = authoritativeTargets.first(where: {
-            $0.id == authoritativeTargetID
+            $0.id == runtimeTargetID
           }),
           target.routeKind == routeKind
         else { throw TargetEditingError.targetNotFound }
@@ -1085,8 +1252,7 @@ public final class AppModel {
 
     try commitTargets(
       runtime: runtimeTargets,
-      authoritative: authoritativeTargets,
-      identities: authoritativeTargetIDByRuntimeTargetID
+      authoritative: authoritativeTargets
     )
   }
 
@@ -1094,306 +1260,81 @@ public final class AppModel {
     runtime runtimeTarget: RouteTarget,
     authoritative authoritativeTarget: RouteTarget
   ) throws {
-    guard
-      runtimeTarget.id == authoritativeTarget.id,
-      runtimeTarget.routeKind == authoritativeTarget.routeKind,
-      runtimeTarget.applicationID == authoritativeTarget.applicationID
-    else { throw TargetEditingError.targetNotFound }
-
-    var identities = authoritativeTargetIDByRuntimeTargetID
-    identities[runtimeTarget.id] = authoritativeTarget.id
     try commitTargets(
       runtime: config.targets + [runtimeTarget],
-      authoritative: authoritativeConfig.targets + [authoritativeTarget],
-      identities: identities
+      authoritative: authoritativeConfig.targets + [authoritativeTarget]
     )
   }
 
   private func persistRemovedTarget(runtimeTargetID: RouteTarget.ID) throws {
     guard
-      let currentRuntimeTarget = config.targets.first(where: {
-        $0.id == runtimeTargetID
-      }),
-      let authoritativeTargetID =
-        authoritativeTargetIDByRuntimeTargetID[runtimeTargetID],
-      let currentAuthoritativeTarget = authoritativeConfig.targets.first(where: {
-        $0.id == authoritativeTargetID
-      }),
-      currentAuthoritativeTarget.routeKind == currentRuntimeTarget.routeKind,
-      currentAuthoritativeTarget.applicationID == currentRuntimeTarget.applicationID
+      config.targets.contains(where: { $0.id == runtimeTargetID }),
+      authoritativeConfig.targets.contains(where: { $0.id == runtimeTargetID })
     else { throw TargetEditingError.targetNotFound }
 
-    var identities = authoritativeTargetIDByRuntimeTargetID
-    identities[runtimeTargetID] = nil
     try commitTargets(
       runtime: config.targets.filter { $0.id != runtimeTargetID },
       authoritative: authoritativeConfig.targets.filter {
-        $0.id != authoritativeTargetID
-      },
-      identities: identities
+        $0.id != runtimeTargetID
+      }
     )
   }
 
   private func commitTargets(
     runtime runtimeTargets: [RouteTarget],
     authoritative authoritativeTargets: [RouteTarget],
-    identities: [RouteTarget.ID: RouteTarget.ID]
+    addingApplication: (RouteKind, RoutedApplication)? = nil
   ) throws {
-    let canonicalizedPersistence = try canonicalizingLegacyFirefoxPersistence(
-      runtime: runtimeTargets,
-      authoritative: authoritativeTargets,
-      identities: identities
-    )
-    let runtimeUpdate = try PickViaConfig(
+    func applications(in configuration: PickViaConfig, for targets: [RouteTarget]) -> [RoutedApplication] {
+      var apps = configuration.applications
+      if let (kind, app) = addingApplication {
+        if let index = apps.firstIndex(where: { $0.id == app.id }) {
+          apps[index] = replacingCapability(kind, in: apps[index], from: app)
+        } else {
+          apps.append(app)
+        }
+      }
+      return apps
+    }
+    let runtimeUpdate = PickViaConfig(
       schemaVersion: config.schemaVersion,
-      applications: config.applications,
+      applications: applications(in: config, for: runtimeTargets),
       targets: runtimeTargets
-    ).validatedAndMigrated()
-    let authoritativeUpdate = try PickViaConfig(
+    )
+    let authoritativeUpdate = PickViaConfig(
       schemaVersion: authoritativeConfig.schemaVersion,
-      applications: authoritativeConfig.applications,
-      targets: canonicalizedPersistence.targets
-    ).validatedAndMigrated()
-    try configStore.save(authoritativeUpdate)
-    authoritativeConfig = authoritativeUpdate
+      applications: applications(in: authoritativeConfig, for: authoritativeTargets),
+      targets: authoritativeTargets
+    )
+    authoritativeConfig = try saveConfiguration(authoritativeUpdate)
     config = runtimeUpdate
-    authoritativeTargetIDByRuntimeTargetID = canonicalizedPersistence.identities
     targetSnapshot?.publish(runtimeUpdate)
     errorMessage = nil
     mailErrorMessage = nil
   }
 
-  private func canonicalizingLegacyFirefoxPersistence(
-    runtime runtimeTargets: [RouteTarget],
-    authoritative authoritativeTargets: [RouteTarget],
-    identities: [RouteTarget.ID: RouteTarget.ID]
-  ) throws -> (
-    targets: [RouteTarget],
-    identities: [RouteTarget.ID: RouteTarget.ID]
-  ) {
-    let firefoxApplicationIDs: Set<RoutedApplication.ID> = Set(
-      authoritativeConfig.applications.compactMap { application in
-        guard
-          let descriptor = BrowserDescriptor.descriptor(
-            forBundleIdentifier: application.bundleIdentifier
-          ),
-          case .firefox = descriptor.profileStrategy
-        else { return nil }
-        return application.id
-      }
-    )
-    let runtimeTargetsByID = Dictionary(
-      uniqueKeysWithValues: runtimeTargets.map { ($0.id, $0) }
-    )
-    var runtimeTargetIDByAuthoritativeTargetID: [RouteTarget.ID: RouteTarget.ID] = [:]
-    for (runtimeTargetID, authoritativeTargetID) in identities {
-      guard runtimeTargetIDByAuthoritativeTargetID[authoritativeTargetID] == nil else {
-        throw TargetEditingError.targetNotFound
-      }
-      runtimeTargetIDByAuthoritativeTargetID[authoritativeTargetID] = runtimeTargetID
-    }
-
-    let needsCanonicalization = authoritativeTargets.map { target in
-      guard
-        target.routeKind == .web,
-        firefoxApplicationIDs.contains(target.applicationID)
-      else { return false }
-      return !FirefoxPersistencePolicy.isPersistenceSafe(target)
-    }
-    var usedTargetIDs = Set(
-      zip(authoritativeTargets, needsCanonicalization).compactMap {
-        target, needsCanonicalization in
-        needsCanonicalization ? nil : target.id
-      }
-    )
-    var canonicalTargetIDByOriginalTargetID: [RouteTarget.ID: RouteTarget.ID] = [:]
-    var canonicalTargets: [RouteTarget] = []
-
-    for (index, target) in authoritativeTargets.enumerated() {
-      guard
-        target.routeKind == .web,
-        firefoxApplicationIDs.contains(target.applicationID)
-      else {
-        canonicalTargetIDByOriginalTargetID[target.id] = target.id
-        canonicalTargets.append(target)
-        continue
-      }
-
-      guard needsCanonicalization[index] else {
-        canonicalTargetIDByOriginalTargetID[target.id] = target.id
-        canonicalTargets.append(target)
-        continue
-      }
-      guard
-        let runtimeTargetID = runtimeTargetIDByAuthoritativeTargetID[target.id],
-        let runtimeTarget = runtimeTargetsByID[runtimeTargetID],
-        runtimeTarget.routeKind == target.routeKind,
-        runtimeTarget.applicationID == target.applicationID
-      else { throw TargetEditingError.targetNotFound }
-
-      let canonicalIdentity: String?
-      if let targetIdentity = target.profileIdentity,
-        !FirefoxProfileIdentity.isOpaqueIdentifier(targetIdentity)
-      {
-        if let runtimeIdentity = runtimeTarget.profileIdentity {
-          guard FirefoxProfileIdentity.isOpaqueIdentifier(runtimeIdentity) else {
-            throw TargetEditingError.invalidProfileIdentity
-          }
-        }
-        canonicalIdentity = runtimeTarget.profileIdentity
-      } else {
-        canonicalIdentity = target.profileIdentity
-      }
-      var shape = FirefoxPersistencePolicy.canonicalShape(
-        for: target,
-        profileIdentity: canonicalIdentity
-      )
-
-      let canonicalID: RouteTarget.ID
-      if FirefoxPersistencePolicy.isForbiddenTargetID(shape.targetID) {
-        canonicalID = uniquePersistenceTargetID(
-          preferred: runtimeTarget.id,
-          legacyTargetID: target.id,
-          usedTargetIDs: &usedTargetIDs
-        )
-      } else if usedTargetIDs.insert(shape.targetID).inserted {
-        canonicalID = shape.targetID
-      } else if target.origin == .detected {
-        let collisionIdentity = uniquePersistenceProfileIdentity(
-          applicationID: target.applicationID,
-          mode: target.mode,
-          legacyTargetID: target.id,
-          usedTargetIDs: &usedTargetIDs
-        )
-        let collisionShape = FirefoxPersistencePolicy.canonicalShape(
-          for: target,
-          profileIdentity: collisionIdentity
-        )
-        shape = FirefoxPersistenceShape(
-          targetID: collisionShape.targetID,
-          profileIdentifier: collisionShape.profileIdentifier,
-          profileDisplayName: collisionShape.profileDisplayName,
-          profileIdentity: collisionShape.profileIdentity,
-          availability: shape.availability
-        )
-        canonicalID = shape.targetID
-      } else {
-        canonicalID = uniquePersistenceTargetID(
-          preferred: runtimeTarget.id,
-          legacyTargetID: target.id,
-          usedTargetIDs: &usedTargetIDs
-        )
-      }
-
-      let canonicalTarget = RouteTarget(
-        id: canonicalID,
-        applicationID: target.applicationID,
-        label: target.label,
-        isEnabled: target.isEnabled,
-        sortOrder: target.sortOrder,
-        origin: target.origin,
-        availability: shape.availability,
-        capability: .browser(
-          BrowserTargetOptions(
-            profileIdentifier: shape.profileIdentifier,
-            profileDisplayName: shape.profileDisplayName,
-            profileIdentity: shape.profileIdentity,
-            profileLaunchPath: target.profileLaunchPath,
-            mode: target.mode,
-            pendingDefaultMigration: target.pendingDefaultMigration,
-            validationError: target.validationError
-          )
-        )
-      )
-      guard FirefoxPersistencePolicy.isPersistenceSafe(canonicalTarget) else {
-        throw TargetEditingError.invalidProfileIdentity
-      }
-      canonicalTargetIDByOriginalTargetID[target.id] = canonicalTarget.id
-      canonicalTargets.append(canonicalTarget)
-    }
-
-    let canonicalIdentities = try Dictionary(
-      uniqueKeysWithValues: identities.map { runtimeTargetID, authoritativeTargetID in
-        guard
-          let canonicalTargetID =
-            canonicalTargetIDByOriginalTargetID[authoritativeTargetID]
-        else { throw TargetEditingError.targetNotFound }
-        return (runtimeTargetID, canonicalTargetID)
-      }
-    )
-    return (canonicalTargets, canonicalIdentities)
-  }
-
-  private func uniquePersistenceTargetID(
-    preferred: RouteTarget.ID,
-    legacyTargetID: RouteTarget.ID,
-    usedTargetIDs: inout Set<RouteTarget.ID>
-  ) -> RouteTarget.ID {
-    guard !usedTargetIDs.contains(preferred) else {
-      var attempt = 0
-      while true {
-        let seed = "\(legacyTargetID)#persistence#\(attempt)"
-        let identifier = FirefoxProfileIdentity.identifier(
-          for: URL(fileURLWithPath: seed, isDirectory: true)
-        )
-        let candidate = "firefox-persisted-target|\(identifier)"
-        attempt += 1
-        guard usedTargetIDs.insert(candidate).inserted else { continue }
-        return candidate
-      }
-    }
-    usedTargetIDs.insert(preferred)
-    return preferred
-  }
-
-  private func uniquePersistenceProfileIdentity(
-    applicationID: BrowserApplication.ID,
-    mode: BrowserMode,
-    legacyTargetID: RouteTarget.ID,
-    usedTargetIDs: inout Set<RouteTarget.ID>
-  ) -> String {
-    var attempt = 0
-    while true {
-      let seed = "\(legacyTargetID)#persistence-profile#\(attempt)"
-      let identity = FirefoxProfileIdentity.identifier(
-        for: URL(fileURLWithPath: seed, isDirectory: true)
-      )
-      let candidate = BrowserCatalog.targetID(
-        bundleIdentifier: applicationID,
-        profileIdentifier: identity,
-        mode: mode
-      )
-      attempt += 1
-      guard usedTargetIDs.insert(candidate).inserted else { continue }
-      return identity
-    }
+  private func saveConfiguration(_ candidate: PickViaConfig) throws -> PickViaConfig {
+    try configStore.save(candidate)
   }
 
   private func applying(
     _ edit: TargetSemanticEdit,
     to target: RouteTarget,
-    in sourceConfig: PickViaConfig,
-    role: TargetConfigurationRole
+    in sourceConfig: PickViaConfig
   ) throws -> RouteTarget {
     var label = target.label
     var isEnabled = target.isEnabled
     var sortOrder = target.sortOrder
+    let availability = target.availability
     var capability = target.capability
 
     switch edit {
     case .rename(let value):
       label = value
-      capability = clearingPendingDefaultMigration(in: capability)
-    case .setEnabled(let value, let clearsPendingDefaultMigration):
+    case .setEnabled(let value):
       isEnabled = value
-      if clearsPendingDefaultMigration {
-        capability = clearingPendingDefaultMigration(in: capability)
-      }
-    case .setSortOrder(let value, let clearsPendingDefaultMigration):
+    case .setSortOrder(let value):
       sortOrder = value
-      if clearsPendingDefaultMigration {
-        capability = clearingPendingDefaultMigration(in: capability)
-      }
     case .setBrowserMode(let mode):
       guard case .browser(let options) = capability else {
         throw TargetEditingError.routeKindMismatch
@@ -1405,35 +1346,32 @@ public final class AppModel {
           profileIdentity: options.profileIdentity,
           profileLaunchPath: options.profileLaunchPath,
           mode: mode,
-          pendingDefaultMigration: false,
-          validationError: options.validationError
+          validationError: options.validationError,
+          opensInNewWindow: options.opensInNewWindow,
+          profileDirectoryBinding: options.profileDirectoryBinding
         )
       )
-    case .clearBrowserPendingDefaultMigration:
-      guard case .browser = capability else {
+    case .setBrowserOpensInNewWindow(let enabled):
+      guard case .browser(var options) = capability else {
         throw TargetEditingError.routeKindMismatch
       }
-      capability = clearingPendingDefaultMigration(in: capability)
+      options.opensInNewWindow = enabled
+      capability = .browser(options)
+    case .setBrowserProfileDirectoryBinding(let binding):
+      guard case .browser(var options) = capability else {
+        throw TargetEditingError.routeKindMismatch
+      }
+      options.profileDirectoryBinding = binding
+      capability = .browser(options)
     case .setBrowserProfile(let selectedRuntimeTargetID):
       guard case .browser(let options) = capability else {
         throw TargetEditingError.routeKindMismatch
       }
       let selectedTarget: RouteTarget?
       if let selectedRuntimeTargetID {
-        let selectedTargetID: RouteTarget.ID
-        switch role {
-        case .runtime:
-          selectedTargetID = selectedRuntimeTargetID
-        case .authoritative:
-          guard
-            let authoritativeID =
-              authoritativeTargetIDByRuntimeTargetID[selectedRuntimeTargetID]
-          else { throw TargetEditingError.targetNotFound }
-          selectedTargetID = authoritativeID
-        }
         guard
           let candidate = sourceConfig.targets.first(where: {
-            $0.id == selectedTargetID
+            $0.id == selectedRuntimeTargetID
           }),
           candidate.routeKind == .web,
           candidate.applicationID == target.applicationID,
@@ -1451,8 +1389,9 @@ public final class AppModel {
           profileIdentity: selectedTarget?.profileIdentity,
           profileLaunchPath: selectedTarget?.profileLaunchPath,
           mode: options.mode,
-          pendingDefaultMigration: false,
-          validationError: options.validationError
+          validationError: options.validationError,
+          opensInNewWindow: options.opensInNewWindow,
+          profileDirectoryBinding: selectedTarget?.profileDirectoryBinding
         )
       )
     }
@@ -1464,43 +1403,9 @@ public final class AppModel {
       isEnabled: isEnabled,
       sortOrder: sortOrder,
       origin: target.origin,
-      availability: target.availability,
+      availability: availability,
       capability: capability
     )
-  }
-
-  private func clearingPendingDefaultMigration(
-    in capability: RouteTargetCapability
-  ) -> RouteTargetCapability {
-    guard case .browser(let options) = capability else { return capability }
-    return .browser(
-      BrowserTargetOptions(
-        profileIdentifier: options.profileIdentifier,
-        profileDisplayName: options.profileDisplayName,
-        profileIdentity: options.profileIdentity,
-        profileLaunchPath: options.profileLaunchPath,
-        mode: options.mode,
-        pendingDefaultMigration: false,
-        validationError: options.validationError
-      )
-    )
-  }
-
-  private func replacingTargetIdentityMapping(
-    for routeKind: RouteKind,
-    current: [RouteTarget.ID: RouteTarget.ID],
-    runtime: PickViaConfig
-  ) -> [RouteTarget.ID: RouteTarget.ID] {
-    let retainedRuntimeTargetIDs = Set(
-      runtime.targets.lazy.filter { $0.routeKind != routeKind }.map(\.id)
-    )
-    var result = current.filter {
-      retainedRuntimeTargetIDs.contains($0.key)
-    }
-    for target in runtime.targets where target.routeKind == routeKind {
-      result[target.id] = target.id
-    }
-    return result
   }
 
   private func targetedProfileAccessState(
@@ -1529,33 +1434,6 @@ public final class AppModel {
     profileAccessRows = manualProfileAccessRows(from: scan)
   }
 
-  private func updateAutomaticProfileAccessRows(from scan: BrowserScanResult) {
-    isAutomaticProfileAccessFlowPresented = false
-    let wasSuppressed = profileAccessPresentation == .suppressedForProcess
-    let issueByBundleIdentifier = Dictionary(
-      uniqueKeysWithValues: scan.profileAccessIssues.compactMap { issue in
-        switch issue {
-        case .accessRequired(let bundleIdentifier):
-          (bundleIdentifier, BrowserProfileAccessRowState.accessNeeded)
-        case .accessRevoked(let bundleIdentifier):
-          (bundleIdentifier, BrowserProfileAccessRowState.accessRevoked)
-        case .metadataDamaged:
-          nil
-        }
-      }
-    )
-    profileAccessRows = scan.browsers.compactMap { browser in
-      guard let state = issueByBundleIdentifier[browser.application.bundleIdentifier] else {
-        return nil
-      }
-      return profileAccessRow(for: browser, state: state)
-    }
-    if wasSuppressed {
-      profileAccessPresentation = .suppressedForProcess
-    } else {
-      profileAccessPresentation = profileAccessRows.isEmpty ? .idle : .automaticPending
-    }
-  }
 
   private func manualProfileAccessRows(from scan: BrowserScanResult?) -> [BrowserProfileAccessRow] {
     guard let scan else { return [] }
@@ -1570,7 +1448,7 @@ public final class AppModel {
         ]
       {
         state = targetedProfileAccessState(
-          targetedOverlay.browser,
+          targetedOverlay,
           persistence: persistence
         )
       } else {
@@ -1598,7 +1476,7 @@ public final class AppModel {
         forBundleIdentifier: browser.application.bundleIdentifier
       ),
       let expectedRootSuffix = descriptor.profileRoot,
-      let requiredMarker = BrowserProfileRootValidator.requiredMarker(for: descriptor)
+      let requiredMarker = descriptor.requiredProfileMarker
     else { return nil }
     return BrowserProfileAccessRow(
       bundleIdentifier: descriptor.bundleIdentifier,
@@ -1613,6 +1491,15 @@ public final class AppModel {
 
   private var hasConfirmedDefaultStatus: Bool {
     defaultStatus.isDefaultBrowser
+  }
+
+  private func isMailSetupStep(_ step: Int) -> Bool {
+    step == Onboarding.mailReviewStep || step == Onboarding.defaultMailStep
+  }
+
+  private func recheckWebOwnershipDuringMailSetup() {
+    guard isMailSetupStep(onboardingStep) else { return }
+    refreshDefaultStatus()
   }
 
   private func normalizedOnboardingStep(
@@ -1636,15 +1523,14 @@ public final class AppModel {
       max(persistedStep, Onboarding.firstStep),
       Onboarding.completedStep
     )
+    if isMailSetupStep(bounded) && !setupOwnsWebDefault {
+      return Onboarding.defaultBrowserStep
+    }
     if bounded >= Onboarding.mailReviewStep && !hasConfirmedDefaultStatus {
       return Onboarding.defaultBrowserStep
     }
     return bounded
   }
-}
-
-private struct TargetedProfileAccessOverlay {
-  let browser: DiscoveredBrowser?
 }
 
 public struct MissingMailCatalog: MailDiscovering {
@@ -1660,13 +1546,11 @@ public struct MissingMailCatalog: MailDiscovering {
   ) -> PickViaConfig {
     config
   }
-
-  public func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig {
-    config
-  }
 }
 
 public enum TargetEditingError: Error, Equatable {
+  case invalidMailApplication
+  case mailDiscoveryUnavailable
   case targetNotFound
   case browserNotFound
   case blankLabel
@@ -1698,16 +1582,12 @@ private struct TargetUpdate {
 
 private enum TargetSemanticEdit {
   case rename(String)
-  case setEnabled(Bool, clearsPendingDefaultMigration: Bool)
-  case setSortOrder(Int, clearsPendingDefaultMigration: Bool)
+  case setEnabled(Bool)
+  case setSortOrder(Int)
   case setBrowserMode(BrowserMode)
-  case clearBrowserPendingDefaultMigration
+  case setBrowserOpensInNewWindow(Bool)
+  case setBrowserProfileDirectoryBinding(String)
   case setBrowserProfile(selectedRuntimeTargetID: RouteTarget.ID?)
-}
-
-private enum TargetConfigurationRole {
-  case runtime
-  case authoritative
 }
 
 private func replacingRouteSlice(
@@ -1781,18 +1661,14 @@ private func targetDisplayOrder(_ lhs: RouteTarget, _ rhs: RouteTarget) -> Bool 
 }
 
 private func supportedAvailableBrowser(
-  id: BrowserApplication.ID,
+  id: RoutedApplication.ID,
   in config: PickViaConfig
-) -> BrowserApplication? {
-  guard let browser = config.browsers.first(where: { $0.id == id && $0.isAvailable }) else {
-    return nil
-  }
-  return BrowserDescriptor.descriptor(forBundleIdentifier: browser.bundleIdentifier) == nil
-    ? nil : browser
+) -> RoutedApplication? {
+  config.browsers.first(where: { $0.id == id && $0.isAvailable })
 }
 
 private func browserRouteIsAvailable(
-  browserID: BrowserApplication.ID,
+  browserID: RoutedApplication.ID,
   hasProfile: Bool,
   mode: BrowserMode,
   in config: PickViaConfig
@@ -1814,18 +1690,15 @@ private func browserRouteIsAvailable(
   return true
 }
 
-private func targetHasProfileEvidence(_ target: BrowserTarget) -> Bool {
-  target.profileIdentifier != nil
-    || target.profileDisplayName != nil
-    || target.profileIdentity != nil
-    || target.profileLaunchPath != nil
+private func targetHasProfileEvidence(_ target: RouteTarget) -> Bool {
+  target.browserOptions?.hasProfile == true
 }
 
 private func detectedProfileTarget(
-  browserID: BrowserApplication.ID,
+  browserID: RoutedApplication.ID,
   profileIdentifier: String,
   in config: PickViaConfig
-) -> BrowserTarget? {
+) -> RouteTarget? {
   guard
     let browser = config.browsers.first(where: { $0.id == browserID }),
     BrowserDescriptor.descriptor(
@@ -1845,11 +1718,14 @@ private func detectedProfileTarget(
 enum PreferenceKey {
   static let showsURLInChooser = "showsURLInChooser"
   static let chooserDensity = "chooserDensity"
+  static let reducesPickerMotion = "reducesPickerMotion"
   static let onboardingVersion = "onboardingVersion"
   static let onboardingStep = "onboardingStep"
+  static let showsMenuBarItem = "showsMenuBarItem"
+  static let menuBarAppearance = "menuBarAppearance"
 }
 
-private enum Onboarding {
+enum Onboarding {
   static let currentVersion = 2
   static let firstStep = 1
   static let browserReviewStep = 2
