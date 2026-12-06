@@ -23,7 +23,7 @@ final class LinkPasteboardTests: XCTestCase {
   }
 
   @MainActor
-  func testNonWebAndMalformedInputRejectTheWholeBatch() throws {
+  func testNonWebAndMalformedLinesAreIgnoredWithoutBlockingValidLinks() throws {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
     for invalid in ["arbitrary text", "mailto:sample@example.invalid", "vscode:fixture.invalid",
@@ -31,6 +31,11 @@ final class LinkPasteboardTests: XCTestCase {
       "pickvia://choose?url=https%3A%2F%2Ffixture.invalid%2Fentry"] {
       board.clearContents()
       XCTAssertTrue(board.setString("https://fixture.invalid/valid\n" + invalid, forType: .string))
+      let routes = try XCTUnwrap(LinkPasteboard.invocations(in: board))
+      XCTAssertEqual(routes.map(\.route.url.absoluteString), ["https://fixture.invalid/valid"])
+
+      board.clearContents()
+      XCTAssertTrue(board.setString(invalid, forType: .string))
       XCTAssertNil(LinkPasteboard.invocations(in: board))
     }
   }

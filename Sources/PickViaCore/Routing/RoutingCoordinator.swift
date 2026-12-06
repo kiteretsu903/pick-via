@@ -163,7 +163,7 @@ public protocol ChooserPresenting: AnyObject {
 
 public protocol RouteLaunching: Sendable {
   func launch(url: URL, application: RoutedApplication, target: RouteTarget,
-    discoveredChromiumProfile: RouteTarget?) async throws -> BrowserLaunchObservation?
+    discoveredChromiumProfile: RouteTarget?) async throws
 }
 
 @MainActor
@@ -275,8 +275,10 @@ public final class RoutingCoordinator {
     if request.kind == .file, RoutedFile(url: request.url) == nil { presentFailure(.fileUnavailable); return }
     let latest = evaluate(request)
     guard (!automatically || latest.outcome == .open(id)),
-      let target = latest.snapshot.targets.first(where: { $0.id == id }), target == previousTarget,
-      let application = latest.snapshot.applications.first(where: { $0.id == target.applicationID }), application == previousApp
+      let target = latest.snapshot.targets.first(where: { $0.id == id }),
+      Self.launchIdentityMatches(target, previousTarget),
+      let application = latest.snapshot.applications.first(where: { $0.id == target.applicationID }),
+      Self.launchIdentityMatches(application, previousApp)
     else {
       currentDecision = latest
       present(latest, error: LaunchFailure(message: "The destination changed. Choose where to open this request."))
@@ -303,7 +305,7 @@ public final class RoutingCoordinator {
     do {
       let profile = receiver.0.browserFamily == .chromium
         ? targetProvider.discoveredChromiumProfile(for: receiver.1) : nil
-      _ = try await launcher.launch(url: delivery, application: receiver.0,
+      try await launcher.launch(url: delivery, application: receiver.0,
         target: receiver.1, discoveredChromiumProfile: profile)
       guard currentRequest?.id == request.id else { return }
       chooser.expectRoutedApplicationActivation(at: receiver.0.applicationURL)
@@ -420,12 +422,28 @@ public final class RoutingCoordinator {
     try Task.checkCancellation()
     do {
       let profile = receiver.0.browserFamily == .chromium ? targetProvider.discoveredChromiumProfile(for: receiver.1) : nil
-      _ = try await launcher.launch(url: delivery, application: receiver.0, target: receiver.1, discoveredChromiumProfile: profile)
+      try await launcher.launch(url: delivery, application: receiver.0, target: receiver.1, discoveredChromiumProfile: profile)
     } catch { throw Self.failure(error, for: kind) }
   }
 
   private static func failure(for kind: RouteKind) -> LaunchFailure {
     LaunchFailure(message: kind == .mail ? "Could not open the selected mail app." : "Could not open the link in the selected app.")
+  }
+
+  private static func launchIdentityMatches(_ lhs: RouteTarget, _ rhs: RouteTarget) -> Bool {
+    lhs.id == rhs.id
+      && lhs.applicationID == rhs.applicationID
+      && lhs.isEnabled == rhs.isEnabled
+      && lhs.availability == rhs.availability
+      && lhs.capability == rhs.capability
+  }
+
+  private static func launchIdentityMatches(_ lhs: RoutedApplication, _ rhs: RoutedApplication) -> Bool {
+    lhs.id == rhs.id
+      && lhs.bundleIdentifier == rhs.bundleIdentifier
+      && lhs.applicationURL == rhs.applicationURL
+      && lhs.browserExecutableURL == rhs.browserExecutableURL
+      && lhs.capabilities == rhs.capabilities
   }
 
   private static func failure(_ error: any Error, for kind: RouteKind) -> LaunchFailure {

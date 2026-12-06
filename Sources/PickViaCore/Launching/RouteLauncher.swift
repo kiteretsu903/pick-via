@@ -13,15 +13,15 @@ public struct RouteLauncher: RouteLaunching, Sendable {
   }
 
   public func launch(url: URL, application: RoutedApplication, target: RouteTarget,
-    discoveredChromiumProfile: RouteTarget?) async throws -> BrowserLaunchObservation? {
+    discoveredChromiumProfile: RouteTarget?) async throws {
     switch target.capability {
     case .browser:
-      return try await browserLauncher.launch(url: url, application: application, target: target,
+      try await browserLauncher.launch(url: url, application: application, target: target,
         discoveredChromiumProfile: discoveredChromiumProfile)
     case .mail:
-      return try await mailLauncher.launchObservingReceiver(url: url, application: application, target: target)
+      try await mailLauncher.launch(url: url, application: application, target: target)
     case .file:
-      return try await fileLauncher.launch(url: url, application: application, target: target)
+      try await fileLauncher.launch(url: url, application: application, target: target)
     case .webmail:
       throw LaunchFailure(message: "The browser for this webmail target is unavailable.")
     }
