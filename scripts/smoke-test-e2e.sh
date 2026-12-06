@@ -57,7 +57,7 @@ test "$(/usr/libexec/PlistBuddy -c 'Print :PickViaE2EAutomationMarker' "$plist")
 test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")" = "14.0"
 test "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$plist")" = "true"
 
-test "$(/usr/bin/plutil -extract CFBundleURLTypes raw -o - "$plist")" -eq 2
+test "$(/usr/bin/plutil -extract CFBundleURLTypes raw -o - "$plist")" -eq 3
 test "$(/usr/bin/plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes raw -o - "$plist")" -eq 2
 scheme0="$(/usr/bin/plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw -o - "$plist")"
 scheme1="$(/usr/bin/plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.1 raw -o - "$plist")"
@@ -65,6 +65,13 @@ test "$scheme0:$scheme1" = "http:https" || test "$scheme0:$scheme1" = "https:htt
 test "$(/usr/bin/plutil -extract CFBundleURLTypes.1.CFBundleURLSchemes raw -o - "$plist")" -eq 1
 test "$(/usr/bin/plutil -extract CFBundleURLTypes.1.CFBundleURLSchemes.0 raw -o - "$plist")" = \
   "mailto"
+test "$(/usr/bin/plutil -extract CFBundleURLTypes.2.CFBundleURLSchemes raw -o - "$plist")" -eq 1
+test "$(/usr/bin/plutil -extract CFBundleURLTypes.2.CFBundleURLSchemes.0 raw -o - "$plist")" = \
+  "pickvia"
+test "$(/usr/bin/plutil -extract CFBundleDocumentTypes.0.LSItemContentTypes.0 raw -o - "$plist")" = \
+  "public.data"
+test "$(/usr/bin/plutil -extract CFBundleDocumentTypes.0.LSHandlerRank raw -o - "$plist")" = "Alternate"
+
 
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist")" = "PickVia"
 test -s "$resources/PickVia.icns"
@@ -77,7 +84,11 @@ test "$(/usr/bin/sips -g pixelHeight "$resources/PickViaMenuBarTemplate.png" | /
 expected_resources=$'PickVia.icns\nPickViaMenuBarTemplate.png'
 actual_resources="$(/usr/bin/find "$resources" -mindepth 1 -maxdepth 1 -type f -exec /usr/bin/basename {} \; | LC_ALL=C /usr/bin/sort)"
 test "$actual_resources" = "$expected_resources"
-test -z "$(/usr/bin/find "$resources" -mindepth 1 -maxdepth 1 ! -type f -print -quit)"
+test -z "$(/usr/bin/find "$resources" -mindepth 1 -maxdepth 1 ! -type f ! -name Metadata.appintents -print -quit)"
+test -s "$resources/Metadata.appintents/version.json"
+for intent in PickViaOpenBrowserURL PickViaOpenMailURL; do
+  test "$(/usr/bin/plutil -extract "actions.$intent.identifier" raw -o - "$resources/Metadata.appintents/extract.actionsdata")" = "$intent"
+done
 
 binary_contains "$executable" "$marker"
 for key in "${environment_keys[@]}"; do
@@ -85,6 +96,9 @@ for key in "${environment_keys[@]}"; do
 done
 
 policy_command verify-app "$app" || fail "E2E smoke app signature is invalid"
+test -n "$(/usr/bin/plutil -extract NSAppleEventsUsageDescription raw -o - "$plist")"
+/usr/bin/codesign --display --entitlements - --xml "$app" 2>/dev/null | /usr/bin/python3 -c \
+  'import plistlib, sys; assert plistlib.loads(sys.stdin.buffer.read())["com.apple.security.automation.apple-events"] is True'
 
 preferences_before="$(policy_command snapshot-preferences "$HOME")" || \
   fail "Could not pin and snapshot PickVia E2E preferences"
