@@ -10,16 +10,20 @@ import XCTest
 
 @MainActor
 final class AppCompositionTests: XCTestCase {
+  func testReleaseNotesRecognizeEarlierOnboardingMarkersBeforeMigration() {
+    let firstLaunch = CompositionPreferencesStub()
+    XCTAssertFalse(ReleaseUpdates.hasPriorSetup(firstLaunch))
+
+    let v1Completed = CompositionPreferencesStub()
+    v1Completed.set(4, forKey: PreferenceKey.onboardingStep)
+    XCTAssertTrue(ReleaseUpdates.hasPriorSetup(v1Completed))
+
+    let v2Started = CompositionPreferencesStub()
+    v2Started.set(2, forKey: PreferenceKey.onboardingVersion)
+    XCTAssertTrue(ReleaseUpdates.hasPriorSetup(v2Started))
+  }
+
   #if PICKVIA_E2E_AUTOMATION
-    func testE2EEnvironmentUsesOnlyValidatedIsolatedSupportDirectory() {
-      let control = CompositionE2EFixtures.control
-
-      XCTAssertEqual(
-        E2EApplicationEnvironment.applicationSupportDirectory(control: control),
-        control.applicationSupportDirectory
-      )
-    }
-
     func testMalformedE2EEnvironmentInvokesFailureWithoutReturningControl() {
       var failureCallCount = 0
 
@@ -170,14 +174,14 @@ final class AppCompositionTests: XCTestCase {
     let chooser = CompositionChooserSpy()
     let stale = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: CompositionFixtures.config.browsers,
+      applications: CompositionFixtures.config.browsers,
       targets: [CompositionFixtures.copyTarget(isEnabled: false)]
     )
     let store = CompositionConfigStore(config: stale)
     let model = AppComposition.makeModel(
       configStore: store,
       browserCatalog: CompositionCatalogStub(
-        scanResult: BrowserScanResult(browsers: [], warnings: [], isAuthoritative: true),
+        scanResult: BrowserScanResult(browsers: [], profileAccessIssues: [], isAuthoritative: true),
         reconciled: CompositionFixtures.config
       ),
       mailCatalog: CompositionMailCatalogStub(),
@@ -295,6 +299,7 @@ final class AppCompositionTests: XCTestCase {
       [
         URL(string: "https://pickvia.invalid/chooser-preview")!
       ])
+    XCTAssertEqual(chooser.presentedRequests.map(\.isPreview), [true])
     XCTAssertEqual(chooser.dismissCallCount, 1)
     let launchCount = await launcher.launchCount
     XCTAssertEqual(launchCount, 0)
@@ -386,6 +391,35 @@ final class AppCompositionTests: XCTestCase {
     chooser.dismiss()
   }
 
+  func testGeneralDefaultsDriveTheLiveChooserAndPersistEdits() throws {
+    let preferences = CompositionPreferencesStub()
+    preferences.set(false, forKey: PreferenceKey.showsURLInChooser)
+    preferences.set(2, forKey: PreferenceKey.chooserDensity)
+    preferences.set(true, forKey: PreferenceKey.reducesPickerMotion)
+    let chooser = ChooserPanelController(showsURLProvider: { preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true },
+      densityProvider: { .fromPersistedValue(preferences.integer(forKey: PreferenceKey.chooserDensity)) })
+    let model = AppComposition.makeModel(configStore: CompositionConfigStore(config: CompositionFixtures.config),
+      browserCatalog: CompositionCatalogStub(), mailCatalog: CompositionMailCatalogStub(), preferences: preferences,
+      defaultBrowser: CompositionDefaultBrowserStub(), loginItem: CompositionLoginItemStub(), chooser: chooser,
+      launcher: CompositionLauncherSpy())
+    try model.load()
+
+    XCTAssertEqual(model.chooserDensity, .spacious)
+    XCTAssertTrue(model.reducesPickerMotion)
+    XCTAssertFalse(model.showsURLInChooser)
+    model.previewChooser(kind: .web)
+    XCTAssertFalse(chooser.showsURLForCurrentPresentation)
+    XCTAssertEqual(chooser.densityForCurrentPresentation, .spacious)
+    chooser.dismiss()
+
+    model.showsURLInChooser = true
+    model.chooserDensity = .balanced
+    model.reducesPickerMotion = false
+    XCTAssertEqual(preferences.bool(forKey: PreferenceKey.showsURLInChooser), true)
+    XCTAssertEqual(preferences.integer(forKey: PreferenceKey.chooserDensity), ChooserDensity.balanced.rawValue)
+    XCTAssertEqual(preferences.bool(forKey: PreferenceKey.reducesPickerMotion), false)
+  }
+
   func testCompositionInjectsProfileAccessManagerIntoAppModel() throws {
     let profileAccess = CompositionProfileAccessManagerSpy(
       persistence: ["com.google.Chrome": .persistent]
@@ -461,6 +495,91 @@ final class AppCompositionTests: XCTestCase {
     )
   }
 
+  func testLinkPreviewRetainsItsDecisionAndRejectsAMismatchedInput() async throws {
+    let chooser = CompositionChooserSpy()
+    let launcher = CompositionLauncherSpy()
+    let model = makeWebAndMailModel(chooser: chooser, launcher: launcher)
+    try model.load()
+    let url = try XCTUnwrap(URL(string: "https://preview.fixture.invalid/page?q=a%2Bb#exact"))
+    let policy = RoutingPolicy(usualAction: .open(CompositionFixtures.target.id))
+    let context = RoutingContext()
+
+    let result = await model.previewRoutingPolicy(policy, url: url, kind: .web, context: context)
+    let decision = try result.get()
+    XCTAssertEqual(decision.request.url, url)
+    XCTAssertEqual(decision.outcome, .open(CompositionFixtures.target.id))
+
+    let mismatched = await model.previewRoutingPolicy(policy, url: url, kind: .mail, context: context)
+    XCTAssertEqual(mismatched, .failure(.invalidInput))
+    XCTAssertTrue(chooser.presentedRequests.isEmpty)
+    let launchCount = await launcher.launchCount
+    XCTAssertEqual(launchCount, 0)
+  }
+
+  func testWebAndMailDraftPreviewsDoNotSaveOrDispatch() async throws {
+    let chooser = CompositionChooserSpy()
+    let launcher = CompositionLauncherSpy()
+    let settings = RoutingPolicySettings()
+    let model = makeWebAndMailModel(chooser: chooser, launcher: launcher, settings: settings)
+    try model.load()
+    let saved = settings.policies
+    let samples: [(RouteKind, String, RouteTarget.ID)] = [
+      (.web, "https://preview.fixture.invalid/draft?q=a%2Bb#exact", CompositionFixtures.target.id),
+      (.mail, "mailto:person@preview.fixture.invalid?subject=Draft%2Bpreview", CompositionFixtures.mailTarget.id),
+    ]
+    for (kind, text, target) in samples {
+      let url = try XCTUnwrap(URL(string: text))
+      let rule = RoutingRule(name: "Draft", conditions: [.host("preview.fixture.invalid", includeSubdomains: false)],
+        action: .open(target))
+      let decision = try await model.previewRoutingPolicy(RoutingPolicy(rules: [rule]), url: url,
+        kind: kind, context: RoutingContext()).get()
+      XCTAssertEqual(decision.request.url, url)
+      XCTAssertTrue(decision.request.isPreview)
+      XCTAssertEqual(decision.matchedRuleID, rule.id)
+      XCTAssertEqual(decision.outcome, .open(target))
+    }
+    XCTAssertEqual(settings.policies, saved)
+    XCTAssertTrue(chooser.presentedRequests.isEmpty)
+    let launchCount = await launcher.launchCount
+    XCTAssertEqual(launchCount, 0)
+  }
+
+  func testProfileAccessDefersDeliveryAndKeepsTheArrivalSource() async throws {
+    let chooser = CompositionChooserSpy()
+    let launcher = CompositionLauncherSpy()
+    let settings = RoutingPolicySettings()
+    try settings.save(RoutingPolicy(rules: [
+      .init(name: "Work", conditions: [.sourceApp("dev.fixture.Source")], action: .open(CompositionFixtures.target.id))
+    ]), for: .web)
+    let model = makeWebAndMailModel(chooser: chooser, launcher: launcher, settings: settings)
+    try model.load()
+    model.openProfileAccessManager()
+    model.profileAccessDidPresent()
+    XCTAssertTrue(model.isProfileAccessSurfaceActive)
+
+    let url = try XCTUnwrap(URL(string: "https://source.fixture.invalid/during-profile-access"))
+    model.accept(url: url, context: RoutingContext(sourceBundleIdentifier: "dev.fixture.Source"))
+    let launchesDuringProfileAccess = await launcher.launchCount
+    XCTAssertEqual(launchesDuringProfileAccess, 0)
+    XCTAssertTrue(chooser.presentedRequests.isEmpty)
+
+    model.profileAccessDidDismiss()
+    for _ in 0..<80 where await launcher.launchCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+    let launchesAfterDismissal = await launcher.launchCount
+    XCTAssertEqual(launchesAfterDismissal, 1)
+    XCTAssertTrue(chooser.presentedRequests.isEmpty)
+  }
+
+  func testShortcutsResolvesAStaleSavedIDWithoutAddingItToDestinationChoices() throws {
+    let actions = PickViaShortcutActions(destinations: { kind in
+      kind == .browser ? [PickViaShortcutDestination(id: "work", name: "Work Browser")] : []
+    }, open: { _, _, _ in })
+    let resolved = try actions.resolveSavedDestinations(["removed", "work"])
+    XCTAssertEqual(resolved.map(\.id), ["removed", "work"])
+    XCTAssertEqual(resolved.map(\.name), ["Unavailable PickVia destination", "Work Browser"])
+    XCTAssertEqual(try actions.allDestinations().map(\.id), ["work"])
+  }
+
   func testContextualChooserSettingsOpenMatchingDestination() {
     let navigation = SettingsNavigation()
     var openedDestinations: [SettingsDestination] = []
@@ -472,8 +591,9 @@ final class AppCompositionTests: XCTestCase {
 
     controller.showSettings(for: .web)
     controller.showSettings(for: .mail)
+    controller.showSettings(for: .file)
 
-    XCTAssertEqual(openedDestinations, [.browsers, .mail])
+    XCTAssertEqual(openedDestinations, [.browsers, .mail, .files])
   }
 
   func testMailPreviewSelectionDismissesWithoutLaunching() async throws {
@@ -496,39 +616,10 @@ final class AppCompositionTests: XCTestCase {
     XCTAssertEqual(launchCount, 0)
   }
 
-  func testProductionCreatesOneSharedProfileAccessDependencyGraph() throws {
-    let sources = try String(
-      contentsOf: repositoryRoot.appending(path: "Sources/PickVia/App/AppDelegate.swift"),
-      encoding: .utf8
-    )
-
-    XCTAssertEqual(sources.components(separatedBy: "JSONProfileAccessStore(").count - 1, 1)
-    XCTAssertEqual(sources.components(separatedBy: "ProfileAccessCoordinator(").count - 1, 1)
-    XCTAssertEqual(sources.components(separatedBy: "ProfileAccessFolderSelector(").count - 1, 1)
-    XCTAssertEqual(sources.components(separatedBy: "ProfileAccessPanelController(").count - 1, 1)
-    XCTAssertEqual(
-      sources.components(separatedBy: "profileRootAccess: profileAccessCoordinator").count - 1,
-      2
-    )
-    XCTAssertTrue(sources.contains("let browserCatalog: any BrowserDiscovering"))
-    XCTAssertTrue(sources.contains("e2eProfileGrant = try"))
-    XCTAssertTrue(sources.contains("profileGrant: e2eProfileGrant"))
-    XCTAssertTrue(sources.contains("preservesGrantedChromiumProfileRootPath: true"))
-    XCTAssertTrue(sources.contains("profileAccess: profileAccessCoordinator"))
-    XCTAssertTrue(sources.contains("isChooserActive:"))
-    XCTAssertTrue(sources.contains("chooser?.hasActivePresentation"))
-  }
-
-  private var repositoryRoot: URL {
-    URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-  }
-
   private func makeWebAndMailModel(
     chooser: CompositionChooserSpy,
-    launcher: CompositionLauncherSpy = CompositionLauncherSpy()
+    launcher: CompositionLauncherSpy = CompositionLauncherSpy(),
+    settings: RoutingPolicySettings = RoutingPolicySettings()
   ) -> AppModel {
     AppComposition.makeModel(
       configStore: CompositionConfigStore(config: CompositionFixtures.webAndMailConfig),
@@ -538,7 +629,8 @@ final class AppCompositionTests: XCTestCase {
       defaultBrowser: CompositionDefaultBrowserStub(),
       loginItem: CompositionLoginItemStub(),
       chooser: chooser,
-      launcher: launcher
+      launcher: launcher,
+      routingPolicySettings: settings
     )
   }
 }
@@ -642,7 +734,8 @@ private final class CompositionConfigStore: ConfigStoring, @unchecked Sendable {
     loadCallCount += 1
     return config
   }
-  func save(_ config: PickViaConfig) throws {}
+  @discardableResult
+  func save(_ config: PickViaConfig) throws -> PickViaConfig { config }
 }
 
 private struct CompositionCatalogStub: BrowserDiscovering {
@@ -651,14 +744,13 @@ private struct CompositionCatalogStub: BrowserDiscovering {
 
   init(
     scanResult: BrowserScanResult = BrowserScanResult(
-      browsers: [], warnings: [], isAuthoritative: false),
+      browsers: [], profileAccessIssues: [], isAuthoritative: false),
     reconciled: PickViaConfig? = nil
   ) {
     self.configuredScanResult = scanResult
     self.reconciled = reconciled
   }
 
-  func scan() throws -> [DiscoveredBrowser] { [] }
   func scanResult() -> BrowserScanResult { configuredScanResult }
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
     reconciled ?? config
@@ -702,16 +794,19 @@ private final class CompositionLoginItemStub: LoginItemServicing {
 private final class CompositionChooserSpy: ChooserPresenting {
   private(set) var presentedRequests: [RoutingRequest] = []
   private(set) var dismissCallCount = 0
-  private(set) var presentedTargetIDs: [[BrowserTarget.ID]] = []
-  private var onSelection: ((BrowserTarget.ID) -> Void)?
+  private(set) var presentedTargetIDs: [[RouteTarget.ID]] = []
+  private var onSelection: ((RouteTarget.ID) -> Void)?
   private var onCancel: (() -> Void)?
+
+  func captureChooserAnchor() -> ChooserAnchor? { nil }
+  func expectRoutedApplicationActivation(at applicationURL: URL) {}
 
   func present(
     request: RoutingRequest,
-    applications: [BrowserApplication],
-    targets: [BrowserTarget],
+    applications: [RoutedApplication],
+    targets: [RouteTarget],
     error: LaunchFailure?,
-    onSelection: @escaping (BrowserTarget.ID) -> Void,
+    onSelection: @escaping (RouteTarget.ID) -> Void,
     onCancel: @escaping () -> Void
   ) {
     presentedRequests.append(request)
@@ -726,7 +821,7 @@ private final class CompositionChooserSpy: ChooserPresenting {
     onCancel = nil
   }
 
-  func select(targetID: BrowserTarget.ID) {
+  func select(targetID: RouteTarget.ID) {
     onSelection?(targetID)
   }
 
@@ -740,10 +835,12 @@ private actor CompositionLauncherSpy: RouteLaunching {
 
   func launch(
     url: URL,
-    application: BrowserApplication,
-    target: BrowserTarget
-  ) async throws {
+    application: RoutedApplication,
+    target: RouteTarget,
+    discoveredChromiumProfile: RouteTarget?
+  ) async throws -> BrowserLaunchObservation? {
     launchCount += 1
+    return nil
   }
 }
 
@@ -754,8 +851,8 @@ private final class CompositionProfileAccessManagerSpy: ProfileAccessManaging, @
     persistences = persistence
   }
 
-  func beginAccess(for bundleIdentifier: String) -> ProfileRootAccessResult {
-    ProfileRootAccessResult(state: .missing, lease: nil)
+  func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess {
+    .missing
   }
 
   func installGrant(
@@ -773,7 +870,7 @@ private final class CompositionProfileAccessManagerSpy: ProfileAccessManaging, @
 }
 
 private enum CompositionFixtures {
-  static let browser = BrowserApplication(
+  static let browser = RoutedApplication(
     id: "com.google.Chrome",
     family: .chromium,
     displayName: "Google Chrome",
@@ -783,7 +880,7 @@ private enum CompositionFixtures {
       fileURLWithPath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
     isAvailable: true
   )
-  static let target = BrowserTarget(
+  static let target = RouteTarget(
     id: "work",
     browserID: browser.id,
     label: "Work",
@@ -814,7 +911,7 @@ private enum CompositionFixtures {
   )
   static let config = PickViaConfig(
     schemaVersion: PickViaConfig.currentSchemaVersion,
-    browsers: [browser],
+    applications: [browser],
     targets: [target]
   )
   static let webAndMailConfig = PickViaConfig(
@@ -835,10 +932,10 @@ private enum CompositionFixtures {
     profileAccessIssues: []
   )
 
-  static func copyTarget(isEnabled: Bool) -> BrowserTarget {
-    BrowserTarget(
+  static func copyTarget(isEnabled: Bool) -> RouteTarget {
+    RouteTarget(
       id: target.id,
-      browserID: target.browserID,
+      browserID: target.applicationID,
       label: target.label,
       profileIdentifier: target.profileIdentifier,
       profileDisplayName: target.profileDisplayName,

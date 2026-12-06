@@ -1,11 +1,8 @@
 import AppKit
+import CoreServices
 import Foundation
 import PickViaCore
 import SwiftUI
-
-#if PICKVIA_E2E_AUTOMATION
-  import Darwin
-#endif
 
 @MainActor
 protocol AppLaunchScheduling: AnyObject {
@@ -14,9 +11,7 @@ protocol AppLaunchScheduling: AnyObject {
 
 @MainActor
 final class MainRunLoopAppLaunchScheduler: AppLaunchScheduling {
-  func schedule(_ action: @escaping @MainActor @Sendable () -> Void) {
-    DispatchQueue.main.async(execute: action)
-  }
+  func schedule(_ action: @escaping @MainActor @Sendable () -> Void) { DispatchQueue.main.async(execute: action) }
 }
 
 @MainActor
@@ -25,69 +20,41 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   public let navigation: SettingsNavigation
   public let profileAccessPresenter: any ProfileAccessPresenting
   let settingsSceneOpener: SettingsSceneOpener
-
   private let windowSpaceCoordinator: any AppWindowSpaceCoordinating
   private let chooserPrewarmer: any ChooserPrewarming
   private let launchScheduler: any AppLaunchScheduling
   private let openSettings: @MainActor () -> Void
   private let showAbout: @MainActor () -> Void
+  private var receivedLaunchContent = false
 
   var settingsNavigationAction: SettingsNavigationAction {
-    SettingsNavigationAction(
-      model: model,
-      navigation: navigation,
-      openSettings: openSettings
-    )
+    .init(model: model, navigation: navigation, openSettings: openSettings)
   }
-
-  var aboutAction: AboutAction {
-    AboutAction(model: model, showAboutPanel: showAbout)
-  }
+  var aboutAction: AboutAction { .init(model: model, navigation: navigation, showAboutPanel: showAbout) }
 
   public override convenience init() {
     let navigation = SettingsNavigation()
-    let settingsSceneOpener = SettingsSceneOpener()
-    let activateApplication: @MainActor () -> Void = {
+    let opener = SettingsSceneOpener()
+    let open: @MainActor () -> Void = {
       NSApp.activate(ignoringOtherApps: true)
+      navigation.menuBar.prepareForSettings(using: opener)
     }
-    let openSettings: @MainActor () -> Void = {
-      activateApplication()
-      settingsSceneOpener.open()
-    }
-    let showAbout: @MainActor () -> Void = {
-      NSApp.activate(ignoringOtherApps: true)
-      NSApp.orderFrontStandardAboutPanel(nil)
-    }
-    let production = AppModel.production(
-      navigation: navigation,
-      openSettings: openSettings
-    )
-    self.init(
-      model: production.model,
-      navigation: navigation,
-      profileAccessPresenter: production.profileAccessPresenter,
-      settingsSceneOpener: settingsSceneOpener,
-      chooserPrewarmer: production.chooserPrewarmer,
-      openSettings: openSettings,
-      showAbout: showAbout
-    )
+    let production = AppModel.production(navigation: navigation, openSettings: open)
+    opener.presentWhenAvailable = { [weak model = production.model] present in model?.whenOrdinarySurfaceIsAvailable(present) }
+    self.init(model: production.model, navigation: navigation, profileAccessPresenter: production.profileAccessPresenter,
+      settingsSceneOpener: opener, chooserPrewarmer: production.chooserPrewarmer, openSettings: open,
+      showAbout: { navigation.destination = .about; open() })
+    model.registerShortcutActions()
   }
 
-  init(
-    model: AppModel,
-    navigation: SettingsNavigation = SettingsNavigation(),
-    profileAccessPresenter: any ProfileAccessPresenting = InactiveAppDelegateProfileAccessPresenter
-      .shared,
+  init(model: AppModel, navigation: SettingsNavigation = SettingsNavigation(),
+    profileAccessPresenter: any ProfileAccessPresenting = InactiveAppDelegateProfileAccessPresenter.shared,
     settingsSceneOpener: SettingsSceneOpener = SettingsSceneOpener(),
     windowSpaceCoordinator: any AppWindowSpaceCoordinating = AppWindowSpaceCoordinator(),
     chooserPrewarmer: any ChooserPrewarming = InactiveChooserPrewarmer.shared,
     launchScheduler: any AppLaunchScheduling = MainRunLoopAppLaunchScheduler(),
     openSettings: @escaping @MainActor () -> Void,
-    showAbout: @escaping @MainActor () -> Void = {
-      NSApp.activate(ignoringOtherApps: true)
-      NSApp.orderFrontStandardAboutPanel(nil)
-    }
-  ) {
+    showAbout: @escaping @MainActor () -> Void = { NSApp.orderFrontStandardAboutPanel(nil) }) {
     self.model = model
     self.navigation = navigation
     self.profileAccessPresenter = profileAccessPresenter
@@ -101,49 +68,92 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   public func application(_ application: NSApplication, open urls: [URL]) {
+    if !urls.isEmpty { receivedLaunchContent = true }
+    let context = SystemRoutingContext.capture()
     for url in urls {
-      model.accept(url: url)
+      if url.isFileURL { model.accept(nativeFileURL: url, context: context) }
+      else { model.accept(url: url, context: context) }
     }
+  }
+
+  public func application(_ application: NSApplication, continue activity: NSUserActivity,
+    restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void) -> Bool {
+    guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL,
+      let invocation = try? RouteInvocation(url: url), invocation.route.kind == .web else { return false }
+    receivedLaunchContent = true
+    model.accept(invocation, context: RoutingContext())
+    restorationHandler([])
+    return true
   }
 
   public func applicationDidFinishLaunching(_ notification: Notification) {
-    if model.configurationRecovery != .none {
-      navigation.destination = .browsers
-      openSettings()
-      return
-    }
-    let shouldRequestPendingProfileAccess =
-      model.onboardingStep >= 3 && model.shouldAutomaticallyPresentProfileAccess
-
+    let interactive = Self.isInteractiveLaunch(NSAppleEventManager.shared().currentAppleEvent,
+      defaultLaunch: notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool)
     launchScheduler.schedule { [weak self] in
       guard let self else { return }
-      self.chooserPrewarmer.prepare(
-        applications: self.model.browsers,
-        targets: self.model.targets
-      )
-      if shouldRequestPendingProfileAccess {
-        self.profileAccessPresenter.requestIfPending(model: self.model)
-      }
+      chooserPrewarmer.prepare(applications: model.browsers, targets: model.targets)
+      #if PICKVIA_E2E_AUTOMATION
+        if ProcessInfo.processInfo.environment["PICKVIA_E2E_OPEN_CLIPBOARD"] == "1" { openClipboardLinks() }
+        return
+      #else
+        if model.configurationRecovery != .none { navigation.destination = .browsers; openSettings(); return }
+        if interactive && !receivedLaunchContent {
+          if model.isOnboardingComplete { _ = settingsNavigationAction.open(.general) }
+
+        }
+      #endif
     }
   }
 
+  static func isInteractiveLaunch(_ event: NSAppleEventDescriptor?, defaultLaunch: Bool?) -> Bool {
+    guard defaultLaunch != false, event?.eventClass == AEEventClass(kCoreEventClass),
+      event?.eventID == AEEventID(kAEOpenApplication) else { return false }
+    let reason = event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+    return reason == nil || reason == 0
+  }
+
+  func openClipboardLinks() {
+    guard model.canPresentOrdinaryAppSurface else { return }
+    let pasteboard: NSPasteboard
+    #if PICKVIA_E2E_AUTOMATION
+      guard let root = ProcessInfo.processInfo.environment["PICKVIA_E2E_SUPPORT_DIR"] else { return }
+      pasteboard = NSPasteboard(name: .init("dev.bozhenpeng.PickVia.E2E." + URL(filePath: root).lastPathComponent))
+    #else
+      pasteboard = .general
+    #endif
+    if openSelectedLinks(from: pasteboard, context: RoutingContext()) { return }
+    let alert = NSAlert()
+    alert.messageText = L10n.tr("No supported link in the clipboard")
+    alert.informativeText = L10n.tr("Copy a link, or copy one link per line, then try again.")
+    alert.runModal()
+  }
+
+  @discardableResult
+  func openSelectedLinks(from pasteboard: NSPasteboard, context: RoutingContext) -> Bool {
+    guard let links = LinkPasteboard.invocations(in: pasteboard) else { return false }
+    for link in links { model.accept(link, context: context) }
+    return true
+  }
+
+  #if PICKVIA_E2E_AUTOMATION
+    func continueHandoffFixture() {
+      let activity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+      activity.webpageURL = URL(string: "https://handoff.fixture.invalid/page?q=a%2Bb&tag=x&tag=y#exact")
+      _ = application(.shared, continue: activity, restorationHandler: { _ in })
+    }
+  #endif
+
+  public func applicationWillBecomeActive(_ notification: Notification) { windowSpaceCoordinator.prepareVisibleWindowsForActivation() }
   public func applicationDidBecomeActive(_ notification: Notification) {
     model.refreshDefaultStatus()
     profileAccessPresenter.environmentDidChange()
   }
-
-  public func applicationWillBecomeActive(_ notification: Notification) {
-    windowSpaceCoordinator.prepareVisibleWindowsForActivation()
+  public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    model.refreshLoginItemStatus()
+    return settingsNavigationAction.open(.general)
   }
-
-  public func applicationShouldHandleReopen(
-    _ sender: NSApplication,
-    hasVisibleWindows flag: Bool
-  ) -> Bool {
-    settingsNavigationAction.open(.general)
-  }
+  public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
-
 @MainActor
 private final class InactiveAppDelegateProfileAccessPresenter: ProfileAccessPresenting {
   static let shared = InactiveAppDelegateProfileAccessPresenter()
@@ -158,151 +168,140 @@ private final class InactiveAppDelegateProfileAccessPresenter: ProfileAccessPres
 private final class InactiveChooserPrewarmer: ChooserPrewarming {
   static let shared = InactiveChooserPrewarmer()
 
-  func prepare(applications: [BrowserApplication], targets: [BrowserTarget]) {}
+  func prepare(applications: [RoutedApplication], targets: [RouteTarget]) {}
 }
 
 extension AppModel {
-  static func production(
-    navigation: SettingsNavigation,
-    openSettings: @escaping @MainActor () -> Void
-  ) -> (
-    model: AppModel,
-    profileAccessPresenter: any ProfileAccessPresenting,
-    chooserPrewarmer: any ChooserPrewarming
+  static func production(navigation: SettingsNavigation, openSettings: @escaping @MainActor () -> Void) -> (
+    model: AppModel, profileAccessPresenter: any ProfileAccessPresenting, chooserPrewarmer: any ChooserPrewarming
   ) {
     #if PICKVIA_E2E_AUTOMATION
-      guard
-        E2EAutomationMarker.isPresent(in: .main),
-        let e2eControl = E2EApplicationEnvironment.validatedControl(
-          environment: ProcessInfo.processInfo.environment,
-          onFailure: { E2EControlFailure.terminateProcess() }
-        )
-      else {
-        preconditionFailure("E2E configuration termination returned unexpectedly")
-      }
-      let applicationSupportDirectory = E2EApplicationEnvironment.applicationSupportDirectory(
-        control: e2eControl
-      )
-    #else
-      let applicationSupportDirectory = FileManager.default.urls(
-        for: .applicationSupportDirectory,
-        in: .userDomainMask
-      )[0].appending(path: "PickVia", directoryHint: .isDirectory)
-    #endif
-    let configStore = JSONConfigStore(directory: applicationSupportDirectory)
-    let profileAccessStore = JSONProfileAccessStore(directory: applicationSupportDirectory)
-    let profileAccessCoordinator = ProfileAccessCoordinator(store: profileAccessStore)
-    #if PICKVIA_E2E_AUTOMATION
-      let e2eProfileGrant: E2EValidatedProfileGrant?
-      do {
-        e2eProfileGrant = try E2EProfileGrantInstaller.installIfPresent(
-          control: e2eControl,
-          descriptors: BrowserDescriptor.supported,
-          coordinator: profileAccessCoordinator
-        )
-      } catch {
+      guard E2EAutomationMarker.isPresent(in: .main),
+        let control = E2EApplicationEnvironment.validatedControl(environment: ProcessInfo.processInfo.environment,
+          onFailure: { E2EControlFailure.terminateProcess() }) else { preconditionFailure("Invalid E2E environment") }
+      let directory = control.applicationSupportDirectory
+      let policyStore = ProcessInfo.processInfo.environment["PICKVIA_E2E_MANUAL_UI"] == "1"
+        ? RoutingPolicyStore(directory: directory) : nil
+      let fixtures = ProcessInfo.processInfo.environment["PICKVIA_E2E_POLICY_FIXTURES"] == "1"
+        ? E2EPolicyFixtures(control: control) : nil
+      if ProcessInfo.processInfo.environment["PICKVIA_E2E_POLICY_FIXTURES"] == "1" && (fixtures == nil || policyStore == nil) {
         E2EControlFailure.terminateProcess()
-        preconditionFailure("E2E profile-grant termination returned unexpectedly")
       }
+    #else
+      let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appending(path: "PickVia", directoryHint: .isDirectory)
+      let policyStore: RoutingPolicyStore? = RoutingPolicyStore(directory: directory)
     #endif
-    let profileRootValidator = BrowserProfileRootValidator()
-    let profileAccessFolderSelector = ProfileAccessFolderSelector()
-    let profileAccessSelectionCoordinator = ProfileAccessWizardSelectionCoordinator(
-      folderSelector: profileAccessFolderSelector
-    )
-    let chooserActivity = ChooserPresentationActivity()
-    let profileAccessPanelDriver = AppKitProfileAccessPanelDriver(
-      isChooserActive: { chooserActivity.chooser?.hasActivePresentation == true }
-    )
-    let profileAccessPresenter = ProfileAccessPanelController(
-      driver: profileAccessPanelDriver,
-      selectionCoordinator: profileAccessSelectionCoordinator
-    )
-    let preferences = AppComposition.makePreferences()
-    let ordinaryChooser = ChooserPanelController(
-      showsURLProvider: {
-        preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true
-      },
-      densityProvider: {
-        ChooserDensity.fromPersistedValue(
-          preferences.integer(forKey: PreferenceKey.chooserDensity)
-        )
-      },
-      clipboard: SystemClipboardWriter(),
-      openSettings: AppComposition.makeChooserSettingsHandler(
-        navigation: navigation,
-        openSettings: openSettings,
-        chooserSettingsDidOpen: { [weak chooserActivity] kind in
-          chooserActivity?.model?.chooserSettingsDidOpen(for: kind)
-        }
-      ),
-      onPresentationChange: { [weak profileAccessPresenter] _ in
-        profileAccessPresenter?.environmentDidChange()
+    let access = ProfileAccessCoordinator(store: JSONProfileAccessStore(directory: directory))
+    #if PICKVIA_E2E_AUTOMATION
+      let grant: E2EValidatedProfileGrant?
+      do { grant = try E2EProfileGrantInstaller.installIfPresent(control: control, descriptors: BrowserDescriptor.supported, coordinator: access) }
+      catch { E2EControlFailure.terminateProcess(); preconditionFailure("Invalid E2E profile grant") }
+      let setupFixture = ProcessInfo.processInfo.environment["PICKVIA_E2E_SETUP_FIXTURE"] == "1"
+      if setupFixture && fixtures == nil { E2EControlFailure.terminateProcess() }
+      let preferences = AppComposition.makePreferences(onboardingDirectory: setupFixture ? directory : nil)
+      if fixtures != nil && !setupFixture {
+        preferences.set(Onboarding.completedStep, forKey: PreferenceKey.onboardingStep)
+        preferences.set(Onboarding.currentVersion, forKey: PreferenceKey.onboardingVersion)
       }
-    )
-    chooserActivity.chooser = ordinaryChooser
-    #if PICKVIA_E2E_AUTOMATION
-      let chooser: any ChooserPresenting = AppComposition.makeChooser(
-        ordinary: ordinaryChooser,
-        e2eControl: e2eControl,
-        profileGrant: e2eProfileGrant,
-        statusWriter: E2EStatusWriter()
-      )
+      let fileCatalog = fixtures?.fileCatalog ?? FileCatalog(lookup: { _ in [] }, lookupType: { _ in [] },
+        applicationURL: { _ in nil }, allowedPaths: [], allowsInput: { _ in false })
     #else
-      let chooser: any ChooserPresenting = ordinaryChooser
+      let preferences = AppComposition.makePreferences()
+      let fileCatalog = FileCatalog()
     #endif
+    navigation.menuBar.configure(preferences: preferences)
+    let settings = RoutingPolicySettings(store: policyStore, fileCatalog: fileCatalog)
+    let clipboard: any ClipboardWriting
     #if PICKVIA_E2E_AUTOMATION
-      let browserCatalog: any BrowserDiscovering = E2EApplicationEnvironment.browserCatalog(
-        control: e2eControl,
-        profileRootAccess: profileAccessCoordinator
-      )
+      let coreChooser = E2ECoreChooser(directory: directory)
+      clipboard = coreChooser.map { SystemClipboardWriter(pasteboard: $0.pasteboard) } ?? SystemClipboardWriter()
     #else
-      let browserCatalog: any BrowserDiscovering = BrowserCatalog(
-        profileRootAccess: profileAccessCoordinator
-      )
+      clipboard = SystemClipboardWriter()
     #endif
+    let selection = ProfileAccessWizardSelectionCoordinator(folderSelector: ProfileAccessFolderSelector())
+    let activity = ChooserPresentationActivity()
+    let driver = AppKitProfileAccessPanelDriver(isChooserActive: { activity.chooser?.hasActivePresentation == true })
+    let presenter = ProfileAccessPanelController(driver: driver, selectionCoordinator: selection)
+    let ordinary = ChooserPanelController(
+      showsURLProvider: { preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true },
+      densityProvider: { ChooserDensity.fromPersistedValue(preferences.integer(forKey: PreferenceKey.chooserDensity)) },
+      assignedKeysProvider: { settings.policies.pickerKeys?.assignments(for: $0) ?? [:] },
+      targetStylesProvider: { settings.policies.pickerStyles ?? [:] },
+      reduceMotionProvider: { preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false },
+      clipboard: clipboard,
+      openSettings: AppComposition.makeChooserSettingsHandler(navigation: navigation, openSettings: openSettings,
+        chooserSettingsDidOpen: { [weak activity] kind in activity?.model?.chooserSettingsDidOpen(for: kind) }),
+      onPresentationChange: { [weak presenter, weak navigation] shown in
+        navigation?.isRoutingPickerPresented = shown
+        presenter?.environmentDidChange()
+      })
+    activity.chooser = ordinary
+    let catalog: any BrowserDiscovering
+    let mail: any MailDiscovering
+    let launcher: any RouteLaunching
+    let defaults: any DefaultHandlerServicing
+    let login: any LoginItemServicing
+    let chooser: any ChooserPresenting
     #if PICKVIA_E2E_AUTOMATION
-      let browserLauncher = BrowserLauncher(
-        provenanceContext: E2EApplicationEnvironment.launchProvenanceContext(
-          control: e2eControl
-        ),
-        provenanceSink: E2ELaunchProvenanceWriter(fifo: e2eControl.provenanceFIFO)
-      )
+      let copy: E2EChromiumCopy?
+      if let path = ProcessInfo.processInfo.environment[E2EChromiumCopy.environmentKey] {
+        guard policyStore == nil, let found = E2EChromiumCopy(path: path, control: control, profileIdentifier: grant?.profileIdentifier)
+        else { E2EControlFailure.terminateProcess(); preconditionFailure("Invalid E2E browser copy") }
+        copy = found
+      } else { copy = nil }
+      catalog = fixtures.map { $0 as any BrowserDiscovering } ?? E2EApplicationEnvironment.browserCatalog(control: control,
+        applicationLocator: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator(), profileRootAccess: access)
+      let blocksPrivate = control.simulatesBlockedChromiumPrivate(in: ProcessInfo.processInfo.environment)
+      let browserLauncher = BrowserLauncher(provenanceContext: E2EApplicationEnvironment.launchProvenanceContext(control: control),
+        provenanceSink: E2ELaunchProvenanceWriter(fifo: control.provenanceFIFO),
+        duckDuckGoStateDirectory: directory.appending(path: "DuckDuckGo", directoryHint: .isDirectory),
+        profileRootAccess: access,
+        fixturePrivateBrowsingBlockedFor: blocksPrivate ? control.expectedBundleIdentifier : nil,
+        processRunner: blocksPrivate ? E2EPrivateBrowserProcessGuard(control: control) : SystemProcessRunner(),
+        trustedApplicationResolver: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator())
+      launcher = fixtures.map { $0 as any RouteLaunching } ?? RouteLauncher(browserLauncher: browserLauncher,
+        mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
+      mail = fixtures.map { $0 as any MailDiscovering } ?? MailCatalog(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!)
+      let simulatedDefaults = E2EPolicySystemSettings(onboardingDirectory: setupFixture ? directory : nil)
+      defaults = simulatedDefaults
+      login = simulatedDefaults
+      chooser = AppComposition.makeChooser(ordinary: ordinary, e2eControl: control, profileGrant: grant, statusWriter: E2EStatusWriter())
     #else
-      let browserLauncher = BrowserLauncher()
+      catalog = BrowserCatalog(profileRootAccess: access)
+      mail = MailCatalog(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!)
+      launcher = RouteLauncher(browserLauncher: BrowserLauncher(profileRootAccess: access),
+        mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
+      defaults = MacOSDefaultHandlerService()
+      login = MacOSLoginItemService()
+      chooser = ordinary
     #endif
-    let model = AppComposition.makeModel(
-      configStore: configStore,
-      browserCatalog: browserCatalog,
-      mailCatalog: MailCatalog(
-        pickViaBundleIdentifier: Bundle.main.bundleIdentifier!
-      ),
-      preferences: preferences,
-      defaultBrowser: MacOSDefaultHandlerService(),
-      loginItem: MacOSLoginItemService(),
-      chooser: chooser,
-      launcher: RouteLauncher(
-        browserLauncher: browserLauncher,
-        mailLauncher: MailLauncher(
-          pickViaBundleIdentifier: Bundle.main.bundleIdentifier!
-        )
-      ),
-      profileAccess: profileAccessCoordinator,
-      profileRootValidator: profileRootValidator
-    )
-    chooserActivity.model = model
-    profileAccessPanelDriver.attachWizardViewFactory { [weak profileAccessPresenter] model in
-      AnyView(
-        ProfileAccessWizardView(
-          selectionCoordinator: profileAccessSelectionCoordinator,
-          dismissWizard: { profileAccessPresenter?.dismiss() }
-        )
-        .environment(model)
-      )
+    let model = AppComposition.makeModel(configStore: JSONConfigStore(directory: directory), browserCatalog: catalog, mailCatalog: mail,
+      preferences: preferences, defaultBrowser: defaults, loginItem: login, chooser: chooser, launcher: launcher,
+      profileAccess: access, routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil)
+    activity.model = model
+    driver.attachWizardViewFactory { [weak presenter] model in
+      AnyView(ProfileAccessWizardView(selectionCoordinator: selection, dismissWizard: { presenter?.dismiss() }).environment(model))
     }
-
     try? model.load()
-    return (model, profileAccessPresenter, ordinaryChooser)
+    #if PICKVIA_E2E_AUTOMATION
+      if setupFixture, let onboarding = E2ECoreOnboarding(directory: directory,
+        action: .init(model: model, navigation: navigation, openSettings: openSettings), defaults: simulatedDefaults) {
+        Task { await onboarding.run() }
+      }
+      if let coreChooser {
+        Task {
+          await coreChooser.run(ordinary, settings: settings,
+            settingsAction: .init(model: model, navigation: navigation, openSettings: openSettings))
+        }
+      }
+      if let firefoxChooser = E2EFirefoxChooser(control: control, environment: ProcessInfo.processInfo.environment) {
+        Task {
+          await firefoxChooser.run(ordinary, requestSettled: { ordinary.requestIDForFixture != $0 })
+        }
+      }
+    #endif
+    return (model, presenter, ordinary)
   }
 }
 
@@ -311,12 +310,11 @@ private final class ChooserPresentationActivity {
   weak var chooser: ChooserPanelController?
   weak var model: AppModel?
 }
-
 @MainActor
 enum AppComposition {
-  static func makePreferences() -> any PreferencesStoring {
+  static func makePreferences(onboardingDirectory: URL? = nil) -> any PreferencesStoring {
     #if PICKVIA_E2E_AUTOMATION
-      E2EEphemeralPreferences()
+      E2EEphemeralPreferences(onboardingDirectory: onboardingDirectory)
     #else
       UserDefaultsPreferences()
     #endif
@@ -338,54 +336,32 @@ enum AppComposition {
         base: ordinary,
         control: e2eControl,
         profileGrant: profileGrant,
-        statusWriter: statusWriter
+        statusWriter: statusWriter,
+        expectsPrivateBrowsingBlock: e2eControl.simulatesBlockedChromiumPrivate(in: environment)
       )
     }
   #endif
 
   static func makeModel(
-    configStore: any ConfigStoring,
-    browserCatalog: any BrowserDiscovering,
-    mailCatalog: any MailDiscovering,
-    preferences: any PreferencesStoring,
-    defaultBrowser: any DefaultHandlerServicing,
-    loginItem: any LoginItemServicing,
-    chooser: any ChooserPresenting,
-    launcher: any RouteLaunching,
+    configStore: any ConfigStoring, browserCatalog: any BrowserDiscovering, mailCatalog: any MailDiscovering,
+    preferences: any PreferencesStoring, defaultBrowser: any DefaultHandlerServicing, loginItem: any LoginItemServicing,
+    chooser: any ChooserPresenting, launcher: any RouteLaunching,
     profileAccess: any ProfileAccessManaging = MissingProfileAccessManager(),
-    profileRootValidator: BrowserProfileRootValidator = BrowserProfileRootValidator()
+    profileRootValidator: BrowserProfileRootValidator = BrowserProfileRootValidator(),
+    routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(), routingPolicyEnabled: Bool = true
   ) -> AppModel {
-    let targetProvider = MutableTargetSnapshot()
-    let coordinator = RoutingCoordinator(
-      targetProvider: targetProvider,
-      chooser: chooser,
-      launcher: launcher
-    )
-    let preview = PreviewPresenter(
-      targetProvider: targetProvider,
-      chooser: chooser,
-      canPresent: { [weak coordinator] in
-        coordinator?.currentRequest == nil
-      }
-    )
-    let routing = RoutingCoordinatorAdapter(
-      coordinator: coordinator,
-      previewAction: preview.present
-    )
-    return AppModel(
-      configStore: configStore,
-      browserCatalog: browserCatalog,
-      mailCatalog: mailCatalog,
-      preferences: preferences,
-      defaultBrowser: defaultBrowser,
-      loginItem: loginItem,
-      routing: routing,
-      targetSnapshot: targetProvider,
-      profileAccess: profileAccess,
-      profileRootValidator: profileRootValidator
-    )
+    let provider = MutableTargetSnapshot(webmailDestinations: routingPolicySettings.policies.webmailDestinations ?? [],
+      allowsWebmail: routingPolicyEnabled)
+    let coordinator = RoutingCoordinator(targetProvider: provider, chooser: chooser, launcher: launcher,
+      policyForKind: { routingPolicyEnabled ? routingPolicySettings.policies[$0] : RoutingPolicy() },
+      fileRouting: { routingPolicySettings.fileRouting(for: $0, allowingFiles: routingPolicyEnabled) },
+      acceptsFile: { routingPolicyEnabled && routingPolicySettings.fileCatalog.acceptsInput($0) })
+    return AppModel(configStore: configStore, browserCatalog: browserCatalog, mailCatalog: mailCatalog,
+      preferences: preferences, defaultBrowser: defaultBrowser, loginItem: loginItem,
+      routing: coordinator,
+      targetSnapshot: provider, profileAccess: profileAccess, profileRootValidator: profileRootValidator,
+      routingPolicySettings: routingPolicySettings)
   }
-
   static func makeChooserSettingsHandler(
     navigation: SettingsNavigation,
     openSettings: @escaping @MainActor () -> Void,
@@ -398,6 +374,8 @@ enum AppComposition {
         navigation.destination = .browsers
       case .mail:
         navigation.destination = .mail
+      case .file:
+        navigation.destination = .files
       }
       openSettings()
     }
@@ -423,10 +401,6 @@ enum AppComposition {
         return nil
       }
       return control
-    }
-
-    static func applicationSupportDirectory(control: E2EControl) -> URL {
-      control.applicationSupportDirectory
     }
 
     static func launchProvenanceContext(
@@ -466,11 +440,31 @@ enum AppComposition {
   final class E2EEphemeralPreferences: PreferencesStoring {
     private var booleans: [String: Bool] = [:]
     private var integers: [String: Int] = [:]
+    private let onboardingFile: URL?
+
+    init(onboardingDirectory: URL? = nil) {
+      let file = onboardingDirectory?.appending(path: "onboarding-preferences.json")
+      onboardingFile = file
+      if let file,
+        let data = try? Data(contentsOf: file),
+        let saved = try? JSONDecoder().decode([String: Int].self, from: data)
+      {
+        for key in [PreferenceKey.onboardingStep, PreferenceKey.onboardingVersion] {
+          integers[key] = saved[key]
+        }
+      }
+    }
 
     func bool(forKey key: String) -> Bool? { booleans[key] }
     func integer(forKey key: String) -> Int? { integers[key] }
     func set(_ value: Bool, forKey key: String) { booleans[key] = value }
-    func set(_ value: Int, forKey key: String) { integers[key] = value }
+    func set(_ value: Int, forKey key: String) {
+      integers[key] = value
+      guard let onboardingFile, key == PreferenceKey.onboardingStep || key == PreferenceKey.onboardingVersion else { return }
+      let state = integers.filter { key, _ in key == PreferenceKey.onboardingStep || key == PreferenceKey.onboardingVersion }
+      guard let bytes = try? JSONEncoder().encode(state) else { return }
+      try? bytes.write(to: onboardingFile, options: .atomic)
+    }
   }
 
   enum E2EControlFailure {
@@ -487,34 +481,3 @@ enum AppComposition {
     }
   }
 #endif
-
-@MainActor
-private final class PreviewPresenter {
-  private let targetProvider: any TargetProviding
-  private let chooser: any ChooserPresenting
-  private let canPresent: @MainActor () -> Bool
-
-  init(
-    targetProvider: any TargetProviding,
-    chooser: any ChooserPresenting,
-    canPresent: @escaping @MainActor () -> Bool
-  ) {
-    self.targetProvider = targetProvider
-    self.chooser = chooser
-    self.canPresent = canPresent
-  }
-
-  func present(_ url: URL) {
-    guard canPresent() else { return }
-    guard let validated = try? URLValidator.validate(url) else { return }
-    let snapshot = targetProvider.availableSnapshot(for: validated.kind)
-    chooser.present(
-      request: RoutingRequest(kind: validated.kind, url: validated.url),
-      applications: snapshot.applications,
-      targets: snapshot.targets,
-      error: nil,
-      onSelection: { [weak self] _ in self?.chooser.dismiss() },
-      onCancel: { [weak self] in self?.chooser.dismiss() }
-    )
-  }
-}
