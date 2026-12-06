@@ -10,6 +10,8 @@ PickVia協助你為網頁連結、郵件連結和檔案選擇合適的App。
 
 **功能收斂後的下一版正在此分支開發。**公開下載仍是[v1.5.1](https://github.com/kiteretsu903/pick-via/releases/tag/v1.5.1)，尚未包含下文的全部變更。螢幕截圖展示的是英文介面。
 
+下一版本在 macOS 26 及以上預設啟用 Liquid Glass。可在「一般」→「行為」中關閉，改用經典材質和有邊框的按鈕。變更立即生效；macOS 14–15 使用經典外觀。
+
 [網站](https://kiteretsu903.github.io/pick-via/) · [公開版本](https://github.com/kiteretsu903/pick-via/releases) · [發布準備](../../docs/releases/refocus-readiness.md)
 
 ## 語言

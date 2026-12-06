@@ -6,6 +6,8 @@ PickVia hilft dir, die passende App für einen Weblink, E-Mail-Link oder eine Da
 
 **Die auf die wesentlichen Funktionen konzentrierte nächste Version wird auf diesem Branch entwickelt.** Der öffentliche Download bleibt [v1.5.1](https://github.com/kiteretsu903/pick-via/releases/tag/v1.5.1); er enthält nicht alle unten beschriebenen Änderungen. Die Bildschirmfotos zeigen die englische Oberfläche.
 
+In der nächsten Version ist Liquid Glass ab macOS 26 standardmäßig aktiviert. Unter Allgemein → Verhalten lässt es sich für klassische Materialien und umrandete Tasten ausschalten. Die Änderung gilt sofort; macOS 14–15 verwenden das klassische Erscheinungsbild.
+
 [Website](https://kiteretsu903.github.io/pick-via/) · [Öffentliche Versionen](https://github.com/kiteretsu903/pick-via/releases) · [Veröffentlichung vorbereiten](docs/releases/refocus-readiness.md)
 
 ## Sprachen
