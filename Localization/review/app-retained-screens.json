@@ -1,0 +1,1967 @@
+{
+  "scope": "PickVia retained app UI, runtime errors, App Intents and DuckDuckGo permission purpose",
+  "date": "2026-12-02",
+  "english_source_sha256": "a63bbec45f60a9a451ec52c2f70c621b0678ec7783e85b525298bb8423630b4d",
+  "locales": 80,
+  "keys_per_locale": 333,
+  "changed_keys_against_repository_HEAD": {
+    "previous": 172,
+    "added": 196,
+    "removed": 35,
+    "retained": 137
+  },
+  "assignment_note": "Workers translated and self-reviewed the 335-key assignment catalog. The coordinator subsequently removed the two unowned keys Hidden and Hostname from every catalog without changing remaining translations.",
+  "native_verification_note": "Catalog, generated-table parsing and embedding checks are recorded in app-localization-verification.md. This manifest does not claim native UI or delivery verification.",
+  "records": [
+    {
+      "locale": "en",
+      "direction": "ltr",
+      "catalog_sha256": "a63bbec45f60a9a451ec52c2f70c621b0678ec7783e85b525298bb8423630b4d",
+      "native_table_sha256": "93379624030e1ab13087309362494db710cbdd6003281bc897794f4b0dd48f15",
+      "final_keys": 333,
+      "role": "English source",
+      "review": "Coordinator source and owner inventory"
+    },
+    {
+      "locale": "zh-Hans",
+      "direction": "ltr",
+      "catalog_sha256": "0b3eb10c0bd780aa7d554224507cc0dccf58166489db1349d05d780753e4a49a",
+      "native_table_sha256": "25c3aaa56d9a04e4815548051788b97be8373fc40f33fbe23b534377e7629919",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "zh-Hans",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "sentence_updates": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; covers ordinary DuckDuckGo and its managed Private environment; brands and Han/Western spacing checked",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "zh-Hant",
+      "direction": "ltr",
+      "catalog_sha256": "ff38d422d9c8f160827a61ec7b915d15383557cdab94c05392024eab54e0d33f",
+      "native_table_sha256": "1c89c19479b7bdbf947e40d633d23d4ca3102453f3bf22822ace261d5e80ae68",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "zh-Hant",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "sentence_followups": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "notes": "Final ordinary DuckDuckGo plus PickVia-managed Private permission sentence; Traditional Chinese; preserved other 334 translations exactly; brands and Han/Western spacing checked. No native UI testing claimed.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "ja",
+      "direction": "ltr",
+      "catalog_sha256": "4004fed89a35f69c4a5235d0edfb13346eec666df97ec3b89f5b92bf5376f73a",
+      "native_table_sha256": "e38490768a64d4aa8300f5980894cc269c54af892d473be320184ece536fa098",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ja",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "review_notes": [
+          "AI self-review of final DuckDuckGo purpose sentence: covers ordinary DuckDuckGo and PickVia-managed Private environment; brand names preserved; no spaces between Japanese and Western text. Other 334 translations unchanged."
+        ]
+      }
+    },
+    {
+      "locale": "ko",
+      "direction": "ltr",
+      "catalog_sha256": "840db3d27d3db24d618ad7904537f1b44c01aacc53ef01a996e75b49596f3211",
+      "native_table_sha256": "81a845d949021fbd380e4d4777d24f06ded42e2f6e2686cad45da0d408c68e65",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ko",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentence_updates": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; covers ordinary DuckDuckGo and its managed Private environment; brands and placeholders checked",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "es",
+      "direction": "ltr",
+      "catalog_sha256": "53d6c95596342be00d8709b5f1744624fd064a07a91289af9b7ff291591a0cc8",
+      "native_table_sha256": "fb21462786c017d15a8866f402b040f9f969b93800d901b9bb090a81a9d5ea1d",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "es",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Preserved existing Spanish terms; checked Ask/direct actions, failed-open uncertainty, explicit choice/cancel, privacy, exact numeric/summary placeholders, source apps and wildcard meaning.",
+        "sentence_followups": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "notes": "Final permission sentence covers ordinary DuckDuckGo plus the Private environment managed by PickVia. Preserved other 334 translations exactly; brands and placeholders checked. No native UI testing claimed.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "fr",
+      "direction": "ltr",
+      "catalog_sha256": "7783ad255f0d2a42bddde79435677c8e57f6a4c77e23c04cd9d7adffb831e941",
+      "native_table_sha256": "22cdad8298db36d51860db445c7e0ac192e8d678699ea0bc653b8b54c174522f",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "fr",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentenceReviews": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "coverage": "Ordinary DuckDuckGo and its managed Private environment; both brands preserved.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "de",
+      "direction": "ltr",
+      "catalog_sha256": "ac948f246e2403b59289ec578c1e879fdbc7e60006ac31a48ed43df64d0114e2",
+      "native_table_sha256": "f005888a29b1511d6aa1763da6f8620e0859bc10349d4629618a88ab14bb49e0",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "de",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentence_updates": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; covers ordinary DuckDuckGo and its managed Private environment; brands and placeholders checked",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "pt-BR",
+      "direction": "ltr",
+      "catalog_sha256": "405be08add9e4d44d6abc1c52bde4e748ba653c35a0d772ddc65c08c38e692af",
+      "native_table_sha256": "0cf3834615853af62bde90a989123aaefc375eeb291762cce4b99d303e5a2c1b",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "pt-BR",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Brazilian Portuguese; preserved retained aplicativo/Ajustes/destino terminology; checked explicit routing and cancellation, duplicate-open uncertainty, privacy, wildcard/count meaning and all placeholders.",
+        "sentence_followups": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "notes": "Brazilian Portuguese final permission sentence covers ordinary DuckDuckGo plus the Private environment managed by PickVia. Preserved other 334 translations exactly; brands and placeholders checked. No native UI testing claimed.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "ru",
+      "direction": "ltr",
+      "catalog_sha256": "7c65769a16bd734670fa7a61cbe99e527df36957024c8eface776321f0b1045d",
+      "native_table_sha256": "4d8e589cca863292e5cb5962c056671839c240fb4e89cfdfdd88370e0a798c0d",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ru",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "review_notes": [
+          "AI self-review of final DuckDuckGo purpose sentence: covers ordinary DuckDuckGo, including its managed Private environment; brand names and placeholders preserved. Other 334 translations unchanged."
+        ]
+      }
+    },
+    {
+      "locale": "ar",
+      "direction": "rtl",
+      "catalog_sha256": "a5cf8f3320f110fc5a382c2c447fad2ddd57bd145803b1eb333b0aa17712b621",
+      "native_table_sha256": "1d253ec71a148ce62e974df9f91208c10987430459245aabc9545c8b156e3c11",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ar",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Retained existing Arabic terminology; checked routing direction, explicit choice/cancel, no duplicate-open warnings, draft/history privacy, Cc/Bcc limitations, wildcard semantics and exact placeholders.",
+        "sentence_review": {
+          "reviewer": "AI gpt-6.1-sol self-review",
+          "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+          "notes": "Added the final permission purpose describing ordinary DuckDuckGo opening and its PickVia-managed Private browsing environment. Preserved all other334 Arabic values exactly; preserved both brand identifiers. No human review or native UI check."
+        }
+      }
+    },
+    {
+      "locale": "hi",
+      "direction": "ltr",
+      "catalog_sha256": "3b65dd62000fb78782d0aa84c05db27217ed105efceddab82cd36183da78a680",
+      "native_table_sha256": "d9465b615378d3808372473ed8278666add3243b446624c9952aceff0042fd45",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "hi",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentenceReviews": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "coverage": "Ordinary DuckDuckGo and its managed Private environment; both brands preserved.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "it",
+      "direction": "ltr",
+      "catalog_sha256": "cd49ab07edbeb7b702626122290e5b4d7f03b9c36f84145f9cc403956ea12770",
+      "native_table_sha256": "50eb57bc836200af4684e7d0371730395e13e21aa2b7098125e7f03dd5541e62",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "it",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentence_updates": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; covers ordinary DuckDuckGo and its managed Private environment; brands and placeholders checked",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "pt-PT",
+      "direction": "ltr",
+      "catalog_sha256": "0f19b88e361f71afdbf9aa527a23e8d1d96f601f86773208c661ccafd98efc52",
+      "native_table_sha256": "ee11e363026ff5e4d72628c92760988cc6b8bc8041efe36be599439b25776ae2",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "pt-PT",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "European Portuguese, retaining aplicação/ficheiro/Definições/ligação terminology. Checked explicit Ask/direct/cancel semantics, failed-open uncertainty, source conditions, draft/history privacy, exact placeholders/counts/wildcards.",
+        "sentence_followups": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "notes": "European Portuguese final permission sentence covers ordinary DuckDuckGo plus the Private environment managed by PickVia. Preserved other 334 translations exactly; brands and placeholders checked. No native UI testing claimed.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "nl",
+      "direction": "ltr",
+      "catalog_sha256": "fec07a370b5e216e904e0d0206da87518afe662cbbbea7a4cdbd2f4de7c773ac",
+      "native_table_sha256": "fef7699ec8949ce5b982d33f23c49d9c293ff57c5d460fdd2491cfc14a3f5407",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "nl",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Dutch; preserved retained app/doel/profiel terminology. Reviewed direct-versus-ask routing, no duplicate sends, source-app conditions, access/recovery, browser-history privacy, provider limitations and placeholders/counts/wildcards.",
+        "review_notes": [
+          "AI self-review of final DuckDuckGo purpose sentence: covers ordinary DuckDuckGo and its managed Private environment; brand names and placeholders preserved. Other 334 translations unchanged."
+        ]
+      }
+    },
+    {
+      "locale": "sv",
+      "direction": "ltr",
+      "catalog_sha256": "acd53d2c2dc65558a9960bc02622de18b13fbd086c9c4210c56ae16559de4f73",
+      "native_table_sha256": "4748ad744ef02abd92fb5c404a22defc3b71eeaff8526216046aa77a3b2b281f",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "sv",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "sentence_review": {
+          "reviewer": "AI gpt-6.1-sol self-review",
+          "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+          "notes": "Added the final permission purpose describing ordinary DuckDuckGo opening and its PickVia-managed Private environment. Preserved all other334 Swedish values exactly; preserved both brand identifiers. No human review or native UI check."
+        }
+      }
+    },
+    {
+      "locale": "da",
+      "direction": "ltr",
+      "catalog_sha256": "735d35eba6f08c01281b5ef00ffc5d10cf5773a04913753911b34f791cea30b4",
+      "native_table_sha256": "ca748dcb907aeff93a3f89ee18d0450c2714e4533a99f981aa670c873dfc236a",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "da",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "notes": [
+          "AI sentence self-review added the final DuckDuckGo purpose statement covering ordinary DuckDuckGo and its managed Private environment; the other 334 translations were preserved exactly. No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "nb",
+      "direction": "ltr",
+      "catalog_sha256": "3cad404f241680b69664b5c873bbc4caa6bfa34da8f26b8122c8a195fd0e4230",
+      "native_table_sha256": "6c82edb3ead8c056b8c44d6d141e18f7fff16a31c71df5650987dc237b924ed3",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "nb",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentenceReviews": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "coverage": "Ordinary DuckDuckGo and its managed Private environment; both brands preserved.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "fi",
+      "direction": "ltr",
+      "catalog_sha256": "29ccae1bfd4a6d7a72d1c1fe8c929ff7a410117569f5e2672b7a589cca7adb42",
+      "native_table_sha256": "7abce0f26ce7a8815a025d0be4c4de9a549a6c97fc2de4a68feaccf57312b67b",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "fi",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Finnish; retained appi/profiili/kohde terminology. Corrected retained Cancel from Kumoa (Undo) to Peruuta. Reviewed explicit Ask/direct/cancel routing, source app conditions, uncertain-open warnings, privacy, exact counts/wildcards/placeholders.",
+        "sentence_updates": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; covers ordinary DuckDuckGo and its managed Private environment; brands and placeholders checked",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "is",
+      "direction": "ltr",
+      "catalog_sha256": "4f6cc915fe2c5c796e1cf47ddb8f781222465b90ef28eba9fbd574b9e31900fa",
+      "native_table_sha256": "4494aaf3ff69ff6383317dead6b9c3357cdb718451365503b9cb87ec7e7e2c3a",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "is",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentence_followups": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "notes": "Icelandic final permission sentence covers ordinary DuckDuckGo plus the Private environment managed by PickVia. Preserved other 334 translations exactly; brands and placeholders checked. No native UI testing claimed.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "pl",
+      "direction": "ltr",
+      "catalog_sha256": "55a865ca13e27f772ba5fc11c706f41659b8ff522c568b870fd2b4eb3255d700",
+      "native_table_sha256": "36b2ddcb4008f76ef867115f2d186f12bf88014c72659f57e6ef985c88c0c369",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "pl",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "review_notes": [
+          "AI self-review of final DuckDuckGo purpose sentence: covers ordinary DuckDuckGo and its managed Private environment; brand names and placeholders preserved. Other 334 translations unchanged."
+        ]
+      }
+    },
+    {
+      "locale": "cs",
+      "direction": "ltr",
+      "catalog_sha256": "52f9ec5b03d4dce1a3e83fae0a2eedd8b853557b30bedb4b25008ce04b2a2382",
+      "native_table_sha256": "6ce5eb4f523af0b846e40a90a76b633c09d037748d79fdda04b8284e8261c03b",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "cs",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentence_review": {
+          "reviewer": "AI gpt-6.1-sol self-review",
+          "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+          "notes": "Added the final permission purpose describing ordinary DuckDuckGo opening and its PickVia-managed Private environment. Preserved all other334 Czech values exactly; preserved both brand identifiers. No human review or native UI check."
+        }
+      }
+    },
+    {
+      "locale": "sk",
+      "direction": "ltr",
+      "catalog_sha256": "80a993a07ebe2fcfcf270c0b16d8fc775e75eaa7ac09c2d79c3d63729fc16472",
+      "native_table_sha256": "f37de02df1759070680dcb299f101766a3b447e9b604ae61d69041d0d941cfbe",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "sk",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Slovak; retained cieľ/profil/prehliadač terminology. Reviewed ask/direct/cancel actions, permission and no-resend recovery, source applications, provider limitations, history privacy, exact counts/wildcards/placeholders.",
+        "notes": [
+          "AI sentence self-review added the final DuckDuckGo purpose statement covering ordinary DuckDuckGo and its managed Private environment; the other 334 translations were preserved exactly. No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "hu",
+      "direction": "ltr",
+      "catalog_sha256": "9a1a20731ba39672ec4fa2cb0231a756232a0a076ecd8499ffd29de41c86b270",
+      "native_table_sha256": "df90585dbed72d46e3971a3fac375343d40af92f43760c16b7b87a3b20a05862",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "hu",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Hungarian; preserved böngésző/profil/cél terminology. Reviewed ask/direct/cancel semantics, profile identity and access recovery, no automatic resend, history privacy, exact placeholders/counts/wildcards.",
+        "coordinator_review": "Rephrased four new strings with the noun alkalmazás so the fixed PickVia brand identifier stays unchanged instead of Hungarian vowel-lengthened inflections.",
+        "sentenceReviews": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "coverage": "Ordinary DuckDuckGo and its managed Private environment; alkalmazás and böngésző carry inflection so both brands remain unchanged.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "ro",
+      "direction": "ltr",
+      "catalog_sha256": "8d3e740531453a04a140768f62cab2167aef6654162d9882b4cbe2e293c20c5a",
+      "native_table_sha256": "0129a815dad3ebcce99f11cf7a19f79f1cc341fec3e4e88523c400a6fa105720",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ro",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "sentence_updates": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; covers ordinary DuckDuckGo and its managed Private environment; brands and placeholders checked",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "bg",
+      "direction": "ltr",
+      "catalog_sha256": "c99203ea4cd771f76217ddf83b998c0cfb00f4d30bb35ddb7a946a9e50d6d403",
+      "native_table_sha256": "10f5429cca059b4641d0ca4f45d8bb58a934483ae138965092ee3b8c511c7dfa",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "bg",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentence_followups": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "notes": "Bulgarian final permission sentence covers ordinary DuckDuckGo plus the Private environment managed by PickVia. Preserved other 334 translations exactly; brands and placeholders checked. No native UI testing claimed.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "uk",
+      "direction": "ltr",
+      "catalog_sha256": "70d3b2bf00f2331cf76111dc6fe03df8cc644ed2f4943abf50031b4aa8a4b931",
+      "native_table_sha256": "6e6673d67ef862c30c907374d0fe897e3e0d0b859210751edd1727cce9a36a13",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "uk",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "review_notes": [
+          "AI self-review of final DuckDuckGo purpose sentence: covers ordinary DuckDuckGo and its managed Private environment; brand names and placeholders preserved. Other 334 translations unchanged."
+        ]
+      }
+    },
+    {
+      "locale": "sr",
+      "direction": "ltr",
+      "catalog_sha256": "48f4bb6ca076f8a9a1b8be0cd67839a2aa63d77dbb823ce6b67212d2afac8d5c",
+      "native_table_sha256": "6507e8fa3eba7f67e23030bb30a08cfc55244263b4d41f2b6624072509ca5392",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "sr",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Serbian Cyrillic, preserving прегледач/опција/одредиште/датотека terminology. Checked source-app conditions, direct/Ask/cancel semantics, uncertain delivery and no-resend warnings, privacy, provider restrictions, exact counts/wildcards/placeholders.",
+        "sentence_review": {
+          "reviewer": "AI gpt-6.1-sol self-review",
+          "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+          "notes": "Added the final permission purpose in Serbian Cyrillic describing ordinary DuckDuckGo opening and its PickVia-managed Private environment. Preserved all other334 Serbian values exactly; preserved both brand identifiers. No human review or native UI check."
+        }
+      }
+    },
+    {
+      "locale": "hr",
+      "direction": "ltr",
+      "catalog_sha256": "75f3bb685dac652055ec8bb521e7b91da517dc3b0d2486b169be055599d62a08",
+      "native_table_sha256": "b73b8d29cfa315f3eee3641962937431c70fc0c55988361d5a08630fc98bb465",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "hr",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "review_notes": [
+          "Retained existing Croatian terminology for destination, browser profile, private mode, and mail.",
+          "Reviewed Safari-only retirement, uncertain delivery/no-resend, per-condition limits, wildcard meaning and Webmail Cc/Bcc/privacy conditions.",
+          "No human review or native UI verification performed.",
+          "AI sentence self-review added the final DuckDuckGo purpose statement covering ordinary DuckDuckGo and its managed Private environment; the other 334 translations were preserved exactly. No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "bs",
+      "direction": "ltr",
+      "catalog_sha256": "7d644ce605b8950b8702fd0827f9cc3c44c8aba7b55660c770b6d52316677a02",
+      "native_table_sha256": "734ed00a595d9d63fec7c7617ccff267ba501df91ca9223c2e4ffb50b9e1b4c1",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "bs",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 195,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved existing Bosnian Latin-script terminology.",
+          "Reviewed Safari-only retirement, local no-launch previews, provider limitations, permission states, and possible-delivery/no-resend wording.",
+          "Checked placeholders, counts 32/80, wildcard distinction, technical identifiers, and nonempty UTF-8 text.",
+          "No human or native UI review performed."
+        ],
+        "sentenceReviews": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "coverage": "Bosnian Latin; ordinary DuckDuckGo and its managed Private environment; both brands preserved.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "sl",
+      "direction": "ltr",
+      "catalog_sha256": "ae7bbe13bf2ea72e1cf573fe2b3db271dbcdad05f3d6b58746a25a9b1b83e668",
+      "native_table_sha256": "8db92afc7853594d390681002d593986d3c69dc7d48c1510c9062a7574dfa232",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "sl",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "sentence_followups": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "notes": "Slovenian final permission sentence covers ordinary DuckDuckGo plus the Private environment managed by PickVia. Preserved other 334 translations exactly; brands and placeholders checked. No native UI testing claimed.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "mk",
+      "direction": "ltr",
+      "catalog_sha256": "310db129bbe84b9a91ccf07eb418aa89a2196094d8acb46174ecd1b9ac66502d",
+      "native_table_sha256": "43b1df0cc90dd595d9e89b9f37bc490c657808bab0f9f129200b4e6bf0f0bc40",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "mk",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "review_notes": [
+          "AI self-review of final DuckDuckGo purpose sentence: covers ordinary DuckDuckGo and its managed Private environment; brand names and placeholders preserved. Other 334 translations unchanged."
+        ]
+      }
+    },
+    {
+      "locale": "el",
+      "direction": "ltr",
+      "catalog_sha256": "593d12d2858959846352006ab4346d8942a58f1d92ebed69bdcacbd033693f75",
+      "native_table_sha256": "6de9a96dedca3cd1a965e6ef0eed50661fc2be1ea493fa08fec519cba1be7320",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "el",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentence_review": {
+          "reviewer": "AI gpt-6.1-sol self-review",
+          "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+          "notes": "Added the final permission purpose describing ordinary DuckDuckGo opening and its PickVia-managed Private environment. Preserved all other334 Greek values exactly; preserved both brand identifiers and link/private terminology. No human review or native UI check."
+        }
+      }
+    },
+    {
+      "locale": "tr",
+      "direction": "ltr",
+      "catalog_sha256": "4bbf49596f25e0f47551ea800860296b5615bdf45f8514a1869c3d32e8c5108e",
+      "native_table_sha256": "eb0843812ff1ef878c1a9d18ae4cd012c51d45de133469362a91fb7681ca0ce9",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "tr",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Turkish; retained hedef/profil/tarayıcı/Özel terminology. Reviewed direct/Ask/cancel semantics, access and destination changes, uncertain delivery/no-resend, privacy/provider restrictions and exact placeholders/counts/wildcards. Existing grammatical placeholder reordering preserved.",
+        "notes": [
+          "AI sentence self-review added the final DuckDuckGo purpose statement covering ordinary DuckDuckGo and its managed Private environment.",
+          "Corrected Remove {0} to generic item removal without inventing an address or host; the other 333 existing translations were preserved exactly. No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "he",
+      "direction": "rtl",
+      "catalog_sha256": "a7ae8598f99b64db53e677816b5e7581fc6128b04ff8a9b0f68b3d5107ecc855",
+      "native_table_sha256": "6848cba530e10a1cdfb136361fb72656ad217294334338ec73d53ad3db9d6a68",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "he",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "review_notes": [
+          "Preserved retained Hebrew destination, profile, private and mail terms.",
+          "Reviewed RTL text without added directional controls, placeholder identity, Safari-only retirement, uncertain-delivery/no-resend and Cc/Bcc/privacy semantics.",
+          "No human review or native UI verification performed.",
+          "Self-review corrected the Mail Routing/Mail URL label pair and avoided assuming an unversioned build is a development build.",
+          "Translated the managed DuckDuckGo Private permission explanation; reviewed scope as DuckDuckGo only, without Safari or Accessibility claims."
+        ],
+        "sentenceReviews": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "coverage": "Replaced the private-only explanation with ordinary DuckDuckGo and managed Private coverage; both brands preserved; no directional controls added.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "fa",
+      "direction": "rtl",
+      "catalog_sha256": "49c1381669a47d0d8c0607a59c3240c2c98ede77333f375b9436fe38c54f613d",
+      "native_table_sha256": "c000541a6d6ed909a5190929fd5cfaa2f89a106a3a78d0d8cb8b7ceb3f1b2fba",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "fa",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved retained Persian terminology and natural ZWNJ spacing.",
+          "Reviewed Safari-only retirement, permission states, no-launch preview, Cc/Bcc preservation limits and possible-delivery/no-resend wording.",
+          "Checked numeric and named placeholders, counts 32/80, wildcard distinction, technical identifiers and UTF-8 text.",
+          "No human or native UI review performed.",
+          "Translated the managed DuckDuckGo Private environment explanation; no Safari or Accessibility permission wording added."
+        ],
+        "sentence_updates": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; replaced superseded Private-only purpose and covers ordinary DuckDuckGo plus its managed Private environment; brands and placeholders checked; all other 334 values unchanged",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "ur",
+      "direction": "rtl",
+      "catalog_sha256": "3509e78b67f5e4398746669c1e55476473263fccb14293a02dfcb5d7f9de0f20",
+      "native_table_sha256": "45e7271ddad4e8e11f04337425a5e1887522d018e0adcbef4d64861c84bd869e",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ur",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Urdu RTL; preserved ہدف/منزل/پروفائل/سیٹنگز terminology. Reviewed explicit Ask/direct/cancel operations, access and unavailable destinations, uncertain delivery/no-resend, privacy and provider limitations, all placeholders/counts/wildcards; no bidi control characters added. Follow-up: localized the single current managed DuckDuckGo Private-environment permission explanation and rechecked keyset/identifiers.",
+        "sentence_followups": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review",
+            "notes": "Urdu final permission sentence covers ordinary DuckDuckGo plus the Private environment managed by PickVia. Superseded private-only purpose removed; preserved other 334 translations exactly; brands, placeholders and absence of bidi formatting controls checked. No native UI testing claimed.",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "bn",
+      "direction": "ltr",
+      "catalog_sha256": "1d19b29f889af7630988c142da247585e0d59e40f23b1b3e8ae7f84f9753b8c4",
+      "native_table_sha256": "e25307481bf793a278454e8f88de17b125d39e186d7e841f95227313326125c4",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "bn",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "review_notes": [
+          "AI self-review of revised DuckDuckGo purpose sentence: covers ordinary DuckDuckGo and its managed Private environment; superseded private-only key removed; brand names and placeholders preserved. Other 334 translations unchanged."
+        ]
+      }
+    },
+    {
+      "locale": "ta",
+      "direction": "ltr",
+      "catalog_sha256": "fecd36e2b8140345463842109913d03542f7a3faa2cc1b997c3bf3d7b9f184ad",
+      "native_table_sha256": "d486f5bae61ffa40b91e369648616faf1fae1713f5c165d63df96e345fbc98b6",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ta",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "sentence_review": {
+          "reviewer": "AI gpt-6.1-sol self-review",
+          "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+          "notes": "Replaced the private-only purpose with the final permission purpose explicitly covering ordinary DuckDuckGo opening and its PickVia-managed Private environment. Preserved all other334 Tamil values exactly; preserved both brand identifiers and existing private terminology. No human review or native UI check."
+        }
+      }
+    },
+    {
+      "locale": "te",
+      "direction": "ltr",
+      "catalog_sha256": "9dacaa324fb90a7f02dc727ed1a52bbf371257e9a701e20861105204a237ac8f",
+      "native_table_sha256": "7d9bb5a3cb519a3536f33539ab7a21b068b8970e3ec2338834dd28d4260c4f47",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "te",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": [],
+        "notes": [
+          "AI sentence self-review replaced the superseded private-only DuckDuckGo purpose with the final statement covering ordinary DuckDuckGo and its managed Private environment.",
+          "Corrected Remove {0} to generic removal without inventing a host; the other 333 translations were preserved exactly. No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "mr",
+      "direction": "ltr",
+      "catalog_sha256": "cc700af67c348814ead2bd2508853e05909f2e52f542beef64fef5adad4575a1",
+      "native_table_sha256": "1c136b84b4c0079238f61497a7d1c31b6a0188ff09525be65cd172705da704ca",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "mr",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": []
+      }
+    },
+    {
+      "locale": "gu",
+      "direction": "ltr",
+      "catalog_sha256": "ac97c504be04d8b7fbe8859e5a42adccf25070fb9173c0ace1b122fdd11f7249",
+      "native_table_sha256": "157b3b989f5d7cc1a8ba8cd0b4633f255c5b6ac9fb0468b4aa3c53237a4dc374",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "gu",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Gujarati; preserved ઍપ/પ્રોફાઇલ/લક્ષ્ય/ગંતવ્ય terminology. Reviewed explicit Ask/direct/cancel operations, access and unavailable destinations, uncertain delivery/no-resend, managed DuckDuckGo privacy explanation, provider limitations, placeholders/counts/wildcards.",
+        "sentence_updates": [
+          {
+            "key": "PickVia opens links in DuckDuckGo, including its managed Private environment.",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; replaced superseded Private-only purpose and covers ordinary DuckDuckGo plus its managed Private environment; brands and placeholders checked; all other 334 values unchanged",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "kn",
+      "direction": "ltr",
+      "catalog_sha256": "d3190b8554588c5654e8274ed7608bc0ada5229bd5478ac4de1178d1700f114f",
+      "native_table_sha256": "c153c36939b166456d226105f4c30d4e5d3404d662f0912182d941705f2b3b81",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "kn",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "ml",
+      "direction": "ltr",
+      "catalog_sha256": "1c8d8b2de4ab2996939465ee9abc7b78a1e6a7e48d0a43bc9fd1cf16a470f3be",
+      "native_table_sha256": "7714c5a039bfc084ff13222555a1ffa8af526e9516581f6d235637c90b7ce7a1",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ml",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "review_notes": [
+          "Preserved existing Malayalam browser/profile/private/mail/destination terms.",
+          "Reviewed ordered matching, limits32/80, wildcard semantics, Safari-only retirement, no automatic resend, Webmail Cc/Bcc and browser-history privacy, and DuckDuckGo managed Private scope.",
+          "No human review or native UI verification performed.",
+          "Used the corrected permission sentence covering both ordinary DuckDuckGo and its managed Private environment; simplified handler/first-match wording during self-review."
+        ]
+      }
+    },
+    {
+      "locale": "pa",
+      "direction": "ltr",
+      "catalog_sha256": "93ae6df4a94e133ee6e27fcc8d795de5f4e7067143b6b0e224833582baa59e50",
+      "native_table_sha256": "403790e564e50c095c6066b691cf9b8d88f0ae70b3688e537a94607fe569cbb5",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "pa",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved existing Punjabi Gurmukhi terminology.",
+          "Reviewed Safari-only retirement, managed DuckDuckGo Private explanation, permission states, local no-launch preview, possible-delivery/no-resend wording and Cc/Bcc limitations.",
+          "Checked placeholders, counts 32/80, wildcard meanings, technical identifiers and UTF-8.",
+          "No human or native UI review performed.",
+          "Used the final permission sentence covering ordinary DuckDuckGo as well as managed Private."
+        ]
+      }
+    },
+    {
+      "locale": "ne",
+      "direction": "ltr",
+      "catalog_sha256": "1237ccae93098316a695966446aca120073badf00165c9ae7a845571aa59db2b",
+      "native_table_sha256": "f580fcd0cd11c940ad13e290bea4f0a3b04694887bc810a36b1adb1cfd51f9ec",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ne",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "si",
+      "direction": "ltr",
+      "catalog_sha256": "d78bd2589c870c63ead5ba893d06ed0a33a874c50d21621b87ce4c36210e9bf3",
+      "native_table_sha256": "29f99ec02978ef2d0cb794210c9f6843abf6876ed9acb71732c510f5ecee485d",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "si",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Sinhala; retained බ්‍රවුසර/පැතිකඩ/ඉලක්ක/ගමනාන්ත terminology. Checked permission purpose covers ordinary DuckDuckGo plus managed Private, direct/Ask/cancel, unavailable targets, uncertain delivery/no-resend, privacy/provider limitations, exact placeholders/counts/wildcards."
+      }
+    },
+    {
+      "locale": "th",
+      "direction": "ltr",
+      "catalog_sha256": "4deafa0ab8c51d722b1330e63f396b4ff6e0855b7fd7dd4235f20683a645dc5c",
+      "native_table_sha256": "19ba8e9553eb2a1436e252ce8501244f820b97292e761bd58a5810b43b342a54",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "th",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "vi",
+      "direction": "ltr",
+      "catalog_sha256": "eef53c318d9973c5ca51631f9bd3bab01e922b9d4a0297ad74a24cb29959f6bd",
+      "native_table_sha256": "dd6d2b540e5211d1e6e1f657ffdedc5ea8953db47755f00edcd902e014d00e32",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "vi",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "id",
+      "direction": "ltr",
+      "catalog_sha256": "c4d57f6b984c1cfa1581a085b62deca288258147ea6060ee921cbfa8f60e3c19",
+      "native_table_sha256": "1b74e9728ad7ed142a482dee25fb068143cd766222fcc6876da08698743208ab",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "id",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "review_notes": [
+          "Preserved existing Indonesian Browser/App/Profil/Pribadi/Email/Tujuan terminology.",
+          "Reviewed ordered matching, limits32/80, wildcards, Safari-only retirement, uncertain-delivery/no-resend, Cc/Bcc and browser-history privacy, and ordinary plus managed Private DuckDuckGo scope.",
+          "No human review or native UI verification performed."
+        ]
+      }
+    },
+    {
+      "locale": "ms",
+      "direction": "ltr",
+      "catalog_sha256": "a231ac97141b494b6119b8651306b47e84698d75be2f5f6d7aac989c43a5f11c",
+      "native_table_sha256": "f7ee674af566e66e45ea63a59bf13363e405792240a198bf3b85679a76c9cda8",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ms",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved existing Malay terminology.",
+          "Reviewed Safari-only retirement, ordinary DuckDuckGo and managed Private explanation, permission states, local no-launch preview, possible-delivery/no-resend wording and Cc/Bcc limits.",
+          "Checked placeholders, counts 32/80, wildcard distinction, technical identifiers and UTF-8.",
+          "No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "fil",
+      "direction": "ltr",
+      "catalog_sha256": "9cbcbd0445e2b3922d371234a2d05247df94c93c501dd83c993c6ea0210ea30e",
+      "native_table_sha256": "2e3db8f9cb6e04b570ec6a2d260631ec6da50c94c8aa7013a29c0282815aa685",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "fil",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": []
+      }
+    },
+    {
+      "locale": "km",
+      "direction": "ltr",
+      "catalog_sha256": "53e8223fe49e1ea296486b2132ce6d8be844fcf862198f1206468f7c9f25325a",
+      "native_table_sha256": "16d2a35df4726a5b4cfc098770b2ca106f1a890924175996398af22959176be7",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "km",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Khmer; preserved កម្មវិធីរុករក/ប្រវត្តិរូប/ជម្រើស/ទិសដៅ terminology. Reviewed ordinary+managed Private DuckDuckGo purpose, Ask/direct/cancel, access recovery, uncertain delivery/no-resend, provider/privacy restrictions, all placeholders/counts/wildcards."
+      }
+    },
+    {
+      "locale": "lo",
+      "direction": "ltr",
+      "catalog_sha256": "03530112fb0468d8bbd94d67cf659325ea0105271e002b4aaf31087806ea57ee",
+      "native_table_sha256": "64304113b79145ee71210f62465bb8e44026ed58b9b9ce26d190432e4c82d13f",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "lo",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 33,
+        "issues": [],
+        "review_notes": [
+          "Preserved existing Lao browser/profile/private/mail/destination terminology.",
+          "Reviewed first matching enabled exception, limits32/80, wildcard and escaped-path meaning, Safari-only retirement, uncertain-delivery/no-resend, Cc/Bcc/browser-history privacy and ordinary plus managed Private DuckDuckGo scope.",
+          "No human review or native UI verification performed.",
+          "Removed the 32 contract retirements plus the extra obsolete Backups key present in the previous Lao catalog. All 139 retained translations remain unchanged."
+        ]
+      }
+    },
+    {
+      "locale": "my",
+      "direction": "ltr",
+      "catalog_sha256": "56ddb16b43970967aa4a53985b65a8adf64206e15432779dd5af4608e7e48e07",
+      "native_table_sha256": "c234af01b45e1ed3d823ace3edb3e6a545a936935793e8b86b8989cf5be67813",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "my",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "mn",
+      "direction": "ltr",
+      "catalog_sha256": "e4ca21b80a76da699b80c58756c0f14bdc6dab156a78ff25f9276d826a435439",
+      "native_table_sha256": "cea41df69be6feea20e254fbdab3c007a6b62ae67b26040bf40fe3e15fe6f1cc",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "mn",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "ka",
+      "direction": "ltr",
+      "catalog_sha256": "5e395e95c788479c27815cfd8e0c40c3185ffa9989310abadc6715f61d9b2fb8",
+      "native_table_sha256": "45145a45d99f545015c98995de904198dd2e5da4265b62efb6298b9751e1b13d",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ka",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved existing Georgian terminology and grammatical suffixes on technical names.",
+          "Reviewed Safari-only retirement, ordinary DuckDuckGo and managed Private purpose, permission states, no-launch preview, possible-delivery/no-resend wording and Cc/Bcc limitations.",
+          "Checked numeric/named placeholders, counts32/80, wildcard distinction, technical identifiers and UTF-8 text.",
+          "No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "hy",
+      "direction": "ltr",
+      "catalog_sha256": "0962ae0f897556a5daabef94fc0ee5802c2cab3e8385813961b654bf5618d150",
+      "native_table_sha256": "799b938113fdb6f46aaec48061b8c1b7d0ee11c63111f4e4e2b3aaf945ca57b4",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "hy",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": []
+      }
+    },
+    {
+      "locale": "az",
+      "direction": "ltr",
+      "catalog_sha256": "70b1c50939bd150572f0836f29c75fff71bd1174572d964cc0f13da5b4998f75",
+      "native_table_sha256": "38239b13ae7d4b70540b0276c8d1b29542b11db57a0a1227c28ea3d05deb5b1a",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "az",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Azerbaijani Latin; preserved brauzer/profil/hədəf/təyinat/Məxfi terminology. Reviewed ordinary+managed Private DuckDuckGo purpose, direct/Ask/cancel, permissions, uncertain delivery/no-resend, provider/privacy limits and placeholders/counts/wildcards.",
+        "sentence_updates": [
+          {
+            "key": "Remove {0}",
+            "translator": "AI gpt-6.1-sol",
+            "review": "AI self-review; replaced invented host-specific object with generic removal wording used for source apps, rules and Webmail; placeholder preserved; all other 334 values unchanged",
+            "issues": []
+          }
+        ]
+      }
+    },
+    {
+      "locale": "kk",
+      "direction": "ltr",
+      "catalog_sha256": "0f444766b42b6d770d800577015189dcbd41b2478ecc4763d26ea76ba2499f7a",
+      "native_table_sha256": "7a8e8c5c098cc2aa4e87fb7c76ee5fd8aae5a77518eec2a2277fca1d689b11b5",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "kk",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": []
+      }
+    },
+    {
+      "locale": "uz",
+      "direction": "ltr",
+      "catalog_sha256": "a3faff1d521ed51217cce1e0438c74722a26cdb77c1d9f4e46385bca2047da49",
+      "native_table_sha256": "192d209ddf5636f9dc9eb4f3047349f356a3af97ee222b1703ed1756f8cb9fbd",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "uz",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "review_notes": [
+          "Corrected retained Remove {0} from host-specific wording to generic object removal."
+        ],
+        "issues": []
+      }
+    },
+    {
+      "locale": "sw",
+      "direction": "ltr",
+      "catalog_sha256": "d3ca72326fbd2e5dbd063053b2e277b67e880554f072fe1842023e9dc3e18b49",
+      "native_table_sha256": "467a9586038356de97df2d3f5fe0a241a27dafc6903371909775e7dc5a82b5d1",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "sw",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved existing Swahili browser, profile and permission terminology.",
+          "Reviewed Safari-only retirement, ordinary DuckDuckGo and managed Private purpose, permission states, no-launch preview, possible-delivery/no-resend wording and Cc/Bcc limitations.",
+          "Checked numeric/named placeholders, counts32/80, wildcard distinction, technical identifiers and UTF-8 text.",
+          "No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "af",
+      "direction": "ltr",
+      "catalog_sha256": "a48eb9bc1b0fd09855b9e3ba148a932db107c1ef22b0d583941bbb11a2131857",
+      "native_table_sha256": "828467507ee0d9333801b9bc3dc300be310d2078b14cd4fc943b74193972cfe5",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "af",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "am",
+      "direction": "ltr",
+      "catalog_sha256": "32b6e357a63415cc67799a3457fc10706411a96b38f02043fa369645baaec39a",
+      "native_table_sha256": "0af42a84451aeb52581cdc4debdffd5a2a5de86e4346164ad8c60f9ac1446588",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "am",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Amharic; preserved existing browser/profile/target/Private terminology. Reviewed ordinary+managed Private DuckDuckGo purpose, Ask/direct/cancel, permissions, uncertain delivery/no resend, webmail Cc/Bcc and browser history privacy, counts/wildcards and placeholders. No native UI testing claimed."
+      }
+    },
+    {
+      "locale": "zu",
+      "direction": "ltr",
+      "catalog_sha256": "b6ce1a837377091840ac86d8bae9194727e0e10fc4ff5b1734269e7464727036",
+      "native_table_sha256": "7df24795518d883b476964183946842e5893d80e76bf643482a2d28ca328a3cb",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "zu",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "review_notes": [
+          "Preserved existing Zulu browser/profile/private/target and settings terminology and all retained translations. Generic Remove {0} remains host-independent.",
+          "Reviewed first matching enabled exception, limits32/80, wildcard and escaped-path meaning, Safari-only retirement, uncertain-delivery/no-resend, Cc/Bcc/browser-history privacy and ordinary plus managed Private DuckDuckGo scope.",
+          "No human review or native UI verification performed."
+        ]
+      }
+    },
+    {
+      "locale": "xh",
+      "direction": "ltr",
+      "catalog_sha256": "6f9e7ae82f03a9b73c697e4837ed07f12c5dd8f5b63c889d87ad932aa79cc20e",
+      "native_table_sha256": "1dcc85aa0ea2088e497a734884dc35f4f0e6d9c7d73ca3fca5946def67dcd911",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "xh",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": []
+      }
+    },
+    {
+      "locale": "yo",
+      "direction": "ltr",
+      "catalog_sha256": "e4fa96a6678c147b620c386e0c88616a45c95bdabeff98b4054c86e2df5fa32c",
+      "native_table_sha256": "a13ae9d5b2c100374582b50caa05603f4b79299598f7e01b9a9bbd9e71345474",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "yo",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "ha",
+      "direction": "ltr",
+      "catalog_sha256": "e49c568e7479a405fcd929916de63ca598b569a1e7d47483d0bf43595bc5132a",
+      "native_table_sha256": "06022d5757e7d59739a5f3cbc5a44815e2544b0e8f867b6817155bc8fb3eab49",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ha",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "ig",
+      "direction": "ltr",
+      "catalog_sha256": "655f4fe5c769d2d693d153d1a218e38b758cd6725c60d5637769d53b7b76a5ee",
+      "native_table_sha256": "9ab60508a3a490f2bf53756eada34ee33ac8b9b995494ceeba88cdaa29877358",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ig",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved existing Igbo browser, profile and permission terminology and meaningful diacritics.",
+          "Reviewed Safari-only retirement, ordinary DuckDuckGo and managed Private purpose, permission states, no-launch preview, possible-delivery/no-resend wording and Cc/Bcc limitations.",
+          "Checked numeric/named placeholders, counts32/80, wildcard distinction, technical identifiers and UTF-8 text.",
+          "No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "so",
+      "direction": "ltr",
+      "catalog_sha256": "6b5c9e96217b796dbaff1fd15625f0d54229f82d1e3aed8c9fbbf0862af09570",
+      "native_table_sha256": "34a2a9305ec819803eea454f6375e3e14b6105e038e40fa16c752c874de8c7ad",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "so",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "review_notes": [
+          "Preserved existing Somali browser/profile/private/target and settings terminology and all retained translations. Generic Remove {0} remains host-independent.",
+          "Reviewed first matching enabled exception, limits32/80, wildcard and escaped-path meaning, Safari-only retirement, uncertain-delivery/no-resend, Cc/Bcc/browser-history privacy and ordinary plus managed Private DuckDuckGo scope.",
+          "No human review or native UI verification performed.",
+          "Self-review clarified source apps as sending apps and picker name as the displayed item name."
+        ]
+      }
+    },
+    {
+      "locale": "mt",
+      "direction": "ltr",
+      "catalog_sha256": "df7c245836287316b53dadf6870e79f53418bfeb1709f7df93699e96b7342255",
+      "native_table_sha256": "74b4c91a34bdb03c28840701f99bc7ed97d34363ba7fb5b0b2570d5f7334eaa2",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "mt",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": []
+      }
+    },
+    {
+      "locale": "ga",
+      "direction": "ltr",
+      "catalog_sha256": "931866b2554429839785f9406597c94863a3877473402b95a350d30de59c418f",
+      "native_table_sha256": "35f183b68c57ec16e72ef6d3e9522fe7769360de5f9b00b175dd8953ada5ca92",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ga",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Irish; preserved existing brabhsálaí/próifíl/sprioc/ceann scríbe terminology and generic Remove {0}. Reviewed ordinary+managed Private DuckDuckGo purpose, Ask/direct/cancel, permissions, uncertain delivery/no resend, provider Cc/Bcc and browser history privacy, placeholders/counts/wildcards. No native UI testing claimed."
+      }
+    },
+    {
+      "locale": "cy",
+      "direction": "ltr",
+      "catalog_sha256": "3053446a61c3c6e20e70eb3eea6b629845277ed36a02a76597232c1246196d00",
+      "native_table_sha256": "2a6343a04c2f0d430c4148a9c5c4d97888ee039f90f9858abaa09e5971a2f78a",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "cy",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved existing Welsh browser, profile and permission terminology; Remove {0} remains generic without an invented host.",
+          "Reviewed Safari-only retirement, ordinary DuckDuckGo and managed Private purpose, permission states, no-launch preview, possible-delivery/no-resend wording and Cc/Bcc limitations.",
+          "Checked numeric/named placeholders, counts32/80, wildcard distinction, technical identifiers and UTF-8 text.",
+          "No human or native UI review performed."
+        ]
+      }
+    },
+    {
+      "locale": "eu",
+      "direction": "ltr",
+      "catalog_sha256": "6fad065047722cd0489a7e0702b4111408dbdce0dcc35e24f5b59c0d4ed4e32b",
+      "native_table_sha256": "97211c4152adc686b227bd0ab302b6f330ba55b75e7cdf13091496eaaa1d4310",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "eu",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "ca",
+      "direction": "ltr",
+      "catalog_sha256": "8e5200a8f5d11dff9f633a24a262d555ff879d30bc9e8ba6b1ea198cfb0065ae",
+      "native_table_sha256": "4f39958bc5ea679602f9e0c97f9d7f62d87739411816e8d44a4a0860d10bb3e7",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "ca",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "review_notes": [
+          "Preserved existing Catalan browser/profile/private/target and settings terminology and all retained translations. Generic Remove {0} remains host-independent.",
+          "Reviewed first matching enabled exception, limits32/80, wildcard and escaped-path meaning, Safari-only retirement, uncertain-delivery/no-resend, Cc/Bcc/browser-history privacy and ordinary plus managed Private DuckDuckGo scope.",
+          "No human review or native UI verification performed."
+        ]
+      }
+    },
+    {
+      "locale": "gl",
+      "direction": "ltr",
+      "catalog_sha256": "f1d8e33116de3ff92cb0c5e7f565bc80fcce09587b942392f0d68760c37e40bf",
+      "native_table_sha256": "dc24cfe8bd44e8ebe818ee09f60b04863498b7e26af0ff321969e5eb89b2f25b",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "gl",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "issues": []
+      }
+    },
+    {
+      "locale": "et",
+      "direction": "ltr",
+      "catalog_sha256": "6535a7cee46e4cfb445e933f4623b5c48b9da93d96e191c338dff95892f5e33d",
+      "native_table_sha256": "7ed751c4c069edcf8da75af743da62b96ef338f70850846a199ea37c59fbf013",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "et",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": [],
+        "keys": 335,
+        "reviewed": "Estonian; preserved existing brauser/profiil/sihtkoht/privaatne terminology and generic Remove {0}. Reviewed ordinary+managed Private DuckDuckGo purpose, Ask/direct/cancel, permissions, uncertain delivery/no resend, provider Cc/Bcc and browser history privacy, placeholders/counts/wildcards. No native UI testing claimed."
+      }
+    },
+    {
+      "locale": "lv",
+      "direction": "ltr",
+      "catalog_sha256": "1fe7873d95ffd3e9ce75caf40cbe9f71297e58a12ae1b4bce107684f47f71529",
+      "native_table_sha256": "10f4e62246b4d3448a6d8e27d5233cd3b24f4f9d549389a2ad55f823feefc13f",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "lv",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "issues": []
+      }
+    },
+    {
+      "locale": "lt",
+      "direction": "ltr",
+      "catalog_sha256": "197e6c0535774fbea0c04e8dd839cd056c4daa866cf2c01ee1ae5c941786b0bb",
+      "native_table_sha256": "682bb7fe079cd43df206b36d9b1d5466dfc3fe25648ede2f90cbd9d96ac6214f",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "lt",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "review_notes": [
+          "Preserved existing Lithuanian browser/profile/private/target and settings terminology and all retained translations. Generic Remove {0} remains host-independent.",
+          "Reviewed first matching enabled exception, limits32/80, wildcard and escaped-path meaning, Safari-only retirement, uncertain-delivery/no-resend, Cc/Bcc/browser-history privacy and ordinary plus managed Private DuckDuckGo scope.",
+          "No human review or native UI verification performed.",
+          "Self-review used version terminology for releases to avoid the Lithuanian permission/release ambiguity and kept update availability free of an added download action."
+        ]
+      }
+    },
+    {
+      "locale": "sq",
+      "direction": "ltr",
+      "catalog_sha256": "358169faff027fc57eab1f20b5174bda19f161ef6ea401c69be74fc5718f4a80",
+      "native_table_sha256": "99b5eeb4de7b6244d41942be2cef21f092284b633b159331363588a5e34e447b",
+      "final_keys": 333,
+      "role": "AI translation",
+      "translator": "AI gpt-6.1-sol",
+      "review": "AI self-review",
+      "native_ui_review": false,
+      "human_review": false,
+      "assignment_review": {
+        "locale": "sq",
+        "translator": "AI gpt-6.1-sol",
+        "review": "AI self-review",
+        "keys": 335,
+        "added": 196,
+        "retained": 139,
+        "removed": 32,
+        "issues": [],
+        "notes": [
+          "Preserved existing Albanian browser, profile and permission terminology; Remove {0} remains generic without an invented host.",
+          "Reviewed Safari-only retirement, ordinary DuckDuckGo and managed Private purpose, permission states, no-launch preview, possible-delivery/no-resend wording and Cc/Bcc limitations.",
+          "Checked numeric/named placeholders, counts 32/80, wildcard distinction, technical identifiers and UTF-8 text.",
+          "No human or native UI review performed."
+        ]
+      }
+    }
+  ]
+}

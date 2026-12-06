@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import importlib.util
 import json
+import plistlib
 from pathlib import Path
 import re
 import sys
@@ -18,6 +19,7 @@ def module(name, file):
 
 website = module('website_localization', 'localize-website.py')
 readme = module('readme_localization', 'localize-readmes.py')
+app_inventory = module('app_localization_inventory', 'app-localization-inventory.py')
 read = website.read_json
 
 def validate_app(code, catalog, english):
@@ -30,8 +32,8 @@ def validate_app(code, catalog, english):
         if any(0xD800 <= ord(c) <= 0xDFFF or (ord(c) < 32 and c not in '\n\t') or c in '\ufffd\ufffe\uffff' for c in value):
             raise ValueError(f'{code}:{key}: invalid Unicode')
         def syntax(text):
-            placeholders = Counter(re.findall(r'\{[0-9]+\}', text))
-            remainder = re.sub(r'\{[0-9]+\}', '', text)
+            placeholders = Counter(re.findall(r'\{[0-9]+\}|\$\{[A-Za-z_][A-Za-z_0-9]*\}', text))
+            remainder = re.sub(r'\{[0-9]+\}|\$\{[A-Za-z_][A-Za-z_0-9]*\}', '', text)
             if '{' in remainder or '}' in remainder:
                 raise ValueError(f'{code}:{key}: malformed interpolation')
             return placeholders
@@ -60,6 +62,13 @@ def validate(available=False):
         if found - set(codes):
             raise ValueError(f'{surface}: unregistered locale catalogs {found-set(codes)}')
         english = read(folder/'en.json')
+        if surface == 'app':
+            required = app_inventory.required_literal_keys()
+            info = plistlib.loads((ROOT / 'Support/Info.plist').read_bytes())
+            required.update(value for key, value in info.items() if key.endswith('UsageDescription'))
+            missing = required - set(english)
+            if missing:
+                raise ValueError(f'app: production source keys missing from English catalog {sorted(missing)}')
         done = 0
         for code in codes:
             path = folder/(code+'.json')
