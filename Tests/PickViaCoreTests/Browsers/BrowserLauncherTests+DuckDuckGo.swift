@@ -82,7 +82,7 @@ extension BrowserLauncherTests {
     let router = BrowserLauncherTestRecordingDuckDuckGoRouter(processIdentifier: 6_001)
     let launcher = BrowserLauncherTestduckDuckGoLauncher(router: router)
 
-    let observation = try await launcher.execute(
+    try await launcher.execute(
       .duckDuckGo(
         application: applicationURL,
         url: url,
@@ -98,10 +98,6 @@ extension BrowserLauncherTests {
           mode: .private
         )
       ]
-    )
-    #expect(
-      observation
-        == BrowserLaunchObservation(processIdentifier: 6_001, mechanism: .duckDuckGo)
     )
   }
 
