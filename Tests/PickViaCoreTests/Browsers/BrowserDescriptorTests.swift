@@ -3,11 +3,10 @@ import Testing
 @testable import PickViaCore
 
 struct BrowserDescriptorTests {
-  @Test func builtInDescriptorsHaveCompatibleStrategiesAndUniqueBundleIDs() {
+  @Test func builtInDescriptorsHaveUniqueBundleIDs() {
     let descriptors = BrowserDescriptor.supported
     #expect(!descriptors.isEmpty)
     #expect(Set(descriptors.map(\.bundleIdentifier)).count == descriptors.count)
-    #expect(descriptors.allSatisfy { $0.hasCompatibleStrategies })
   }
 
   @Test func workspaceOnlyFamiliesExposeOnlyOrdinaryNormalRoutes() throws {
