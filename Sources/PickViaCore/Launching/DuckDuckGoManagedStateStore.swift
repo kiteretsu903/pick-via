@@ -1,30 +1,27 @@
-import Darwin
 import Foundation
 
 public struct DuckDuckGoManagedSession: Equatable, Sendable {
   public let identifier: UUID
   public let sessionDirectory: URL
   public let homeDirectory: URL
-  public let markerURL: URL
-  public let quarantineURL: URL
-  public var journalURL: URL { sessionDirectory.appending(path: "Session.json") }
+  public var sessionURL: URL { sessionDirectory.appending(path: "Session.json") }
+  var legacyMarkerURL: URL { sessionDirectory.appending(path: "Process.json") }
+  var legacyQuarantineURL: URL { sessionDirectory.appending(path: "Quarantine.json") }
 
   public init(
     identifier: UUID,
     sessionDirectory: URL,
-    homeDirectory: URL,
-    markerURL: URL,
-    quarantineURL: URL
+    homeDirectory: URL
   ) {
     self.identifier = identifier
     self.sessionDirectory = sessionDirectory
     self.homeDirectory = homeDirectory
-    self.markerURL = markerURL
-    self.quarantineURL = quarantineURL
   }
 }
 
-public struct DuckDuckGoLaunchQuarantineMarker: Codable, Equatable, Sendable {
+public struct DuckDuckGoSessionRecord: Codable, Equatable, Sendable {
+  public static let currentSchemaVersion = 2
+
   public let schemaVersion: Int
   public let identifier: UUID
   public let processIdentifier: Int32?
@@ -33,64 +30,14 @@ public struct DuckDuckGoLaunchQuarantineMarker: Codable, Equatable, Sendable {
   public let executablePath: String
 
   public init(
+    schemaVersion: Int = Self.currentSchemaVersion,
     identifier: UUID,
     processIdentifier: Int32?,
     launchDate: Date?,
     applicationPath: String,
     executablePath: String
   ) {
-    schemaVersion = 1
-    self.identifier = identifier
-    self.processIdentifier = processIdentifier
-    self.launchDate = launchDate
-    self.applicationPath = applicationPath
-    self.executablePath = executablePath
-  }
-}
-
-public struct DuckDuckGoLaunchQuarantineRecord: Equatable, Sendable {
-  public let session: DuckDuckGoManagedSession
-  public let marker: DuckDuckGoLaunchQuarantineMarker
-
-  public init(
-    session: DuckDuckGoManagedSession,
-    marker: DuckDuckGoLaunchQuarantineMarker
-  ) {
-    self.session = session
-    self.marker = marker
-  }
-}
-
-public enum DuckDuckGoLaunchQuarantineEntry: Equatable, Sendable {
-  case valid(DuckDuckGoLaunchQuarantineRecord)
-  case invalid(session: DuckDuckGoManagedSession)
-
-  public var session: DuckDuckGoManagedSession {
-    switch self {
-    case .valid(let record):
-      record.session
-    case .invalid(let session):
-      session
-    }
-  }
-}
-
-public struct DuckDuckGoManagedProcessMarker: Codable, Equatable, Sendable {
-  public let schemaVersion: Int
-  public let identifier: UUID
-  public let processIdentifier: Int32
-  public let launchDate: Date
-  public let applicationPath: String
-  public let executablePath: String
-
-  public init(
-    identifier: UUID,
-    processIdentifier: Int32,
-    launchDate: Date,
-    applicationPath: String,
-    executablePath: String
-  ) {
-    schemaVersion = 1
+    self.schemaVersion = schemaVersion
     self.identifier = identifier
     self.processIdentifier = processIdentifier
     self.launchDate = launchDate
@@ -101,30 +48,33 @@ public struct DuckDuckGoManagedProcessMarker: Codable, Equatable, Sendable {
 
 public struct DuckDuckGoManagedSessionRecord: Equatable, Sendable {
   public let session: DuckDuckGoManagedSession
-  public let marker: DuckDuckGoManagedProcessMarker
+  public let record: DuckDuckGoSessionRecord
 
   public init(
     session: DuckDuckGoManagedSession,
-    marker: DuckDuckGoManagedProcessMarker
+    record: DuckDuckGoSessionRecord
   ) {
     self.session = session
-    self.marker = marker
+    self.record = record
+  }
+}
+
+public enum DuckDuckGoLoadedSession: Equatable, Sendable {
+  case valid(DuckDuckGoManagedSessionRecord)
+  case invalid(session: DuckDuckGoManagedSession)
+
+  public var session: DuckDuckGoManagedSession {
+    switch self {
+    case .valid(let record): record.session
+    case .invalid(let session): session
+    }
   }
 }
 
 public protocol DuckDuckGoManagedStateStoring: Sendable {
   func prepareHome(identifier: UUID) throws -> DuckDuckGoManagedSession
-  func save(
-    _ marker: DuckDuckGoManagedProcessMarker,
-    for session: DuckDuckGoManagedSession
-  ) throws
-  func records() throws -> [DuckDuckGoManagedSessionRecord]
-  func saveQuarantine(
-    _ marker: DuckDuckGoLaunchQuarantineMarker,
-    for session: DuckDuckGoManagedSession
-  ) throws
-  func quarantineEntries() throws -> [DuckDuckGoLaunchQuarantineEntry]
-  func removeQuarantine(for session: DuckDuckGoManagedSession) throws
+  func save(_ record: DuckDuckGoSessionRecord, for session: DuckDuckGoManagedSession) throws
+  func sessions() throws -> [DuckDuckGoLoadedSession]
   func removeSession(identifier: UUID) throws
 }
 
@@ -141,29 +91,12 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
   }
 
   public let rootDirectory: URL
-  private let removalDidOpenRoot: (@Sendable () throws -> Void)?
-  private let removalWillOpenSession: (@Sendable () throws -> Void)?
-  private let removalWillDeleteEntry: (@Sendable (String) throws -> Void)?
 
   public init(rootDirectory: URL = Self.defaultRootDirectory) {
-    self.init(rootDirectory: rootDirectory, removalDidOpenRoot: nil)
-  }
-
-  init(
-    rootDirectory: URL = Self.defaultRootDirectory,
-    removalDidOpenRoot: (@Sendable () throws -> Void)? = nil,
-    removalWillOpenSession: (@Sendable () throws -> Void)? = nil,
-    removalWillDeleteEntry: (@Sendable (String) throws -> Void)? = nil
-  ) {
     self.rootDirectory = rootDirectory.standardizedFileURL
-    self.removalDidOpenRoot = removalDidOpenRoot
-    self.removalWillOpenSession = removalWillOpenSession
-    self.removalWillDeleteEntry = removalWillDeleteEntry
   }
 
-  public func prepareHome(identifier: UUID = UUID()) throws
-    -> DuckDuckGoManagedSession
-  {
+  public func prepareHome(identifier: UUID = UUID()) throws -> DuckDuckGoManagedSession {
     let fileManager = FileManager.default
     try createRootIfNeeded(fileManager: fileManager)
     let session = derivedSession(identifier: identifier)
@@ -179,7 +112,6 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
         attributes: [.posixPermissions: 0o700]
       )
       createdSessionRoot = true
-      try securePermissions(of: session.sessionDirectory, fileManager: fileManager)
       let appStoreDirectory = try createSessionDirectories(
         session: session,
         fileManager: fileManager
@@ -211,63 +143,29 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
     }
   }
 
-  public func save(
-    _ marker: DuckDuckGoManagedProcessMarker,
-    for session: DuckDuckGoManagedSession
-  ) throws {
-    try writeJournal(.managed(marker), identifier: marker.identifier, for: session)
-  }
-
-  private enum SessionJournal: Codable {
-    case pending(DuckDuckGoLaunchQuarantineMarker)
-    case managed(DuckDuckGoManagedProcessMarker)
-
-    var identifier: UUID {
-      switch self {
-      case .pending(let marker): marker.identifier
-      case .managed(let marker): marker.identifier
-      }
-    }
-
-    var isValid: Bool {
-      switch self {
-      case .pending(let marker): marker.schemaVersion == 1
-      case .managed(let marker): marker.schemaVersion == 1 && marker.processIdentifier > 0
-      }
-    }
-  }
-
-  private func writeJournal(
-    _ journal: SessionJournal, identifier: UUID, for session: DuckDuckGoManagedSession
-  ) throws {
+  public func save(_ record: DuckDuckGoSessionRecord, for session: DuckDuckGoManagedSession) throws {
     let fileManager = FileManager.default
     try validateSession(session, fileManager: fileManager)
-    guard identifier == session.identifier else {
+    guard record.identifier == session.identifier else {
       throw DuckDuckGoManagedStateStoreError.markerIdentifierMismatch
     }
-    if try entryExists(at: session.journalURL, fileManager: fileManager),
-      !isRegularFileAndNotSymbolicLink(session.journalURL, fileManager: fileManager)
+    guard record.schemaVersion == DuckDuckGoSessionRecord.currentSchemaVersion,
+      record.processIdentifier.map({ $0 > 0 }) ?? true
+    else {
+      throw DuckDuckGoManagedStateStoreError.invalidSession
+    }
+    if try entryExists(at: session.sessionURL, fileManager: fileManager),
+      !isRegularFileAndNotSymbolicLink(session.sessionURL, fileManager: fileManager)
     {
       throw DuckDuckGoManagedStateStoreError.invalidSession
     }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
-    try encoder.encode(journal).write(to: session.journalURL, options: [.atomic])
-    try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: session.journalURL.path)
+    try encoder.encode(record).write(to: session.sessionURL, options: [.atomic])
+    try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: session.sessionURL.path)
   }
 
-  private func readJournal(for session: DuckDuckGoManagedSession) throws -> SessionJournal? {
-    let fileManager = FileManager.default
-    guard try entryExists(at: session.journalURL, fileManager: fileManager) else { return nil }
-    guard isRegularFileAndNotSymbolicLink(session.journalURL, fileManager: fileManager),
-      let data = try? Data(contentsOf: session.journalURL),
-      let journal = try? JSONDecoder().decode(SessionJournal.self, from: data),
-      journal.identifier == session.identifier, journal.isValid
-    else { throw DuckDuckGoManagedStateStoreError.invalidSession }
-    return journal
-  }
-
-  public func records() throws -> [DuckDuckGoManagedSessionRecord] {
+  public func sessions() throws -> [DuckDuckGoLoadedSession] {
     let fileManager = FileManager.default
     guard try entryExists(at: rootDirectory, fileManager: fileManager) else {
       return []
@@ -278,9 +176,9 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
 
     let children = try fileManager.contentsOfDirectory(
       at: rootDirectory,
-      includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
+      includingPropertiesForKeys: nil
     )
-    var result: [DuckDuckGoManagedSessionRecord] = []
+    var result: [DuckDuckGoLoadedSession] = []
     for child in children where !child.lastPathComponent.hasPrefix(".") {
       guard
         let identifier = UUID(uuidString: child.lastPathComponent),
@@ -289,231 +187,107 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
       else { continue }
 
       let session = derivedSession(identifier: identifier)
-      // v1.3/v1.4 wrote Process.json and Quarantine.json. v1.5 introduced Session.json,
-      // which supersedes both published formats even when it is unreadable.
-      if try entryExists(at: session.journalURL, fileManager: fileManager) {
-        if let journal = try? readJournal(for: session), case .managed(let marker) = journal {
-          result.append(DuckDuckGoManagedSessionRecord(session: session, marker: marker))
-        }
-        continue
-      }
-      guard isRegularFileAndNotSymbolicLink(session.markerURL, fileManager: fileManager),
-        let data = try? Data(contentsOf: session.markerURL),
-        let marker = try? JSONDecoder().decode(
-          DuckDuckGoManagedProcessMarker.self,
-          from: data
-        ),
-        marker.schemaVersion == 1,
-        marker.identifier == identifier
-      else { continue }
-      result.append(DuckDuckGoManagedSessionRecord(session: session, marker: marker))
+      result.append(loadSession(session, fileManager: fileManager))
     }
     return result.sorted {
       $0.session.identifier.uuidString < $1.session.identifier.uuidString
     }
-  }
-
-  public func saveQuarantine(
-    _ marker: DuckDuckGoLaunchQuarantineMarker,
-    for session: DuckDuckGoManagedSession
-  ) throws {
-    try writeJournal(.pending(marker), identifier: marker.identifier, for: session)
-  }
-
-  public func quarantineEntries() throws -> [DuckDuckGoLaunchQuarantineEntry] {
-    let fileManager = FileManager.default
-    guard try entryExists(at: rootDirectory, fileManager: fileManager) else {
-      return []
-    }
-    guard isDirectoryAndNotSymbolicLink(rootDirectory, fileManager: fileManager) else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-
-    let children = try fileManager.contentsOfDirectory(
-      at: rootDirectory,
-      includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
-    )
-    var result: [DuckDuckGoLaunchQuarantineEntry] = []
-    for child in children where !child.lastPathComponent.hasPrefix(".") {
-      guard
-        let identifier = UUID(uuidString: child.lastPathComponent),
-        child.lastPathComponent == identifier.uuidString
-      else { continue }
-
-      let session = derivedSession(identifier: identifier)
-      guard isDirectoryAndNotSymbolicLink(child, fileManager: fileManager) else {
-        result.append(.invalid(session: session))
-        continue
-      }
-      if try entryExists(at: session.journalURL, fileManager: fileManager) {
-        do {
-          if let journal = try readJournal(for: session), case .pending(let marker) = journal {
-            result.append(
-              .valid(DuckDuckGoLaunchQuarantineRecord(session: session, marker: marker)))
-          }
-        } catch {
-          result.append(.invalid(session: session))
-        }
-        continue
-      }
-      guard try entryExists(at: session.quarantineURL, fileManager: fileManager) else {
-        // Unknown legacy state cannot establish that an ambient process is ordinary.
-        if !isRegularFileAndNotSymbolicLink(session.markerURL, fileManager: fileManager)
-          || (try? Data(contentsOf: session.markerURL)).flatMap({
-            try? JSONDecoder().decode(DuckDuckGoManagedProcessMarker.self, from: $0)
-          }).map({
-            $0.schemaVersion == 1 && $0.identifier == identifier && $0.processIdentifier > 0
-          }) != true
-        {
-          result.append(.invalid(session: session))
-        }
-        continue
-      }
-      guard isRegularFileAndNotSymbolicLink(session.quarantineURL, fileManager: fileManager),
-        let data = try? Data(contentsOf: session.quarantineURL),
-        let marker = try? JSONDecoder().decode(
-          DuckDuckGoLaunchQuarantineMarker.self,
-          from: data
-        ),
-        marker.schemaVersion == 1,
-        marker.identifier == identifier
-      else {
-        result.append(.invalid(session: session))
-        continue
-      }
-      result.append(
-        .valid(DuckDuckGoLaunchQuarantineRecord(session: session, marker: marker))
-      )
-    }
-    return result.sorted {
-      $0.session.identifier.uuidString < $1.session.identifier.uuidString
-    }
-  }
-
-  public func removeQuarantine(for session: DuckDuckGoManagedSession) throws {
-    guard session == derivedSession(identifier: session.identifier) else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-    if let journal = try readJournal(for: session) {
-      guard case .managed = journal else { throw DuckDuckGoManagedStateStoreError.invalidSession }
-      return
-    }
-    let rootFileDescriptor = try openRootDirectory()
-    defer { Darwin.close(rootFileDescriptor) }
-    let sessionName = session.identifier.uuidString
-    guard
-      let expectedSessionStatus = try relativeStatusIfPresent(
-        parent: rootFileDescriptor,
-        name: sessionName
-      ), (expectedSessionStatus.st_mode & S_IFMT) == S_IFDIR
-    else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-    try removalWillOpenSession?()
-    let sessionFileDescriptor = try openDirectory(
-      parent: rootFileDescriptor,
-      name: sessionName
-    )
-    defer { Darwin.close(sessionFileDescriptor) }
-    let openedSessionStatus = try fileStatus(descriptor: sessionFileDescriptor)
-    guard
-      sameFileIdentity(expectedSessionStatus, openedSessionStatus),
-      (openedSessionStatus.st_mode & S_IFMT) == S_IFDIR
-    else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-    guard
-      let type = try relativeNodeTypeIfPresent(
-        parent: sessionFileDescriptor,
-        name: "Quarantine.json"
-      )
-    else { return }
-    guard type == .regular else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-    try unlinkRelative(parent: sessionFileDescriptor, name: "Quarantine.json")
   }
 
   public func removeSession(identifier: UUID) throws {
-    let rootFileDescriptor = try openRootDirectory()
-    defer { Darwin.close(rootFileDescriptor) }
-    try removalDidOpenRoot?()
-    let sessionName = identifier.uuidString
-    guard
-      let expectedStatus = try relativeStatusIfPresent(
-        parent: rootFileDescriptor,
-        name: sessionName
-      )
-    else { return }
-    guard (expectedStatus.st_mode & S_IFMT) == S_IFDIR else {
+    let fileManager = FileManager.default
+    guard try entryExists(at: rootDirectory, fileManager: fileManager) else { return }
+    guard isDirectoryAndNotSymbolicLink(rootDirectory, fileManager: fileManager) else {
       throw DuckDuckGoManagedStateStoreError.invalidSession
     }
-    try removalWillOpenSession?()
-    var sessionFileDescriptor = try openDirectory(
-      parent: rootFileDescriptor,
-      name: sessionName
-    )
-    defer {
-      if sessionFileDescriptor >= 0 { Darwin.close(sessionFileDescriptor) }
-    }
-    let openedStatus = try fileStatus(descriptor: sessionFileDescriptor)
-    guard
-      sameFileIdentity(expectedStatus, openedStatus),
-      (openedStatus.st_mode & S_IFMT) == S_IFDIR
-    else {
+    let sessionDirectory = rootDirectory.appending(path: identifier.uuidString)
+    guard try entryExists(at: sessionDirectory, fileManager: fileManager) else { return }
+    guard isDirectoryAndNotSymbolicLink(sessionDirectory, fileManager: fileManager) else {
       throw DuckDuckGoManagedStateStoreError.invalidSession
     }
-    let tombstoneName = ".deleting-\(identifier.uuidString)-\(UUID().uuidString)"
-    let renameResult = sessionName.withCString { source in
-      tombstoneName.withCString { destination in
-        renameatx_np(
-          rootFileDescriptor,
-          source,
-          rootFileDescriptor,
-          destination,
-          UInt32(RENAME_EXCL)
-        )
-      }
-    }
-    guard renameResult == 0 else { throw currentPOSIXError() }
-    do {
-      guard
-        let renamedStatus = try relativeStatusIfPresent(
-          parent: rootFileDescriptor,
-          name: tombstoneName
-        ), sameFileIdentity(expectedStatus, renamedStatus),
-        (renamedStatus.st_mode & S_IFMT) == S_IFDIR
+    try fileManager.removeItem(at: sessionDirectory)
+  }
+
+  private func loadSession(
+    _ session: DuckDuckGoManagedSession,
+    fileManager: FileManager
+  ) -> DuckDuckGoLoadedSession {
+    if (try? entryExists(at: session.sessionURL, fileManager: fileManager)) == true {
+      guard isRegularFileAndNotSymbolicLink(session.sessionURL, fileManager: fileManager),
+        let data = try? Data(contentsOf: session.sessionURL),
+        let record = decodeSessionFile(data: data, expectedIdentifier: session.identifier)
       else {
-        throw DuckDuckGoManagedStateStoreError.invalidSession
+        return .invalid(session: session)
       }
-      try removeDirectoryContents(
-        sessionFileDescriptor,
-        preservingAuthorityFiles: true
-      )
-      guard
-        let emptiedStatus = try relativeStatusIfPresent(
-          parent: rootFileDescriptor,
-          name: tombstoneName
-        ), sameFileIdentity(expectedStatus, emptiedStatus),
-        (emptiedStatus.st_mode & S_IFMT) == S_IFDIR
-      else {
-        throw DuckDuckGoManagedStateStoreError.invalidSession
-      }
-      Darwin.close(sessionFileDescriptor)
-      sessionFileDescriptor = -1
-      let result = tombstoneName.withCString {
-        unlinkat(rootFileDescriptor, $0, AT_REMOVEDIR)
-      }
-      guard result == 0 else { throw currentPOSIXError() }
-    } catch {
-      try? restoreTombstone(
-        parent: rootFileDescriptor,
-        tombstoneName: tombstoneName,
-        sessionName: sessionName,
-        expectedStatus: expectedStatus
-      )
-      throw error
+      return .valid(DuckDuckGoManagedSessionRecord(session: session, record: record))
     }
+
+    // Legacy upgrade support for published v1.3/v1.4 Process.json and Quarantine.json.
+    return loadLegacyFiles(for: session, fileManager: fileManager)
+  }
+
+  private func decodeSessionFile(
+    data: Data,
+    expectedIdentifier: UUID
+  ) -> DuckDuckGoSessionRecord? {
+    let decoder = JSONDecoder()
+    if let record = try? decoder.decode(DuckDuckGoSessionRecord.self, from: data),
+      record.schemaVersion == DuckDuckGoSessionRecord.currentSchemaVersion,
+      record.identifier == expectedIdentifier,
+      record.processIdentifier.map({ $0 > 0 }) ?? true
+    {
+      return record
+    }
+    if let legacy = try? decoder.decode(LegacySessionJournalV1.self, from: data),
+      legacy.identifier == expectedIdentifier
+    {
+      return legacy.asSessionRecord()
+    }
+    return nil
+  }
+
+  private func loadLegacyFiles(
+    for session: DuckDuckGoManagedSession,
+    fileManager: FileManager
+  ) -> DuckDuckGoLoadedSession {
+    let hasProcess = (try? entryExists(at: session.legacyMarkerURL, fileManager: fileManager)) == true
+    let hasQuarantine = (try? entryExists(at: session.legacyQuarantineURL, fileManager: fileManager)) == true
+    guard hasProcess || hasQuarantine else {
+      return .invalid(session: session)
+    }
+
+    var quarantineRecord: DuckDuckGoSessionRecord?
+    if hasQuarantine {
+      guard isRegularFileAndNotSymbolicLink(session.legacyQuarantineURL, fileManager: fileManager),
+        let data = try? Data(contentsOf: session.legacyQuarantineURL),
+        let marker = try? JSONDecoder().decode(LegacyQuarantineMarker.self, from: data),
+        marker.schemaVersion == 1,
+        marker.identifier == session.identifier,
+        marker.processIdentifier.map({ $0 > 0 }) ?? true
+      else {
+        return .invalid(session: session)
+      }
+      quarantineRecord = marker.asSessionRecord()
+    }
+
+    var processRecord: DuckDuckGoSessionRecord?
+    if hasProcess {
+      guard isRegularFileAndNotSymbolicLink(session.legacyMarkerURL, fileManager: fileManager),
+        let data = try? Data(contentsOf: session.legacyMarkerURL),
+        let marker = try? JSONDecoder().decode(LegacyProcessMarker.self, from: data),
+        marker.schemaVersion == 1,
+        marker.identifier == session.identifier,
+        marker.processIdentifier > 0
+      else {
+        return .invalid(session: session)
+      }
+      processRecord = marker.asSessionRecord()
+    }
+
+    guard let resolved = processRecord ?? quarantineRecord else {
+      return .invalid(session: session)
+    }
+    return .valid(DuckDuckGoManagedSessionRecord(session: session, record: resolved))
   }
 
   private func derivedSession(identifier: UUID) -> DuckDuckGoManagedSession {
@@ -521,9 +295,7 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
     return DuckDuckGoManagedSession(
       identifier: identifier,
       sessionDirectory: sessionDirectory,
-      homeDirectory: sessionDirectory.appending(path: "Home"),
-      markerURL: sessionDirectory.appending(path: "Process.json"),
-      quarantineURL: sessionDirectory.appending(path: "Quarantine.json")
+      homeDirectory: sessionDirectory.appending(path: "Home")
     )
   }
 
@@ -577,14 +349,6 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
       withIntermediateDirectories: false,
       attributes: [.posixPermissions: 0o700]
     )
-    try securePermissions(of: url, fileManager: fileManager)
-  }
-
-  private func securePermissions(of url: URL, fileManager: FileManager) throws {
-    try fileManager.setAttributes(
-      [.posixPermissions: 0o700],
-      ofItemAtPath: url.path
-    )
   }
 
   private func writePropertyList(
@@ -628,18 +392,12 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
     }
   }
 
-  private func validateRoot(fileManager: FileManager) throws {
-    guard isDirectoryAndNotSymbolicLink(rootDirectory, fileManager: fileManager) else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-  }
-
   private func validateSession(
     _ session: DuckDuckGoManagedSession,
     fileManager: FileManager
   ) throws {
-    try validateRoot(fileManager: fileManager)
-    guard session == derivedSession(identifier: session.identifier),
+    guard isDirectoryAndNotSymbolicLink(rootDirectory, fileManager: fileManager),
+      session == derivedSession(identifier: session.identifier),
       isDirectoryAndNotSymbolicLink(session.sessionDirectory, fileManager: fileManager)
     else {
       throw DuckDuckGoManagedStateStoreError.invalidSession
@@ -665,205 +423,65 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
     }
     return attributes[.type] as? FileAttributeType == .typeRegular
   }
+}
 
-  private enum RelativeNodeType {
-    case directory
-    case regular
-    case other
-  }
+private struct LegacyProcessMarker: Codable {
+  let schemaVersion: Int
+  let identifier: UUID
+  let processIdentifier: Int32
+  let launchDate: Date
+  let applicationPath: String
+  let executablePath: String
 
-  private func openRootDirectory() throws -> Int32 {
-    let descriptor = Darwin.open(
-      rootDirectory.path,
-      O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+  func asSessionRecord() -> DuckDuckGoSessionRecord? {
+    guard schemaVersion == 1, processIdentifier > 0 else { return nil }
+    return DuckDuckGoSessionRecord(
+      schemaVersion: 1,
+      identifier: identifier,
+      processIdentifier: processIdentifier,
+      launchDate: launchDate,
+      applicationPath: applicationPath,
+      executablePath: executablePath
     )
-    guard descriptor >= 0 else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-    return descriptor
   }
+}
 
-  private func openDirectory(parent: Int32, name: String) throws -> Int32 {
-    let descriptor = name.withCString {
-      openat(parent, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-    }
-    guard descriptor >= 0 else { throw currentPOSIXError() }
-    return descriptor
+private struct LegacyQuarantineMarker: Codable {
+  let schemaVersion: Int
+  let identifier: UUID
+  let processIdentifier: Int32?
+  let launchDate: Date?
+  let applicationPath: String
+  let executablePath: String
+
+  func asSessionRecord() -> DuckDuckGoSessionRecord? {
+    guard schemaVersion == 1, processIdentifier.map({ $0 > 0 }) ?? true else { return nil }
+    return DuckDuckGoSessionRecord(
+      schemaVersion: 1,
+      identifier: identifier,
+      processIdentifier: processIdentifier,
+      launchDate: launchDate,
+      applicationPath: applicationPath,
+      executablePath: executablePath
+    )
   }
+}
 
-  private func relativeNodeType(
-    parent: Int32,
-    name: String
-  ) throws -> RelativeNodeType {
-    guard let value = try relativeNodeTypeIfPresent(parent: parent, name: name) else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-    return value
-  }
+private enum LegacySessionJournalV1: Codable {
+  case pending(LegacyQuarantineMarker)
+  case managed(LegacyProcessMarker)
 
-  private func relativeNodeTypeIfPresent(
-    parent: Int32,
-    name: String
-  ) throws -> RelativeNodeType? {
-    guard let status = try relativeStatusIfPresent(parent: parent, name: name) else {
-      return nil
-    }
-    switch status.st_mode & S_IFMT {
-    case S_IFDIR:
-      return .directory
-    case S_IFREG:
-      return .regular
-    default:
-      return .other
+  var identifier: UUID {
+    switch self {
+    case .pending(let marker): marker.identifier
+    case .managed(let marker): marker.identifier
     }
   }
 
-  private func relativeStatusIfPresent(
-    parent: Int32,
-    name: String
-  ) throws -> stat? {
-    var status = stat()
-    let result = name.withCString {
-      fstatat(parent, $0, &status, AT_SYMLINK_NOFOLLOW)
+  func asSessionRecord() -> DuckDuckGoSessionRecord? {
+    switch self {
+    case .pending(let marker): marker.asSessionRecord()
+    case .managed(let marker): marker.asSessionRecord()
     }
-    if result != 0 {
-      if errno == ENOENT { return nil }
-      throw currentPOSIXError()
-    }
-    return status
-  }
-
-  private func unlinkRelative(parent: Int32, name: String) throws {
-    let result = name.withCString { unlinkat(parent, $0, 0) }
-    guard result == 0 else { throw currentPOSIXError() }
-  }
-
-  private func removeDirectoryContents(
-    _ directoryFileDescriptor: Int32,
-    preservingAuthorityFiles: Bool = false
-  ) throws {
-    let enumerationFileDescriptor = dup(directoryFileDescriptor)
-    guard enumerationFileDescriptor >= 0 else { throw currentPOSIXError() }
-    guard let directory = fdopendir(enumerationFileDescriptor) else {
-      Darwin.close(enumerationFileDescriptor)
-      throw currentPOSIXError()
-    }
-    defer { closedir(directory) }
-
-    while let entry = readdir(directory) {
-      let childName = withUnsafePointer(to: entry.pointee.d_name) { pointer in
-        pointer.withMemoryRebound(
-          to: CChar.self,
-          capacity: Int(MAXNAMLEN) + 1
-        ) { String(cString: $0) }
-      }
-      if childName == "." || childName == ".." { continue }
-      if preservingAuthorityFiles,
-        childName == "Session.json" || childName == "Process.json" || childName == "Quarantine.json"
-      {
-        continue
-      }
-      try removalWillDeleteEntry?(childName)
-      switch try relativeNodeType(parent: directoryFileDescriptor, name: childName) {
-      case .directory:
-        let expectedStatus = try requiredRelativeStatus(
-          parent: directoryFileDescriptor,
-          name: childName
-        )
-        let childFileDescriptor = try openDirectory(
-          parent: directoryFileDescriptor,
-          name: childName
-        )
-        let openedStatus: stat
-        do {
-          openedStatus = try fileStatus(descriptor: childFileDescriptor)
-          guard sameFileIdentity(expectedStatus, openedStatus) else {
-            throw DuckDuckGoManagedStateStoreError.invalidSession
-          }
-          try removeDirectoryContents(childFileDescriptor)
-        } catch {
-          Darwin.close(childFileDescriptor)
-          throw error
-        }
-        Darwin.close(childFileDescriptor)
-        guard
-          let currentStatus = try relativeStatusIfPresent(
-            parent: directoryFileDescriptor,
-            name: childName
-          ), sameFileIdentity(openedStatus, currentStatus),
-          (currentStatus.st_mode & S_IFMT) == S_IFDIR
-        else {
-          throw DuckDuckGoManagedStateStoreError.invalidSession
-        }
-        let result = childName.withCString {
-          unlinkat(directoryFileDescriptor, $0, AT_REMOVEDIR)
-        }
-        guard result == 0 else { throw currentPOSIXError() }
-      case .regular, .other:
-        try unlinkRelative(parent: directoryFileDescriptor, name: childName)
-      }
-    }
-
-    if preservingAuthorityFiles {
-      for childName in ["Quarantine.json", "Process.json", "Session.json"]
-      where try relativeNodeTypeIfPresent(
-        parent: directoryFileDescriptor,
-        name: childName
-      ) != nil {
-        try removalWillDeleteEntry?(childName)
-        try unlinkRelative(parent: directoryFileDescriptor, name: childName)
-      }
-    }
-  }
-
-  private func restoreTombstone(
-    parent: Int32,
-    tombstoneName: String,
-    sessionName: String,
-    expectedStatus: stat
-  ) throws {
-    guard
-      let tombstoneStatus = try relativeStatusIfPresent(
-        parent: parent,
-        name: tombstoneName
-      ), sameFileIdentity(expectedStatus, tombstoneStatus),
-      (tombstoneStatus.st_mode & S_IFMT) == S_IFDIR,
-      try relativeStatusIfPresent(parent: parent, name: sessionName) == nil
-    else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-    let result = tombstoneName.withCString { source in
-      sessionName.withCString { destination in
-        renameatx_np(
-          parent,
-          source,
-          parent,
-          destination,
-          UInt32(RENAME_EXCL)
-        )
-      }
-    }
-    guard result == 0 else { throw currentPOSIXError() }
-  }
-
-  private func fileStatus(descriptor: Int32) throws -> stat {
-    var status = stat()
-    guard fstat(descriptor, &status) == 0 else { throw currentPOSIXError() }
-    return status
-  }
-
-  private func requiredRelativeStatus(parent: Int32, name: String) throws -> stat {
-    guard let status = try relativeStatusIfPresent(parent: parent, name: name) else {
-      throw DuckDuckGoManagedStateStoreError.invalidSession
-    }
-    return status
-  }
-
-  private func sameFileIdentity(_ lhs: stat, _ rhs: stat) -> Bool {
-    lhs.st_dev == rhs.st_dev && lhs.st_ino == rhs.st_ino
-  }
-
-  private func currentPOSIXError() -> NSError {
-    NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
   }
 }
