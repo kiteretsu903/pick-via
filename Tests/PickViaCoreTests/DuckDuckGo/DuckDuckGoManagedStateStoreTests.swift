@@ -735,8 +735,7 @@ struct DuckDuckGoManagedStateStoreTests {
   }
 
   private func temporaryRoot() -> URL {
-    FileManager.default.temporaryDirectory
-      .appending(path: "PickViaManagedStateTests-\(UUID())", directoryHint: .isDirectory)
+    makeTemporaryDirectoryURL(prefix: "PickViaManagedStateTests")
   }
 
   private func marker(identifier: UUID) -> DuckDuckGoManagedProcessMarker {
@@ -822,4 +821,13 @@ struct DuckDuckGoManagedStateStoreTests {
 
 private enum TestError: Error {
   case injectedRemovalFailure
+}
+
+extension DuckDuckGoManagedStateStoring {
+  func quarantineRecords() throws -> [DuckDuckGoLaunchQuarantineRecord] {
+    try quarantineEntries().compactMap { entry in
+      guard case .valid(let record) = entry else { return nil }
+      return record
+    }
+  }
 }
