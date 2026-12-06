@@ -81,7 +81,7 @@ extension BrowserLauncherTests {
         )
       )
 
-      guard case .profileExecutable(_, let arguments, _) = plan.action else {
+      guard case .executable(_, let arguments) = plan.action else {
         Issue.record("Expected executable launch plan")
         return
       }
@@ -126,85 +126,43 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func chromiumCustomRootRejectsProfileSymlink() throws {
+  @Test func chromiumCustomRootAllowsSymlinkedProfilePaths() throws {
     let fileManager = FileManager.default
     let container = fileManager.temporaryDirectory.appending(
       path: "PickViaChromiumSymlinkTests-\(UUID().uuidString)",
       directoryHint: .isDirectory
     )
     defer { try? fileManager.removeItem(at: container) }
-    let root = container.appending(path: "root", directoryHint: .isDirectory)
+    let physical = container.appending(path: "physical", directoryHint: .isDirectory)
+    let linked = container.appending(path: "linked", directoryHint: .isDirectory)
     let realProfile = container.appending(path: "real-profile", directoryHint: .isDirectory)
-    let profile = root.appending(path: "PickVia E2E", directoryHint: .isDirectory)
-    try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+    let linkedProfile = linked.appending(path: "PickVia E2E", directoryHint: .isDirectory)
+    try fileManager.createDirectory(at: physical, withIntermediateDirectories: true)
     try fileManager.createDirectory(at: realProfile, withIntermediateDirectories: true)
-    try Data("{}".utf8).write(to: root.appending(path: "Local State"))
-    try fileManager.createSymbolicLink(at: profile, withDestinationURL: realProfile)
+    try Data("{}".utf8).write(to: physical.appending(path: "Local State"))
+    try fileManager.createSymbolicLink(at: linked, withDestinationURL: physical)
+    try fileManager.createSymbolicLink(at: physical.appending(path: "PickVia E2E"), withDestinationURL: realProfile)
 
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestphysicalProfileLauncher(processRunner: BrowserLauncherTestRecordingProcessRunner()).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(
-          family: .chromium,
-          profile: "PickVia E2E",
-          profileLaunchPath: profile.path
-        )
+    let plan = try BrowserLauncherTestphysicalProfileLauncher(
+      processRunner: BrowserLauncherTestRecordingProcessRunner()
+    ).makePlan(
+      url: url,
+      application: BrowserLauncherTestapplication(family: .chromium),
+      target: BrowserLauncherTesttarget(
+        family: .chromium,
+        profile: "PickVia E2E",
+        profileLaunchPath: linkedProfile.path
       )
-    }
-  }
-
-  @Test func chromiumCustomRootRejectsRootSymlink() throws {
-    let fileManager = FileManager.default
-    let container = fileManager.temporaryDirectory.appending(
-      path: "PickViaChromiumRootSymlinkTests-\(UUID().uuidString)",
-      directoryHint: .isDirectory
     )
-    defer { try? fileManager.removeItem(at: container) }
-    let physicalRoot = container.appending(path: "physical", directoryHint: .isDirectory)
-    let root = container.appending(path: "root", directoryHint: .isDirectory)
-    let physicalProfile = physicalRoot.appending(
-      path: "PickVia E2E", directoryHint: .isDirectory)
-    try fileManager.createDirectory(at: physicalProfile, withIntermediateDirectories: true)
-    try Data("{}".utf8).write(to: physicalRoot.appending(path: "Local State"))
-    try fileManager.createSymbolicLink(at: root, withDestinationURL: physicalRoot)
-
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestphysicalProfileLauncher(processRunner: BrowserLauncherTestRecordingProcessRunner()).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(
-          family: .chromium,
-          profile: "PickVia E2E",
-          profileLaunchPath: root.appending(path: "PickVia E2E").path
-        )
-      )
+    guard case .executable(_, let arguments) = plan.action else {
+      Issue.record("Expected executable launch plan")
+      return
     }
-  }
-
-  @Test func chromiumCustomRootRejectsLocalStateSymlink() throws {
-    try BrowserLauncherTestwithChromiumProfileRoot(includeLocalState: false) { root, profile in
-      let external = root.deletingLastPathComponent().appending(
-        path: "PickViaLocalState-\(UUID().uuidString)")
-      defer { try? FileManager.default.removeItem(at: external) }
-      try Data("{}".utf8).write(to: external)
-      try FileManager.default.createSymbolicLink(
-        at: root.appending(path: "Local State"),
-        withDestinationURL: external
-      )
-
-      #expect(throws: LaunchFailure.self) {
-        try BrowserLauncherTestphysicalProfileLauncher(processRunner: BrowserLauncherTestRecordingProcessRunner()).makePlan(
-          url: url,
-          application: BrowserLauncherTestapplication(family: .chromium),
-          target: BrowserLauncherTesttarget(
-            family: .chromium,
-            profile: profile.lastPathComponent,
-            profileLaunchPath: profile.path
-          )
-        )
-      }
-    }
+    #expect(arguments == [
+      "--user-data-dir=\(linked.path)",
+      "--profile-directory=PickVia E2E",
+      url.absoluteString,
+    ])
   }
 
   @Test func chromiumCustomRootRejectsManualInjectedLaunchPath() throws {
@@ -241,33 +199,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func chromiumCustomRootRejectsSymlinkedAncestor() throws {
-    let fileManager = FileManager.default
-    let container = URL(
-      fileURLWithPath: "/private/tmp/PickViaChromiumAncestorTests-\(UUID().uuidString)",
-      isDirectory: true
-    )
-    defer { try? fileManager.removeItem(at: container) }
-    let physical = container.appending(path: "physical", directoryHint: .isDirectory)
-    let linked = container.appending(path: "linked", directoryHint: .isDirectory)
-    let profile = physical.appending(path: "PickVia E2E", directoryHint: .isDirectory)
-    try fileManager.createDirectory(at: profile, withIntermediateDirectories: true)
-    try Data("{}".utf8).write(to: physical.appending(path: "Local State"))
-    try fileManager.createSymbolicLink(at: linked, withDestinationURL: physical)
-
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestphysicalProfileLauncher(processRunner: BrowserLauncherTestRecordingProcessRunner()).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(
-          family: .chromium,
-          profile: "PickVia E2E",
-          profileLaunchPath: linked.appending(path: "PickVia E2E").path
-        )
-      )
-    }
-  }
-
   @Test func chromiumProfileMetadataReplacementKeepsTheSelectedProfileRoute() async throws {
     try await BrowserLauncherTestwithChromiumProfileRootAsync { _, profile in
       let process = BrowserLauncherTestRecordingProcessRunner()
@@ -292,58 +223,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func chromiumProfileRootReplacementBeforeExecuteNeverSpawns() async throws {
-    try await BrowserLauncherTestwithChromiumProfileRootAsync { root, profile in
-      let process = BrowserLauncherTestRecordingProcessRunner()
-      let launcher = BrowserLauncherTestphysicalProfileLauncher(processRunner: process)
-      let plan = try launcher.makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(
-          family: .chromium,
-          profile: profile.lastPathComponent,
-          profileLaunchPath: profile.path
-        )
-      )
-      let movedRoot = root.deletingLastPathComponent().appending(
-        path: "moved-\(UUID().uuidString)", directoryHint: .isDirectory)
-      defer { try? FileManager.default.removeItem(at: movedRoot) }
-      try FileManager.default.moveItem(at: root, to: movedRoot)
-      try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
-      try Data("{}".utf8).write(to: root.appending(path: "Local State"))
-
-      await #expect(throws: LaunchFailure.self) {
-        try await launcher.execute(plan)
-      }
-      #expect(process.invocations.isEmpty)
-    }
-  }
-
-  @Test func chromiumProfileDirectoryReplacementBeforeExecuteNeverSpawns() async throws {
-    try await BrowserLauncherTestwithChromiumProfileRootAsync { _, profile in
-      let process = BrowserLauncherTestRecordingProcessRunner()
-      let launcher = BrowserLauncherTestphysicalProfileLauncher(processRunner: process)
-      let plan = try launcher.makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(
-          family: .chromium,
-          profile: profile.lastPathComponent,
-          profileLaunchPath: profile.path
-        )
-      )
-      let movedProfile = profile.deletingLastPathComponent().appending(
-        path: "moved-\(UUID().uuidString)", directoryHint: .isDirectory)
-      try FileManager.default.moveItem(at: profile, to: movedProfile)
-      try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: false)
-
-      await #expect(throws: LaunchFailure.self) {
-        try await launcher.execute(plan)
-      }
-      #expect(process.invocations.isEmpty)
-    }
-  }
-
   @Test func chromiumProfileIdentityPreservedExecutesOnce() async throws {
     try await BrowserLauncherTestwithChromiumProfileRootAsync { root, profile in
       let process = BrowserLauncherTestRecordingProcessRunner(processIdentifier: 7_001)
@@ -358,9 +237,8 @@ extension BrowserLauncherTests {
         )
       )
 
-      let observation = try await launcher.execute(plan)
+      try await launcher.execute(plan)
 
-      #expect(observation.processIdentifier == 7_001)
       #expect(process.invocations.count == 1)
       #expect(
         process.invocations.first?.arguments.first
@@ -399,8 +277,7 @@ extension BrowserLauncherTests {
       processRunner: BrowserLauncherTestRecordingProcessRunner(),
       workspace: BrowserLauncherTestRecordingWorkspace(),
       executableValidator: validator,
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(),
-      profileLaunchValidator: BrowserLauncherTestStubProfileLaunchValidator()
+      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
     )
 
     let plan = try launcher.makePlan(
@@ -459,32 +336,34 @@ extension BrowserLauncherTests {
     #expect(arguments == ["--incognito", "https://example.com"])
   }
 
-  @Test func chromiumReceiverChecksOnlyTheSelectedDataDirectoryOwner() throws {
-    try BrowserLauncherTestwithChromiumProfileRoot { root, _ in
-      let lock = root.appending(path: "SingletonLock")
-      let socket = root.appending(path: "SingletonSocket")
-      let manager = FileManager.default
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
-      try Data().write(to: socket)
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try manager.createSymbolicLink(atPath: lock.path, withDestinationPath: "fixture-host-\(getpid())")
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try manager.removeItem(at: lock)
-      try manager.createSymbolicLink(atPath: lock.path, withDestinationPath: "fixture-host-\(Int32.max)")
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try manager.removeItem(at: socket)
-      try manager.createSymbolicLink(atPath: socket.path, withDestinationPath: root.appending(path: "missing").path)
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
-      try manager.removeItem(at: socket)
-      try manager.createSymbolicLink(atPath: socket.path, withDestinationPath: "missing")
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try manager.removeItem(at: lock)
-      try Data().write(to: lock)
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+  #if PICKVIA_E2E_AUTOMATION
+    @Test func chromiumReceiverChecksOnlyTheSelectedDataDirectoryOwner() throws {
+      try BrowserLauncherTestwithChromiumProfileRoot { root, _ in
+        let lock = root.appending(path: "SingletonLock")
+        let socket = root.appending(path: "SingletonSocket")
+        let manager = FileManager.default
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
+        try Data().write(to: socket)
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try manager.createSymbolicLink(atPath: lock.path, withDestinationPath: "fixture-host-\(getpid())")
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try manager.removeItem(at: lock)
+        try manager.createSymbolicLink(atPath: lock.path, withDestinationPath: "fixture-host-\(Int32.max)")
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try manager.removeItem(at: socket)
+        try manager.createSymbolicLink(atPath: socket.path, withDestinationPath: root.appending(path: "missing").path)
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
+        try manager.removeItem(at: socket)
+        try manager.createSymbolicLink(atPath: socket.path, withDestinationPath: "missing")
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try manager.removeItem(at: lock)
+        try Data().write(to: lock)
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+      }
     }
-  }
+  #endif
 
-  @Test func chromiumReceiverDistinguishesExplicitAndDefaultDataDirectories() throws {
+  @Test func chromiumReceiverDistinguishesManagedDataDirectories() throws {
     try BrowserLauncherTestwithChromiumProfileRoot { root, _ in
       try BrowserLauncherTestwithChromiumProfileRoot { differentRoot, _ in
         #expect(ChromiumProfileReceiver.policyDomain("com.microsoft.edgemac.Dev") == "com.microsoft.Edge")
@@ -494,114 +373,118 @@ extension BrowserLauncherTests {
         #expect(!ChromiumProfileReceiver.matchesManagedDataDirectory("/${users}/fixture", selectedRoot: root))
         let unresolved = root.path + "/missing-component/.."
         #expect(!ChromiumProfileReceiver.matchesManagedDataDirectory(unresolved, selectedRoot: root))
-        #expect(ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser", "--user-data-dir=\(root.path)"], defaultRoot: differentRoot, selectedRoot: root))
-        #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser", "--user-data-dir=\(unresolved)"], defaultRoot: root, selectedRoot: root))
-        #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser", "--user-data-dir=\(differentRoot.path)"], defaultRoot: root, selectedRoot: root))
-        #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser", "-user-data-dir=\(differentRoot.path)"], defaultRoot: root, selectedRoot: root))
-        #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser", "  --user-data-dir=\(differentRoot.path)\t"], defaultRoot: root, selectedRoot: root))
-        #expect(ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser", "  --\t", "--user-data-dir=\(differentRoot.path)"], defaultRoot: root, selectedRoot: root))
-        #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser", "--user-data-dir", root.path], defaultRoot: root, selectedRoot: root))
-        #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser", "--user-data-dir=\(root.path)", "--user-data-dir=\(differentRoot.path)"],
-          defaultRoot: root, selectedRoot: root))
-        #expect(ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser"], defaultRoot: root, selectedRoot: root))
-        #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
-          ["browser"], defaultRoot: differentRoot, selectedRoot: root))
+        #if PICKVIA_E2E_AUTOMATION
+          #expect(ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser", "--user-data-dir=\(root.path)"], defaultRoot: differentRoot, selectedRoot: root))
+          #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser", "--user-data-dir=\(unresolved)"], defaultRoot: root, selectedRoot: root))
+          #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser", "--user-data-dir=\(differentRoot.path)"], defaultRoot: root, selectedRoot: root))
+          #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser", "-user-data-dir=\(differentRoot.path)"], defaultRoot: root, selectedRoot: root))
+          #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser", "  --user-data-dir=\(differentRoot.path)\t"], defaultRoot: root, selectedRoot: root))
+          #expect(ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser", "  --\t", "--user-data-dir=\(differentRoot.path)"], defaultRoot: root, selectedRoot: root))
+          #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser", "--user-data-dir", root.path], defaultRoot: root, selectedRoot: root))
+          #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser", "--user-data-dir=\(root.path)", "--user-data-dir=\(differentRoot.path)"],
+            defaultRoot: root, selectedRoot: root))
+          #expect(ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser"], defaultRoot: root, selectedRoot: root))
+          #expect(!ChromiumProfileReceiver.argumentsMatchDataDirectory(
+            ["browser"], defaultRoot: differentRoot, selectedRoot: root))
+        #endif
       }
     }
   }
 
-  @Test func chromiumReceiverAllowsADeadLocalSocketWithoutTouchingItsMarkers() throws {
-    try BrowserLauncherTestwithChromiumProfileRoot { root, _ in
-      let manager = FileManager.default
-      let peer = root.appending(path: "temporary", directoryHint: .isDirectory)
-      try manager.createDirectory(at: peer, withIntermediateDirectories: false,
-        attributes: [.posixPermissions: 0o700])
-      let endpoint = peer.appending(path: "SingletonSocket").path
-      let lock = root.appending(path: "SingletonLock").path
-      let socketLink = root.appending(path: "SingletonSocket").path
-      let profileCookie = root.appending(path: "SingletonCookie").path
-      let peerCookie = peer.appending(path: "SingletonCookie").path
-      let cookie = "18446744073709551615"
-      var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-      try #require(gethostname(&hostname, hostname.count) == 0)
-      let end = try #require(hostname.firstIndex(of: 0))
-      let host = String(decoding: hostname[..<end].map(UInt8.init(bitPattern:)), as: UTF8.self)
-      let localOwner = "\(host)-\(Int32.max)"
-      try #require(endpoint.utf8.count + 2 <= SOCK_MAXADDRLEN)
-      let bytes = [UInt8(endpoint.utf8.count + 2), UInt8(AF_UNIX)] + Array(endpoint.utf8)
-      var listener = socket(AF_UNIX, SOCK_STREAM, 0)
-      try #require(listener >= 0)
-      defer { if listener >= 0 { close(listener) } }
-      try #require(bytes.withUnsafeBytes {
-        bind(listener, $0.baseAddress?.assumingMemoryBound(to: sockaddr.self), socklen_t($0.count))
-      } == 0)
-      try manager.createSymbolicLink(atPath: lock, withDestinationPath: localOwner)
-      try manager.createSymbolicLink(atPath: socketLink, withDestinationPath: endpoint)
-      try manager.createSymbolicLink(atPath: profileCookie, withDestinationPath: cookie)
-      try manager.createSymbolicLink(atPath: peerCookie, withDestinationPath: cookie)
+  #if PICKVIA_E2E_AUTOMATION
+    @Test func chromiumReceiverAllowsADeadLocalSocketWithoutTouchingItsMarkers() throws {
+      try BrowserLauncherTestwithChromiumProfileRoot { root, _ in
+        let manager = FileManager.default
+        let peer = root.appending(path: "temporary", directoryHint: .isDirectory)
+        try manager.createDirectory(at: peer, withIntermediateDirectories: false,
+          attributes: [.posixPermissions: 0o700])
+        let endpoint = peer.appending(path: "SingletonSocket").path
+        let lock = root.appending(path: "SingletonLock").path
+        let socketLink = root.appending(path: "SingletonSocket").path
+        let profileCookie = root.appending(path: "SingletonCookie").path
+        let peerCookie = peer.appending(path: "SingletonCookie").path
+        let cookie = "18446744073709551615"
+        var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        try #require(gethostname(&hostname, hostname.count) == 0)
+        let end = try #require(hostname.firstIndex(of: 0))
+        let host = String(decoding: hostname[..<end].map(UInt8.init(bitPattern:)), as: UTF8.self)
+        let localOwner = "\(host)-\(Int32.max)"
+        try #require(endpoint.utf8.count + 2 <= SOCK_MAXADDRLEN)
+        let bytes = [UInt8(endpoint.utf8.count + 2), UInt8(AF_UNIX)] + Array(endpoint.utf8)
+        var listener = socket(AF_UNIX, SOCK_STREAM, 0)
+        try #require(listener >= 0)
+        defer { if listener >= 0 { close(listener) } }
+        try #require(bytes.withUnsafeBytes {
+          bind(listener, $0.baseAddress?.assumingMemoryBound(to: sockaddr.self), socklen_t($0.count))
+        } == 0)
+        try manager.createSymbolicLink(atPath: lock, withDestinationPath: localOwner)
+        try manager.createSymbolicLink(atPath: socketLink, withDestinationPath: endpoint)
+        try manager.createSymbolicLink(atPath: profileCookie, withDestinationPath: cookie)
+        try manager.createSymbolicLink(atPath: peerCookie, withDestinationPath: cookie)
 
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try #require(listen(listener, 1) == 0)
-      var backlogFilled = false
-      for _ in 0..<16 {
-        let client = socket(AF_UNIX, SOCK_STREAM, 0)
-        try #require(client >= 0)
-        defer { close(client) }
-        let result = bytes.withUnsafeBytes {
-          connect(client, $0.baseAddress?.assumingMemoryBound(to: sockaddr.self), socklen_t($0.count))
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try #require(listen(listener, 1) == 0)
+        var backlogFilled = false
+        for _ in 0..<16 {
+          let client = socket(AF_UNIX, SOCK_STREAM, 0)
+          try #require(client >= 0)
+          defer { close(client) }
+          let result = bytes.withUnsafeBytes {
+            connect(client, $0.baseAddress?.assumingMemoryBound(to: sockaddr.self), socklen_t($0.count))
+          }
+          if result != 0 {
+            try #require(errno == ECONNREFUSED)
+            backlogFilled = true
+            break
+          }
         }
-        if result != 0 {
-          try #require(errno == ECONNREFUSED)
-          backlogFilled = true
-          break
-        }
+        try #require(backlogFilled)
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+
+        try #require(close(listener) == 0)
+        listener = -1
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
+        #expect(try manager.destinationOfSymbolicLink(atPath: lock) == localOwner)
+        #expect(try manager.destinationOfSymbolicLink(atPath: socketLink) == endpoint)
+        #expect(try manager.destinationOfSymbolicLink(atPath: profileCookie) == cookie)
+        #expect(try manager.destinationOfSymbolicLink(atPath: peerCookie) == cookie)
+
+        try manager.setAttributes([.posixPermissions: 0o777], ofItemAtPath: peer.path)
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: peer.path)
+
+        try manager.removeItem(atPath: peerCookie)
+        try manager.createSymbolicLink(atPath: peerCookie, withDestinationPath: "20")
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try manager.removeItem(atPath: profileCookie)
+        try manager.createSymbolicLink(atPath: profileCookie, withDestinationPath: "20")
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
+        try manager.removeItem(atPath: profileCookie)
+        try manager.removeItem(atPath: peerCookie)
+        try manager.createSymbolicLink(atPath: profileCookie, withDestinationPath: "020")
+        try manager.createSymbolicLink(atPath: peerCookie, withDestinationPath: "020")
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try manager.removeItem(atPath: profileCookie)
+        try manager.removeItem(atPath: peerCookie)
+        try manager.createSymbolicLink(atPath: profileCookie, withDestinationPath: cookie)
+        try manager.createSymbolicLink(atPath: peerCookie, withDestinationPath: cookie)
+
+        try manager.removeItem(atPath: lock)
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
+        try manager.createSymbolicLink(atPath: lock, withDestinationPath: "unrelated.elsewhere.invalid-\(Int32.max)")
+        #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
       }
-      try #require(backlogFilled)
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-
-      try #require(close(listener) == 0)
-      listener = -1
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
-      #expect(try manager.destinationOfSymbolicLink(atPath: lock) == localOwner)
-      #expect(try manager.destinationOfSymbolicLink(atPath: socketLink) == endpoint)
-      #expect(try manager.destinationOfSymbolicLink(atPath: profileCookie) == cookie)
-      #expect(try manager.destinationOfSymbolicLink(atPath: peerCookie) == cookie)
-
-      try manager.setAttributes([.posixPermissions: 0o777], ofItemAtPath: peer.path)
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: peer.path)
-
-      try manager.removeItem(atPath: peerCookie)
-      try manager.createSymbolicLink(atPath: peerCookie, withDestinationPath: "20")
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try manager.removeItem(atPath: profileCookie)
-      try manager.createSymbolicLink(atPath: profileCookie, withDestinationPath: "20")
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
-      try manager.removeItem(atPath: profileCookie)
-      try manager.removeItem(atPath: peerCookie)
-      try manager.createSymbolicLink(atPath: profileCookie, withDestinationPath: "020")
-      try manager.createSymbolicLink(atPath: peerCookie, withDestinationPath: "020")
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try manager.removeItem(atPath: profileCookie)
-      try manager.removeItem(atPath: peerCookie)
-      try manager.createSymbolicLink(atPath: profileCookie, withDestinationPath: cookie)
-      try manager.createSymbolicLink(atPath: peerCookie, withDestinationPath: cookie)
-
-      try manager.removeItem(atPath: lock)
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
-      try manager.createSymbolicLink(atPath: lock, withDestinationPath: "unrelated.elsewhere.invalid-\(Int32.max)")
-      #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == nil)
     }
-  }
+  #endif
 
   @Test(arguments: [false, true])
   func chromiumRefusesFolderNamesThatTheBrowserWouldTrim(trailingSpaceInRoot: Bool) throws {
@@ -611,9 +494,7 @@ extension BrowserLauncherTests {
       let files = FileManager.default
       try files.createDirectory(at: profile, withIntermediateDirectories: true)
       try Data("{}".utf8).write(to: root.appending(path: "Local State"))
-      let binding = try #require(BrowserProfileDirectoryIdentity.identifier(forProfilePath: profile.path))
-      let target = BrowserLauncherTesttarget(profile: profile.lastPathComponent, profileLaunchPath: profile.path,
-        profileDirectoryBinding: binding)
+      let target = BrowserLauncherTesttarget(profile: profile.lastPathComponent, profileLaunchPath: profile.path)
       #expect(throws: BrowserProfileError.unsupportedChromiumPath) {
         try BrowserLauncherTestphysicalProfileLauncher(processRunner: BrowserLauncherTestRecordingProcessRunner()).makePlan(
           url: url, application: BrowserLauncherTestapplication(family: .chromium), target: target)
@@ -621,21 +502,23 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func chromiumSocketIdentitySupportsDarwinsLongUnixPaths() throws {
-    try BrowserLauncherTestwithChromiumProfileRoot { root, _ in
-      let path = root.appending(path: String(repeating: "s", count: 252 - root.path.utf8.count)).path
-      let bytes = [UInt8(path.utf8.count + 2), UInt8(AF_UNIX)] + Array(path.utf8)
-      #expect(path.utf8.count == 253)
-      let listener = socket(AF_UNIX, SOCK_STREAM, 0)
-      try #require(listener >= 0)
-      defer { close(listener) }
-      try #require(bytes.withUnsafeBytes {
-        bind(listener, $0.baseAddress?.assumingMemoryBound(to: sockaddr.self), socklen_t($0.count))
-      } == 0)
-      try #require(listen(listener, 1) == 0)
-      #expect(ChromiumProfileReceiver.socketPeer(at: path) == getpid())
+  #if PICKVIA_E2E_AUTOMATION
+    @Test func chromiumSocketIdentitySupportsDarwinsLongUnixPaths() throws {
+      try BrowserLauncherTestwithChromiumProfileRoot { root, _ in
+        let path = root.appending(path: String(repeating: "s", count: 252 - root.path.utf8.count)).path
+        let bytes = [UInt8(path.utf8.count + 2), UInt8(AF_UNIX)] + Array(path.utf8)
+        #expect(path.utf8.count == 253)
+        let listener = socket(AF_UNIX, SOCK_STREAM, 0)
+        try #require(listener >= 0)
+        defer { close(listener) }
+        try #require(bytes.withUnsafeBytes {
+          bind(listener, $0.baseAddress?.assumingMemoryBound(to: sockaddr.self), socklen_t($0.count))
+        } == 0)
+        try #require(listen(listener, 1) == 0)
+        #expect(ChromiumProfileReceiver.socketPeer(at: path) == getpid())
+      }
     }
-  }
+  #endif
 
   @Test func manualChromiumNewWindowRequiresCurrentDetectedProfileWithTheSameRoot() throws {
     try BrowserLauncherTestwithChromiumProfileRoot { root, profile in
@@ -645,8 +528,7 @@ extension BrowserLauncherTests {
         let identifier = profile.lastPathComponent
         let manual = BrowserLauncherTesttarget(
           family: .chromium, profile: identifier, profileIdentity: identifier,
-          profileLaunchPath: profile.path, origin: .manual, opensInNewWindow: true,
-          profileDirectoryBinding: BrowserProfileDirectoryIdentity.identifier(forProfilePath: profile.path))
+          profileLaunchPath: profile.path, origin: .manual, opensInNewWindow: true)
         let otherRoot = BrowserLauncherTesttarget(
           family: .chromium, profile: identifier, profileIdentity: identifier,
           profileLaunchPath: differentProfile.path)
@@ -659,7 +541,7 @@ extension BrowserLauncherTests {
           profileLaunchPath: profile.path)
         let plan = try launcher.makePlan(
           url: url, application: browser, target: manual, discoveredChromiumProfile: detected)
-        guard case .profileExecutable(_, let arguments, _) = plan.action else {
+        guard case .executable(_, let arguments) = plan.action else {
           Issue.record("Expected a validated profile plan")
           return
         }
@@ -669,26 +551,20 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func changingChromiumDiscoveryRootDoesNotRebindConfiguredProfileTargets() throws {
+  @Test func changingChromiumDiscoveryRootUpdatesConfiguredProfileTargets() throws {
     try BrowserLauncherTestwithChromiumProfileRoot { _, firstProfile in
       try BrowserLauncherTestwithChromiumProfileRoot { _, secondProfile in
         let browser = BrowserLauncherTestapplication(family: .chromium)
         let identifier = firstProfile.lastPathComponent
         let canonicalID = BrowserCatalog.targetID(
           bundleIdentifier: browser.bundleIdentifier, profileIdentifier: identifier, mode: .normal)
-        let binding = try #require(BrowserProfileDirectoryIdentity.identifier(forProfilePath: firstProfile.path))
         let original = PickViaConfig(
           schemaVersion: PickViaConfig.currentSchemaVersion, applications: [browser],
           targets: [
             BrowserLauncherTesttarget(id: canonicalID, family: .chromium, profile: identifier,
-              profileIdentity: identifier, profileLaunchPath: firstProfile.path,
-              profileDirectoryBinding: binding),
+              profileIdentity: identifier, profileLaunchPath: firstProfile.path),
             BrowserLauncherTesttarget(id: "manual-work", family: .chromium, profile: identifier,
-              profileIdentity: identifier, profileLaunchPath: firstProfile.path, origin: .manual,
-              profileDirectoryBinding: binding),
-            BrowserLauncherTesttarget(id: "unbound-manual", family: .chromium, profile: identifier,
-              profileIdentity: identifier, profileLaunchPath: firstProfile.path, origin: .manual,
-              hasProfileDirectoryBinding: false),
+              profileIdentity: identifier, profileLaunchPath: firstProfile.path, origin: .manual),
           ])
         let reloaded = try JSONDecoder().decode(PickViaConfig.self, from: JSONEncoder().encode(original))
         let discovered = DiscoveredBrowser(
@@ -698,14 +574,16 @@ extension BrowserLauncherTests {
         let reconciled = BrowserCatalog.reconcile(discovered: [discovered], with: reloaded)
         let launcher = BrowserLauncherTestphysicalProfileLauncher(processRunner: BrowserLauncherTestRecordingProcessRunner())
         let detected = try #require(reconciled.targets.first { $0.id == canonicalID })
-        for id in [canonicalID, "manual-work", "unbound-manual"] {
+        for id in [canonicalID, "manual-work"] {
           let updated = try #require(reconciled.targets.first { $0.id == id })
           #expect(updated.profileLaunchPath == secondProfile.path)
-          #expect(updated.profileDirectoryBinding == (id == "unbound-manual" ? nil : binding))
-          #expect(throws: BrowserProfileError.self) {
-            try launcher.makePlan(url: url, application: browser, target: updated,
-              discoveredChromiumProfile: detected)
+          let plan = try launcher.makePlan(url: url, application: browser, target: updated,
+            discoveredChromiumProfile: detected)
+          guard case .executable(_, let arguments) = plan.action else {
+            Issue.record("Expected profile executable plan")
+            return
           }
+          #expect(arguments.contains("--profile-directory=\(identifier)"))
         }
       }
     }

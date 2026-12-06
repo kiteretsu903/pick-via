@@ -3,13 +3,33 @@
   import Foundation
 
   struct E2EFirefoxProfileReceiver: Equatable {
+    struct ProfileDirectoryIdentity: Equatable, Sendable {
+      let url: URL
+      let owner: uid_t
+      let device: UInt64
+      let inode: ino_t
+    }
+
     let pid: pid_t
     private let startSeconds: UInt64
     private let startMicroseconds: UInt64
     private let device: dev_t
     private let inode: ino_t
 
-    static func capture(profile: BrowserProfileLaunchValidation.Entry, executable: URL) -> Self? {
+    static func profileIdentity(at directory: URL) -> ProfileDirectoryIdentity? {
+      var metadata = stat()
+      guard directory.path.withCString({ lstat($0, &metadata) }) == 0,
+        metadata.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+      else { return nil }
+      return ProfileDirectoryIdentity(
+        url: directory,
+        owner: metadata.st_uid,
+        device: UInt64(bitPattern: Int64(metadata.st_dev)),
+        inode: metadata.st_ino
+      )
+    }
+
+    static func capture(profile: ProfileDirectoryIdentity, executable: URL) -> Self? {
       func openProfile() -> Int32 {
         profile.url.withUnsafeFileSystemRepresentation { path in
           guard let path else { return -1 }

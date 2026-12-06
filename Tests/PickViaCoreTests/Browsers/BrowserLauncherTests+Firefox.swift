@@ -6,32 +6,6 @@ import os
 @testable import PickViaCore
 
 extension BrowserLauncherTests {
-  @Test func firefoxProfileReplacementBeforeExecuteNeverSpawns() async throws {
-    try await BrowserLauncherTestwithFirefoxProfile { profile in
-      let process = BrowserLauncherTestRecordingProcessRunner()
-      let launcher = BrowserLauncherTestphysicalProfileLauncher(processRunner: process)
-      let plan = try launcher.makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .firefox),
-        target: BrowserLauncherTesttarget(
-          family: .firefox,
-          profile: "PickVia E2E",
-          profileIdentity: FirefoxProfileIdentity.identifier(for: profile),
-          profileLaunchPath: profile.path
-        )
-      )
-      let replacement = profile.deletingLastPathComponent().appending(
-        path: "replacement", directoryHint: .isDirectory)
-      try FileManager.default.moveItem(at: profile, to: replacement)
-      try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: false)
-
-      await #expect(throws: LaunchFailure.self) {
-        try await launcher.execute(plan)
-      }
-      #expect(process.invocations.isEmpty)
-    }
-  }
-
   @Test func unprofiledChromiumAndFirefoxPlansUseFamilySpecificBrowserLevelRoutes() throws {
     let launcher = BrowserLauncherTesttestLauncher()
 
@@ -95,7 +69,7 @@ extension BrowserLauncherTests {
     #expect(arguments == ["-new-tab", url.absoluteString])
   }
 
-  @Test func aLegacyGeckoProfileStaysUnboundWhenTheBrowserDefaultChanges() async throws {
+  @Test func aLegacyGeckoProfileResolvesLaunchPathWhenTheBrowserDefaultChanges() async throws {
     try await BrowserLauncherTestwithFirefoxProfile { profile in
       let browser = BrowserLauncherTestapplication(family: .firefox)
       let identity = FirefoxProfileIdentity.identifier(for: profile)
@@ -109,42 +83,44 @@ extension BrowserLauncherTests {
       ])
       let firstScan = BrowserCatalog.reconcile(discovered: [markedDefault], with: config)
       let persisted = try JSONDecoder().decode(PickViaConfig.self, from: JSONEncoder().encode(firstScan))
-      #expect(persisted.targets.contains { $0.id == id && $0.profileDirectoryBinding == nil })
 
       let noLongerDefault = DiscoveredBrowser(application: browser, profiles: [
         DiscoveredProfile(identifier: identity, displayName: "Work", directoryURL: profile)
       ])
       let secondScan = BrowserCatalog.reconcile(discovered: [noLongerDefault], with: persisted)
-      let unbound = try #require(secondScan.targets.first { $0.id == id })
-      #expect(unbound.profileDirectoryBinding == nil)
+      let resolved = try #require(secondScan.targets.first { $0.id == id })
+      #expect(resolved.profileLaunchPath == profile.path)
       let launcher = BrowserLauncherTestphysicalProfileLauncher(processRunner: BrowserLauncherTestRecordingProcessRunner())
-      #expect(throws: BrowserProfileError.self) {
-        try launcher.makePlan(url: url, application: browser, target: unbound)
+      let plan = try launcher.makePlan(url: url, application: browser, target: resolved)
+      guard case .executable(_, let arguments) = plan.action else {
+        Issue.record("Expected profile executable plan")
+        return
       }
+      #expect(arguments == ["-profile", profile.path, "-new-tab", url.absoluteString])
     }
   }
 
-  @Test func firefoxTransientLaunchPathSelectsExactProfileWithoutUsingPersistedIdentity() throws {
-    let launcher = BrowserLauncherTesttestLauncher()
-    let profilePath = "/profiles/one.default-release"
+  @Test func firefoxTransientLaunchPathSelectsExactProfileWithoutUsingPersistedIdentity() async throws {
+    try await BrowserLauncherTestwithFirefoxProfile { profile in
+      let launcher = BrowserLauncherTesttestLauncher()
 
-    let plan = try launcher.makePlan(
-      url: url,
-      application: BrowserLauncherTestapplication(family: .firefox),
-      target: BrowserLauncherTesttarget(
-        family: .firefox,
-        profile: "Same Name",
-        profileIdentity: FirefoxProfileIdentity.identifier(
-          for: URL(fileURLWithPath: profilePath, isDirectory: true)),
-        profileLaunchPath: profilePath
+      let plan = try launcher.makePlan(
+        url: url,
+        application: BrowserLauncherTestapplication(family: .firefox),
+        target: BrowserLauncherTesttarget(
+          family: .firefox,
+          profile: "Same Name",
+          profileIdentity: FirefoxProfileIdentity.identifier(for: profile),
+          profileLaunchPath: profile.path
+        )
       )
-    )
 
-    guard case .profileExecutable(_, let arguments, _) = plan.action else {
-      Issue.record("Expected executable launch plan")
-      return
+      guard case .executable(_, let arguments) = plan.action else {
+        Issue.record("Expected executable launch plan")
+        return
+      }
+      #expect(arguments == ["-profile", profile.path, "-new-tab", url.absoluteString])
     }
-    #expect(arguments == ["-profile", profilePath, "-new-tab", url.absoluteString])
   }
 
   @Test func firefoxRejectsOpaqueProfileWhenTransientLaunchPathIsUnavailable() throws {

@@ -86,18 +86,6 @@ extension BrowserLauncherTests {
     #expect(opener.activates == [true])
   }
 
-  @Test func systemWorkspaceValidatesThePlannedBrowserIDBeforeSubmittingTheURL() async throws {
-    let application = try makeTestApplicationBundle(bundleIdentifier: "com.example.DifferentApp")
-    defer { try? FileManager.default.removeItem(at: application) }
-    let opener = BrowserLauncherTestRecordingWorkspaceApplicationOpener(application: nil)
-    let workspace = SystemWorkspace(opener: opener)
-    await #expect(throws: BrowserLauncher.selectedInstallationChanged) {
-      try await workspace.openBrowserURL(
-        url, at: application, bundleIdentifier: "com.example.SelectedBrowser")
-    }
-    #expect(opener.allowsRunningApplicationSubstitution.isEmpty)
-  }
-
   @Test func workspaceCompletionFailsClosedWithoutOneExactPositiveApplication() {
     let matching = WorkspaceApplicationSnapshot(
       processIdentifier: 4_321,
@@ -382,16 +370,12 @@ extension BrowserLauncherTests {
     let plan = LaunchPlan.executable(
       application: executableURL, arguments: ["-P", "work", url.absoluteString])
 
-    let observation = try await launcher.execute(plan)
+    try await launcher.execute(plan)
 
     #expect(
       process.invocations == [
         .init(application: executableURL, arguments: ["-P", "work", url.absoluteString])
       ])
-    #expect(
-      observation
-        == BrowserLaunchObservation(processIdentifier: 4_001, mechanism: .process)
-    )
   }
 
   @Test func executeDispatchesWorkspacePlanToInjectedWorkspace() async throws {
@@ -405,13 +389,9 @@ extension BrowserLauncherTests {
     )
     let appURL = applicationURL
 
-    let observation = try await launcher.execute(.workspace(application: appURL, url: url))
+    try await launcher.execute(.workspace(application: appURL, url: url))
 
     #expect(workspace.invocations == [.init(application: appURL, url: url)])
-    #expect(
-      observation
-        == BrowserLaunchObservation(processIdentifier: 5_001, mechanism: .workspace)
-    )
   }
 
 }

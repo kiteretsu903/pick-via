@@ -46,10 +46,6 @@ struct BrowserLauncherTests {
       let dataDirectory = URL(filePath: "/profiles", directoryHint: .isDirectory)
       let binding = ChromiumReceiverBinding(applicationURL: applicationURL,
         bundleIdentifier: "invalid.test.PickViaChromium", root: dataDirectory)
-      let validation = BrowserProfileLaunchValidation(
-        entries: [.init(url: dataDirectory, kind: .directory, device: 1, inode: 1, owner: 0, mode: 0o700,
-          size: 0, modificationSeconds: 0, modificationNanoseconds: 0, changeSeconds: 0, changeNanoseconds: 0)],
-        chromiumReceiver: binding)
       let running = ChromiumProfileReceiver.State.running(processIdentifier: pid)
       let observations: [ChromiumProfileReceiver.State?] = switch test {
       case .cold: [.cold, .cold, nil, running, running]
@@ -84,21 +80,27 @@ struct BrowserLauncherTests {
         trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [:]), processRunner: process,
         workspace: BrowserLauncherTestRecordingWorkspace(), executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
         duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(),
-      profileLaunchValidator: BrowserLauncherTestStubProfileLaunchValidator(),
         currentChromiumReceiver: { app, root in
           #expect(app == binding.applicationURL && root == binding.root)
           return responses.withLock { states in states.isEmpty ? nil : states.removeFirst() }
         })
       let arguments = ["--user-data-dir=/profiles", "--profile-directory=Profile 1", url.absoluteString]
-      let plan = LaunchPlan.profileExecutable(application: executable, arguments: arguments, validation: validation)
+      let action = LaunchPlan.executable(application: executable, arguments: arguments)
+      let plan = PlannedBrowserLaunch(
+        action: action,
+        applicationURL: binding.applicationURL,
+        bundleIdentifier: binding.bundleIdentifier,
+        requiresChromiumPrivateBrowsing: false,
+        chromiumReceiver: binding
+      )
       let event: BrowserLaunchProvenanceEvent
       switch test {
       case .cold, .unchanged:
-        let child = try await launcher.executeWithProvenance(plan)
+        let child = try await launcher.executeWithProvenance(action, installation: plan)
         #expect(child.processIdentifier == childPID)
         event = .observed(try #require(BrowserLaunchObservation(processIdentifier: pid, mechanism: .process)))
       case .changed, .initiallyUnverified, .acquiredBeforeDispatch, .lostBeforeDispatch, .wrongColdReceiver:
-        await #expect(throws: LaunchFailure.self) { try await launcher.executeWithProvenance(plan) }
+        await #expect(throws: LaunchFailure.self) { try await launcher.executeWithProvenance(action, installation: plan) }
         event = .launchUnproven(.process)
       }
       #expect(sink.records == [.init(event: event, context: provenanceContext)])
@@ -241,7 +243,7 @@ struct BrowserLauncherTests {
       )
 
       do {
-        _ = try await launcher.launch(
+        try await launcher.launch(
           url: url,
           application: BrowserLauncherTestapplication(family: .chromium),
           target: BrowserLauncherTesttarget(family: .chromium, profile: nil)

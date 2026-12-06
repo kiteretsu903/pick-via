@@ -42,7 +42,7 @@
       try #require(proc_pidpath(process.processIdentifier, &path, UInt32(path.count)) > 0)
       let executablePath = path.withUnsafeBufferPointer { $0.baseAddress.flatMap { String(validatingCString: $0) } }
       let executable = URL(fileURLWithPath: try #require(executablePath))
-      let expected = try directoryEntry(profile)
+      let expected = try #require(E2EFirefoxProfileReceiver.profileIdentity(at: profile))
       let verified = try #require(E2EFirefoxProfileReceiver.capture(profile: expected, executable: executable))
       #expect(verified.pid == process.processIdentifier)
       #expect(E2EFirefoxProfileReceiver.capture(profile: expected, executable: URL(fileURLWithPath: "/bin/sleep")) == nil)
@@ -51,19 +51,10 @@
       try manager.moveItem(at: profile, to: moved)
       try manager.createDirectory(at: profile, withIntermediateDirectories: false)
       try manager.moveItem(at: moved.appending(path: ".parentlock"), to: file)
-      let replacement = try directoryEntry(profile)
+      let replacement = try #require(E2EFirefoxProfileReceiver.profileIdentity(at: profile))
       #expect(replacement.inode != expected.inode)
       #expect(E2EFirefoxProfileReceiver.capture(profile: replacement, executable: executable) == verified)
       #expect(E2EFirefoxProfileReceiver.capture(profile: expected, executable: executable) == nil)
-    }
-
-    private func directoryEntry(_ directory: URL) throws -> BrowserProfileLaunchValidation.Entry {
-      var info = stat()
-      try #require(directory.path.withCString { lstat($0, &info) } == 0)
-      return BrowserProfileLaunchValidation.Entry(url: directory, kind: .directory,
-        device: UInt64(bitPattern: Int64(info.st_dev)), inode: info.st_ino, owner: info.st_uid,
-        mode: UInt16(info.st_mode & 0o7777), size: 0,
-        modificationSeconds: 0, modificationNanoseconds: 0, changeSeconds: 0, changeNanoseconds: 0)
     }
   }
 #endif
