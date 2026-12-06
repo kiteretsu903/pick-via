@@ -50,7 +50,7 @@ extension AppModelTests {
         discovered: [AppModelTestFixtures.discoveredChrome],
         reconciled: browserReconciled
       ),
-      mailCatalog: .nonAuthoritative
+      mailCatalog: .passthrough
     )
 
     try model.load()
@@ -63,248 +63,10 @@ extension AppModelTests {
     )
   }
 
-  func testNonAuthoritativeBrowserScanStillCommitsAuthoritativeMailSlice() throws {
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.browserConfig),
-      catalog: AppModelTestBrowserCatalogStub(
-        scanResult: BrowserScanResult(
-          browsers: [],
-          profileAccessIssues: [],
-          isAuthoritative: false
-        )
-      ),
-      mailCatalog: .authoritative([AppModelTestFixtures.appleMailDiscovery])
-    )
-
-    try model.load()
-
-    XCTAssertEqual(
-      model.targets.filter { $0.routeKind == .web },
-      AppModelTestFixtures.browserConfig.targets
-    )
-    XCTAssertEqual(model.mailTargets.map(\.id), ["mailto|com.apple.mail"])
-    XCTAssertEqual(
-      model.errorMessage,
-      "Browser discovery could not be completed. Existing targets were preserved."
-    )
-    XCTAssertNil(model.mailErrorMessage)
-  }
-
-  func testNonAuthoritativeMailScanStillCommitsAuthoritativeBrowserSlice() throws {
-    let browserReconciled = BrowserCatalog.reconcile(
-      discovered: [AppModelTestFixtures.discoveredChromeWithProfiles],
-      with: AppModelTestFixtures.mailConfig
-    )
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.mailConfig),
-      catalog: AppModelTestBrowserCatalogStub(
-        discovered: [AppModelTestFixtures.discoveredChromeWithProfiles],
-        reconciled: browserReconciled
-      ),
-      mailCatalog: .nonAuthoritative
-    )
-
-    try model.load()
-
-    XCTAssertEqual(
-      model.targets.filter { $0.routeKind == .web },
-      browserReconciled.targets.filter { $0.routeKind == .web }
-    )
-    XCTAssertEqual(model.mailTargets, AppModelTestFixtures.mailConfig.targets)
-    XCTAssertEqual(
-      model.mailErrorMessage,
-      "Mail application discovery could not be completed. Existing choices were preserved."
-    )
-  }
-
-  func testBrowserStartupChangePersistsAuthoritativeMailWhileRuntimeUsesMailFallback() throws {
-    let persisted = AppModelTestFixtures.webAndMailConfig
-    let unavailableMail = AppModelTestFixtures.copy(
-      AppModelTestFixtures.appleMail,
-      mailIsAvailable: false
-    )
-    let runtimeFallback = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: AppModelTestFixtures.editableConfig.applications + [unavailableMail],
-      targets: persisted.targets
-    )
-    let browserReconciled = BrowserCatalog.reconcile(
-      discovered: [AppModelTestFixtures.discoveredChromeWithProfiles],
-      with: persisted
-    )
-    let store = AppModelTestConfigStoreStub(config: persisted)
-    let snapshot = MutableTargetSnapshot()
-    let model = makeModel(
-      store: store,
-      catalog: AppModelTestBrowserCatalogStub(
-        discovered: [AppModelTestFixtures.discoveredChromeWithProfiles],
-        reconciled: browserReconciled
-      ),
-      mailCatalog: AppModelTestMailCatalogStub(
-        scan: MailScanResult(applications: [], isAuthoritative: false),
-        runtimeFallback: runtimeFallback
-      ),
-      targetSnapshot: snapshot
-    )
-
-    try model.load()
-
-    let saved = try XCTUnwrap(store.saved.last)
-    XCTAssertEqual(saved.mailApplications, persisted.mailApplications)
-    XCTAssertEqual(
-      saved.targets.filter { $0.routeKind == .mail },
-      persisted.targets.filter { $0.routeKind == .mail }
-    )
-    XCTAssertEqual(
-      saved.targets.filter { $0.routeKind == .web },
-      browserReconciled.targets.filter { $0.routeKind == .web }
-    )
-    XCTAssertFalse(try XCTUnwrap(model.mailApplications.first).isAvailable(for: .mail))
-    XCTAssertTrue(snapshot.availableSnapshot(for: .mail).targets.isEmpty)
-  }
-
-  func testBrowserTargetEditAfterMailFallbackPersistsAuthoritativeMailState() throws {
-    let persisted = AppModelTestFixtures.webAndMailConfig
-    let runtimeFallback = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: AppModelTestFixtures.editableConfig.applications + [
-        AppModelTestFixtures.copy(AppModelTestFixtures.appleMail, mailIsAvailable: false)
-      ],
-      targets: persisted.targets
-    )
-    let store = AppModelTestConfigStoreStub(config: persisted)
-    let snapshot = MutableTargetSnapshot()
-    let model = makeModel(
-      store: store,
-      catalog: AppModelTestBrowserCatalogStub(
-        scanResult: BrowserScanResult(
-          browsers: [],
-          profileAccessIssues: [],
-          isAuthoritative: false
-        )
-      ),
-      mailCatalog: AppModelTestMailCatalogStub(
-        scan: MailScanResult(applications: [], isAuthoritative: false),
-        runtimeFallback: runtimeFallback
-      ),
-      targetSnapshot: snapshot
-    )
-    try model.load()
-    store.resetSaved()
-
-    try model.renameTarget(id: "work", label: "Edited Work")
-
-    let saved = try XCTUnwrap(store.saved.last)
-    XCTAssertEqual(saved.mailApplications, persisted.mailApplications)
-    XCTAssertEqual(
-      saved.targets.filter { $0.routeKind == .mail },
-      persisted.targets.filter { $0.routeKind == .mail }
-    )
-    XCTAssertEqual(
-      saved.targets.first { $0.id == "work" }?.label,
-      "Edited Work"
-    )
-    XCTAssertFalse(try XCTUnwrap(model.mailApplications.first).isAvailable(for: .mail))
-    XCTAssertTrue(snapshot.availableSnapshot(for: .mail).targets.isEmpty)
-  }
-
-  func testAuthoritativeBrowserRescanAfterMailFallbackPersistsAuthoritativeMailState() throws {
-    let persisted = AppModelTestFixtures.webAndMailConfig
-    let runtimeFallback = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: AppModelTestFixtures.editableConfig.applications + [
-        AppModelTestFixtures.copy(AppModelTestFixtures.appleMail, mailIsAvailable: false)
-      ],
-      targets: persisted.targets
-    )
-    let browserScan = BrowserScanResult(
-      browsers: [AppModelTestFixtures.discoveredChromeWithProfiles],
-      profileAccessIssues: [],
-      isAuthoritative: true
-    )
-    let browserCatalog = AppModelTestBrowserCatalogStub(
-      scanResult: BrowserScanResult(
-        browsers: [],
-        profileAccessIssues: [],
-        isAuthoritative: false
-      ),
-      reconciler: { config in
-        BrowserCatalog.reconcile(
-          discovered: browserScan.browsers,
-          with: config
-        )
-      }
-    )
-    let store = AppModelTestConfigStoreStub(config: persisted)
-    let snapshot = MutableTargetSnapshot()
-    let model = makeModel(
-      store: store,
-      catalog: browserCatalog,
-      mailCatalog: AppModelTestMailCatalogStub(
-        scan: MailScanResult(applications: [], isAuthoritative: false),
-        runtimeFallback: runtimeFallback
-      ),
-      targetSnapshot: snapshot
-    )
-    try model.load()
-    store.resetSaved()
-    browserCatalog.setScanResult(browserScan)
-
-    try model.rescan()
-
-    let saved = try XCTUnwrap(store.saved.last)
-    XCTAssertEqual(saved.mailApplications, persisted.mailApplications)
-    XCTAssertEqual(
-      saved.targets.filter { $0.routeKind == .mail },
-      persisted.targets.filter { $0.routeKind == .mail }
-    )
-    XCTAssertFalse(try XCTUnwrap(model.mailApplications.first).isAvailable(for: .mail))
-    XCTAssertTrue(snapshot.availableSnapshot(for: .mail).targets.isEmpty)
-  }
-
-  func testLoadAppliesMailRuntimeFallbackBeforeEitherDiscoveryPass() throws {
-    let unavailableMail = AppModelTestFixtures.copy(
-      AppModelTestFixtures.appleMail,
-      mailIsAvailable: false
-    )
-    let fallback = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [AppModelTestFixtures.chrome, unavailableMail],
-      targets: AppModelTestFixtures.webAndMailConfig.targets
-    )
-    let mailCatalog = AppModelTestMailCatalogStub(
-      scan: MailScanResult(applications: [], isAuthoritative: false),
-      runtimeFallback: fallback
-    )
-    let browserCatalog = AppModelTestBrowserCatalogStub(
-      scanResult: BrowserScanResult(
-        browsers: [],
-        profileAccessIssues: [],
-        isAuthoritative: false
-      )
-    )
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
-      catalog: browserCatalog,
-      mailCatalog: mailCatalog
-    )
-
-    try model.load()
-
-    XCTAssertEqual(mailCatalog.runtimeFallbackInputs, [AppModelTestFixtures.webAndMailConfig])
-    XCTAssertEqual(browserCatalog.reconcileInputs, [])
-    XCTAssertEqual(model.config, fallback)
-    XCTAssertFalse(try XCTUnwrap(model.mailApplications.first).isAvailable(for: .mail))
-  }
-
   func testRescanMailApplicationsDoesNotRescanOrChangeBrowserState() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig)
     let browserCatalog = AppModelTestBrowserCatalogStub(
-      scanResult: BrowserScanResult(
-        browsers: [],
-        profileAccessIssues: [],
-        isAuthoritative: false
-      )
+      scanResult: BrowserScanResult(browsers: [])
     )
     let mailCatalog = AppModelTestMailCatalogStub.authoritative([AppModelTestFixtures.appleMailDiscovery])
     let model = makeModel(
@@ -315,10 +77,7 @@ extension AppModelTests {
     try model.load()
     browserCatalog.resetScanCalls()
     mailCatalog.setScan(
-      MailScanResult(
-        applications: [AppModelTestFixtures.outlookDiscovery],
-        isAuthoritative: true
-      )
+      MailScanResult(applications: [AppModelTestFixtures.outlookDiscovery])
     )
 
     try model.rescanMailApplications()
@@ -362,15 +121,17 @@ extension AppModelTests {
       applications: [originalApplication],
       targets: AppModelTestFixtures.editableConfig.targets + [mailTarget]
     )
-    let mailCatalog = AppModelTestMailCatalogStub.nonAuthoritative
+    let mailCatalog = AppModelTestMailCatalogStub.authoritative([
+      DiscoveredMailApplication(
+        bundleIdentifier: originalApplication.bundleIdentifier,
+        displayName: originalApplication.displayName,
+        applicationURL: originalApplication.applicationURL
+      )
+    ])
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: config),
       catalog: AppModelTestBrowserCatalogStub(
-        scanResult: BrowserScanResult(
-          browsers: [],
-          profileAccessIssues: [],
-          isAuthoritative: false
-        )
+        scanResult: BrowserScanResult(browsers: [])
       ),
       mailCatalog: mailCatalog
     )
@@ -385,8 +146,7 @@ extension AppModelTests {
             displayName: "Mail Discovery Alias",
             applicationURL: URL(fileURLWithPath: "/Applications/Mail Discovery Alias.app")
           )
-        ],
-        isAuthoritative: true
+        ]
       )
     )
 
@@ -399,32 +159,13 @@ extension AppModelTests {
     )
   }
 
-  func testMailRescanFailurePreservesConfigurationAndShowsMailError() throws {
-    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig)
-    let model = makeModel(store: store, mailCatalog: .nonAuthoritative)
-    try model.load()
-    let before = model.config
-
-    try model.rescanMailApplications()
-
-    XCTAssertEqual(model.config, before)
-    XCTAssertEqual(
-      model.mailErrorMessage,
-      "Mail application discovery could not be completed. Existing choices were preserved."
-    )
-  }
-
   func testChooserMailSettingsRescanDefersRefreshUntilSettingsClose() throws {
     let routing = AppModelTestRoutingSpy()
     let mailCatalog = AppModelTestMailCatalogStub.authoritative([AppModelTestFixtures.appleMailDiscovery])
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
       catalog: AppModelTestBrowserCatalogStub(
-        scanResult: BrowserScanResult(
-          browsers: [],
-          profileAccessIssues: [],
-          isAuthoritative: false
-        )
+        scanResult: BrowserScanResult(browsers: [])
       ),
       mailCatalog: mailCatalog,
       routing: routing
@@ -432,8 +173,7 @@ extension AppModelTests {
     try model.load()
     mailCatalog.setScan(
       MailScanResult(
-        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery],
-        isAuthoritative: true
+        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
       )
     )
     let navigation = SettingsNavigation()
@@ -461,11 +201,7 @@ extension AppModelTests {
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
       catalog: AppModelTestBrowserCatalogStub(
-        scanResult: BrowserScanResult(
-          browsers: [],
-          profileAccessIssues: [],
-          isAuthoritative: false
-        )
+        scanResult: BrowserScanResult(browsers: [])
       ),
       mailCatalog: mailCatalog,
       routing: routing
@@ -473,8 +209,7 @@ extension AppModelTests {
     try model.load()
     mailCatalog.setScan(
       MailScanResult(
-        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery],
-        isAuthoritative: true
+        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
       )
     )
     let navigation = SettingsNavigation()
@@ -505,7 +240,7 @@ extension AppModelTests {
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
       catalog: browserCatalog,
-      mailCatalog: .nonAuthoritative,
+      mailCatalog: .passthrough,
       routing: routing
     )
     try model.load()
@@ -539,8 +274,7 @@ extension AppModelTests {
     try model.load()
     mailCatalog.setScan(
       MailScanResult(
-        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery],
-        isAuthoritative: true
+        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
       )
     )
 
@@ -674,7 +408,7 @@ extension AppModelTests {
         store: AppModelTestConfigStoreStub(config: config),
         catalog: AppModelTestBrowserCatalogStub(reconciled: config),
         mailCatalog: AppModelTestMailCatalogStub(
-          scan: .init(applications: [], isAuthoritative: false),
+          scan: .init(applications: []),
           runtimeFallback: config
         ),
         preferences: AppModelTestPreferencesStub(integers: [
@@ -794,7 +528,7 @@ extension AppModelTests {
     let snapshot = MutableTargetSnapshot()
     let model = makeModel(
       store: store,
-      mailCatalog: .nonAuthoritative,
+      mailCatalog: .passthrough,
       targetSnapshot: snapshot
     )
     try model.load()
@@ -822,7 +556,7 @@ extension AppModelTests {
 
   func testMailEditingRejectsWebTargetsAndBrowserEditingRejectsMailTargets() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig)
-    let model = makeModel(store: store, mailCatalog: .nonAuthoritative)
+    let model = makeModel(store: store, mailCatalog: .passthrough)
     try model.load()
     let before = model.config
 
@@ -844,7 +578,7 @@ extension AppModelTests {
 
   func testMoveMailTargetsReordersOnlyMailAndPreservesWebSortOrders() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndTwoMailConfig)
-    let model = makeModel(store: store, mailCatalog: .nonAuthoritative)
+    let model = makeModel(store: store, mailCatalog: .passthrough)
     try model.load()
     let webSortOrders = Dictionary(
       uniqueKeysWithValues: model.targets
@@ -875,7 +609,7 @@ extension AppModelTests {
     let snapshot = MutableTargetSnapshot()
     let model = makeModel(
       store: store,
-      mailCatalog: .nonAuthoritative,
+      mailCatalog: .passthrough,
       targetSnapshot: snapshot
     )
     try model.load()

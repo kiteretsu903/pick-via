@@ -1,6 +1,7 @@
 import AppKit
 import CoreServices
 import Foundation
+import Observation
 import PickViaCore
 import SwiftUI
 
@@ -18,7 +19,6 @@ final class MainRunLoopAppLaunchScheduler: AppLaunchScheduling {
 public final class AppDelegate: NSObject, NSApplicationDelegate {
   public let model: AppModel
   public let navigation: SettingsNavigation
-  public let profileAccessPresenter: any ProfileAccessPresenting
   let settingsSceneOpener: SettingsSceneOpener
   private let windowSpaceCoordinator: any AppWindowSpaceCoordinating
   private let chooserPrewarmer: any ChooserPrewarming
@@ -40,15 +40,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       navigation.menuBar.prepareForSettings(using: opener)
     }
     let production = AppModel.production(navigation: navigation, openSettings: open)
-    opener.presentWhenAvailable = { [weak model = production.model] present in model?.whenOrdinarySurfaceIsAvailable(present) }
-    self.init(model: production.model, navigation: navigation, profileAccessPresenter: production.profileAccessPresenter,
+    self.init(model: production.model, navigation: navigation,
       settingsSceneOpener: opener, chooserPrewarmer: production.chooserPrewarmer, openSettings: open,
       showAbout: { navigation.destination = .about; open() })
     model.registerShortcutActions()
   }
 
   init(model: AppModel, navigation: SettingsNavigation = SettingsNavigation(),
-    profileAccessPresenter: any ProfileAccessPresenting = InactiveAppDelegateProfileAccessPresenter.shared,
     settingsSceneOpener: SettingsSceneOpener = SettingsSceneOpener(),
     windowSpaceCoordinator: any AppWindowSpaceCoordinating = AppWindowSpaceCoordinator(),
     chooserPrewarmer: any ChooserPrewarming = InactiveChooserPrewarmer.shared,
@@ -57,7 +55,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     showAbout: @escaping @MainActor () -> Void = { NSApp.orderFrontStandardAboutPanel(nil) }) {
     self.model = model
     self.navigation = navigation
-    self.profileAccessPresenter = profileAccessPresenter
     self.settingsSceneOpener = settingsSceneOpener
     self.windowSpaceCoordinator = windowSpaceCoordinator
     self.chooserPrewarmer = chooserPrewarmer
@@ -113,7 +110,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func openClipboardLinks() {
-    guard model.canPresentOrdinaryAppSurface else { return }
     let pasteboard: NSPasteboard
     #if PICKVIA_E2E_AUTOMATION
       guard let root = ProcessInfo.processInfo.environment["PICKVIA_E2E_SUPPORT_DIR"] else { return }
@@ -146,7 +142,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   public func applicationWillBecomeActive(_ notification: Notification) { windowSpaceCoordinator.prepareVisibleWindowsForActivation() }
   public func applicationDidBecomeActive(_ notification: Notification) {
     model.refreshDefaultStatus()
-    profileAccessPresenter.environmentDidChange()
   }
   public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     model.refreshLoginItemStatus()
@@ -154,16 +149,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
-@MainActor
-private final class InactiveAppDelegateProfileAccessPresenter: ProfileAccessPresenting {
-  static let shared = InactiveAppDelegateProfileAccessPresenter()
-
-  func request(model: AppModel) {}
-  func requestIfPending(model: AppModel) {}
-  func environmentDidChange() {}
-  func dismiss() {}
-}
-
 @MainActor
 private final class InactiveChooserPrewarmer: ChooserPrewarming {
   static let shared = InactiveChooserPrewarmer()
@@ -173,7 +158,7 @@ private final class InactiveChooserPrewarmer: ChooserPrewarming {
 
 extension AppModel {
   static func production(navigation: SettingsNavigation, openSettings: @escaping @MainActor () -> Void) -> (
-    model: AppModel, profileAccessPresenter: any ProfileAccessPresenting, chooserPrewarmer: any ChooserPrewarming
+    model: AppModel, chooserPrewarmer: any ChooserPrewarming
   ) {
     #if PICKVIA_E2E_AUTOMATION
       guard E2EAutomationMarker.isPresent(in: .main),
@@ -192,10 +177,9 @@ extension AppModel {
         .appending(path: "PickVia", directoryHint: .isDirectory)
       let policyStore: RoutingPolicyStore? = RoutingPolicyStore(directory: directory)
     #endif
-    let access = ProfileAccessCoordinator(store: JSONProfileAccessStore(directory: directory))
     #if PICKVIA_E2E_AUTOMATION
       let grant: E2EValidatedProfileGrant?
-      do { grant = try E2EProfileGrantInstaller.installIfPresent(control: control, descriptors: BrowserDescriptor.supported, coordinator: access) }
+      do { grant = try E2EProfileGrantInstaller.installIfPresent(control: control, descriptors: BrowserDescriptor.supported) }
       catch { E2EControlFailure.terminateProcess(); preconditionFailure("Invalid E2E profile grant") }
       let setupFixture = ProcessInfo.processInfo.environment["PICKVIA_E2E_SETUP_FIXTURE"] == "1"
       if setupFixture && fixtures == nil { E2EControlFailure.terminateProcess() }
@@ -219,22 +203,19 @@ extension AppModel {
     #else
       clipboard = SystemClipboardWriter()
     #endif
-    let selection = ProfileAccessWizardSelectionCoordinator(folderSelector: ProfileAccessFolderSelector())
     let activity = ChooserPresentationActivity()
-    let driver = AppKitProfileAccessPanelDriver(isChooserActive: { activity.chooser?.hasActivePresentation == true })
-    let presenter = ProfileAccessPanelController(driver: driver, selectionCoordinator: selection)
     let ordinary = ChooserPanelController(
       showsURLProvider: { preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true },
       densityProvider: { ChooserDensity.fromPersistedValue(preferences.integer(forKey: PreferenceKey.chooserDensity)) },
       assignedKeysProvider: { settings.policies.pickerKeys?.assignments(for: $0) ?? [:] },
       targetStylesProvider: { settings.policies.pickerStyles ?? [:] },
+      usesLiquidGlassProvider: { preferences.bool(forKey: PreferenceKey.usesLiquidGlass) ?? true },
       reduceMotionProvider: { preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false },
       clipboard: clipboard,
       openSettings: AppComposition.makeChooserSettingsHandler(navigation: navigation, openSettings: openSettings,
         chooserSettingsDidOpen: { [weak activity] kind in activity?.model?.chooserSettingsDidOpen(for: kind) }),
-      onPresentationChange: { [weak presenter, weak navigation] shown in
+      onPresentationChange: { [weak navigation] shown in
         navigation?.isRoutingPickerPresented = shown
-        presenter?.environmentDidChange()
       })
     activity.chooser = ordinary
     let catalog: any BrowserDiscovering
@@ -251,12 +232,12 @@ extension AppModel {
         copy = found
       } else { copy = nil }
       catalog = fixtures.map { $0 as any BrowserDiscovering } ?? E2EApplicationEnvironment.browserCatalog(control: control,
-        applicationLocator: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator(), profileRootAccess: access)
+        applicationLocator: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator(),
+        profileRootOverrides: grant.map { [$0.descriptor.bundleIdentifier: $0.root] } ?? [:])
       let blocksPrivate = control.simulatesBlockedChromiumPrivate(in: ProcessInfo.processInfo.environment)
       let browserLauncher = BrowserLauncher(provenanceContext: E2EApplicationEnvironment.launchProvenanceContext(control: control),
         provenanceSink: E2ELaunchProvenanceWriter(fifo: control.provenanceFIFO),
         duckDuckGoStateDirectory: directory.appending(path: "DuckDuckGo", directoryHint: .isDirectory),
-        profileRootAccess: access,
         fixturePrivateBrowsingBlockedFor: blocksPrivate ? control.expectedBundleIdentifier : nil,
         processRunner: blocksPrivate ? E2EPrivateBrowserProcessGuard(control: control) : SystemProcessRunner(),
         trustedApplicationResolver: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator())
@@ -268,9 +249,9 @@ extension AppModel {
       login = simulatedDefaults
       chooser = AppComposition.makeChooser(ordinary: ordinary, e2eControl: control, profileGrant: grant, statusWriter: E2EStatusWriter())
     #else
-      catalog = BrowserCatalog(profileRootAccess: access)
+      catalog = BrowserCatalog()
       mail = MailCatalog(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!)
-      launcher = RouteLauncher(browserLauncher: BrowserLauncher(profileRootAccess: access),
+      launcher = RouteLauncher(browserLauncher: BrowserLauncher(),
         mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
       defaults = MacOSDefaultHandlerService()
       login = MacOSLoginItemService()
@@ -278,12 +259,10 @@ extension AppModel {
     #endif
     let model = AppComposition.makeModel(configStore: JSONConfigStore(directory: directory), browserCatalog: catalog, mailCatalog: mail,
       preferences: preferences, defaultBrowser: defaults, loginItem: login, chooser: chooser, launcher: launcher,
-      profileAccess: access, routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil)
+      routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil)
     activity.model = model
-    driver.attachWizardViewFactory { [weak presenter] model in
-      AnyView(ProfileAccessWizardView(selectionCoordinator: selection, dismissWizard: { presenter?.dismiss() }).environment(model))
-    }
     try? model.load()
+    activity.observeAppearanceChanges()
     #if PICKVIA_E2E_AUTOMATION
       if setupFixture, let onboarding = E2ECoreOnboarding(directory: directory,
         action: .init(model: model, navigation: navigation, openSettings: openSettings), defaults: simulatedDefaults) {
@@ -301,14 +280,27 @@ extension AppModel {
         }
       }
     #endif
-    return (model, presenter, ordinary)
+    return (model, ordinary)
   }
 }
 
 @MainActor
-private final class ChooserPresentationActivity {
+final class ChooserPresentationActivity {
   weak var chooser: ChooserPanelController?
   weak var model: AppModel?
+
+  func observeAppearanceChanges() {
+    guard let model else { return }
+    withObservationTracking {
+      _ = model.usesLiquidGlass
+    } onChange: { [weak self] in
+      // Observation fires before the setter finishes persisting the new choice.
+      Task { @MainActor [weak self] in
+        self?.observeAppearanceChanges()
+        self?.chooser?.refreshAppearance()
+      }
+    }
+  }
 }
 @MainActor
 enum AppComposition {
@@ -346,8 +338,6 @@ enum AppComposition {
     configStore: any ConfigStoring, browserCatalog: any BrowserDiscovering, mailCatalog: any MailDiscovering,
     preferences: any PreferencesStoring, defaultBrowser: any DefaultHandlerServicing, loginItem: any LoginItemServicing,
     chooser: any ChooserPresenting, launcher: any RouteLaunching,
-    profileAccess: any ProfileAccessManaging = MissingProfileAccessManager(),
-    profileRootValidator: BrowserProfileRootValidator = BrowserProfileRootValidator(),
     routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(), routingPolicyEnabled: Bool = true
   ) -> AppModel {
     let provider = MutableTargetSnapshot(webmailDestinations: routingPolicySettings.policies.webmailDestinations ?? [],
@@ -359,7 +349,7 @@ enum AppComposition {
     return AppModel(configStore: configStore, browserCatalog: browserCatalog, mailCatalog: mailCatalog,
       preferences: preferences, defaultBrowser: defaultBrowser, loginItem: loginItem,
       routing: coordinator,
-      targetSnapshot: provider, profileAccess: profileAccess, profileRootValidator: profileRootValidator,
+      targetSnapshot: provider,
       routingPolicySettings: routingPolicySettings)
   }
   static func makeChooserSettingsHandler(
@@ -420,7 +410,7 @@ enum AppComposition {
       descriptors: [BrowserDescriptor] = BrowserDescriptor.supported,
       applicationLocator: any ApplicationLocating = WorkspaceApplicationLocator(),
       fileSystem: any FileSystem = FoundationFileSystem(),
-      profileRootAccess: any ProfileRootAccessProviding,
+      profileRootOverrides: [String: URL] = [:],
       duckDuckGoCompatibilityChecker: any DuckDuckGoBuildCompatibilityChecking =
         DuckDuckGoBuildCompatibilityChecker()
     ) -> BrowserCatalog {
@@ -428,7 +418,7 @@ enum AppComposition {
         descriptors: descriptors,
         applicationLocator: applicationLocator,
         fileSystem: fileSystem,
-        profileRootAccess: profileRootAccess,
+        profileRootOverrides: profileRootOverrides,
         duckDuckGoCompatibilityChecker: duckDuckGoCompatibilityChecker,
         preservesGrantedChromiumProfileRootPath: true,
         homeDirectory: control.applicationSupportDirectory

@@ -15,8 +15,6 @@ final class AppModelTests: XCTestCase {
     loginItem: AppModelTestLoginItemStub = AppModelTestLoginItemStub(),
     routing: AppModelTestRoutingSpy = AppModelTestRoutingSpy(),
     targetSnapshot: MutableTargetSnapshot? = nil,
-    access: AppModelTestProfileAccessManagerSpy = AppModelTestProfileAccessManagerSpy(),
-    profileRootValidator: BrowserProfileRootValidator = BrowserProfileRootValidator(),
     routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings()
   ) -> AppModel {
     AppModel(
@@ -28,8 +26,6 @@ final class AppModelTests: XCTestCase {
       loginItem: loginItem,
       routing: routing,
       targetSnapshot: targetSnapshot,
-      profileAccess: access,
-      profileRootValidator: profileRootValidator,
       routingPolicySettings: routingPolicySettings
     )
   }
@@ -55,7 +51,7 @@ final class AppModelTests: XCTestCase {
       applications: [AppModelTestFixtures.firefox], targets: [target])
     let discovered = AppModelTestFixtures.discoveredFirefox(profiles: [DiscoveredProfile(
       identifier: identity, displayName: "Team/Work", directoryURL: path, launchIdentifier: "Team/Work")])
-    let scan = BrowserScanResult(browsers: [discovered], profileAccessIssues: [])
+    let scan = BrowserScanResult(browsers: [discovered])
     let store = AppModelTestConfigStoreStub(config: loaded, saveError: saveError)
     let snapshot = MutableTargetSnapshot()
     let catalog = AppModelTestBrowserCatalogStub(scanResult: scan, reconciler: {
@@ -78,21 +74,4 @@ final class AppModelTests: XCTestCase {
     XCTAssertFalse(document.contains("private-user"))
   }
 
-  var profileAccessRequiredScan: BrowserScanResult {
-    BrowserScanResult(
-      browsers: [AppModelTestFixtures.installedBrowser("com.google.Chrome", status: .accessRequired)],
-      profileAccessIssues: [.accessRequired(bundleIdentifier: "com.google.Chrome")]
-    )
-  }
-
-  func profileRootValidator(validRoots: Set<String>) -> BrowserProfileRootValidator {
-    let files = Dictionary(
-      uniqueKeysWithValues: validRoots.flatMap { root in
-        [
-          (URL(fileURLWithPath: root).appending(path: "Local State"), Data()),
-          (URL(fileURLWithPath: root).appending(path: "profiles.ini"), Data()),
-        ]
-      })
-    return BrowserProfileRootValidator(fileSystem: AppModelTestProfileRootValidatorFileSystem(files: files))
-  }
 }

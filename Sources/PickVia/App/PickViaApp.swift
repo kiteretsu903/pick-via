@@ -21,7 +21,6 @@ struct PickViaApp: App {
         .pickViaLocalization()
         .environment(delegate.model)
         .environment(delegate.navigation)
-        .environment(\.profileAccessPresenter, delegate.profileAccessPresenter)
     } label: {
       PickViaMenuBarLabel(appearance: menuBar.appearance)
         .background {
@@ -34,7 +33,6 @@ struct PickViaApp: App {
         .pickViaLocalization()
         .environment(delegate.model)
         .environment(delegate.navigation)
-        .environment(\.profileAccessPresenter, delegate.profileAccessPresenter)
     }
     .commands {
       CommandGroup(replacing: .appSettings) {
@@ -44,7 +42,6 @@ struct PickViaApp: App {
         .keyboardShortcut(",", modifiers: .command)
         .disabled(!delegate.settingsNavigationAction.isEnabled)
         Button(L10n.tr("Open Links from Clipboard")) { delegate.openClipboardLinks() }
-          .disabled(!delegate.model.canPresentOrdinaryAppSurface)
         #if PICKVIA_E2E_AUTOMATION
           if ProcessInfo.processInfo.environment["PICKVIA_E2E_POLICY_FIXTURES"] == "1" {
             Button("Continue Handoff Fixture") { delegate.continueHandoffFixture() }
@@ -80,7 +77,6 @@ struct PickViaApp: App {
       WelcomeView()
         .pickViaLocalization()
         .environment(delegate.model)
-        .environment(\.profileAccessPresenter, delegate.profileAccessPresenter)
     }
     .windowResizability(.contentSize)
   }

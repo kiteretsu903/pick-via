@@ -6,6 +6,27 @@ import XCTest
 
 @MainActor
 extension AppModelTests {
+  func testLiquidGlassDefaultsToTrueAndLoadsAndPersistsBothChoices() throws {
+    XCTAssertTrue(GeneralPreferences().usesLiquidGlass)
+    let defaultModel = makeModel(preferences: AppModelTestPreferencesStub())
+    XCTAssertTrue(defaultModel.usesLiquidGlass)
+    try defaultModel.load()
+    XCTAssertTrue(defaultModel.usesLiquidGlass)
+
+    for saved in [false, true] {
+      let preferences = AppModelTestPreferencesStub(booleans: [PreferenceKey.usesLiquidGlass: saved])
+      let model = makeModel(preferences: preferences)
+      try model.load()
+      XCTAssertEqual(model.usesLiquidGlass, saved)
+      model.usesLiquidGlass = !saved
+      XCTAssertEqual(model.usesLiquidGlass, !saved)
+      XCTAssertEqual(preferences.setBooleans[PreferenceKey.usesLiquidGlass], !saved)
+      let restored = makeModel(preferences: preferences)
+      try restored.load()
+      XCTAssertEqual(restored.usesLiquidGlass, !saved)
+    }
+  }
+
   func testDensityUsesCompactForMissingAndInvalidPreference() throws {
     let missingModel = makeModel(preferences: AppModelTestPreferencesStub())
     try missingModel.load()
@@ -83,67 +104,6 @@ extension AppModelTests {
     try model.load()
 
     XCTAssertFalse(model.canRequestDefaultBrowser)
-  }
-
-  func testProfileAccessRemainsOptionalWhenOnboardingReviewAdvances()
-    async throws
-  {
-    let defaults = AppModelTestDefaultBrowserSpy()
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig),
-      catalog: AppModelTestBrowserCatalogStub(
-        reconciled: AppModelTestFixtures.editableConfig,
-        scanResult: profileAccessRequiredScan
-      ),
-      preferences: AppModelTestPreferencesStub(integers: ["onboardingStep": 2]),
-      defaultBrowser: defaults
-    )
-    try model.load()
-    try model.userRequestedRescan()
-
-    XCTAssertTrue(model.canContinueOnboardingReview)
-    XCTAssertTrue(model.canRequestDefaultBrowser)
-
-    model.advanceOnboarding()
-    await model.requestDefaultBrowser()
-
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertEqual(model.profileAccessPresentation, .idle)
-    XCTAssertEqual(defaults.requestedSchemes, ["http", "https"])
-  }
-
-  func testQueuedManagerDoesNotBlockDefaultBrowserBeforePresentation()
-    async throws
-  {
-    let defaults = AppModelTestDefaultBrowserSpy()
-    let scan = BrowserScanResult(
-      browsers: [
-        AppModelTestFixtures.installedBrowser("com.google.Chrome", status: .accessRequired),
-        AppModelTestFixtures.installedBrowser("org.mozilla.firefox", status: .loaded),
-      ],
-      profileAccessIssues: [.accessRequired(bundleIdentifier: "com.google.Chrome")]
-    )
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig),
-      catalog: AppModelTestBrowserCatalogStub(
-        reconciled: AppModelTestFixtures.editableConfig,
-        scanResult: scan
-      ),
-      preferences: AppModelTestPreferencesStub(integers: ["onboardingStep": 3]),
-      defaultBrowser: defaults
-    )
-    try model.load()
-    try model.userRequestedRescan()
-    let availableRows = model.profileAccessRows
-
-    model.openProfileAccessManager()
-    await model.requestDefaultBrowser()
-
-    XCTAssertEqual(model.profileAccessPresentation, .manualPending)
-    XCTAssertEqual(model.profileAccessRows, availableRows)
-    XCTAssertEqual(model.profileAccessRows.map(\.bundleIdentifier), ["com.google.Chrome", "org.mozilla.firefox"])
-    XCTAssertTrue(model.canRequestDefaultBrowser)
-    XCTAssertEqual(defaults.requestedSchemes, ["http", "https"])
   }
 
   func testNonthrowingDefaultRequestThatRemainsNotDefaultDoesNotCompleteOnboarding() async throws {
@@ -578,13 +538,11 @@ extension AppModelTests {
     XCTAssertFalse(target.opensInNewWindow)
     try model.setTargetOpensInNewWindow(id: target.id, enabled: true)
     try model.renameTarget(id: target.id, label: "Work in a new window")
-    let binding = try XCTUnwrap(BrowserProfileDirectoryIdentity.identifier(forProfilePath: profile.path))
 
     let manualID = try model.addManualTarget(
       browserID: AppModelTestFixtures.chrome.id, profileIdentifier: "Profile 1", label: "Manual Work", mode: .normal)
     let manual = try XCTUnwrap(model.targets.first { $0.id == manualID })
     XCTAssertFalse(manual.opensInNewWindow)
-    XCTAssertEqual(manual.profileDirectoryBinding, binding)
 
     let saved = try store.load()
     let refreshed = BrowserCatalog.reconcile(discovered: discovered, with: saved)
@@ -592,8 +550,25 @@ extension AppModelTests {
     XCTAssertTrue(updated.opensInNewWindow)
     XCTAssertEqual(updated.label, "Work in a new window")
     XCTAssertEqual(updated.profileIdentifier, "Profile 1")
-    XCTAssertEqual(updated.profileDirectoryBinding, binding)
-    XCTAssertEqual(refreshed.targets.first { $0.id == manualID }?.profileDirectoryBinding, binding)
+  }
+
+  func testCompletedOnboardingStaysCompleteWhenDefaultBrowserChanges() throws {
+    let confirmed = DefaultHandlerStatus(http: .isDefault, https: .isDefault)
+    let switchedAway = DefaultHandlerStatus(http: .notDefault, https: .notDefault)
+    let defaults = AppModelTestDefaultBrowserSpy(statuses: [confirmed, switchedAway])
+    let model = makeModel(
+      preferences: AppModelTestPreferencesStub(integers: [
+        "onboardingVersion": 2,
+        "onboardingStep": Onboarding.completedStep,
+      ]),
+      defaultBrowser: defaults
+    )
+    try model.load()
+    XCTAssertTrue(model.isOnboardingComplete)
+
+    model.refreshDefaultStatus()
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
+    XCTAssertTrue(model.isOnboardingComplete)
   }
 
 }

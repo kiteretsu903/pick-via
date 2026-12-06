@@ -31,7 +31,7 @@ extension AppModelTests {
     try Data(document.utf8).write(to: directory.appending(path: "PickViaConfig.json"))
     let store = JSONConfigStore(directory: directory)
     let model = makeModel(store: store, catalog: AppModelTestBrowserCatalogStub(
-      scanResult: BrowserScanResult(browsers: [], profileAccessIssues: [], isAuthoritative: false)))
+      scanResult: BrowserScanResult(browsers: [])))
     try model.load()
 
     try model.renameTarget(id: "manual-firefox", label: "Renamed Work")
@@ -88,7 +88,7 @@ extension AppModelTests {
       }
 
       firstName = "Team/New"
-      catalog.setScanResult(BrowserScanResult(browsers: discovered(), profileAccessIssues: []))
+      catalog.setScanResult(BrowserScanResult(browsers: discovered()))
       try model.rescan()
       XCTAssertNil(model.errorMessage)
       XCTAssertEqual(model.targets.first { $0.id == firstID }?.profileIdentifier, firstName)
@@ -131,9 +131,7 @@ extension AppModelTests {
                 )
               ]
             )
-          ],
-          profileAccessIssues: [],
-          isAuthoritative: true
+          ]
         ),
         reconciler: { $0 }
       )
@@ -195,129 +193,6 @@ extension AppModelTests {
     try assertStartupFirefoxMigrationSaveFailure(
       CocoaError(.fileWriteOutOfSpace)
     )
-  }
-
-  func testFirefoxEditionsKeepBundleKeyedRowsForOneSharedPhysicalRoot() throws {
-    let bundleIdentifiers = [
-      "org.mozilla.firefox",
-      "org.mozilla.firefoxdeveloperedition",
-      "org.mozilla.nightly",
-    ]
-    let browsers = bundleIdentifiers.map {
-      AppModelTestFixtures.installedBrowser($0, status: .accessRequired)
-    }
-    let scan = BrowserScanResult(
-      browsers: browsers,
-      profileAccessIssues: bundleIdentifiers.map {
-        .accessRequired(bundleIdentifier: $0)
-      },
-      isAuthoritative: true
-    )
-    let stableTargeted = AppModelTestFixtures.installedBrowser(
-      "org.mozilla.firefox",
-      status: .loaded,
-      profiles: [
-        DiscoveredProfile(
-          identifier: "synthetic-firefox",
-          displayName: "PickVia E2E",
-          directoryURL: nil
-        )
-      ]
-    )
-    let access = AppModelTestProfileAccessManagerSpy()
-    let catalog = AppModelTestBrowserCatalogStub(
-      scanResult: scan,
-      targeted: ["org.mozilla.firefox": stableTargeted]
-    )
-    let model = makeModel(
-      catalog: catalog,
-      access: access,
-      profileRootValidator: profileRootValidator(validRoots: ["/SharedFirefox"])
-    )
-    try model.load()
-    model.openProfileAccessManager()
-
-    XCTAssertEqual(model.profileAccessRows.map(\.bundleIdentifier), bundleIdentifiers)
-    XCTAssertEqual(Set(model.profileAccessRows.map(\.id)).count, 3)
-    XCTAssertEqual(
-      Set(model.profileAccessRows.map(\.expectedRootSuffix)),
-      ["Library/Application Support/Firefox"]
-    )
-    XCTAssertEqual(Set(model.profileAccessRows.map(\.requiredMarker)), ["profiles.ini"])
-
-    try model.grantProfileAccess(
-      for: "org.mozilla.firefox",
-      root: URL(fileURLWithPath: "/SharedFirefox")
-    )
-
-    XCTAssertEqual(access.installed.map(\.bundleIdentifier), ["org.mozilla.firefox"])
-    XCTAssertEqual(
-      model.profileAccessRows[0].state, .granted(profileCount: 1, persistence: .persistent))
-    XCTAssertEqual(model.profileAccessRows[1].state, .accessNeeded)
-    XCTAssertEqual(model.profileAccessRows[2].state, .accessNeeded)
-    XCTAssertTrue(model.profileAccessRows[0].hasStoredGrant)
-    XCTAssertFalse(model.profileAccessRows[1].hasStoredGrant)
-    XCTAssertFalse(model.profileAccessRows[2].hasStoredGrant)
-  }
-
-  func testFinishSaveFailureUsesAuthoritativeLoadedProfileCount() throws {
-    let accessRequired = BrowserScanResult(
-      browsers: [AppModelTestFixtures.installedBrowser("com.google.Chrome", status: .accessRequired)],
-      profileAccessIssues: [.accessRequired(bundleIdentifier: "com.google.Chrome")]
-    )
-    let loaded = BrowserScanResult(
-      browsers: [
-        AppModelTestFixtures.installedBrowser(
-          "com.google.Chrome",
-          status: .loaded,
-          profiles: AppModelTestFixtures.discoveredChrome.profiles
-        )
-      ],
-      profileAccessIssues: []
-    )
-    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
-    let snapshot = MutableTargetSnapshot()
-    snapshot.publish(AppModelTestFixtures.editableConfig)
-    let routing = AppModelTestRoutingSpy()
-    let catalog = AppModelTestBrowserCatalogStub(
-      reconciled: AppModelTestFixtures.editableConfig,
-      scanResult: accessRequired,
-      targeted: ["com.google.Chrome": AppModelTestFixtures.discoveredChromeWithProfiles]
-    )
-    let model = makeModel(
-      store: store,
-      catalog: catalog,
-      routing: routing,
-      targetSnapshot: snapshot,
-      access: AppModelTestProfileAccessManagerSpy(),
-      profileRootValidator: profileRootValidator(validRoots: ["/Chrome"])
-    )
-    try model.load()
-    try model.grantProfileAccess(
-      for: "com.google.Chrome",
-      root: URL(fileURLWithPath: "/Chrome")
-    )
-    model.profileAccessDidPresent()
-    catalog.reconciled = AppModelTestFixtures.profileEditConfig
-    catalog.setScanResult(loaded)
-    store.saveError = AppModelTestTestError.denied
-    store.resetSaved()
-
-    XCTAssertThrowsError(try model.finishProfileAccessAndRescan())
-
-    XCTAssertEqual(
-      model.profileAccessRows.first?.state,
-      .granted(profileCount: 1, persistence: .persistent)
-    )
-    XCTAssertTrue(model.profileAccessRows.first?.hasStoredGrant == true)
-    XCTAssertTrue(model.canFinishProfileAccess)
-    XCTAssertEqual(model.config, AppModelTestFixtures.editableConfig)
-    XCTAssertEqual(snapshot.availableSnapshot(for: .web).targets.map(\.id), ["work"])
-    XCTAssertEqual(routing.refreshCallCount, 0)
-    XCTAssertTrue(store.saved.isEmpty)
-    XCTAssertEqual(model.profileAccessPresentation, .presented)
-    XCTAssertNotNil(model.errorMessage)
-    XCTAssertFalse(model.errorMessage?.contains("denied") ?? false)
   }
 
   func testSafariPrivateEditIsRejectedWithoutMutatingConfig() throws {
@@ -715,7 +590,7 @@ extension AppModelTests {
         )
       ])
     let config = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
-    let scan = BrowserScanResult(browsers: [discovered], profileAccessIssues: [])
+    let scan = BrowserScanResult(browsers: [discovered])
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: config),
       catalog: AppModelTestBrowserCatalogStub(
@@ -759,7 +634,7 @@ extension AppModelTests {
     let config = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
     let store = AppModelTestConfigStoreStub(config: config)
     let snapshot = MutableTargetSnapshot()
-    let scan = BrowserScanResult(browsers: [discovered], profileAccessIssues: [])
+    let scan = BrowserScanResult(browsers: [discovered])
     let model = makeModel(
       store: store,
       catalog: AppModelTestBrowserCatalogStub(
