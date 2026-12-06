@@ -58,7 +58,6 @@
     static func installIfPresent(
       control: E2EControl,
       descriptors: [BrowserDescriptor],
-      coordinator: any ProfileAccessManaging,
       currentUID: uid_t = getuid()
     ) throws -> E2EValidatedProfileGrant? {
       let supportDescriptor = try openDirectory(control.applicationSupportDirectory)
@@ -131,25 +130,9 @@
         usesChromiumPair: usesChromiumPair
       )
 
-      let persistence = try coordinator.installGrant(
-        root: rootURL,
-        for: descriptor.bundleIdentifier
-      )
-      let expectedProvenance: ProfileRootAccessProvenance =
-        persistence == .persistent ? .persistentBookmark : .currentSessionGrant
-      guard case .granted(let lease, let provenance) = coordinator.beginAccess(for: descriptor.bundleIdentifier) else {
-        throw E2EProfileGrantError.grantUnavailable
-      }
-      defer { lease.end() }
-      guard provenance == expectedProvenance else {
-        throw E2EProfileGrantError.grantUnavailable
-      }
-      guard lease.root.standardizedFileURL == rootURL.standardizedFileURL else {
-        throw E2EProfileGrantError.grantUnavailable
-      }
       _ = try validatedDirectoryIdentity(
         descriptor: rootDescriptor,
-        publicURL: lease.root,
+        publicURL: rootURL,
         ownerUID: currentUID,
         requiredDevice: rootIdentity.device,
         requiresRestrictedMode: true,

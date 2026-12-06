@@ -58,7 +58,7 @@
           capabilities: [.browser(family: .chromium, isAvailable: true)], applicationURL: receiver.appURL),
           profiles: [], metadataStatus: .notApplicable, privateModeIsAvailable: false)
       }
-      return BrowserScanResult(browsers: browsers, profileAccessIssues: [], isAuthoritative: true)
+      return BrowserScanResult(browsers: browsers)
     }
 
     func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
@@ -68,7 +68,7 @@
     func scanResult() -> MailScanResult {
       MailScanResult(applications: receivers.map {
         DiscoveredMailApplication(bundleIdentifier: $0.fixtureBundleID, displayName: $0.name, applicationURL: $0.appURL)
-      }, isAuthoritative: true)
+      })
     }
 
     func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig {
@@ -76,7 +76,7 @@
     }
 
     func launch(url: URL, application: RoutedApplication, target: RouteTarget,
-      discoveredChromiumProfile: RouteTarget?) async throws -> BrowserLaunchObservation? {
+      discoveredChromiumProfile: RouteTarget?) async throws {
       guard target.isEnabled, target.availability == .available,
         target.applicationID == application.id,
         let receiver = receivers.first(where: { Self.canonicalPath($0.appURL) == Self.canonicalPath(application.applicationURL) })
@@ -87,7 +87,8 @@
         guard isFileFixture(url), application.id == receiver.fixtureBundleID else {
           throw LaunchFailure(message: "File outside the routing fixture.")
         }
-        return try await FileLauncher(catalog: fileCatalog).launch(url: url, application: application, target: target)
+        try await FileLauncher(catalog: fileCatalog).launch(url: url, application: application, target: target)
+        return
       case .browser:
         guard application.id == receiver.browserBundleID, target.browserOptions?.mode == .normal,
           let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
@@ -109,7 +110,6 @@
       guard launched.bundleIdentifier == receiver.fixtureBundleID,
         launched.bundleURL.map(Self.canonicalPath) == Self.canonicalPath(receiver.appURL)
       else { throw LaunchFailure(message: "The routing fixture received an unexpected app identity.") }
-      return BrowserLaunchObservation(processIdentifier: launched.processIdentifier, mechanism: .workspace)
     }
 
     private static func canonicalPath(_ url: URL) -> String {
