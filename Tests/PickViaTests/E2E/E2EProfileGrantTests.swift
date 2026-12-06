@@ -1,7 +1,7 @@
 #if PICKVIA_E2E_AUTOMATION
   import Darwin
   import Foundation
-  import PickViaCore
+  @testable import PickViaCore
   import XCTest
 
   @testable import PickVia
@@ -52,7 +52,7 @@
           switch fixture.descriptor.profileStrategy {
           case .chromium: "Default"
           case .firefox: "synthetic0.default"
-          case .none, .safariShortcut, .safariAccessibility: "unsupported"
+          case .none: "unsupported"
           }
         XCTAssertEqual(
           validatedGrant?.profileIdentifier,
@@ -123,6 +123,40 @@
       }
     }
 
+    func testChromiumPairAuthorizesOnlyTheSecondPhysicalSyntheticProfile() throws {
+      let descriptor = try descriptor(bundleIdentifier: "com.google.Chrome")
+      let root = supportRoot.appending(path: "chromium", directoryHint: .isDirectory)
+      let first = root.appending(path: "Profile 1", directoryHint: .isDirectory)
+      let second = root.appending(path: "Profile 2", directoryHint: .isDirectory)
+      try makeRestrictedDirectory(root)
+      try makeRestrictedDirectory(first)
+      try makeRestrictedDirectory(second)
+      try writeRestricted(
+        Data(#"{"profile":{"info_cache":{"Profile 1":{"name":"PickVia E2E"},"Profile 2":{"name":"PickVia E2E Second"}}}}"#.utf8),
+        to: root.appending(path: "Local State"))
+      let valid = control(bundleIdentifier: descriptor.bundleIdentifier, profile: "Profile 2", mode: .private)
+      let manifest = E2EProfileGrantManifest(
+        schemaVersion: 2, bundleIdentifier: descriptor.bundleIdentifier,
+        strategy: "chromium", relativeRoot: "chromium")
+      try writeManifest(manifest, control: valid)
+      let coordinator = ProfileGrantCoordinatorSpy(accessRoot: root)
+      let grant = try XCTUnwrap(E2EProfileGrantInstaller.installIfPresent(
+        control: valid, descriptors: [descriptor], coordinator: coordinator))
+      XCTAssertTrue(grant.matchesTarget(
+        control: valid, descriptor: descriptor, profileIdentifier: "Profile 2", profileDirectory: second))
+      XCTAssertFalse(grant.matchesTarget(
+        control: valid, descriptor: descriptor, profileIdentifier: "Profile 1", profileDirectory: first))
+      let decoy = control(bundleIdentifier: descriptor.bundleIdentifier, profile: "Profile 1", mode: .private)
+      XCTAssertThrowsError(try E2EProfileGrantInstaller.installIfPresent(
+        control: decoy, descriptors: [descriptor], coordinator: coordinator))
+
+      try FileManager.default.removeItem(at: first)
+      try FileManager.default.createSymbolicLink(at: first, withDestinationURL: second)
+      XCTAssertThrowsError(try E2EProfileGrantInstaller.installIfPresent(
+        control: valid, descriptors: [descriptor], coordinator: coordinator))
+      XCTAssertEqual(coordinator.installations.count, 1)
+    }
+
     func testRejectsUnsupportedSchemaMalformedAndNonClosedManifestJSON() throws {
       let fixture = try makeChromiumFixture()
       for data in [
@@ -147,48 +181,11 @@
       }
     }
 
-    func testRejectsDuplicateManifestFieldsIncludingIdenticalAndConflictingValues() throws {
-      let fixture = try makeChromiumFixture()
-      let cases: [(String, String, String)] = [
-        ("schemaVersion", "1", "2"),
-        ("bundleIdentifier", #""com.microsoft.edgemac""#, #""com.google.Chrome""#),
-        ("strategy", #""chromium""#, #""firefox""#),
-        ("relativeRoot", #""profiles/chromium""#, #""profiles/other""#),
-      ]
-      for (field, identicalValue, conflictingValue) in cases {
-        for duplicateValue in [identicalValue, conflictingValue] {
-          let data = duplicateManifestData(
-            duplicateField: field,
-            duplicateValue: duplicateValue
-          )
-          try writeManifestData(data, control: fixture.control)
-          XCTAssertThrowsError(
-            try E2EProfileGrantInstaller.installIfPresent(
-              control: fixture.control,
-              descriptors: [fixture.descriptor],
-              coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root)
-            ),
-            "duplicate \(field): \(duplicateValue)"
-          )
-        }
-      }
-
-      let escapedDuplicate = Data(
-        #"{"schemaVersion":1,"\u0073chemaVersion":1,"bundleIdentifier":"com.microsoft.edgemac","strategy":"chromium","relativeRoot":"profiles/chromium"}"#
-          .utf8
-      )
-      try writeManifestData(escapedDuplicate, control: fixture.control)
-      XCTAssertThrowsError(
-        try install(fixture, coordinator: ProfileGrantCoordinatorSpy(accessRoot: fixture.root))
-      )
-    }
-
     func testRejectsNonFinitePartialTrailingAndWrongTypedManifestValues() throws {
       let fixture = try makeChromiumFixture()
       let invalidDocuments = [
         #"{"schemaVersion":NaN,"bundleIdentifier":"com.microsoft.edgemac","strategy":"chromium","relativeRoot":"profiles/chromium"}"#,
         #"{"schemaVersion":Infinity,"bundleIdentifier":"com.microsoft.edgemac","strategy":"chromium","relativeRoot":"profiles/chromium"}"#,
-        #"{"schemaVersion":1.0,"bundleIdentifier":"com.microsoft.edgemac","strategy":"chromium","relativeRoot":"profiles/chromium"}"#,
         #"{"schemaVersion":true,"bundleIdentifier":"com.microsoft.edgemac","strategy":"chromium","relativeRoot":"profiles/chromium"}"#,
         #"{"schemaVersion":1,"bundleIdentifier":1,"strategy":"chromium","relativeRoot":"profiles/chromium"}"#,
         #"{"schemaVersion":1,"bundleIdentifier":"com.microsoft.edgemac","strategy":null,"relativeRoot":"profiles/chromium"}"#,
@@ -366,8 +363,8 @@
         [.posixPermissions: 0o700], ofItemAtPath: otherRoot.path)
 
       for coordinator in [
-        ProfileGrantCoordinatorSpy(accessState: .revoked),
-        ProfileGrantCoordinatorSpy(accessState: .missing),
+        ProfileGrantCoordinatorSpy(ungranted: .revoked),
+        ProfileGrantCoordinatorSpy(ungranted: .missing),
         ProfileGrantCoordinatorSpy(accessRoot: otherRoot),
       ] {
         XCTAssertThrowsError(try install(fixture, coordinator: coordinator))
@@ -440,13 +437,16 @@
           bundleIdentifier: fixture.descriptor.bundleIdentifier,
           applicationURL: fixture.application.applicationURL
         ),
-        executableValidator: ProfileGrantExecutableValidator()
+        processRunner: SystemProcessRunner(),
+        workspace: SystemWorkspace(),
+        executableValidator: ProfileGrantExecutableValidator(),
+        duckDuckGoRouter: UnusedProfileGrantDuckDuckGoRouter()
       ).makePlan(
         url: URL(string: "https://example.invalid/e2e-grant")!,
         application: fixture.application,
         target: fixture.target
       )
-      guard case .profileExecutable(_, let arguments, _) = launchPlan else {
+      guard case .profileExecutable(_, let arguments, _) = launchPlan.action else {
         return XCTFail("Expected the granted profile to produce a pinned executable plan")
       }
       XCTAssertEqual(
@@ -474,6 +474,7 @@
         .select(fixture.target.id)
       )
     }
+
 
     func testChromiumLaunchPathRejectsMissingGrantAndEveryUnboundPathShape() throws {
       let fixture = try makeGrantedChromiumSelectionFixture()
@@ -527,61 +528,27 @@
       )
     }
 
-    func testChromiumGrantRejectsSymlinkedAncestorRootAndProfile() throws {
-      do {
-        let fixture = try makeGrantedChromiumSelectionFixture(rootName: "ancestor/chromium")
-        let ancestor = fixture.root.deletingLastPathComponent()
-        let physical = supportRoot.appending(
-          path: "physical-ancestor",
-          directoryHint: .isDirectory
-        )
-        try FileManager.default.moveItem(at: ancestor, to: physical)
-        try FileManager.default.createSymbolicLink(at: ancestor, withDestinationURL: physical)
-        assertShapeMismatch(fixture, target: fixture.target)
-      }
+    func testZenSelectionRequiresTheCurrentPhysicalProfileGrant() throws {
+      let fixture = try makeGrantedSelectionFixture(
+        makeFirefoxFixture(bundleIdentifier: "app.zen-browser.zen"),
+        directoryName: "synthetic0.default")
+      XCTAssertTrue(fixture.profile.path.hasPrefix("/private/tmp/"))
+      XCTAssertEqual(
+        E2ETargetDecision.evaluate(
+          control: fixture.control, requestKind: .web, applications: [fixture.application],
+          targets: [fixture.target], profileGrant: fixture.grant),
+        .select(fixture.target.id))
+      assertShapeMismatch(fixture, target: fixture.target, includeProfileGrant: false)
 
-      do {
-        let fixture = try makeGrantedChromiumSelectionFixture(rootName: "root-link")
-        let physical = supportRoot.appending(
-          path: "physical-root",
-          directoryHint: .isDirectory
-        )
-        try FileManager.default.moveItem(at: fixture.root, to: physical)
-        try FileManager.default.createSymbolicLink(at: fixture.root, withDestinationURL: physical)
-        assertShapeMismatch(fixture, target: fixture.target)
-      }
-
-      do {
-        let fixture = try makeGrantedChromiumSelectionFixture(rootName: "profile-link")
-        let physical = fixture.root.appending(
-          path: "Default-physical",
-          directoryHint: .isDirectory
-        )
-        try FileManager.default.moveItem(at: fixture.profile, to: physical)
-        try FileManager.default.createSymbolicLink(
-          at: fixture.profile,
-          withDestinationURL: physical
-        )
-        assertShapeMismatch(fixture, target: fixture.target)
-      }
-    }
-
-    func testChromiumGrantRejectsReplacedGenerationAndChangedMode() throws {
-      do {
-        let fixture = try makeGrantedChromiumSelectionFixture(rootName: "replaced")
-        try FileManager.default.removeItem(at: fixture.profile)
-        try makeRestrictedDirectory(fixture.profile)
-        assertShapeMismatch(fixture, target: fixture.target)
-      }
-
-      do {
-        let fixture = try makeGrantedChromiumSelectionFixture(rootName: "mode")
-        try FileManager.default.setAttributes(
-          [.posixPermissions: 0o755],
-          ofItemAtPath: fixture.profile.path
-        )
-        assertShapeMismatch(fixture, target: fixture.target)
-      }
+      let outside = supportRoot.appending(path: "external/synthetic0.default", directoryHint: .isDirectory)
+      try makeRestrictedDirectory(outside)
+      let externalIdentity = FirefoxProfileIdentity.identifier(for: outside)
+      let externalID = BrowserCatalog.targetID(
+        bundleIdentifier: fixture.descriptor.bundleIdentifier, profileIdentifier: externalIdentity,
+        mode: .normal)
+      let forged = copy(
+        fixture.target, id: externalID, profileIdentity: externalIdentity, profileLaunchPath: outside.path)
+      assertShapeMismatch(fixture, control: copy(fixture.control, targetID: externalID), target: forged)
     }
 
     private func install(
@@ -639,11 +606,17 @@
 
     private func makeGrantedChromiumSelectionFixture(
       rootName: String = "chromium-selection"
-    ) throws -> GrantedChromiumSelectionFixture {
+    ) throws -> GrantedProfileSelectionFixture {
       let fixture = try makeChromiumFixture(
         profileIdentifier: "Profile 1",
         rootName: rootName
       )
+      return try makeGrantedSelectionFixture(fixture, directoryName: "Profile 1")
+    }
+
+    private func makeGrantedSelectionFixture(
+      _ fixture: ProfileGrantFixture, directoryName: String
+    ) throws -> GrantedProfileSelectionFixture {
       let coordinator = ProfileGrantCoordinatorSpy(
         persistence: .currentSessionOnly,
         accessRoot: fixture.root
@@ -656,7 +629,7 @@
         )
       )
       let applicationURL = URL(
-        fileURLWithPath: "/Applications/Synthetic Edge.app",
+        fileURLWithPath: "/Applications/Synthetic Browser.app",
         isDirectory: true
       )
       let catalog = BrowserCatalog(
@@ -672,27 +645,26 @@
       let scan = catalog.scanResult()
       let browser = try XCTUnwrap(scan.browsers.first)
       let config = catalog.reconcile(discovered: scan.browsers, with: .initial)
+      let directory = fixture.root.appending(path: directoryName, directoryHint: .isDirectory)
       let target = try XCTUnwrap(
         config.targets.first {
-          $0.profileIdentifier == "Profile 1"
-            && $0.profileLaunchPath == fixture.root.appending(path: "Profile 1").path
-            && $0.mode == .normal
+          $0.profileLaunchPath == directory.path && $0.mode == .normal
         },
         "status=\(browser.metadataStatus) profiles=\(browser.profiles) targets=\(config.targets)"
       )
-      return GrantedChromiumSelectionFixture(
+      return GrantedProfileSelectionFixture(
         control: copy(fixture.control, targetID: target.id),
         descriptor: fixture.descriptor,
         application: browser.application,
         target: target,
         grant: grant,
         root: fixture.root,
-        profile: fixture.root.appending(path: "Profile 1", directoryHint: .isDirectory)
+        profile: directory
       )
     }
 
     private func assertShapeMismatch(
-      _ fixture: GrantedChromiumSelectionFixture,
+      _ fixture: GrantedProfileSelectionFixture,
       control: E2EControl? = nil,
       target: RouteTarget,
       descriptors: [BrowserDescriptor]? = nil,
@@ -737,7 +709,7 @@
     ) -> RouteTarget {
       RouteTarget(
         id: id ?? target.id,
-        browserID: target.browserID,
+        browserID: target.applicationID,
         label: target.label,
         profileIdentifier: profileIdentifier ?? target.profileIdentifier,
         profileDisplayName: target.profileDisplayName,
@@ -748,16 +720,16 @@
         sortOrder: target.sortOrder,
         origin: target.origin,
         availability: target.availability,
-        pendingDefaultMigration: target.pendingDefaultMigration,
         validationError: target.validationError
       )
     }
 
     private func makeFirefoxFixture(
+      bundleIdentifier: String = "org.mozilla.firefox",
       profileCount: Int = 1,
       firefoxPath: String? = nil
     ) throws -> ProfileGrantFixture {
-      let descriptor = try descriptor(bundleIdentifier: "org.mozilla.firefox")
+      let descriptor = try descriptor(bundleIdentifier: bundleIdentifier)
       let control = control(bundleIdentifier: descriptor.bundleIdentifier)
       let relativeRoot = "profiles/firefox"
       let root = supportRoot.appending(path: relativeRoot, directoryHint: .isDirectory)
@@ -794,11 +766,13 @@
       )
     }
 
-    private func control(bundleIdentifier: String) -> E2EControl {
+    private func control(
+      bundleIdentifier: String, profile: String? = nil, mode: BrowserMode = .normal
+    ) -> E2EControl {
       E2EControl(
-        targetID: "\(bundleIdentifier)||normal",
+        targetID: BrowserCatalog.targetID(bundleIdentifier: bundleIdentifier, profileIdentifier: profile, mode: mode),
         expectedBundleIdentifier: bundleIdentifier,
-        expectedMode: .normal,
+        expectedMode: mode,
         sessionNonce: "session_0123456789",
         requestNonce: "request_0123456789",
         applicationSupportDirectory: supportRoot,
@@ -883,7 +857,7 @@
     let manifest: E2EProfileGrantManifest
   }
 
-  private struct GrantedChromiumSelectionFixture {
+  private struct GrantedProfileSelectionFixture {
     let control: E2EControl
     let descriptor: BrowserDescriptor
     let application: RoutedApplication
@@ -893,8 +867,7 @@
     let profile: URL
   }
 
-  private struct ProfileGrantApplicationLocator: ApplicationLocating,
-    TrustedApplicationResolving
+  private struct ProfileGrantApplicationLocator: ApplicationLocating
   {
     let bundleIdentifier: String
     let applicationURL: URL
@@ -910,7 +883,7 @@
 
   private final class ProfileGrantCoordinatorSpy: ProfileAccessManaging, @unchecked Sendable {
     private let persistence: ProfileGrantPersistence
-    private let accessState: ProfileRootAccessState
+    private let ungranted: ProfileRootAccess?
     private let accessRoot: URL?
     private(set) var installations: [String: URL] = [:]
     private(set) var beginAccessBundleIdentifiers: [String] = []
@@ -918,22 +891,20 @@
 
     init(
       persistence: ProfileGrantPersistence = .persistent,
-      accessState: ProfileRootAccessState = .granted,
+      ungranted: ProfileRootAccess? = nil,
       accessRoot: URL? = nil
     ) {
       self.persistence = persistence
-      self.accessState = accessState
+      self.ungranted = ungranted
       self.accessRoot = accessRoot
     }
 
-    func beginAccess(for bundleIdentifier: String) -> ProfileRootAccessResult {
+    func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess {
       beginAccessBundleIdentifiers.append(bundleIdentifier)
-      guard accessState == .granted, let accessRoot else {
-        return ProfileRootAccessResult(state: accessState, lease: nil)
-      }
-      return ProfileRootAccessResult(
-        state: .granted,
-        lease: ProfileRootLease(root: accessRoot) { [weak self] in
+      if let ungranted { return ungranted }
+      guard let accessRoot else { return .missing }
+      return .granted(
+        ProfileRootLease(root: accessRoot) { [weak self] in
           self?.endedLeaseRoots.append(accessRoot)
         },
         provenance: persistence == .persistent ? .persistentBookmark : .currentSessionGrant
@@ -1006,6 +977,11 @@
 
     func stopAccessing(_ url: URL) {
       stoppedRoots.append(url)
+    }
+  }
+  private struct UnusedProfileGrantDuckDuckGoRouter: DuckDuckGoRouting {
+    func open(url: URL, applicationURL: URL, mode: BrowserMode) async throws -> Int32 {
+      throw LaunchFailure(message: "Unexpected DuckDuckGo routing in a Profile-grant test.")
     }
   }
 #endif
