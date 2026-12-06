@@ -8,6 +8,10 @@ spec = importlib.util.spec_from_file_location('validation', Path(__file__).with_
 v = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v)
 
+gen_spec = importlib.util.spec_from_file_location('generate_app', Path(__file__).with_name('generate-app-localizations.py'))
+gen = importlib.util.module_from_spec(gen_spec)
+gen_spec.loader.exec_module(gen)
+
 class CatalogContractTests(unittest.TestCase):
     def test_missing_extra_empty_duplicate_unicode_rejected(self):
         for value in [{}, {'Hello':'Bonjour','extra':'x'}, {'Hello':''}, {'Hello':'\ufffd'}, {'Hello':'\ud800'}]:
@@ -15,6 +19,38 @@ class CatalogContractTests(unittest.TestCase):
                 v.validate_app('fr',value,{'Hello':'Hello'})
         with self.assertRaises(ValueError):
             v.website.json.loads('{"a":"b","a":"c"}',object_pairs_hook=v.website.unique_object)
+
+    def test_daily_mode_allows_missing_non_english_keys_while_rejecting_corruption(self):
+        english = {'Hello': 'Hello', 'World': 'World'}
+        v.validate_app('fr', {'Hello': 'Bonjour'}, english, allow_missing=True)
+        with self.assertRaises(ValueError):
+            v.validate_app('fr', {'Hello': 'Bonjour'}, english, allow_missing=False)
+        for bad in [{'Hello': 'Bonjour', 'Extra': 'x'}, {'Hello': ''}, {'Hello': 'Bonjour {0}'}]:
+            with self.assertRaises(ValueError):
+                v.validate_app('fr', bad, english, allow_missing=True)
+
+    def test_generate_app_localizations_release_flag(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'Localization/app').mkdir(parents=True)
+            (root / 'Localization/locales.json').write_text(json.dumps([
+                {'code': 'en', 'name': 'English', 'dir': 'ltr', 'readme': False},
+                {'code': 'fr', 'name': 'Français', 'dir': 'ltr', 'readme': False},
+            ]))
+            (root / 'Localization/app/en.json').write_text(json.dumps({'Hello': 'Hello', 'New': 'New'}))
+            (root / 'Localization/app/fr.json').write_text(json.dumps({'Hello': 'Bonjour'}))
+            gen.generate(root=root, release=False)
+            gen.generate(check=True, root=root, release=False)
+            fr_strings = (root / 'Sources/PickViaCore/Resources/fr.lproj/Localizable.strings').read_text()
+            self.assertIn('"Hello" = "Bonjour";', fr_strings)
+            self.assertNotIn('"New"', fr_strings)
+            with self.assertRaises(ValueError):
+                gen.generate(check=True, root=root, release=True)
+            (root / 'Localization/app/fr.json').write_text(json.dumps({'Hello': 'Bonjour', 'Extra': 'x'}))
+            with self.assertRaises(ValueError):
+                gen.generate(root=root, release=False)
 
     def test_interpolation_and_url_corruption_rejected(self):
         for translated in ['Bonjour {1}','Bonjour {0','Bonjour {name}','Bonjour {0} {1}']:

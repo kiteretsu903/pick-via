@@ -10,6 +10,7 @@ app = Path(sys.argv[1])
 bundle = Path(sys.argv[2])
 resources = app / 'Contents/Resources'
 registry = json.loads((ROOT / 'Localization/locales.json').read_text())
+english = json.loads((ROOT / 'Localization/app/en.json').read_text())
 info_path = app / 'Contents/Info.plist'
 info = plistlib.loads(info_path.read_bytes())
 info['CFBundleLocalizations'] = [row['code'] for row in registry]
@@ -25,6 +26,7 @@ for locale in registry:
     source = ROOT / f'Sources/PickViaCore/Resources/{code}.lproj/Localizable.strings'
     shutil.copyfile(source, target)
     catalog = json.loads((ROOT / f'Localization/app/{code}.json').read_text())
-    permission = {'NSAppleEventsUsageDescription': catalog[info['NSAppleEventsUsageDescription']]}
+    desc_key = info['NSAppleEventsUsageDescription']
+    permission = {'NSAppleEventsUsageDescription': catalog.get(desc_key, english[desc_key])}
     (target.parent / 'InfoPlist.strings').write_bytes(plistlib.dumps(permission, fmt=plistlib.FMT_XML))
 print(f'Embedded {len(registry)} app locales for the app, App Intents and DuckDuckGo permission description')

@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "하나의 경로 구간 안에서는 *를, 여러 구간에 걸쳐서는 **를 사용하세요. 이스케이프된 경로는 적힌 그대로 일치시킵니다.",
   "Use Current Profile": "현재 프로필 사용",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "Finder의 다음으로 열기 메뉴에서 PickVia로 파일을 여세요. 이 유형의 기본 앱을 PickVia로 지정하려면 Finder에서 정보 가져오기 → 다음으로 열기 → 모두 변경을 사용하세요.",
+  "Use Liquid Glass": "Liquid Glass 사용",
   "Use a single-line picker name of up to 80 characters.": "선택 창 표시 이름을 최대 80자의 한 줄로 입력하세요.",
   "Use app name": "앱 이름 사용",
   "Used the configured action.": "설정된 동작을 사용했습니다.",

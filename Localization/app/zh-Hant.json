@@ -308,6 +308,7 @@
   "Use * within one path segment and ** across segments. Match escaped paths as written.": "使用*比對單一路徑區段內的內容，使用**跨區段比對。跳脫路徑會按原樣比對。",
   "Use Current Profile": "使用目前的設定檔",
   "Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder.": "使用Finder的「打開檔案的應用程式」選單在PickVia中開啟檔案。若要將PickVia設為此類型的預設應用程式，請在Finder中選擇「取得資訊→打開檔案的應用程式→全部更改」。",
+  "Use Liquid Glass": "使用 Liquid Glass",
   "Use a single-line picker name of up to 80 characters.": "請使用不超過80個字元的單行選擇器名稱。",
   "Use app name": "使用應用程式名稱",
   "Used the configured action.": "已使用設定的動作。",
