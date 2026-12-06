@@ -151,10 +151,10 @@
   "download.close": "Փակել",
   "download.title": "Տեղադրել Mac-ում",
   "download.steps": "<li>Ներբեռնեք և բացեք DMG-ն։</li><li>Քաշեք <strong>PickVia</strong>-ը <strong>Applications</strong> պանակ։</li><li>Փորձեք մեկ անգամ բացել հավելվածը։ Եթե macOS-ն արգելափակում է այն, բացեք <strong>Համակարգի կարգավորումներ → Գաղտնիություն և անվտանգություն</strong> և ընտրեք <strong>Ամեն դեպքում բացել</strong>։</li>",
-  "download.fallback": "Եթե «Ամեն դեպքում բացել» տարբերակը չի երևում",
-  "download.terminal": "Հավելվածը Applications տեղափոխելուց հետո բացեք Terminal-ը և գործարկեք՝",
-  "download.copy": "Պատճենել",
-  "download.copied": "Պատճենված է",
-  "download.copyFailed": "Պատճենումը չհաջողվեց․ ընտրեք և ձեռքով պատճենեք հրամանը։",
-  "download.star": "Եթե այն օգնում է, աստղ տվեք նախագծին GitHub-ում <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Եթե այն օգնում է, աստղ տվեք նախագծին GitHub-ում <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Հաջորդ տարբերակը մշակման փուլում է",
+  "refocus.body": "Հաջորդ տարբերակը պահպանում է զննարկչի/պրոֆիլի և Private ընտրությունը, փոստը/Webmail-ը, պարզ կանոնները և հավելվածի ընտրությունն ըստ ֆայլի ձևաչափի։ Safari-ն բացում է միայն սովորական հղումներ։",
+  "refocus.download": "Ներկայիս ներբեռնումը դեռ v1.5.1 է։ Այս փոփոխությունները դեռ չեն թողարկվել։",
+  "refocus.privacy": "Հաջորդ տարբերակում կարգավորումները մնում են այս Mac-ում, բացումների պատմություն չի պահվում, իսկ թարմացումների ձեռքով ստուգումը կապվում է GitHub-ի հետ։",
+  "refocus.duckduckgo": "DuckDuckGo մասնավոր"
 }

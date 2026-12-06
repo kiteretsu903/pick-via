@@ -151,10 +151,10 @@
   "download.close": "Funga",
   "download.title": "Sakinisha kwenye Mac",
   "download.steps": "<li>Pakua na ufungue DMG.</li><li>Buruta <strong>PickVia</strong> hadi <strong>Applications</strong>.</li><li>Jaribu kufungua programu mara moja. macOS ikiizuia, fungua <strong>Mipangilio ya Mfumo → Faragha &amp; Usalama</strong> na uchague <strong>Fungua Hata Hivyo</strong>.</li>",
-  "download.fallback": "Ikiwa “Fungua Hata Hivyo” haionekani",
-  "download.terminal": "Baada ya kuhamishia programu kwenye Applications, fungua Terminal na uendeshe:",
-  "download.copy": "Nakili",
-  "download.copied": "Imenakiliwa",
-  "download.copyFailed": "Kunakili kumeshindikana; chagua na unakili amri mwenyewe.",
-  "download.star": "Ikikusaidia, ipe mradi nyota kwenye GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Ikikusaidia, ipe mradi nyota kwenye GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Toleo lijalo linaendelezwa",
+  "refocus.body": "Toleo lijalo linahifadhi chaguo za kivinjari/wasifu na Private, barua/Webmail, kanuni rahisi na chaguo la programu kwa umbizo la faili. Safari hufungua viungo vya kawaida pekee.",
+  "refocus.download": "Upakuaji wa sasa bado ni v1.5.1. Mabadiliko haya bado hayajatolewa.",
+  "refocus.privacy": "Katika toleo lijalo, mipangilio hubaki kwenye Mac hii, hakuna historia ya kufungua inayohifadhiwa na ukaguzi wa masasisho wa mikono huwasiliana na GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo Faragha"
 }

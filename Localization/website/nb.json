@@ -151,10 +151,10 @@
   "download.close": "Lukk",
   "download.title": "Installer på Mac",
   "download.steps": "<li>Last ned og åpne DMG-filen.</li><li>Dra <strong>PickVia</strong> til <strong>Programmer</strong>.</li><li>Prøv å åpne appen én gang. Hvis macOS blokkerer den, åpner du <strong>Systeminnstillinger → Personvern og sikkerhet</strong> og velger <strong>Åpne likevel</strong>.</li>",
-  "download.fallback": "Hvis «Åpne likevel» ikke vises",
-  "download.terminal": "Etter at du har flyttet appen til Programmer, åpner du Terminal og kjører:",
-  "download.copy": "Kopier",
-  "download.copied": "Kopiert",
-  "download.copyFailed": "Kopiering mislyktes. Merk og kopier kommandoen manuelt.",
-  "download.star": "Hvis appen hjelper deg, gi prosjektet en stjerne på GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Hvis appen hjelper deg, gi prosjektet en stjerne på GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Neste versjon under utvikling",
+  "refocus.body": "Neste versjon beholder valg av nettleser/profil og Private, e-post/Webmail, enkle regler og apper etter filformat. Safari åpner bare vanlige lenker.",
+  "refocus.download": "Den gjeldende nedlastingen er fortsatt v1.5.1. Disse endringene er ikke utgitt ennå.",
+  "refocus.privacy": "I neste versjon blir innstillingene på denne Macen, ingen åpningshistorikk lagres, og manuelle oppdateringssjekker kontakter GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo privat"
 }

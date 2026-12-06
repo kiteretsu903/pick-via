@@ -151,10 +151,10 @@
   "download.close": "বন্ধ করুন",
   "download.title": "Mac-এ ইনস্টল করুন",
   "download.steps": "<li>DMG ডাউনলোড করে খুলুন।</li><li><strong>PickVia</strong>-কে <strong>Applications</strong>-এ টেনে আনুন।</li><li>একবার অ্যাপ খোলার চেষ্টা করুন। macOS বাধা দিলে <strong>System Settings → Privacy &amp; Security</strong> খুলে <strong>Open Anyway</strong> বেছে নিন।</li>",
-  "download.fallback": "“Open Anyway” না দেখালে",
-  "download.terminal": "অ্যাপটি Applications-এ সরানোর পর Terminal খুলে চালান:",
-  "download.copy": "কপি করুন",
-  "download.copied": "কপি হয়েছে",
-  "download.copyFailed": "কপি ব্যর্থ হয়েছে; কমান্ডটি নিজে নির্বাচন করে কপি করুন।",
-  "download.star": "কাজে লাগলে GitHub-এ প্রকল্পটিকে স্টার দিন <span aria-hidden=\"true\">↗</span>"
+  "download.star": "কাজে লাগলে GitHub-এ প্রকল্পটিকে স্টার দিন <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "পরবর্তী সংস্করণ তৈরি হচ্ছে",
+  "refocus.body": "পরবর্তী সংস্করণে ব্রাউজার/প্রোফাইল ও Private নির্বাচন, মেইল/Webmail, সহজ নিয়ম এবং ফাইল ফরম্যাট অনুযায়ী অ্যাপ বেছে নেওয়া থাকবে। Safari শুধু সাধারণ লিঙ্ক খুলবে।",
+  "refocus.download": "বর্তমান ডাউনলোড এখনও v1.5.1। এই পরিবর্তনগুলি এখনও প্রকাশিত হয়নি।",
+  "refocus.privacy": "পরবর্তী সংস্করণে সেটিংস এই Mac-এ থাকে, খোলার ইতিহাস রাখা হয় না এবং হাতে আপডেট পরীক্ষা করলেGitHub-এর সঙ্গে যোগাযোগ হয়।",
+  "refocus.duckduckgo": "DuckDuckGo ব্যক্তিগত"
 }

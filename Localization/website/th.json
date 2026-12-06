@@ -151,10 +151,10 @@
   "download.close": "ปิด",
   "download.title": "ติดตั้งบน Mac",
   "download.steps": "<li>ดาวน์โหลดและเปิด DMG</li><li>ลาก <strong>PickVia</strong> ไปที่ <strong>แอปพลิเคชัน</strong></li><li>ลองเปิดแอปหนึ่งครั้ง หาก macOS บล็อก ให้เปิด <strong>การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย</strong> แล้วเลือก <strong>เปิดต่อไป</strong></li>",
-  "download.fallback": "หากไม่พบ “เปิดต่อไป”",
-  "download.terminal": "หลังย้ายแอปไปที่แอปพลิเคชัน ให้เปิด Terminal แล้วเรียกใช้:",
-  "download.copy": "คัดลอก",
-  "download.copied": "คัดลอกแล้ว",
-  "download.copyFailed": "คัดลอกไม่สำเร็จ โปรดเลือกและคัดลอกคำสั่งด้วยตนเอง",
-  "download.star": "หากมีประโยชน์ โปรดให้ดาวโครงการบน GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "หากมีประโยชน์ โปรดให้ดาวโครงการบน GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "เวอร์ชันถัดไปกำลังพัฒนา",
+  "refocus.body": "เวอร์ชันถัดไปยังคงการเลือกเบราว์เซอร์/โปรไฟล์และ Private อีเมล/Webmail กฎแบบง่าย และการเลือกแอปตามรูปแบบไฟล์ Safari เปิดเฉพาะลิงก์ทั่วไป",
+  "refocus.download": "เวอร์ชันที่ดาวน์โหลดได้ในตอนนี้ยังเป็น v1.5.1 การเปลี่ยนแปลงเหล่านี้ยังไม่เผยแพร่",
+  "refocus.privacy": "ในเวอร์ชันถัดไป การตั้งค่าจะอยู่บน Mac เครื่องนี้ ไม่มีการบันทึกประวัติการเปิด และการตรวจสอบอัปเดตด้วยตนเองจะติดต่อ GitHub",
+  "refocus.duckduckgo": "DuckDuckGo ส่วนตัว"
 }

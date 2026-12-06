@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Poçt tətbiqini seçin</p><h2>Poçt keçidi,<br /><em>düzgün tətbiq.</em></h2><p>macOS adətən <code>mailto:</code> keçidlərini bir standart tətbiqə göndərir. PickVia hər dəfə Mac-da qeydiyyatdan keçmiş poçt tətbiqləri arasından seçim etməyə imkan verir.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>MƏXFİLİK ƏSASINDA HAZIRLANIB</strong>PickVia ilkin sorğunu birbaşa seçiminizə yönləndirir. Poçt məzmununu qeydə almır və saxlamır.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Növbəti versiya hazırlanır</h2><p><strong>DuckDuckGo Məxfi</strong></p><p>Növbəti versiya brauzer/profil və Private seçimlərini, poçt/Webmail, sadə qaydalar və fayl formatına görə tətbiq seçicilərini saxlayır. Safari yalnız adi keçidləri açır.</p><p>Hazırkı endirmə hələ v1.5.1-dir. Bu dəyişikliklər hələ buraxılmayıb.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Poçt tətbiqini seçin</p><h2>Poçt keçidi,<br /><em>düzgün tətbiq.</em></h2><p>macOS adətən <code>mailto:</code> keçidlərini bir standart tətbiqə göndərir. PickVia hər dəfə Mac-da qeydiyyatdan keçmiş poçt tətbiqləri arasından seçim etməyə imkan verir.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>MƏXFİLİK ƏSASINDA HAZIRLANIB</strong>PickVia ilkin sorğunu birbaşa seçiminizə yönləndirir. Poçt məzmununu qeydə almır və saxlamır.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Quraşdırılmış poçt tətbiqlərini təklif edən PickVia e-poçt seçim pəncərəsi" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Seçimlərinizi qurun</p><h2>Bir dəfə qurun.<br /><em>Sürətlə seçin.</em></h2><p>Adi brauzer profillərinizi və poçt tətbiqlərinizi bir dəfə qurun, sonra ən çox istifadə etdiyiniz hədəflərin sırasını dəyişin.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Brauzerlər və profil nümunələri ilə PickVia brauzer parametrləri" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Mac-də quraşdırma</h2>
         <ol class="install-steps"><li>DMG-ni endirin və açın.</li><li><strong>PickVia</strong>-ı <strong>Applications</strong> qovluğuna sürükləyin.</li><li>Tətbiqi bir dəfə açmağa çalışın. macOS bloklayarsa, <strong>Sistem ayarları → Məxfilik və təhlükəsizlik</strong> bölməsini açın və <strong>Yenə də aç</strong> seçin.</li></ol>
-        <details><summary>“Yenə də aç” görünmürsə</summary><p>Tətbiqi Applications qovluğuna köçürdükdən sonra Terminal-ı açın və icra edin:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Kopyala" data-copied-label="Kopyalandı" data-copy-failed-label="Kopyalama alınmadı; əmri seçib əl ilə kopyalayın.">Kopyala</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">macOS üçün endir <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Faydalıdırsa, layihəyə GitHub-da ulduz verin <span aria-hidden="true">↗</span></a>

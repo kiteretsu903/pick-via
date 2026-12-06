@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Agħżel l-app tal-posta</p><h2>Link tal-posta,<br /><em>l-app it-tajba.</em></h2><p>macOS normalment jibgħat links <code>mailto:</code> lil app default waħda. PickVia jħallik tagħżel kull darba minn fost l-apps tal-posta rreġistrati fuq il-Mac tiegħek.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRIVATEZZA FID-DISINN</strong>PickVia jgħaddi t-talba oriġinali direttament lill-għażla tiegħek. Ma jirreġistrax jew jaħżen b’mod permanenti l-kontenut tal-posta.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Il-verżjoni li jmiss qed tiġi żviluppata</h2><p><strong>DuckDuckGo Privat</strong></p><p>Il-verżjoni li jmiss iżżomm l-għażla ta’ browser/profil u Private, posta/Webmail, regoli sempliċi u apps skont il-format tal-fajl. Safari jiftaħ biss links ordinarji.</p><p>It-tniżżil attwali għadu v1.5.1. Dawn il-bidliet għadhom ma ġewx rilaxxati.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Agħżel l-app tal-posta</p><h2>Link tal-posta,<br /><em>l-app it-tajba.</em></h2><p>macOS normalment jibgħat links <code>mailto:</code> lil app default waħda. PickVia jħallik tagħżel kull darba minn fost l-apps tal-posta rreġistrati fuq il-Mac tiegħek.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRIVATEZZA FID-DISINN</strong>PickVia jgħaddi t-talba oriġinali direttament lill-għażla tiegħek. Ma jirreġistrax jew jaħżen b’mod permanenti l-kontenut tal-posta.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="It-tieqa tal-għażla tal-email ta’ PickVia li toffri apps tal-posta installati" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Issettja l-għażliet tiegħek</p><h2>Ikkonfigura darba.<br /><em>Agħżel malajr.</em></h2><p>Ikkonfigura l-profili tal-brawżer u l-apps tal-posta tas-soltu tiegħek darba, imbagħad irranġa d-destinazzjonijiet li tuża l-aktar.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Settings tal-brawżer ta’ PickVia bi brawżers u eżempji ta’ profili" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Installa fuq Mac</h2>
         <ol class="install-steps"><li>Niżżel u iftaħ id-DMG.</li><li>Iġbed <strong>PickVia</strong> għal <strong>Applications</strong>.</li><li>Ipprova iftaħ l-app darba. Jekk macOS jimblokkaha, iftaħ <strong>Settings tas-Sistema → Privatezza &amp; Sigurtà</strong> u agħżel <strong>Iftaħ Xorta Waħda</strong>.</li></ol>
-        <details><summary>Jekk “Iftaħ Xorta Waħda” ma jidhirx</summary><p>Wara li tmexxi l-app għal Applications, iftaħ Terminal u ħaddem:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Ikkopja" data-copied-label="Ikkopjat" data-copy-failed-label="L-ikkopjar falla; agħżel u kkopja l-kmand manwalment.">Ikkopja</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Niżżel għal macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Jekk jgħinek, agħti stilla lill-proġett fuq GitHub <span aria-hidden="true">↗</span></a>

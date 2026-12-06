@@ -151,10 +151,10 @@
   "download.close": "Vala",
   "download.title": "Faka ku-Mac",
   "download.steps": "<li>Landa bese uvula i-DMG.</li><li>Hudulela i-<strong>PickVia</strong> ku-<strong>Izinhlelo Zokusebenza</strong>.</li><li>Zama ukuvula uhlelo kanye. Uma i-macOS iluvimba, vula <strong>Izilungiselelo Zesistimu → Ubumfihlo &amp; Ukuphepha</strong> bese ukhetha <strong>Vula Noma Kunjalo</strong>.</li>",
-  "download.fallback": "Uma “Vula Noma Kunjalo” kungaveli",
-  "download.terminal": "Ngemva kokuhambisa uhlelo ku-Izinhlelo Zokusebenza, vula i-Terminal bese usebenzisa:",
-  "download.copy": "Kopisha",
-  "download.copied": "Kukopishiwe",
-  "download.copyFailed": "Ukukopisha kuhlulekile; khetha bese ukopisha umyalo ngesandla.",
-  "download.star": "Uma ikusiza, nikeza iphrojekthi inkanyezi ku-GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Uma ikusiza, nikeza iphrojekthi inkanyezi ku-GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Inguqulo elandelayo iyathuthukiswa",
+  "refocus.body": "Inguqulo elandelayo igcina ukukhetha isiphequluli/iphrofayela ne Private, imeyili/Webmail, imithetho elula nokukhetha ama-app ngefomethi yefayela. I Safari ivula izixhumanisi ezivamile kuphela.",
+  "refocus.download": "Ukulanda kwamanje kuseyi v1.5.1. Lezi zinguquko azikakhishwa.",
+  "refocus.privacy": "Enguqulweni elandelayo izilungiselelo zihlala kule Mac, awukho umlando wokuvula ogcinwayo, futhi ukuhlola izibuyekezo mathupha kuxhumana ne GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo okuyimfihlo"
 }

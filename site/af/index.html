@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Kies die e-postoepassing</p><h2>E-posskakel,<br /><em>regte toepassing.</em></h2><p>macOS stuur <code>mailto:</code>-skakels gewoonlik na een verstektoepassing. Met PickVia kan jy elke keer kies uit die geregistreerde e-postoepassings op jou Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRIVAATHEID VAN DIE BEGIN AF</strong>PickVia stuur die oorspronklike versoek direk na jou keuse. Dit teken nie e-posinhoud aan of stoor dit permanent nie.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Volgende weergawe word ontwikkel</h2><p><strong>DuckDuckGo privaat</strong></p><p>Die volgende weergawe behou blaaier-/profiel- en Private-keuses, e-pos/Webmail, eenvoudige reëls en toepassings volgens lêerformaat. Safari maak net gewone skakels oop.</p><p>Die huidige aflaai is steeds v1.5.1. Hierdie veranderinge is nog nie vrygestel nie.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Kies die e-postoepassing</p><h2>E-posskakel,<br /><em>regte toepassing.</em></h2><p>macOS stuur <code>mailto:</code>-skakels gewoonlik na een verstektoepassing. Met PickVia kan jy elke keer kies uit die geregistreerde e-postoepassings op jou Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRIVAATHEID VAN DIE BEGIN AF</strong>PickVia stuur die oorspronklike versoek direk na jou keuse. Dit teken nie e-posinhoud aan of stoor dit permanent nie.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="PickVia se e-poskeusevenster met geïnstalleerde e-postoepassings" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Stel jou keuses op</p><h2>Stel een keer op.<br /><em>Kies vinnig.</em></h2><p>Stel jou gewone blaaierprofiele en e-postoepassings een keer op en herrangskik dan die teikens wat jy die meeste gebruik.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="PickVia se blaaierinstellings met blaaiers en profielvoorbeelde" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Installeer op Mac</h2>
         <ol class="install-steps"><li>Laai die DMG af en maak dit oop.</li><li>Sleep <strong>PickVia</strong> na <strong>Toepassings</strong>.</li><li>Probeer die toepassing een keer oopmaak. As macOS dit blokkeer, maak <strong>Stelselinstellings → Privaatheid &amp; Sekuriteit</strong> oop en kies <strong>Maak tog oop</strong>.</li></ol>
-        <details><summary>As “Maak tog oop” nie verskyn nie</summary><p>Nadat jy die toepassing na Toepassings geskuif het, maak Terminal oop en voer uit:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Kopieer" data-copied-label="Gekopieer" data-copy-failed-label="Kopiëring het misluk; kies en kopieer die opdrag handmatig.">Kopieer</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Laai af vir macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">As dit help, gee die projek 'n ster op GitHub <span aria-hidden="true">↗</span></a>

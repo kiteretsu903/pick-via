@@ -151,10 +151,10 @@
   "download.close": "ਬੰਦ ਕਰੋ",
   "download.title": "Mac ਉੱਤੇ ਇੰਸਟਾਲ ਕਰੋ",
   "download.steps": "<li>DMG ਡਾਊਨਲੋਡ ਕਰਕੇ ਖੋਲ੍ਹੋ।</li><li><strong>PickVia</strong> ਨੂੰ <strong>ਐਪਲੀਕੇਸ਼ਨਾਂ</strong> ਵਿੱਚ ਖਿੱਚੋ।</li><li>ਇੱਕ ਵਾਰ ਐਪ ਖੋਲ੍ਹਣ ਦੀ ਕੋਸ਼ਿਸ਼ ਕਰੋ। ਜੇ macOS ਇਸਨੂੰ ਰੋਕਦਾ ਹੈ, ਤਾਂ <strong>ਸਿਸਟਮ ਸੈਟਿੰਗਾਂ → ਪਰਦੇਦਾਰੀ ਅਤੇ ਸੁਰੱਖਿਆ</strong> ਖੋਲ੍ਹੋ ਅਤੇ <strong>ਫਿਰ ਵੀ ਖੋਲ੍ਹੋ</strong> ਚੁਣੋ।</li>",
-  "download.fallback": "ਜੇ “ਫਿਰ ਵੀ ਖੋਲ੍ਹੋ” ਨਹੀਂ ਦਿਸਦਾ",
-  "download.terminal": "ਐਪ ਨੂੰ ਐਪਲੀਕੇਸ਼ਨਾਂ ਵਿੱਚ ਲਿਜਾਣ ਮਗਰੋਂ ਟਰਮੀਨਲ ਖੋਲ੍ਹੋ ਅਤੇ ਇਹ ਚਲਾਓ:",
-  "download.copy": "ਕਾਪੀ ਕਰੋ",
-  "download.copied": "ਕਾਪੀ ਕੀਤਾ",
-  "download.copyFailed": "ਕਾਪੀ ਨਹੀਂ ਹੋ ਸਕੀ; ਕਮਾਂਡ ਨੂੰ ਚੁਣ ਕੇ ਹੱਥੀਂ ਕਾਪੀ ਕਰੋ।",
-  "download.star": "ਜੇ ਇਹ ਮਦਦਗਾਰ ਹੋਵੇ, ਤਾਂ GitHub ਉੱਤੇ ਪ੍ਰੋਜੈਕਟ ਨੂੰ ਸਟਾਰ ਦਿਓ <span aria-hidden=\"true\">↗</span>"
+  "download.star": "ਜੇ ਇਹ ਮਦਦਗਾਰ ਹੋਵੇ, ਤਾਂ GitHub ਉੱਤੇ ਪ੍ਰੋਜੈਕਟ ਨੂੰ ਸਟਾਰ ਦਿਓ <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "ਅਗਲਾ ਵਰਜਨ ਤਿਆਰ ਹੋ ਰਿਹਾ ਹੈ",
+  "refocus.body": "ਅਗਲਾ ਵਰਜਨ ਬ੍ਰਾਊਜ਼ਰ/ਪ੍ਰੋਫਾਈਲ ਅਤੇPrivate ਦੀ ਚੋਣ, ਮੇਲ/Webmail, ਸਧਾਰਨ ਨਿਯਮ ਅਤੇ ਫਾਈਲ ਫਾਰਮੈਟ ਮੁਤਾਬਕ ਐਪ ਚੋਣ ਰੱਖਦਾ ਹੈ। Safari ਸਿਰਫ਼ ਆਮ ਲਿੰਕ ਖੋਲ੍ਹਦਾ ਹੈ।",
+  "refocus.download": "ਮੌਜੂਦਾ ਡਾਊਨਲੋਡ ਹਾਲੇ ਵੀv1.5.1 ਹੈ। ਇਹ ਬਦਲਾਅ ਅਜੇ ਜਾਰੀ ਨਹੀਂ ਹੋਏ।",
+  "refocus.privacy": "ਅਗਲੇ ਵਰਜਨ ਵਿੱਚ ਸੈਟਿੰਗਾਂ ਇਸ Mac ’ਤੇ ਰਹਿੰਦੀਆਂ ਹਨ, ਖੋਲ੍ਹਣ ਦਾ ਇਤਿਹਾਸ ਨਹੀਂ ਰੱਖਿਆ ਜਾਂਦਾ ਅਤੇ ਹੱਥੀਂ ਅੱਪਡੇਟ ਜਾਂਚ GitHub ਨਾਲ ਸੰਪਰਕ ਕਰਦੀ ਹੈ।",
+  "refocus.duckduckgo": "DuckDuckGo ਨਿੱਜੀ"
 }

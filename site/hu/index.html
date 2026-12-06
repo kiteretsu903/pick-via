@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Válassza ki a levelezőalkalmazást</p><h2>E-mail-hivatkozás,<br /><em>megfelelő alkalmazás.</em></h2><p>A macOS általában egyetlen alapértelmezett alkalmazásnak adja át a <code>mailto:</code> hivatkozásokat. A PickVia segítségével minden alkalommal választhat a Macen regisztrált levelezőalkalmazások közül.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>BEÉPÍTETT ADATVÉDELEM</strong>A PickVia az eredeti kérést közvetlenül a kiválasztott célnak továbbítja. Nem naplózza és nem tárolja az e-mailek tartalmát.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">A következő verzió fejlesztés alatt</h2><p><strong>DuckDuckGo privát</strong></p><p>A következő verzió megtartja a böngésző-/profil- és Private-választást, a levelezést/Webmailt, az egyszerű szabályokat és a fájlformátum szerinti alkalmazásválasztást. A Safari csak szokásos hivatkozásokat nyit meg.</p><p>Jelenleg továbbra is a v1.5.1 tölthető le. Ezek a változások még nem jelentek meg.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Válassza ki a levelezőalkalmazást</p><h2>E-mail-hivatkozás,<br /><em>megfelelő alkalmazás.</em></h2><p>A macOS általában egyetlen alapértelmezett alkalmazásnak adja át a <code>mailto:</code> hivatkozásokat. A PickVia segítségével minden alkalommal választhat a Macen regisztrált levelezőalkalmazások közül.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>BEÉPÍTETT ADATVÉDELEM</strong>A PickVia az eredeti kérést közvetlenül a kiválasztott célnak továbbítja. Nem naplózza és nem tárolja az e-mailek tartalmát.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="A PickVia e-mail-választója a telepített levelezőalkalmazásokkal" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Állítsa be a lehetőségeket</p><h2>Állítsa be egyszer.<br /><em>Válasszon gyorsan.</em></h2><p>Állítsa be egyszer a szokásos böngészőprofilokat és levelezőalkalmazásokat, majd rendezze át a leggyakrabban használt célokat.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="A PickVia böngészőbeállításai böngészőkkel és profilpéldákkal" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Telepítés Macre</h2>
         <ol class="install-steps"><li>Töltse le és nyissa meg a DMG-t.</li><li>Húzza az <strong>PickVia</strong> alkalmazást az <strong>Alkalmazások</strong> mappába.</li><li>Próbálja meg egyszer megnyitni az alkalmazást. Ha a macOS letiltja, nyissa meg a <strong>Rendszerbeállítások → Adatvédelem és biztonság</strong> részt, és válassza a <strong>Megnyitás mindenképpen</strong> lehetőséget.</li></ol>
-        <details><summary>Ha nem jelenik meg a „Megnyitás mindenképpen”</summary><p>Miután az alkalmazást az Alkalmazások mappába helyezte, nyissa meg a Terminált, és futtassa:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Másolás" data-copied-label="Másolva" data-copy-failed-label="A másolás nem sikerült; jelölje ki és másolja ki kézzel a parancsot.">Másolás</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Letöltés macOS rendszerre <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Ha hasznos, adjon csillagot a projektnek a GitHubon <span aria-hidden="true">↗</span></a>

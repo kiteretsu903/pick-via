@@ -151,10 +151,10 @@
   "download.close": "Yopish",
   "download.title": "Mac’ga o‘rnatish",
   "download.steps": "<li>DMG’ni yuklab oling va oching.</li><li><strong>PickVia</strong>’ni <strong>Applications</strong> jildiga sudrang.</li><li>Ilovani bir marta ochishga urinib ko‘ring. macOS to‘ssa, <strong>Tizim sozlamalari → Maxfiylik &amp; xavfsizlik</strong>’ni ochib, <strong>Baribir ochish</strong>’ni tanlang.</li>",
-  "download.fallback": "“Baribir ochish” ko‘rinmasa",
-  "download.terminal": "Ilovani Applications jildiga ko‘chirgach, Terminal’ni oching va bajaring:",
-  "download.copy": "Nusxalash",
-  "download.copied": "Nusxalandi",
-  "download.copyFailed": "Nusxalab bo‘lmadi; buyruqni tanlab, qo‘lda nusxalang.",
-  "download.star": "Foydasi tegsa, GitHub’da loyihaga yulduzcha bering <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Foydasi tegsa, GitHub’da loyihaga yulduzcha bering <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Keyingi versiya ishlab chiqilmoqda",
+  "refocus.body": "Keyingi versiya brauzer/profil va Private tanlovlari, pochta/Webmail, oddiy qoidalar va fayl formatiga ko‘ra ilova tanlovini saqlaydi. Safari faqat oddiy havolalarni ochadi.",
+  "refocus.download": "Hozirgi yuklab olish hali ham v1.5.1. Bu o‘zgarishlar hali chiqarilmagan.",
+  "refocus.privacy": "Keyingi versiyada sozlamalar shu Mac’da qoladi, ochish tarixi saqlanmaydi va yangilanishlarni qo‘lda tekshirish GitHub’ga ulanadi.",
+  "refocus.duckduckgo": "DuckDuckGo maxfiy"
 }

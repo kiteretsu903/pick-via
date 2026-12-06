@@ -151,10 +151,10 @@
   "download.close": "Xidh",
   "download.title": "Ku rakib Mac",
   "download.steps": "<li>Soo dejiso oo fur DMG-ga.</li><li>U jiid <strong>PickVia</strong> galka <strong>Applications</strong>.</li><li>Isku day inaad abka hal mar furto. Haddii macOS xannibo, fur <strong>Dejinta nidaamka → Asturnaanta iyo ammaanka</strong> oo dooro <strong>Si kastaba fur</strong>.</li>",
-  "download.fallback": "Haddii “Si kastaba fur” aanu muuqan",
-  "download.terminal": "Ka dib markaad abka u wareejiso Applications, fur Terminal oo socodsii:",
-  "download.copy": "Nuqul ka samee",
-  "download.copied": "Waa la nuquliyey",
-  "download.copyFailed": "Nuqul samayntu way fashilantay; dooro amarka oo gacanta ku nuquli.",
-  "download.star": "Haddii uu ku caawiyo, mashruuca xiddig ku sii GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Haddii uu ku caawiyo, mashruuca xiddig ku sii GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Nooca xiga waa la horumarinayaa",
+  "refocus.body": "Nooca xiga wuxuu haynayaa doorashada biraawsarka/borofaaylka iyo Private, boostada/Webmail, xeerar fudud iyo barnaamijyo lagu doorto qaabka faylka. Safari wuxuu furaa xiriirro caadi ah oo keliya.",
+  "refocus.download": "Soo-dejinta hadda weli waa v1.5.1. Isbeddelladan weli lama sii dayn.",
+  "refocus.privacy": "Nooca xiga dejintu waxay ku jirtaa Mac-kan, taariikh furitaan lama kaydiyo, baaritaanka cusboonaysiinta ee gacantana wuxuu la xiriiraa GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo Gaar ah"
 }

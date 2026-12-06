@@ -151,10 +151,10 @@
   "download.close": "닫기",
   "download.title": "Mac에 설치",
   "download.steps": "<li>DMG를 다운로드하고 여세요.</li><li><strong>PickVia</strong>를 <strong>응용 프로그램</strong>으로 드래그하세요.</li><li>앱을 한 번 열어 보세요. macOS가 차단하면 <strong>시스템 설정 → 개인정보 보호 및 보안</strong>에서 <strong>확인 없이 열기</strong>를 선택하세요.</li>",
-  "download.fallback": "‘확인 없이 열기’가 나타나지 않는 경우",
-  "download.terminal": "앱을 응용 프로그램으로 옮긴 다음 터미널을 열어 실행하세요:",
-  "download.copy": "복사",
-  "download.copied": "복사됨",
-  "download.copyFailed": "복사하지 못했습니다. 명령을 선택하여 직접 복사하세요.",
-  "download.star": "도움이 되었다면 GitHub에서 별표를 주세요 <span aria-hidden=\"true\">↗</span>"
+  "download.star": "도움이 되었다면 GitHub에서 별표를 주세요 <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "다음 버전 개발 중",
+  "refocus.body": "다음 버전은 브라우저/프로필 및 Private 선택, 메일/Webmail, 간단한 규칙, 파일 형식별 앱 선택을 유지합니다. Safari는 일반 링크만 엽니다.",
+  "refocus.download": "현재 다운로드는 v1.5.1입니다. 이 변경 사항은 아직 출시되지 않았습니다.",
+  "refocus.privacy": "다음 버전은 설정을 이 Mac에 보관하며 열기 기록을 저장하지 않습니다. 수동 업데이트 확인 시에만 GitHub에 연결합니다.",
+  "refocus.duckduckgo": "DuckDuckGo 비공개"
 }

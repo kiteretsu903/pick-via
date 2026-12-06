@@ -151,10 +151,10 @@
   "download.close": "Zavřít",
   "download.title": "Instalace na Mac",
   "download.steps": "<li>Stáhněte a otevřete DMG.</li><li>Přetáhněte <strong>PickVia</strong> do složky <strong>Aplikace</strong>.</li><li>Zkuste aplikaci jednou otevřít. Pokud ji macOS zablokuje, otevřete <strong>Nastavení systému → Soukromí &amp; zabezpečení</strong> a vyberte <strong>Přesto otevřít</strong>.</li>",
-  "download.fallback": "Pokud se možnost „Přesto otevřít“ nezobrazí",
-  "download.terminal": "Po přesunutí aplikace do složky Aplikace otevřete Terminál a spusťte:",
-  "download.copy": "Kopírovat",
-  "download.copied": "Zkopírováno",
-  "download.copyFailed": "Kopírování se nezdařilo; vyberte a zkopírujte příkaz ručně.",
-  "download.star": "Pokud vám pomáhá, dejte projektu hvězdičku na GitHubu <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Pokud vám pomáhá, dejte projektu hvězdičku na GitHubu <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Další verze ve vývoji",
+  "refocus.body": "Další verze zachovává výběr prohlížeče/profilu a Private, poštu/Webmail, jednoduchá pravidla a aplikace podle formátu souboru. Safari otevírá pouze běžné odkazy.",
+  "refocus.download": "Aktuálně je ke stažení stále v1.5.1. Tyto změny ještě nebyly vydány.",
+  "refocus.privacy": "V další verzi zůstávají nastavení v tomto Macu, historie otevírání se neukládá a ruční kontrola aktualizací kontaktuje GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo — soukromý"
 }

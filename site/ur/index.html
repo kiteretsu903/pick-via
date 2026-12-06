@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / میل ایپ منتخب کریں</p><h2>میل لنک،<br /><em>درست ایپ۔</em></h2><p>macOS عموماً <code>mailto:</code> لنکس ایک طے شدہ ایپ کو بھیجتا ہے۔ PickVia ہر بار آپ کو اپنے Mac کی رجسٹر شدہ میل ایپس میں سے انتخاب کرنے دیتا ہے۔</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>رازداری کو بنیاد بنا کر تیار کیا گیا</strong>PickVia اصل درخواست براہِ راست آپ کے انتخاب کو بھیجتا ہے۔ یہ میل کا متن ریکارڈ یا مستقل محفوظ نہیں کرتا۔</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">اگلا ورژن زیرِ تیاری ہے</h2><p><strong>DuckDuckGo نجی</strong></p><p>اگلا ورژن براؤزر/پروفائل اور Private کا انتخاب، میل/Webmail، آسان قواعد اور فائل فارمیٹ کے مطابق ایپس کا انتخاب برقرار رکھتا ہے۔ Safari صرف عام روابط کھولتا ہے۔</p><p>موجودہ ڈاؤن لوڈ اب بھی v1.5.1 ہے۔ یہ تبدیلیاں ابھی جاری نہیں ہوئیں۔</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / میل ایپ منتخب کریں</p><h2>میل لنک،<br /><em>درست ایپ۔</em></h2><p>macOS عموماً <code>mailto:</code> لنکس ایک طے شدہ ایپ کو بھیجتا ہے۔ PickVia ہر بار آپ کو اپنے Mac کی رجسٹر شدہ میل ایپس میں سے انتخاب کرنے دیتا ہے۔</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>رازداری کو بنیاد بنا کر تیار کیا گیا</strong>PickVia اصل درخواست براہِ راست آپ کے انتخاب کو بھیجتا ہے۔ یہ میل کا متن ریکارڈ یا مستقل محفوظ نہیں کرتا۔</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="PickVia کی ای میل انتخابی ونڈو جو انسٹال شدہ میل ایپس پیش کرتی ہے" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / اپنے انتخاب ترتیب دیں</p><h2>ایک بار ترتیب دیں۔<br /><em>فوراً منتخب کریں۔</em></h2><p>اپنے عام براؤزر پروفائلز اور میل ایپس ایک بار ترتیب دیں، پھر سب سے زیادہ استعمال ہونے والے اہداف کی ترتیب بدلیں۔</p></div><div class="settings-window"><img src="../assets/settings.png" alt="براؤزرز اور پروفائل کی مثالوں کے ساتھ PickVia کی براؤزر سیٹنگز" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Mac پر نصب کریں</h2>
         <ol class="install-steps"><li>DMG ڈاؤن لوڈ کر کے کھولیں۔</li><li><strong>PickVia</strong> کو <strong>Applications</strong> میں کھینچیں۔</li><li>ایک بار ایپ کھولنے کی کوشش کریں۔ اگر macOS روکے تو <strong>سسٹم ترتیبات → رازداری &amp; سلامتی</strong> کھولیں اور <strong>پھر بھی کھولیں</strong> منتخب کریں۔</li></ol>
-        <details><summary>اگر ”پھر بھی کھولیں“ ظاہر نہ ہو</summary><p>ایپ کو Applications میں منتقل کرنے کے بعد Terminal کھولیں اور چلائیں:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="کاپی کریں" data-copied-label="کاپی ہو گیا" data-copy-failed-label="کاپی نہیں ہو سکی؛ کمانڈ منتخب کر کے دستی طور پر کاپی کریں۔">کاپی کریں</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">macOS کے لیے ڈاؤن لوڈ کریں <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">اگر فائدہ ہو تو منصوبے کو GitHub پر ستارہ دیں <span aria-hidden="true">↗</span></a>

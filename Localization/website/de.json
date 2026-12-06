@@ -151,10 +151,10 @@
   "download.close": "Schließen",
   "download.title": "Auf dem Mac installieren",
   "download.steps": "<li>Laden Sie die DMG-Datei herunter und öffnen Sie sie.</li><li>Ziehen Sie <strong>PickVia</strong> in den Ordner <strong>Programme</strong>.</li><li>Versuchen Sie einmal, die App zu öffnen. Wenn macOS sie blockiert, öffnen Sie <strong>Systemeinstellungen → Datenschutz &amp; Sicherheit</strong> und wählen Sie <strong>Dennoch öffnen</strong>.</li>",
-  "download.fallback": "Wenn „Dennoch öffnen“ nicht erscheint",
-  "download.terminal": "Nachdem Sie die App in den Ordner Programme verschoben haben, öffnen Sie Terminal und führen Sie Folgendes aus:",
-  "download.copy": "Kopieren",
-  "download.copied": "Kopiert",
-  "download.copyFailed": "Kopieren fehlgeschlagen; markieren und kopieren Sie den Befehl manuell.",
-  "download.star": "Wenn es Ihnen hilft, geben Sie dem Projekt einen Stern auf GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Wenn es Ihnen hilft, geben Sie dem Projekt einen Stern auf GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Nächste Version in Entwicklung",
+  "refocus.body": "Die nächste Version behält Browser-/Profil- und Private-Auswahl, Mail/Webmail, einfache Regeln und die App-Auswahl nach Dateiformat. Safari öffnet nur gewöhnliche Links.",
+  "refocus.download": "Der aktuelle Download ist v1.5.1. Diese Änderungen sind noch nicht veröffentlicht.",
+  "refocus.privacy": "Für die nächste Version: Einstellungen bleiben auf diesem Mac, es wird kein Öffnungsverlauf gespeichert, und manuelle Updateprüfungen kontaktieren GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo Privat"
 }

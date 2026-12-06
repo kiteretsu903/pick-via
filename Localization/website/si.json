@@ -151,10 +151,10 @@
   "download.close": "වසන්න",
   "download.title": "Mac හි ස්ථාපනය කරන්න",
   "download.steps": "<li>DMG බාගෙන විවෘත කරන්න.</li><li><strong>PickVia</strong> යෙදුම <strong>Applications</strong> වෙත ඇද දමන්න.</li><li>යෙදුම එක් වරක් විවෘත කිරීමට උත්සාහ කරන්න. macOS එය අවහිර කළහොත් <strong>පද්ධති සැකසුම් → පෞද්ගලිකත්වය &amp; ආරක්ෂාව</strong> විවෘත කර <strong>කෙසේ හෝ විවෘත කරන්න</strong> තෝරන්න.</li>",
-  "download.fallback": "“කෙසේ හෝ විවෘත කරන්න” නොපෙන්වන්නේ නම්",
-  "download.terminal": "යෙදුම Applications වෙත ගෙන ගිය පසු Terminal විවෘත කර මෙය ධාවනය කරන්න:",
-  "download.copy": "පිටපත් කරන්න",
-  "download.copied": "පිටපත් කළා",
-  "download.copyFailed": "පිටපත් කිරීම අසාර්ථකයි; විධානය තෝරා අතින් පිටපත් කරන්න.",
-  "download.star": "ප්‍රයෝජනවත් නම් GitHub හි ව්‍යාපෘතියට තරුවක් දෙන්න <span aria-hidden=\"true\">↗</span>"
+  "download.star": "ප්‍රයෝජනවත් නම් GitHub හි ව්‍යාපෘතියට තරුවක් දෙන්න <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "ඊළඟ අනුවාදය සංවර්ධනය වෙමින් පවතී",
+  "refocus.body": "ඊළඟ අනුවාදයේ බ්‍රවුසර/පැතිකඩ සහ Private තේරීම්, තැපැල්/Webmail, සරල නීති සහ ගොනු ආකෘතිය අනුව යෙදුම් තේරීම පවතී. Safari සාමාන්‍ය සබැඳි පමණක් විවෘත කරයි.",
+  "refocus.download": "වත්මන් බාගැනීම තවමත්v1.5.1 වේ. මෙම වෙනස්කම් තවමත් නිකුත් කර නැත.",
+  "refocus.privacy": "ඊළඟ අනුවාදයේ සැකසුම් මෙම Mac මත පවතී, විවෘත කිරීමේ ඉතිහාසය සුරැකෙන්නේ නැත, අතින් යාවත්කාලීන පරීක්ෂා කරන විට GitHub අමතයි.",
+  "refocus.duckduckgo": "DuckDuckGo පෞද්ගලික"
 }

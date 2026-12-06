@@ -151,10 +151,10 @@
   "download.close": "Rufe",
   "download.title": "Shigar a Mac",
   "download.steps": "<li>Sauke kuma buɗe DMG.</li><li>Ja <strong>PickVia</strong> zuwa <strong>Manhajoji</strong>.</li><li>Gwada buɗe manhajar sau ɗaya. Idan macOS ya hana ta, buɗe <strong>Saitunan tsarin → Sirri &amp; Tsaro</strong> kuma zaɓi <strong>Buɗe duk da haka</strong>.</li>",
-  "download.fallback": "Idan “Buɗe duk da haka” bai bayyana ba",
-  "download.terminal": "Bayan ka matsar da manhajar zuwa Manhajoji, buɗe Terminal kuma gudanar da:",
-  "download.copy": "Kwafi",
-  "download.copied": "An kwafa",
-  "download.copyFailed": "An kasa kwafi; zaɓi kuma kwafi umarnin da hannu.",
-  "download.star": "Idan yana taimaka maka, ba wa aikin tauraro a GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Idan yana taimaka maka, ba wa aikin tauraro a GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Ana haɓaka sigar gaba",
+  "refocus.body": "Sigar gaba tana riƙe zaɓin burauza/bayanan martaba da Private, wasiƙa/Webmail, dokoki masu sauƙi da zaɓin manhaja bisa tsarin fayil. Safari yana buɗe hanyoyin haɗi na yau da kullum kawai.",
+  "refocus.download": "Abin saukewa na yanzu har yanzu v1.5.1 ne. Ba a fitar da waɗannan canje-canje ba tukuna.",
+  "refocus.privacy": "A sigar gaba saituna suna nan a wannan Mac, ba a adana tarihin buɗewa ba, kuma binciken sabuntawa da hannu yana tuntuɓar GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo na Sirri"
 }

@@ -151,10 +151,10 @@
   "download.close": "Tanca",
   "download.title": "Instal·la al Mac",
   "download.steps": "<li>Descarrega i obre el DMG.</li><li>Arrossega <strong>PickVia</strong> a <strong>Aplicacions</strong>.</li><li>Prova d'obrir l'app una vegada. Si macOS la bloqueja, obre <strong>Configuració del Sistema → Privacitat &amp; Seguretat</strong> i selecciona <strong>Obre igualment</strong>.</li>",
-  "download.fallback": "Si no apareix «Obre igualment»",
-  "download.terminal": "Després de moure l'app a Aplicacions, obre el Terminal i executa:",
-  "download.copy": "Copia",
-  "download.copied": "Copiat",
-  "download.copyFailed": "No s'ha pogut copiar; selecciona i copia l'ordre manualment.",
-  "download.star": "Si et resulta útil, dona una estrella al projecte a GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Si et resulta útil, dona una estrella al projecte a GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Propera versió en desenvolupament",
+  "refocus.body": "La propera versió manté la selecció de navegador/perfil i Private, correu/Webmail, regles senzilles i aplicacions segons el format del fitxer. Safari només obre enllaços normals.",
+  "refocus.download": "La baixada actual continua sent v1.5.1. Aquests canvis encara no s’han publicat.",
+  "refocus.privacy": "A la propera versió, la configuració es queda en aquest Mac, no es desa cap historial d’obertures i les comprovacions manuals d’actualitzacions contacten amb GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo privat"
 }

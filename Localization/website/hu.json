@@ -151,10 +151,10 @@
   "download.close": "Bezárás",
   "download.title": "Telepítés Macre",
   "download.steps": "<li>Töltse le és nyissa meg a DMG-t.</li><li>Húzza az <strong>PickVia</strong> alkalmazást az <strong>Alkalmazások</strong> mappába.</li><li>Próbálja meg egyszer megnyitni az alkalmazást. Ha a macOS letiltja, nyissa meg a <strong>Rendszerbeállítások → Adatvédelem és biztonság</strong> részt, és válassza a <strong>Megnyitás mindenképpen</strong> lehetőséget.</li>",
-  "download.fallback": "Ha nem jelenik meg a „Megnyitás mindenképpen”",
-  "download.terminal": "Miután az alkalmazást az Alkalmazások mappába helyezte, nyissa meg a Terminált, és futtassa:",
-  "download.copy": "Másolás",
-  "download.copied": "Másolva",
-  "download.copyFailed": "A másolás nem sikerült; jelölje ki és másolja ki kézzel a parancsot.",
-  "download.star": "Ha hasznos, adjon csillagot a projektnek a GitHubon <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Ha hasznos, adjon csillagot a projektnek a GitHubon <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "A következő verzió fejlesztés alatt",
+  "refocus.body": "A következő verzió megtartja a böngésző-/profil- és Private-választást, a levelezést/Webmailt, az egyszerű szabályokat és a fájlformátum szerinti alkalmazásválasztást. A Safari csak szokásos hivatkozásokat nyit meg.",
+  "refocus.download": "Jelenleg továbbra is a v1.5.1 tölthető le. Ezek a változások még nem jelentek meg.",
+  "refocus.privacy": "A következő verzióban a beállítások ezen a Macen maradnak, nem készül megnyitási előzmény, a kézi frissítéskeresés pedig a GitHubhoz kapcsolódik.",
+  "refocus.duckduckgo": "DuckDuckGo privát"
 }

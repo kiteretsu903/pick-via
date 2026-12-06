@@ -151,10 +151,10 @@
   "download.close": "Maak toe",
   "download.title": "Installeer op Mac",
   "download.steps": "<li>Laai die DMG af en maak dit oop.</li><li>Sleep <strong>PickVia</strong> na <strong>Toepassings</strong>.</li><li>Probeer die toepassing een keer oopmaak. As macOS dit blokkeer, maak <strong>Stelselinstellings → Privaatheid &amp; Sekuriteit</strong> oop en kies <strong>Maak tog oop</strong>.</li>",
-  "download.fallback": "As “Maak tog oop” nie verskyn nie",
-  "download.terminal": "Nadat jy die toepassing na Toepassings geskuif het, maak Terminal oop en voer uit:",
-  "download.copy": "Kopieer",
-  "download.copied": "Gekopieer",
-  "download.copyFailed": "Kopiëring het misluk; kies en kopieer die opdrag handmatig.",
-  "download.star": "As dit help, gee die projek 'n ster op GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "As dit help, gee die projek 'n ster op GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Volgende weergawe word ontwikkel",
+  "refocus.body": "Die volgende weergawe behou blaaier-/profiel- en Private-keuses, e-pos/Webmail, eenvoudige reëls en toepassings volgens lêerformaat. Safari maak net gewone skakels oop.",
+  "refocus.download": "Die huidige aflaai is steeds v1.5.1. Hierdie veranderinge is nog nie vrygestel nie.",
+  "refocus.privacy": "In die volgende weergawe bly instellings op hierdie Mac, geen oopmaakgeskiedenis word gehou nie en handmatige opdateringkontroles kontak GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo privaat"
 }

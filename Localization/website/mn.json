@@ -151,10 +151,10 @@
   "download.close": "Хаах",
   "download.title": "Mac дээр суулгах",
   "download.steps": "<li>DMG татаж нээнэ үү.</li><li><strong>PickVia</strong>-ийг <strong>Applications</strong> руу чирнэ үү.</li><li>Аппыг нэг удаа нээж үзнэ үү. macOS хоригловол <strong>System Settings → Privacy &amp; Security</strong> руу орж <strong>Open Anyway</strong> сонгоно уу.</li>",
-  "download.fallback": "“Open Anyway” харагдахгүй бол",
-  "download.terminal": "Аппыг Applications руу зөөсөний дараа Terminal нээгээд дараахыг ажиллуулна уу:",
-  "download.copy": "Хуулах",
-  "download.copied": "Хуулсан",
-  "download.copyFailed": "Хуулж чадсангүй; командыг гараар сонгож хуулна уу.",
-  "download.star": "Хэрэг болж байвал GitHub дээр төсөлд од өгөөрэй <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Хэрэг болж байвал GitHub дээр төсөлд од өгөөрэй <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Дараагийн хувилбарыг хөгжүүлж байна",
+  "refocus.body": "Дараагийн хувилбар хөтөч/профайл болон Private сонголт, имэйл/Webmail, энгийн дүрэм, файлын форматаар апп сонгох боломжийг хадгална. Safari зөвхөн ердийн холбоос нээнэ.",
+  "refocus.download": "Одоогийн таталт v1.5.1 хэвээр байна. Эдгээр өөрчлөлт хараахан гараагүй.",
+  "refocus.privacy": "Дараагийн хувилбарт тохиргоо энэ Mac дээр үлдэж, нээсэн түүх хадгалагдахгүй бөгөөд шинэчлэлтийг гараар шалгах үед GitHub-тэй холбогдоно.",
+  "refocus.duckduckgo": "DuckDuckGo хувийн"
 }

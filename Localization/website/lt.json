@@ -151,10 +151,10 @@
   "download.close": "Užverti",
   "download.title": "Diegimas Mac kompiuteryje",
   "download.steps": "<li>Atsisiųskite ir atverkite DMG.</li><li>Nuvilkite <strong>PickVia</strong> į <strong>Applications</strong>.</li><li>Vieną kartą pabandykite atverti programą. Jei macOS ją blokuoja, atverkite <strong>Sistemos nuostatos → Privatumas &amp; sauga</strong> ir pasirinkite <strong>Vis tiek atverti</strong>.</li>",
-  "download.fallback": "Jei parinktis „Vis tiek atverti“ nerodoma",
-  "download.terminal": "Perkėlę programą į Applications, atverkite Terminal ir vykdykite:",
-  "download.copy": "Kopijuoti",
-  "download.copied": "Nukopijuota",
-  "download.copyFailed": "Nepavyko nukopijuoti; pažymėkite ir nukopijuokite komandą rankiniu būdu.",
-  "download.star": "Jei naudinga, skirkite projektui žvaigždutę GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Jei naudinga, skirkite projektui žvaigždutę GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Kita versija kuriama",
+  "refocus.body": "Kita versija išlaiko naršyklės/profilio ir Private pasirinkimą, paštą/Webmail, paprastas taisykles ir programų parinkimą pagal failo formatą. Safari atidaro tik įprastas nuorodas.",
+  "refocus.download": "Dabartinis atsisiuntimas vis dar yra v1.5.1. Šie pakeitimai dar neišleisti.",
+  "refocus.privacy": "Kitoje versijoje nuostatos lieka šiame Mac, atidarymo istorija nesaugoma, o rankinė naujinimų patikra susisiekia su GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo privatus"
 }

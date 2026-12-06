@@ -151,10 +151,10 @@
   "download.close": "Kapat",
   "download.title": "Mac'e yükleme",
   "download.steps": "<li>DMG'yi indirip açın.</li><li><strong>PickVia</strong>'ı <strong>Uygulamalar</strong> klasörüne sürükleyin.</li><li>Uygulamayı bir kez açmayı deneyin. macOS engellerse <strong>Sistem Ayarları → Gizlilik &amp; Güvenlik</strong> bölümünü açıp <strong>Yine de Aç</strong>'ı seçin.</li>",
-  "download.fallback": "“Yine de Aç” görünmüyorsa",
-  "download.terminal": "Uygulamayı Uygulamalar klasörüne taşıdıktan sonra Terminal'i açıp şu komutu çalıştırın:",
-  "download.copy": "Kopyala",
-  "download.copied": "Kopyalandı",
-  "download.copyFailed": "Kopyalama başarısız; komutu seçip elle kopyalayın.",
-  "download.star": "İşinize yaradıysa projeye GitHub'da yıldız verin <span aria-hidden=\"true\">↗</span>"
+  "download.star": "İşinize yaradıysa projeye GitHub'da yıldız verin <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Sonraki sürüm geliştiriliyor",
+  "refocus.body": "Sonraki sürüm tarayıcı/profil ve Private seçimini, posta/Webmail, basit kurallar ve dosya biçimine göre uygulama seçicilerini korur. Safari yalnızca normal bağlantıları açar.",
+  "refocus.download": "Geçerli indirme hâlâ v1.5.1 sürümüdür. Bu değişiklikler henüz yayımlanmadı.",
+  "refocus.privacy": "Sonraki sürümde ayarlar bu Mac’te kalır, açma geçmişi tutulmaz ve elle güncelleme denetimleri GitHub’a bağlanır.",
+  "refocus.duckduckgo": "DuckDuckGo Özel"
 }

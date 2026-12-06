@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Ընտրեք փոստային հավելվածը</p><h2>Նամակի հղում,<br /><em>ճիշտ հավելված։</em></h2><p>macOS-ը սովորաբար <code>mailto:</code> հղումներն ուղարկում է մեկ լռելյայն հավելվածի։ PickVia-ն թույլ է տալիս ամեն անգամ ընտրել ձեր Mac-ում գրանցված փոստային հավելվածներից։</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>ԳԱՂՏՆԻՈՒԹՅՈՒՆԸ՝ ՆԱԽԱԳԾՄԱՆ ՀԻՄՔՈՒՄ</strong>PickVia-ն սկզբնական հարցումն անմիջապես ուղղորդում է ձեր ընտրած նպատակակետին։ Այն չի գրանցում կամ պահպանում նամակների բովանդակությունը։</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Հաջորդ տարբերակը մշակման փուլում է</h2><p><strong>DuckDuckGo մասնավոր</strong></p><p>Հաջորդ տարբերակը պահպանում է զննարկչի/պրոֆիլի և Private ընտրությունը, փոստը/Webmail-ը, պարզ կանոնները և հավելվածի ընտրությունն ըստ ֆայլի ձևաչափի։ Safari-ն բացում է միայն սովորական հղումներ։</p><p>Ներկայիս ներբեռնումը դեռ v1.5.1 է։ Այս փոփոխությունները դեռ չեն թողարկվել։</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Ընտրեք փոստային հավելվածը</p><h2>Նամակի հղում,<br /><em>ճիշտ հավելված։</em></h2><p>macOS-ը սովորաբար <code>mailto:</code> հղումներն ուղարկում է մեկ լռելյայն հավելվածի։ PickVia-ն թույլ է տալիս ամեն անգամ ընտրել ձեր Mac-ում գրանցված փոստային հավելվածներից։</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>ԳԱՂՏՆԻՈՒԹՅՈՒՆԸ՝ ՆԱԽԱԳԾՄԱՆ ՀԻՄՔՈՒՄ</strong>PickVia-ն սկզբնական հարցումն անմիջապես ուղղորդում է ձեր ընտրած նպատակակետին։ Այն չի գրանցում կամ պահպանում նամակների բովանդակությունը։</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="PickVia-ի նամակների ընտրիչը՝ տեղադրված փոստային հավելվածներով" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Կարգավորեք ձեր ընտրանքները</p><h2>Կարգավորեք մեկ անգամ։<br /><em>Ընտրեք արագ։</em></h2><p>Մեկ անգամ կարգավորեք ձեր սովորական դիտարկիչի պրոֆիլներն ու փոստային հավելվածները, ապա վերադասավորեք ամենաշատ օգտագործվող նպատակակետերը։</p></div><div class="settings-window"><img src="../assets/settings.png" alt="PickVia-ի դիտարկիչի կարգավորումները՝ դիտարկիչներով և պրոֆիլների օրինակներով" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Տեղադրել Mac-ում</h2>
         <ol class="install-steps"><li>Ներբեռնեք և բացեք DMG-ն։</li><li>Քաշեք <strong>PickVia</strong>-ը <strong>Applications</strong> պանակ։</li><li>Փորձեք մեկ անգամ բացել հավելվածը։ Եթե macOS-ն արգելափակում է այն, բացեք <strong>Համակարգի կարգավորումներ → Գաղտնիություն և անվտանգություն</strong> և ընտրեք <strong>Ամեն դեպքում բացել</strong>։</li></ol>
-        <details><summary>Եթե «Ամեն դեպքում բացել» տարբերակը չի երևում</summary><p>Հավելվածը Applications տեղափոխելուց հետո բացեք Terminal-ը և գործարկեք՝</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Պատճենել" data-copied-label="Պատճենված է" data-copy-failed-label="Պատճենումը չհաջողվեց․ ընտրեք և ձեռքով պատճենեք հրամանը։">Պատճենել</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Ներբեռնել macOS-ի համար <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Եթե այն օգնում է, աստղ տվեք նախագծին GitHub-ում <span aria-hidden="true">↗</span></a>

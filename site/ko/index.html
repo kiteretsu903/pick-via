@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / 메일 앱을 선택하세요</p><h2>메일 링크도,<br /><em>원하는 앱으로.</em></h2><p>macOS는 보통 <code>mailto:</code> 링크를 하나의 기본 앱으로 보냅니다. PickVia에서는 매번 Mac에 등록된 메일 앱 중에서 선택할 수 있습니다.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>설계부터 개인정보 보호</strong>PickVia는 원래 요청을 선택한 앱으로 직접 전달합니다. 메일 콘텐츠를 기록하거나 영구 저장하지 않습니다.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">다음 버전 개발 중</h2><p><strong>DuckDuckGo 비공개</strong></p><p>다음 버전은 브라우저/프로필 및 Private 선택, 메일/Webmail, 간단한 규칙, 파일 형식별 앱 선택을 유지합니다. Safari는 일반 링크만 엽니다.</p><p>현재 다운로드는 v1.5.1입니다. 이 변경 사항은 아직 출시되지 않았습니다.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / 메일 앱을 선택하세요</p><h2>메일 링크도,<br /><em>원하는 앱으로.</em></h2><p>macOS는 보통 <code>mailto:</code> 링크를 하나의 기본 앱으로 보냅니다. PickVia에서는 매번 Mac에 등록된 메일 앱 중에서 선택할 수 있습니다.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>설계부터 개인정보 보호</strong>PickVia는 원래 요청을 선택한 앱으로 직접 전달합니다. 메일 콘텐츠를 기록하거나 영구 저장하지 않습니다.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="설치된 메일 앱을 제공하는 PickVia 이메일 선택 창" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / 선택지를 설정하세요</p><h2>한 번 설정하고.<br /><em>빠르게 선택하세요.</em></h2><p>자주 쓰는 브라우저 프로필과 메일 앱을 한 번 설정한 뒤 가장 많이 쓰는 대상의 순서를 바꾸세요.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="브라우저와 프로필 예시를 표시하는 PickVia 브라우저 설정" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Mac에 설치</h2>
         <ol class="install-steps"><li>DMG를 다운로드하고 여세요.</li><li><strong>PickVia</strong>를 <strong>응용 프로그램</strong>으로 드래그하세요.</li><li>앱을 한 번 열어 보세요. macOS가 차단하면 <strong>시스템 설정 → 개인정보 보호 및 보안</strong>에서 <strong>확인 없이 열기</strong>를 선택하세요.</li></ol>
-        <details><summary>‘확인 없이 열기’가 나타나지 않는 경우</summary><p>앱을 응용 프로그램으로 옮긴 다음 터미널을 열어 실행하세요:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="복사" data-copied-label="복사됨" data-copy-failed-label="복사하지 못했습니다. 명령을 선택하여 직접 복사하세요.">복사</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">macOS용 다운로드 <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">도움이 되었다면 GitHub에서 별표를 주세요 <span aria-hidden="true">↗</span></a>

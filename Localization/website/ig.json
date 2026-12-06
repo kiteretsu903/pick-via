@@ -151,10 +151,10 @@
   "download.close": "Mechie",
   "download.title": "Wụnye na Mac",
   "download.steps": "<li>Budata ma meghee DMG.</li><li>Dọrọ <strong>PickVia</strong> tinye na <strong>Applications</strong>.</li><li>Gbalịa imeghe ngwa ahụ otu ugboro. Ọ bụrụ na macOS egbochi ya, meghee <strong>Ntọala sistemụ → Nzuzo &amp; nchebe</strong> ma họrọ <strong>Meghee n’agbanyeghị nke ahụ</strong>.</li>",
-  "download.fallback": "Ọ bụrụ na “Meghee n’agbanyeghị nke ahụ” apụtaghị",
-  "download.terminal": "Mgbe ị kwagara ngwa ahụ na Applications, meghee Terminal ma mee iwu a:",
-  "download.copy": "Detuo",
-  "download.copied": "E detuola ya",
-  "download.copyFailed": "Enweghị ike idetu; họrọ iwu ahụ ma detuo ya n’onwe gị.",
-  "download.star": "Ọ bụrụ na ọ baara gị uru, nye ọrụ a kpakpando na GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Ọ bụrụ na ọ baara gị uru, nye ọrụ a kpakpando na GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "A na-arụ ụdị na-esote",
+  "refocus.body": "Ụdị na-esote na-edobe nhọrọ nchọgharị/profaịlụ na Private, ozi/Webmail, iwu dị mfe na nhọrọ ngwa dabere na ụdị faịlụ. Safari na-emepe naanị njikọ nkịtị.",
+  "refocus.download": "Nbudata dị ugbu a ka bụ v1.5.1. Ewepụtabeghị mgbanwe ndị a.",
+  "refocus.privacy": "Na ụdị na-esote, ntọala na-anọ na Mac a, a naghị echekwa akụkọ mmeghe, nyocha mmelite ejiri aka na-akpọtụrụ GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo Nzuzo"
 }

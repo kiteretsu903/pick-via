@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Pochta ilovasini tanlang</p><h2>Pochta havolasi,<br /><em>kerakli ilova.</em></h2><p>macOS odatda <code>mailto:</code> havolalarini bitta standart ilovaga yuboradi. PickVia har safar Mac kompyuteringizda ro‘yxatdan o‘tgan pochta ilovalari orasidan tanlash imkonini beradi.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>MAXFIYLIKNI HISOBGA OLIB YARATILGAN</strong>PickVia dastlabki so‘rovni bevosita tanlagan ilovangizga yo‘naltiradi. Pochta mazmunini jurnalga yozmaydi yoki doimiy saqlamaydi.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Keyingi versiya ishlab chiqilmoqda</h2><p><strong>DuckDuckGo maxfiy</strong></p><p>Keyingi versiya brauzer/profil va Private tanlovlari, pochta/Webmail, oddiy qoidalar va fayl formatiga ko‘ra ilova tanlovini saqlaydi. Safari faqat oddiy havolalarni ochadi.</p><p>Hozirgi yuklab olish hali ham v1.5.1. Bu o‘zgarishlar hali chiqarilmagan.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Pochta ilovasini tanlang</p><h2>Pochta havolasi,<br /><em>kerakli ilova.</em></h2><p>macOS odatda <code>mailto:</code> havolalarini bitta standart ilovaga yuboradi. PickVia har safar Mac kompyuteringizda ro‘yxatdan o‘tgan pochta ilovalari orasidan tanlash imkonini beradi.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>MAXFIYLIKNI HISOBGA OLIB YARATILGAN</strong>PickVia dastlabki so‘rovni bevosita tanlagan ilovangizga yo‘naltiradi. Pochta mazmunini jurnalga yozmaydi yoki doimiy saqlamaydi.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="O‘rnatilgan pochta ilovalarini taklif qiluvchi PickVia pochta tanlash oynasi" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Tanlovlaringizni sozlang</p><h2>Bir marta sozlang.<br /><em>Tez tanlang.</em></h2><p>Odatdagi brauzer profillari va pochta ilovalaringizni bir marta sozlang, so‘ng eng ko‘p ishlatadigan manzillaringizni tartiblang.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Brauzerlar va profil misollari ko‘rsatilgan PickVia brauzer sozlamalari" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Mac’ga o‘rnatish</h2>
         <ol class="install-steps"><li>DMG’ni yuklab oling va oching.</li><li><strong>PickVia</strong>’ni <strong>Applications</strong> jildiga sudrang.</li><li>Ilovani bir marta ochishga urinib ko‘ring. macOS to‘ssa, <strong>Tizim sozlamalari → Maxfiylik &amp; xavfsizlik</strong>’ni ochib, <strong>Baribir ochish</strong>’ni tanlang.</li></ol>
-        <details><summary>“Baribir ochish” ko‘rinmasa</summary><p>Ilovani Applications jildiga ko‘chirgach, Terminal’ni oching va bajaring:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Nusxalash" data-copied-label="Nusxalandi" data-copy-failed-label="Nusxalab bo‘lmadi; buyruqni tanlab, qo‘lda nusxalang.">Nusxalash</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">macOS uchun yuklab olish <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Foydasi tegsa, GitHub’da loyihaga yulduzcha bering <span aria-hidden="true">↗</span></a>

@@ -151,10 +151,10 @@
   "download.close": "ປິດ",
   "download.title": "ຕິດຕັ້ງໃນ Mac",
   "download.steps": "<li>ດາວໂຫຼດ ແລະ ເປີດ DMG.</li><li>ລາກ <strong>PickVia</strong> ໄປໃສ່ <strong>ແອັບພລິເຄຊັນ</strong>.</li><li>ລອງເປີດແອັບໜຶ່ງຄັ້ງ. ຖ້າ macOS ບລັອກ ໃຫ້ເປີດ <strong>ການຕັ້ງຄ່າລະບົບ → ຄວາມເປັນສ່ວນຕົວ ແລະ ຄວາມປອດໄພ</strong> ແລ້ວເລືອກ <strong>ເປີດຢູ່ດີ</strong>.</li>",
-  "download.fallback": "ຖ້າ “ເປີດຢູ່ດີ” ບໍ່ປາກົດ",
-  "download.terminal": "ຫຼັງຈາກຍ້າຍແອັບໄປໃສ່ແອັບພລິເຄຊັນ ໃຫ້ເປີດ Terminal ແລ້ວເອີ້ນໃຊ້:",
-  "download.copy": "ສຳເນົາ",
-  "download.copied": "ສຳເນົາແລ້ວ",
-  "download.copyFailed": "ສຳເນົາບໍ່ສຳເລັດ; ເລືອກ ແລະ ສຳເນົາຄຳສັ່ງເອງ.",
-  "download.star": "ຖ້າມີປະໂຫຍດ ໃຫ້ດາວໂຄງການໃນ GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "ຖ້າມີປະໂຫຍດ ໃຫ້ດາວໂຄງການໃນ GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "ລຸ້ນຕໍ່ໄປກຳລັງພັດທະນາ",
+  "refocus.body": "ລຸ້ນຕໍ່ໄປຍັງຮັກສາການເລືອກບຣາວເຊີ/ໂປຣໄຟລ໌ ແລະ Private, ອີເມວ/Webmail, ກົດງ່າຍໆ ແລະການເລືອກແອັບຕາມຮູບແບບໄຟລ໌. Safari ເປີດສະເພາະລິ້ງທົ່ວໄປ.",
+  "refocus.download": "ການດາວໂຫຼດປັດຈຸບັນຍັງແມ່ນ v1.5.1. ການປ່ຽນແປງເຫຼົ່ານີ້ຍັງບໍ່ທັນອອກເຜີຍແຜ່.",
+  "refocus.privacy": "ໃນລຸ້ນຕໍ່ໄປ ການຕັ້ງຄ່າຢູ່ໃນ Mac ເຄື່ອງນີ້, ບໍ່ບັນທຶກປະຫວັດການເປີດ ແລະການກວດອັບເດດດ້ວຍຕົນເອງຈະຕິດຕໍ່GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo ສ່ວນຕົວ"
 }

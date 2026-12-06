@@ -151,10 +151,10 @@
   "download.close": "Sulje",
   "download.title": "Asenna Maciin",
   "download.steps": "<li>Lataa ja avaa DMG.</li><li>Vedä <strong>PickVia</strong> kansioon <strong>Apit</strong>.</li><li>Yritä avata sovellus kerran. Jos macOS estää sen, avaa <strong>Järjestelmäasetukset → Tietosuoja &amp; suojaus</strong> ja valitse <strong>Avaa silti</strong>.</li>",
-  "download.fallback": "Jos Avaa silti ei näy",
-  "download.terminal": "Kun olet siirtänyt sovelluksen Apit-kansioon, avaa Pääte ja suorita:",
-  "download.copy": "Kopioi",
-  "download.copied": "Kopioitu",
-  "download.copyFailed": "Kopiointi epäonnistui; valitse ja kopioi komento käsin.",
-  "download.star": "Jos tästä on apua, anna projektille tähti GitHubissa <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Jos tästä on apua, anna projektille tähti GitHubissa <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Seuraava versio kehitteillä",
+  "refocus.body": "Seuraava versio säilyttää selain-/profiili- ja Private-valinnat, sähköpostin/Webmailin, yksinkertaiset säännöt ja sovellusvalinnat tiedostomuodon mukaan. Safari avaa vain tavallisia linkkejä.",
+  "refocus.download": "Nykyinen ladattava versio on yhä v1.5.1. Näitä muutoksia ei ole vielä julkaistu.",
+  "refocus.privacy": "Seuraavassa versiossa asetukset pysyvät tällä Macilla, avaushistoriaa ei tallenneta ja manuaaliset päivitystarkistukset ottavat yhteyden GitHubiin.",
+  "refocus.duckduckgo": "DuckDuckGo — yksityinen"
 }

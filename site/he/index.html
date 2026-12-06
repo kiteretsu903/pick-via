@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / בוחרים את יישום הדואר</p><h2>קישור דואר,<br /><em>היישום המתאים.</em></h2><p>macOS שולח בדרך כלל קישורי <code>mailto:</code> ליישום ברירת מחדל אחד. PickVia מאפשר לבחור בכל פעם מבין יישומי הדואר הרשומים ב-Mac שלכם.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>פרטיות מובנית בתכנון</strong>PickVia מעביר את הבקשה המקורית ישירות לאפשרות שבחרתם. הוא אינו מתעד או שומר תוכן דואר.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">הגרסה הבאה בפיתוח</h2><p><strong>DuckDuckGo פרטי</strong></p><p>הגרסה הבאה שומרת על בחירת דפדפן/פרופיל ו־Private, דואר/Webmail, כללים פשוטים ובחירת יישומים לפי פורמט קובץ. Safari פותח קישורים רגילים בלבד.</p><p>ההורדה הנוכחית היא עדיין v1.5.1. השינויים האלה טרם פורסמו.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / בוחרים את יישום הדואר</p><h2>קישור דואר,<br /><em>היישום המתאים.</em></h2><p>macOS שולח בדרך כלל קישורי <code>mailto:</code> ליישום ברירת מחדל אחד. PickVia מאפשר לבחור בכל פעם מבין יישומי הדואר הרשומים ב-Mac שלכם.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>פרטיות מובנית בתכנון</strong>PickVia מעביר את הבקשה המקורית ישירות לאפשרות שבחרתם. הוא אינו מתעד או שומר תוכן דואר.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="חלון בחירת הדואר של PickVia המציע יישומי דואר מותקנים" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / מגדירים את האפשרויות</p><h2>מגדירים פעם אחת.<br /><em>בוחרים במהירות.</em></h2><p>מגדירים פעם אחת את פרופילי הדפדפן ויישומי הדואר הרגילים, ואז מסדרים מחדש את היעדים הנפוצים ביותר.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="הגדרות הדפדפנים של PickVia עם דפדפנים ופרופילים לדוגמה" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">התקנה ב-Mac</h2>
         <ol class="install-steps"><li>הורידו ופתחו את קובץ ה-DMG.</li><li>גררו את <strong>PickVia</strong> אל <strong>יישומים</strong>.</li><li>נסו לפתוח את היישום פעם אחת. אם macOS חוסם אותו, פתחו את <strong>הגדרות המערכת → פרטיות &amp; אבטחה</strong> ובחרו <strong>פתיחה בכל זאת</strong>.</li></ol>
-        <details><summary>אם האפשרות ״פתיחה בכל זאת״ אינה מופיעה</summary><p>לאחר העברת היישום אל ״יישומים״, פתחו את ״מסוף״ והריצו:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="העתקה" data-copied-label="הועתק" data-copy-failed-label="ההעתקה נכשלה; יש לבחור את הפקודה ולהעתיק אותה ידנית.">העתקה</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">הורדה ל-macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">אם הפרויקט עוזר לכם, סמנו אותו בכוכב ב-GitHub <span aria-hidden="true">↗</span></a>

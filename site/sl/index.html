@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Izberite poštno aplikacijo</p><h2>E-poštna povezava,<br /><em>prava aplikacija.</em></h2><p>macOS običajno pošlje povezave <code>mailto:</code> v eno privzeto aplikacijo. PickVia vam vsakič omogoča izbiro med registriranimi poštnimi aplikacijami na vašem Macu.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>ZASEBNOST ŽE V ZASNOVI</strong>PickVia izvirno zahtevo usmeri neposredno v vašo izbiro. Vsebine e-pošte ne beleži in je ne shranjuje trajno.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Naslednja različica v razvoju</h2><p><strong>DuckDuckGo — zasebni</strong></p><p>Naslednja različica ohranja izbiro brskalnika/profila in Private, pošto/Webmail, preprosta pravila ter aplikacije glede na obliko datoteke. Safari odpira samo običajne povezave.</p><p>Trenutni prenos je še v1.5.1. Te spremembe še niso izdane.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Izberite poštno aplikacijo</p><h2>E-poštna povezava,<br /><em>prava aplikacija.</em></h2><p>macOS običajno pošlje povezave <code>mailto:</code> v eno privzeto aplikacijo. PickVia vam vsakič omogoča izbiro med registriranimi poštnimi aplikacijami na vašem Macu.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>ZASEBNOST ŽE V ZASNOVI</strong>PickVia izvirno zahtevo usmeri neposredno v vašo izbiro. Vsebine e-pošte ne beleži in je ne shranjuje trajno.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Izbirnik e-pošte PickVia, ki ponuja nameščene poštne aplikacije" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Nastavite svoje izbire</p><h2>Nastavite enkrat.<br /><em>Izbirajte hitro.</em></h2><p>Enkrat nastavite svoje običajne profile brskalnikov in poštne aplikacije, nato razvrstite najpogosteje uporabljene cilje.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Nastavitve brskalnikov PickVia z brskalniki in primeri profilov" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Namestitev na Mac</h2>
         <ol class="install-steps"><li>Prenesite in odprite datoteko DMG.</li><li>Povlecite <strong>PickVia</strong> v <strong>Aplikacije</strong>.</li><li>Enkrat poskusite odpreti aplikacijo. Če jo macOS blokira, odprite <strong>Sistemske nastavitve → Zasebnost in varnost</strong> in izberite <strong>Vseeno odpri</strong>.</li></ol>
-        <details><summary>Če možnost »Vseeno odpri« ni prikazana</summary><p>Ko aplikacijo premaknete v Aplikacije, odprite Terminal in zaženite:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Kopiraj" data-copied-label="Kopirano" data-copy-failed-label="Kopiranje ni uspelo; ukaz izberite in kopirajte ročno.">Kopiraj</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Prenesi za macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Če vam pomaga, projektu dodajte zvezdico na GitHubu <span aria-hidden="true">↗</span></a>

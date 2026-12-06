@@ -151,10 +151,10 @@
   "download.close": "Itxi",
   "download.title": "Instalatu Mac-en",
   "download.steps": "<li>Deskargatu eta ireki DMGa.</li><li>Arrastatu <strong>PickVia</strong> <strong>Applications</strong> karpetara.</li><li>Saiatu aplikazioa behin irekitzen. macOSek blokeatzen badu, ireki <strong>Sistemaren ezarpenak → Pribatutasuna eta segurtasuna</strong> eta hautatu <strong>Ireki hala ere</strong>.</li>",
-  "download.fallback": "«Ireki hala ere» agertzen ez bada",
-  "download.terminal": "Aplikazioa Applications karpetara mugitu ondoren, ireki Terminal eta exekutatu:",
-  "download.copy": "Kopiatu",
-  "download.copied": "Kopiatuta",
-  "download.copyFailed": "Ezin izan da kopiatu; hautatu eta kopiatu komandoa eskuz.",
-  "download.star": "Lagungarria bada, eman izarra proiektuari GitHub-en <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Lagungarria bada, eman izarra proiektuari GitHub-en <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Hurrengo bertsioa garatzen ari da",
+  "refocus.body": "Hurrengo bertsioak nabigatzaile/profil eta Private aukerak, posta/Webmail, arau sinpleak eta fitxategi-formatuaren araberako aplikazio-hautatzaileak mantentzen ditu. Safari-k esteka arruntak soilik irekitzen ditu.",
+  "refocus.download": "Uneko deskarga v1.5.1 da oraindik. Aldaketa hauek ez dira oraindik argitaratu.",
+  "refocus.privacy": "Hurrengo bertsioan ezarpenak Mac honetan geratzen dira, ez da irekiera-historiarik gordetzen eta eskuzko eguneratze-egiaztapenek GitHub-ekin konektatzen dute.",
+  "refocus.duckduckgo": "DuckDuckGo pribatua"
 }

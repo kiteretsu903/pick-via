@@ -151,10 +151,10 @@
   "download.close": "Pechar",
   "download.title": "Instalar no Mac",
   "download.steps": "<li>Descarga e abre o DMG.</li><li>Arrastra <strong>PickVia</strong> a <strong>Aplicacións</strong>.</li><li>Proba a abrir a aplicación unha vez. Se macOS a bloquea, abre <strong>Axustes do sistema → Privacidade &amp; seguridade</strong> e selecciona <strong>Abrir igualmente</strong>.</li>",
-  "download.fallback": "Se non aparece «Abrir igualmente»",
-  "download.terminal": "Despois de mover a aplicación a Aplicacións, abre Terminal e executa:",
-  "download.copy": "Copiar",
-  "download.copied": "Copiado",
-  "download.copyFailed": "Non se puido copiar; selecciona e copia a orde manualmente.",
-  "download.star": "Se che axuda, dálle unha estrela ao proxecto en GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Se che axuda, dálle unha estrela ao proxecto en GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Próxima versión en desenvolvemento",
+  "refocus.body": "A próxima versión mantén a selección de navegador/perfil e Private, correo/Webmail, regras sinxelas e aplicacións por formato de ficheiro. Safari só abre ligazóns normais.",
+  "refocus.download": "A descarga actual segue sendo v1.5.1. Estes cambios aínda non se publicaron.",
+  "refocus.privacy": "Na próxima versión a configuración queda neste Mac, non se garda un historial de aperturas e as comprobacións manuais de actualizacións contactan con GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo privado"
 }

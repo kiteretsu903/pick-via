@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Изберете приложението за поща</p><h2>Имейл връзка,<br /><em>правилно приложение.</em></h2><p>macOS обикновено изпраща <code>mailto:</code> връзките към едно приложение по подразбиране. PickVia ви позволява всеки път да избирате измежду регистрираните приложения за поща на вашия Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>ПОВЕРИТЕЛНОСТ ПО ЗАМИСЪЛ</strong>PickVia препраща оригиналната заявка директно към вашия избор. Не записва и не съхранява съдържанието на пощата.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Следващата версия е в разработка</h2><p><strong>DuckDuckGo — поверителен</strong></p><p>Следващата версия запазва избора на браузър/профил и Private, поща/Webmail, прости правила и приложения според файловия формат. Safari отваря само обикновени връзки.</p><p>Текущото изтегляне все още е v1.5.1. Тези промени още не са издадени.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Изберете приложението за поща</p><h2>Имейл връзка,<br /><em>правилно приложение.</em></h2><p>macOS обикновено изпраща <code>mailto:</code> връзките към едно приложение по подразбиране. PickVia ви позволява всеки път да избирате измежду регистрираните приложения за поща на вашия Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>ПОВЕРИТЕЛНОСТ ПО ЗАМИСЪЛ</strong>PickVia препраща оригиналната заявка директно към вашия избор. Не записва и не съхранява съдържанието на пощата.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Прозорецът за избор на поща на PickVia предлага инсталирани приложения за поща" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Настройте възможностите си за избор</p><h2>Настройте веднъж.<br /><em>Избирайте бързо.</em></h2><p>Настройте веднъж обичайните си профили на браузъри и приложения за поща, след което подредете най-често използваните цели.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Настройки за браузъри на PickVia с браузъри и примерни профили" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Инсталиране на Mac</h2>
         <ol class="install-steps"><li>Изтеглете и отворете DMG.</li><li>Плъзнете <strong>PickVia</strong> в <strong>Приложения</strong>.</li><li>Опитайте да отворите приложението веднъж. Ако macOS го блокира, отворете <strong>Системни настройки → Поверителност &amp; сигурност</strong> и изберете <strong>Отваряне въпреки това</strong>.</li></ol>
-        <details><summary>Ако „Отваряне въпреки това“ не се появява</summary><p>След като преместите приложението в Приложения, отворете Terminal и изпълнете:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Копиране" data-copied-label="Копирано" data-copy-failed-label="Копирането е неуспешно; изберете и копирайте командата ръчно.">Копиране</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Изтегляне за macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Ако ви е полезно, дайте звезда на проекта в GitHub <span aria-hidden="true">↗</span></a>

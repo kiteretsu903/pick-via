@@ -151,10 +151,10 @@
   "download.close": "Sulge",
   "download.title": "Paigalda Maci",
   "download.steps": "<li>Laadi DMG alla ja ava see.</li><li>Lohista <strong>PickVia</strong> kausta <strong>Rakendused</strong>.</li><li>Proovi rakendus üks kord avada. Kui macOS selle blokeerib, ava <strong>Süsteemisätted → Privaatsus &amp; turvalisus</strong> ja vali <strong>Ava siiski</strong>.</li>",
-  "download.fallback": "Kui „Ava siiski“ ei ilmu",
-  "download.terminal": "Pärast rakenduse teisaldamist kausta Rakendused ava Terminal ja käivita:",
-  "download.copy": "Kopeeri",
-  "download.copied": "Kopeeritud",
-  "download.copyFailed": "Kopeerimine ebaõnnestus; vali ja kopeeri käsk käsitsi.",
-  "download.star": "Kui sellest on abi, lisa projektile GitHubis täht <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Kui sellest on abi, lisa projektile GitHubis täht <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Järgmine versioon on arendamisel",
+  "refocus.body": "Järgmine versioon säilitab brauseri/profiili ja Private valikud, e-posti/Webmaili, lihtsad reeglid ning failivormingu järgi rakenduste valiku. Safari avab ainult tavalisi linke.",
+  "refocus.download": "Praegune allalaaditav versioon on endiselt v1.5.1. Neid muudatusi pole veel avaldatud.",
+  "refocus.privacy": "Järgmises versioonis jäävad seaded sellesse Maci, avamisajalugu ei salvestata ja käsitsi värskenduste kontrollimine võtab ühendust GitHubiga.",
+  "refocus.duckduckgo": "DuckDuckGo privaatne"
 }

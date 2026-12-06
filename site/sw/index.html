@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Chagua programu ya barua pepe</p><h2>Kiungo cha barua pepe,<br /><em>programu sahihi.</em></h2><p>Kwa kawaida macOS hutuma viungo vya <code>mailto:</code> kwenye programu moja chaguo msingi. PickVia hukuwezesha kuchagua kila wakati kati ya programu za barua pepe zilizosajiliwa kwenye Mac yako.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>FARAGHA TANGU MWANZO</strong>PickVia huelekeza ombi la asili moja kwa moja kwenye chaguo lako. Hairekodi wala kuhifadhi maudhui ya barua pepe kwa kudumu.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Toleo lijalo linaendelezwa</h2><p><strong>DuckDuckGo Faragha</strong></p><p>Toleo lijalo linahifadhi chaguo za kivinjari/wasifu na Private, barua/Webmail, kanuni rahisi na chaguo la programu kwa umbizo la faili. Safari hufungua viungo vya kawaida pekee.</p><p>Upakuaji wa sasa bado ni v1.5.1. Mabadiliko haya bado hayajatolewa.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Chagua programu ya barua pepe</p><h2>Kiungo cha barua pepe,<br /><em>programu sahihi.</em></h2><p>Kwa kawaida macOS hutuma viungo vya <code>mailto:</code> kwenye programu moja chaguo msingi. PickVia hukuwezesha kuchagua kila wakati kati ya programu za barua pepe zilizosajiliwa kwenye Mac yako.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>FARAGHA TANGU MWANZO</strong>PickVia huelekeza ombi la asili moja kwa moja kwenye chaguo lako. Hairekodi wala kuhifadhi maudhui ya barua pepe kwa kudumu.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Dirisha la kuchagua barua pepe la PickVia likitoa programu za barua pepe zilizosakinishwa" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Sanidi chaguo zako</p><h2>Sanidi mara moja.<br /><em>Chagua haraka.</em></h2><p>Sanidi mara moja wasifu wa vivinjari na programu za barua pepe unazotumia mara kwa mara, kisha panga upya malengwa unayotumia zaidi.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Mipangilio ya vivinjari ya PickVia yenye vivinjari na mifano ya wasifu" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Sakinisha kwenye Mac</h2>
         <ol class="install-steps"><li>Pakua na ufungue DMG.</li><li>Buruta <strong>PickVia</strong> hadi <strong>Applications</strong>.</li><li>Jaribu kufungua programu mara moja. macOS ikiizuia, fungua <strong>Mipangilio ya Mfumo → Faragha &amp; Usalama</strong> na uchague <strong>Fungua Hata Hivyo</strong>.</li></ol>
-        <details><summary>Ikiwa “Fungua Hata Hivyo” haionekani</summary><p>Baada ya kuhamishia programu kwenye Applications, fungua Terminal na uendeshe:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Nakili" data-copied-label="Imenakiliwa" data-copy-failed-label="Kunakili kumeshindikana; chagua na unakili amri mwenyewe.">Nakili</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Pakua kwa macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Ikikusaidia, ipe mradi nyota kwenye GitHub <span aria-hidden="true">↗</span></a>

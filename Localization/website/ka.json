@@ -151,10 +151,10 @@
   "download.close": "დახურვა",
   "download.title": "Mac-ზე დაყენება",
   "download.steps": "<li>ჩამოტვირთეთ და გახსენით DMG.</li><li>გადაიტანეთ <strong>PickVia</strong> საქაღალდეში <strong>Applications</strong>.</li><li>ერთხელ სცადეთ აპის გახსნა. თუ macOS დაბლოკავს, გახსენით <strong>სისტემის პარამეტრები → კონფიდენციალურობა &amp; უსაფრთხოება</strong> და აირჩიეთ <strong>მაინც გახსნა</strong>.</li>",
-  "download.fallback": "თუ „მაინც გახსნა“ არ ჩანს",
-  "download.terminal": "აპის Applications-ში გადატანის შემდეგ გახსენით Terminal და შეასრულეთ:",
-  "download.copy": "კოპირება",
-  "download.copied": "დაკოპირებულია",
-  "download.copyFailed": "კოპირება ვერ მოხერხდა; მონიშნეთ და ხელით დააკოპირეთ ბრძანება.",
-  "download.star": "თუ გამოგადგათ, მიანიჭეთ პროექტს ვარსკვლავი GitHub-ზე <span aria-hidden=\"true\">↗</span>"
+  "download.star": "თუ გამოგადგათ, მიანიჭეთ პროექტს ვარსკვლავი GitHub-ზე <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "შემდეგი ვერსია მუშავდება",
+  "refocus.body": "შემდეგი ვერსია ინარჩუნებს ბრაუზერის/პროფილისა და Private არჩევანს, ფოსტას/Webmail-ს, მარტივ წესებს და აპების არჩევას ფაილის ფორმატის მიხედვით. Safari მხოლოდ ჩვეულებრივ ბმულებს ხსნის.",
+  "refocus.download": "მიმდინარე ჩამოტვირთვა კვლავ v1.5.1-ია. ეს ცვლილებები ჯერ არ გამოქვეყნებულა.",
+  "refocus.privacy": "შემდეგ ვერსიაში პარამეტრები ამ Mac-ზე რჩება, გახსნის ისტორია არ ინახება, ხოლო განახლებების ხელით შემოწმება უკავშირდება GitHub-ს.",
+  "refocus.duckduckgo": "DuckDuckGo პირადი"
 }

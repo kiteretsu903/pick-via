@@ -151,10 +151,10 @@
   "download.close": "Pa dé",
   "download.title": "Fi sórí Mac",
   "download.steps": "<li>Ṣe ìgbàsílẹ̀ DMG, kí o sì ṣí i.</li><li>Fa <strong>PickVia</strong> sínú <strong>Applications</strong>.</li><li>Gbìyànjú láti ṣí ohun èlò lẹ́ẹ̀kan. Bí macOS bá dí i, ṣí <strong>System Settings → Privacy &amp; Security</strong> kí o sì yan <strong>Open Anyway</strong>.</li>",
-  "download.fallback": "Bí “Open Anyway” kò bá hàn",
-  "download.terminal": "Lẹ́yìn tí o bá gbé ohun èlò sínú Applications, ṣí Terminal kí o sì ṣiṣẹ́:",
-  "download.copy": "Daakọ",
-  "download.copied": "A ti daakọ",
-  "download.copyFailed": "Dídaakọ kùnà; yan àṣẹ náà kí o sì daakọ rẹ̀ lọ́wọ́.",
-  "download.star": "Bí ó bá ràn ọ́ lọ́wọ́, fi ìràwọ̀ fún iṣẹ́ náà lórí GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Bí ó bá ràn ọ́ lọ́wọ́, fi ìràwọ̀ fún iṣẹ́ náà lórí GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Ẹ̀yà tó kàn ń wà ní ìdàgbàsókè",
+  "refocus.body": "Ẹ̀yà tó kàn pa yíyan aṣàwákiri/profaili àti Private mọ́, pẹ̀lú mail/Webmail, àwọn òfin rọrùn àti yíyan ohun èlò gẹ́gẹ́ bí irú fáìlì. Safari ṣí àwọn ìjápọ̀ déédéé nìkan.",
+  "refocus.download": "Ohun tí a lè gbà sílẹ̀ lọ́wọ́lọ́wọ́ ṣì jẹ́v1.5.1. A kò tíì tú àwọn àyípadà wọ̀nyí jáde.",
+  "refocus.privacy": "Ní ẹ̀yà tó kàn, àwọn ètò dúró lórí Mac yìí, a kò fi ìtàn ṣíṣí pamọ́, ìṣàyẹ̀wò ìmúdójúìwọ̀n lọ́wọ́ sì kan sí GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo Àdáni"
 }

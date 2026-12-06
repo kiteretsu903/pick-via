@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Pilih app email</p><h2>Tautan email,<br /><em>app yang tepat.</em></h2><p>macOS biasanya mengirim tautan <code>mailto:</code> ke satu app default. PickVia memungkinkan Anda memilih dari app email terdaftar di Mac setiap kali.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRIVASI SEJAK AWAL</strong>PickVia meneruskan permintaan asli langsung ke pilihan Anda. App ini tidak mencatat atau menyimpan konten email secara permanen.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Versi berikutnya sedang dikembangkan</h2><p><strong>DuckDuckGo Pribadi</strong></p><p>Versi berikutnya mempertahankan pilihan browser/profil dan Private, email/Webmail, aturan sederhana, serta pemilih aplikasi menurut format berkas. Safari hanya membuka tautan biasa.</p><p>Unduhan saat ini tetap v1.5.1. Perubahan ini belum dirilis.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Pilih app email</p><h2>Tautan email,<br /><em>app yang tepat.</em></h2><p>macOS biasanya mengirim tautan <code>mailto:</code> ke satu app default. PickVia memungkinkan Anda memilih dari app email terdaftar di Mac setiap kali.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRIVASI SEJAK AWAL</strong>PickVia meneruskan permintaan asli langsung ke pilihan Anda. App ini tidak mencatat atau menyimpan konten email secara permanen.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Pemilih email PickVia menawarkan app email yang terinstal" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Atur pilihan Anda</p><h2>Atur sekali.<br /><em>Pilih dengan cepat.</em></h2><p>Atur profil browser dan app email yang biasa digunakan sekali saja, lalu urutkan ulang tujuan yang paling sering Anda gunakan.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Pengaturan browser PickVia dengan browser dan contoh profil" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Pasang di Mac</h2>
         <ol class="install-steps"><li>Unduh dan buka DMG.</li><li>Seret <strong>PickVia</strong> ke <strong>Aplikasi</strong>.</li><li>Coba buka aplikasi sekali. Jika macOS memblokirnya, buka <strong>Pengaturan Sistem → Privasi &amp; Keamanan</strong> dan pilih <strong>Tetap Buka</strong>.</li></ol>
-        <details><summary>Jika “Tetap Buka” tidak muncul</summary><p>Setelah memindahkan aplikasi ke Aplikasi, buka Terminal dan jalankan:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Salin" data-copied-label="Disalin" data-copy-failed-label="Penyalinan gagal; pilih dan salin perintah secara manual.">Salin</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Unduh untuk macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Jika bermanfaat, beri bintang pada proyek di GitHub <span aria-hidden="true">↗</span></a>

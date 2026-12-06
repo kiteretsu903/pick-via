@@ -151,10 +151,10 @@
   "download.close": "ዝጋ",
   "download.title": "በMac ላይ ጫን",
   "download.steps": "<li>DMG አውርደው ይክፈቱ።</li><li><strong>PickVia</strong> ወደ <strong>መተግበሪያዎች</strong> ይጎትቱት።</li><li>መተግበሪያውን አንድ ጊዜ ለመክፈት ይሞክሩ። macOS ካገደው፣ <strong>የስርዓት ቅንብሮች → ግላዊነት &amp; ደህንነት</strong> ክፈቱና <strong>ለማንኛውም ክፈት</strong> ይምረጡ።</li>",
-  "download.fallback": "“ለማንኛውም ክፈት” ካልታየ",
-  "download.terminal": "መተግበሪያውን ወደ መተግበሪያዎች ካዛወሩ በኋላ፣ Terminal ክፈቱና ይህን ያስኪዱ፦",
-  "download.copy": "ቅዳ",
-  "download.copied": "ተቀድቷል",
-  "download.copyFailed": "መቅዳት አልተሳካም፤ ትእዛዙን ይምረጡና በእጅ ይቅዱ።",
-  "download.star": "ከረዳዎት፣ ለፕሮጀክቱ በGitHub ኮከብ ይስጡ <span aria-hidden=\"true\">↗</span>"
+  "download.star": "ከረዳዎት፣ ለፕሮጀክቱ በGitHub ኮከብ ይስጡ <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "ቀጣዩ ስሪት በልማት ላይ ነው",
+  "refocus.body": "ቀጣዩ ስሪት የአሳሽ/መገለጫ እና Private ምርጫዎችን፣ ኢሜይል/Webmail፣ ቀላል ደንቦችን እና በፋይል ቅርጸት የመተግበሪያ ምርጫን ያቆያል። Safari መደበኛ አገናኞችን ብቻ ይከፍታል።",
+  "refocus.download": "አሁን የሚወርደው አሁንም v1.5.1 ነው። እነዚህ ለውጦች ገና አልተለቀቁም።",
+  "refocus.privacy": "በቀጣዩ ስሪት ቅንብሮች በዚህ Mac ላይ ይቀራሉ፣ የመክፈቻ ታሪክ አይቀመጥም፣ በእጅ የማዘመኛ ምርመራ ወደ GitHub ይገናኛል።",
+  "refocus.duckduckgo": "DuckDuckGo የግል"
 }

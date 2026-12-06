@@ -151,10 +151,10 @@
   "download.close": "Isara",
   "download.title": "I-install sa Mac",
   "download.steps": "<li>I-download at buksan ang DMG.</li><li>I-drag ang <strong>PickVia</strong> papunta sa <strong>Applications</strong>.</li><li>Subukang buksan ang app nang isang beses. Kung bina-block ito ng macOS, buksan ang <strong>Mga Setting ng System → Privacy &amp; Seguridad</strong> at piliin ang <strong>Buksan Pa Rin</strong>.</li>",
-  "download.fallback": "Kung hindi lumalabas ang “Buksan Pa Rin”",
-  "download.terminal": "Pagkatapos ilipat ang app sa Applications, buksan ang Terminal at patakbuhin:",
-  "download.copy": "Kopyahin",
-  "download.copied": "Nakopya",
-  "download.copyFailed": "Nabigong kopyahin; piliin at kopyahin ang command nang manu-mano.",
-  "download.star": "Kung nakatutulong ito, bigyan ang proyekto ng star sa GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Kung nakatutulong ito, bigyan ang proyekto ng star sa GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Ginagawa pa ang susunod na bersyon",
+  "refocus.body": "Pinapanatili ng susunod na bersyon ang pagpili ng browser/profile at Private, mail/Webmail, simpleng mga panuntunan at mga app ayon sa format ng file. Karaniwang mga link lang ang binubuksan ng Safari.",
+  "refocus.download": "v1.5.1 pa rin ang kasalukuyang download. Hindi pa inilalabas ang mga pagbabagong ito.",
+  "refocus.privacy": "Sa susunod na bersyon, nasa Mac na ito lang ang mga setting, walang itinatagong kasaysayan ng pagbubukas, at kumokonekta sa GitHub ang manu-manong pagtingin sa mga update.",
+  "refocus.duckduckgo": "DuckDuckGo Pribado"
 }

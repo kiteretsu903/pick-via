@@ -151,10 +151,10 @@
   "download.close": "बंद करा",
   "download.title": "Mac वर इन्स्टॉल करा",
   "download.steps": "<li>DMG डाउनलोड करून उघडा.</li><li><strong>PickVia</strong> ला <strong>अनुप्रयोग</strong> फोल्डरमध्ये ड्रॅग करा.</li><li>ॲप एकदा उघडून पाहा. macOS ने अडवल्यास <strong>सिस्टम सेटिंग्ज → गोपनीयता &amp; सुरक्षितता</strong> उघडा आणि <strong>तरीही उघडा</strong> निवडा.</li>",
-  "download.fallback": "“तरीही उघडा” दिसत नसल्यास",
-  "download.terminal": "ॲप अनुप्रयोग फोल्डरमध्ये हलवल्यानंतर टर्मिनल उघडा आणि हा आदेश चालवा:",
-  "download.copy": "कॉपी करा",
-  "download.copied": "कॉपी केले",
-  "download.copyFailed": "कॉपी करता आले नाही; आदेश निवडून स्वतः कॉपी करा.",
-  "download.star": "उपयोगी वाटल्यास GitHub वर प्रकल्पाला स्टार द्या <span aria-hidden=\"true\">↗</span>"
+  "download.star": "उपयोगी वाटल्यास GitHub वर प्रकल्पाला स्टार द्या <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "पुढील आवृत्ती विकसित होत आहे",
+  "refocus.body": "पुढील आवृत्तीत ब्राउझर/प्रोफाइल व Private निवड, मेल/Webmail, सोपे नियम आणि फाइल स्वरूपानुसार ॲप निवड कायम राहते. Safari फक्त सामान्य दुवे उघडतो.",
+  "refocus.download": "सध्याचे डाउनलोड अजूनहीv1.5.1 आहे. हे बदल अद्याप प्रसिद्ध झालेले नाहीत.",
+  "refocus.privacy": "पुढील आवृत्तीत सेटिंग्ज याच Mac वर राहतात, उघडण्याचा इतिहास ठेवला जात नाही आणि स्वतः अपडेट तपासल्यावर GitHub शी संपर्क होतो.",
+  "refocus.duckduckgo": "DuckDuckGo खाजगी"
 }

@@ -151,10 +151,10 @@
   "download.close": "Loka",
   "download.title": "Setja upp á Mac",
   "download.steps": "<li>Sæktu og opnaðu DMG-skrána.</li><li>Dragðu <strong>PickVia</strong> í <strong>Applications</strong>.</li><li>Prófaðu að opna forritið einu sinni. Ef macOS hindrar það skaltu opna <strong>Kerfisstillingar → Persónuvernd og öryggi</strong> og velja <strong>Opna samt</strong>.</li>",
-  "download.fallback": "Ef „Opna samt“ birtist ekki",
-  "download.terminal": "Eftir að þú hefur fært forritið í Applications skaltu opna Terminal og keyra:",
-  "download.copy": "Afrita",
-  "download.copied": "Afritað",
-  "download.copyFailed": "Afritun mistókst; veldu og afritaðu skipunina handvirkt.",
-  "download.star": "Ef þetta hjálpar, gefðu verkefninu stjörnu á GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Ef þetta hjálpar, gefðu verkefninu stjörnu á GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Næsta útgáfa í þróun",
+  "refocus.body": "Næsta útgáfa heldur vali á vafra/prófíl og Private, tölvupósti/Webmail, einföldum reglum og forritum eftir skráarsniði. Safari opnar aðeins venjulega tengla.",
+  "refocus.download": "Núverandi niðurhal er enn v1.5.1. Þessar breytingar hafa ekki verið gefnar út.",
+  "refocus.privacy": "Í næstu útgáfu verða stillingar á þessum Mac, enginn opnunarferill er vistaður og handvirk leit að uppfærslum tengist GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo í einkaham"
 }

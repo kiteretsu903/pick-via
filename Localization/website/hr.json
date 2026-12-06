@@ -151,10 +151,10 @@
   "download.close": "Zatvori",
   "download.title": "Instalacija na Mac",
   "download.steps": "<li>Preuzmite i otvorite DMG.</li><li>Povucite <strong>PickVia</strong> u <strong>Aplikacije</strong>.</li><li>Pokušajte jednom otvoriti aplikaciju. Ako je macOS blokira, otvorite <strong>Postavke sustava → Privatnost &amp; sigurnost</strong> i odaberite <strong>Svejedno otvori</strong>.</li>",
-  "download.fallback": "Ako se ne pojavi „Svejedno otvori”",
-  "download.terminal": "Nakon premještanja aplikacije u Aplikacije otvorite Terminal i pokrenite:",
-  "download.copy": "Kopiraj",
-  "download.copied": "Kopirano",
-  "download.copyFailed": "Kopiranje nije uspjelo; označite i ručno kopirajte naredbu.",
-  "download.star": "Ako vam pomaže, dodajte projektu zvjezdicu na GitHubu <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Ako vam pomaže, dodajte projektu zvjezdicu na GitHubu <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Sljedeća verzija u razvoju",
+  "refocus.body": "Sljedeća verzija zadržava odabir preglednika/profila i Private, poštu/Webmail, jednostavna pravila i aplikacije prema formatu datoteke. Safari otvara samo obične poveznice.",
+  "refocus.download": "Trenutačno preuzimanje i dalje je v1.5.1. Ove promjene još nisu objavljene.",
+  "refocus.privacy": "U sljedećoj verziji postavke ostaju na ovom Macu, povijest otvaranja se ne sprema, a ručna provjera ažuriranja kontaktira GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo privatno"
 }

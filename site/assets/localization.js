@@ -33,14 +33,4 @@
     returnFocus?.focus();
     returnFocus = null;
   });
-  const copy = dialog.querySelector('[data-copy-command]');
-  copy.addEventListener('click', async () => {
-    const status = dialog.querySelector('.copy-status');
-    try {
-      await navigator.clipboard.writeText(dialog.querySelector('code').textContent);
-      status.textContent = copy.dataset.copiedLabel;
-    } catch {
-      status.textContent = copy.dataset.copyFailedLabel;
-    }
-  });
 })();

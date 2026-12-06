@@ -151,10 +151,10 @@
   "download.close": "បិទ",
   "download.title": "ដំឡើងលើ Mac",
   "download.steps": "<li>ទាញយក ហើយបើក DMG។</li><li>អូស <strong>PickVia</strong> ទៅក្នុង <strong>កម្មវិធី</strong>។</li><li>សាកល្បងបើកកម្មវិធីមួយដង។ ប្រសិនបើ macOS រារាំងវា សូមបើក <strong>ការកំណត់ប្រព័ន្ធ → ឯកជនភាព &amp; សុវត្ថិភាព</strong> ហើយជ្រើសរើស <strong>បើកទោះជាយ៉ាងណា</strong>។</li>",
-  "download.fallback": "ប្រសិនបើ «បើកទោះជាយ៉ាងណា» មិនបង្ហាញ",
-  "download.terminal": "ក្រោយផ្លាស់ទីកម្មវិធីទៅក្នុង កម្មវិធី សូមបើក Terminal ហើយដំណើរការ៖",
-  "download.copy": "ចម្លង",
-  "download.copied": "បានចម្លង",
-  "download.copyFailed": "ការចម្លងបរាជ័យ។ ជ្រើសរើស ហើយចម្លងពាក្យបញ្ជាដោយដៃ។",
-  "download.star": "បើវាមានប្រយោជន៍ សូមដាក់ផ្កាយឱ្យគម្រោងនៅ GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "បើវាមានប្រយោជន៍ សូមដាក់ផ្កាយឱ្យគម្រោងនៅ GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "កំណែបន្ទាប់កំពុងអភិវឌ្ឍ",
+  "refocus.body": "កំណែបន្ទាប់រក្សាជម្រើសកម្មវិធីរុករក/ប្រវត្តិរូប និង Private អ៊ីមែល/Webmail ច្បាប់សាមញ្ញ និងការជ្រើសកម្មវិធីតាមទ្រង់ទ្រាយឯកសារ។ Safari បើកតែតំណធម្មតា។",
+  "refocus.download": "កំណែទាញយកបច្ចុប្បន្ននៅតែជាv1.5.1។ ការផ្លាស់ប្តូរទាំងនេះមិនទាន់ចេញផ្សាយទេ។",
+  "refocus.privacy": "ក្នុងកំណែបន្ទាប់ ការកំណត់នៅលើMac នេះ មិនរក្សាប្រវត្តិបើកទេ ហើយការពិនិត្យបច្ចុប្បន្នភាពដោយដៃនឹងទាក់ទង GitHub។",
+  "refocus.duckduckgo": "DuckDuckGo ឯកជន"
 }

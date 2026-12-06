@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Piliin ang mail app</p><h2>Mail link,<br /><em>tamang app.</em></h2><p>Karaniwang ipinapadala ng macOS ang mga <code>mailto:</code> link sa iisang default na app. Sa PickVia, makakapili ka sa mga rehistradong mail app sa iyong Mac sa bawat pagkakataon.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>DINISENYO PARA SA PRIVACY</strong>Direktang ipinapasa ng PickVia ang orihinal na kahilingan sa pinili mo. Hindi nito nila-log o permanenteng sine-save ang nilalaman ng mail.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Ginagawa pa ang susunod na bersyon</h2><p><strong>DuckDuckGo Pribado</strong></p><p>Pinapanatili ng susunod na bersyon ang pagpili ng browser/profile at Private, mail/Webmail, simpleng mga panuntunan at mga app ayon sa format ng file. Karaniwang mga link lang ang binubuksan ng Safari.</p><p>v1.5.1 pa rin ang kasalukuyang download. Hindi pa inilalabas ang mga pagbabagong ito.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Piliin ang mail app</p><h2>Mail link,<br /><em>tamang app.</em></h2><p>Karaniwang ipinapadala ng macOS ang mga <code>mailto:</code> link sa iisang default na app. Sa PickVia, makakapili ka sa mga rehistradong mail app sa iyong Mac sa bawat pagkakataon.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>DINISENYO PARA SA PRIVACY</strong>Direktang ipinapasa ng PickVia ang orihinal na kahilingan sa pinili mo. Hindi nito nila-log o permanenteng sine-save ang nilalaman ng mail.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Window ng pagpili ng email ng PickVia na nag-aalok ng mga naka-install na mail app" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / I-set up ang mga pagpipilian</p><h2>I-configure nang isang beses.<br /><em>Pumili nang mabilis.</em></h2><p>I-configure nang isang beses ang karaniwan mong mga profile ng browser at mail app, pagkatapos ay ayusin ang mga destinasyong pinakamadalas mong gamitin.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Mga setting ng browser ng PickVia na may mga browser at halimbawang profile" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">I-install sa Mac</h2>
         <ol class="install-steps"><li>I-download at buksan ang DMG.</li><li>I-drag ang <strong>PickVia</strong> papunta sa <strong>Applications</strong>.</li><li>Subukang buksan ang app nang isang beses. Kung bina-block ito ng macOS, buksan ang <strong>Mga Setting ng System → Privacy &amp; Seguridad</strong> at piliin ang <strong>Buksan Pa Rin</strong>.</li></ol>
-        <details><summary>Kung hindi lumalabas ang “Buksan Pa Rin”</summary><p>Pagkatapos ilipat ang app sa Applications, buksan ang Terminal at patakbuhin:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Kopyahin" data-copied-label="Nakopya" data-copy-failed-label="Nabigong kopyahin; piliin at kopyahin ang command nang manu-mano.">Kopyahin</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">I-download para sa macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Kung nakatutulong ito, bigyan ang proyekto ng star sa GitHub <span aria-hidden="true">↗</span></a>

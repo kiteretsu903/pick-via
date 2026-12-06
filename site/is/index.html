@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Veldu póstforritið</p><h2>Pósttengill,<br /><em>rétt forrit.</em></h2><p>macOS sendir yfirleitt <code>mailto:</code> tengla í eitt sjálfgefið forrit. PickVia leyfir þér að velja úr skráðum póstforritum á Mac-tölvunni í hvert skipti.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>HANNAÐ MEÐ PERSÓNUVERND Í HUGA</strong>PickVia sendir upprunalegu beiðnina beint í valið forrit. Það skráir hvorki né geymir innihald pósts.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Næsta útgáfa í þróun</h2><p><strong>DuckDuckGo í einkaham</strong></p><p>Næsta útgáfa heldur vali á vafra/prófíl og Private, tölvupósti/Webmail, einföldum reglum og forritum eftir skráarsniði. Safari opnar aðeins venjulega tengla.</p><p>Núverandi niðurhal er enn v1.5.1. Þessar breytingar hafa ekki verið gefnar út.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Veldu póstforritið</p><h2>Pósttengill,<br /><em>rétt forrit.</em></h2><p>macOS sendir yfirleitt <code>mailto:</code> tengla í eitt sjálfgefið forrit. PickVia leyfir þér að velja úr skráðum póstforritum á Mac-tölvunni í hvert skipti.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>HANNAÐ MEÐ PERSÓNUVERND Í HUGA</strong>PickVia sendir upprunalegu beiðnina beint í valið forrit. Það skráir hvorki né geymir innihald pósts.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Póstvalgluggi PickVia sem býður upp á uppsett póstforrit" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Stilltu valkostina þína</p><h2>Stilltu einu sinni.<br /><em>Veldu hratt.</em></h2><p>Stilltu algengustu vafrasniðin og póstforritin einu sinni og endurraðaðu síðan markmiðunum sem þú notar mest.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Vafrastillingar PickVia með vöfrum og sýnidæmum um snið" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Setja upp á Mac</h2>
         <ol class="install-steps"><li>Sæktu og opnaðu DMG-skrána.</li><li>Dragðu <strong>PickVia</strong> í <strong>Applications</strong>.</li><li>Prófaðu að opna forritið einu sinni. Ef macOS hindrar það skaltu opna <strong>Kerfisstillingar → Persónuvernd og öryggi</strong> og velja <strong>Opna samt</strong>.</li></ol>
-        <details><summary>Ef „Opna samt“ birtist ekki</summary><p>Eftir að þú hefur fært forritið í Applications skaltu opna Terminal og keyra:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Afrita" data-copied-label="Afritað" data-copy-failed-label="Afritun mistókst; veldu og afritaðu skipunina handvirkt.">Afrita</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Sækja fyrir macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Ef þetta hjálpar, gefðu verkefninu stjörnu á GitHub <span aria-hidden="true">↗</span></a>

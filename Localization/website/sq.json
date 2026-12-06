@@ -151,10 +151,10 @@
   "download.close": "Mbyll",
   "download.title": "Instalo në Mac",
   "download.steps": "<li>Shkarkoni dhe hapni DMG-në.</li><li>Tërhiqeni <strong>PickVia</strong> te <strong>Aplikacionet</strong>.</li><li>Provoni ta hapni aplikacionin një herë. Nëse macOS e bllokon, hapni <strong>Cilësimet e sistemit → Privatësia &amp; siguria</strong> dhe zgjidhni <strong>Hap gjithsesi</strong>.</li>",
-  "download.fallback": "Nëse “Hap gjithsesi” nuk shfaqet",
-  "download.terminal": "Pasi ta zhvendosni aplikacionin te Aplikacionet, hapni Terminal dhe ekzekutoni:",
-  "download.copy": "Kopjo",
-  "download.copied": "U kopjua",
-  "download.copyFailed": "Kopjimi dështoi; zgjidhni dhe kopjoni komandën manualisht.",
-  "download.star": "Nëse ju ndihmon, jepini projektit një yll në GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Nëse ju ndihmon, jepini projektit një yll në GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Versioni i ardhshëm është në zhvillim",
+  "refocus.body": "Versioni i ardhshëm ruan zgjedhjen e shfletuesit/profilit dhe Private, postën/Webmail, rregulla të thjeshta dhe aplikacione sipas formatit të skedarit. Safari hap vetëm lidhje të zakonshme.",
+  "refocus.download": "Shkarkimi aktual është ende v1.5.1. Këto ndryshime nuk janë publikuar ende.",
+  "refocus.privacy": "Në versionin e ardhshëm cilësimet mbeten në këtë Mac, nuk ruhet historik hapjesh dhe kontrollet manuale të përditësimeve kontaktojnë GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo privat"
 }

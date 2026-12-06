@@ -151,10 +151,10 @@
   "download.close": "סגירה",
   "download.title": "התקנה ב-Mac",
   "download.steps": "<li>הורידו ופתחו את קובץ ה-DMG.</li><li>גררו את <strong>PickVia</strong> אל <strong>יישומים</strong>.</li><li>נסו לפתוח את היישום פעם אחת. אם macOS חוסם אותו, פתחו את <strong>הגדרות המערכת → פרטיות &amp; אבטחה</strong> ובחרו <strong>פתיחה בכל זאת</strong>.</li>",
-  "download.fallback": "אם האפשרות ״פתיחה בכל זאת״ אינה מופיעה",
-  "download.terminal": "לאחר העברת היישום אל ״יישומים״, פתחו את ״מסוף״ והריצו:",
-  "download.copy": "העתקה",
-  "download.copied": "הועתק",
-  "download.copyFailed": "ההעתקה נכשלה; יש לבחור את הפקודה ולהעתיק אותה ידנית.",
-  "download.star": "אם הפרויקט עוזר לכם, סמנו אותו בכוכב ב-GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "אם הפרויקט עוזר לכם, סמנו אותו בכוכב ב-GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "הגרסה הבאה בפיתוח",
+  "refocus.body": "הגרסה הבאה שומרת על בחירת דפדפן/פרופיל ו־Private, דואר/Webmail, כללים פשוטים ובחירת יישומים לפי פורמט קובץ. Safari פותח קישורים רגילים בלבד.",
+  "refocus.download": "ההורדה הנוכחית היא עדיין v1.5.1. השינויים האלה טרם פורסמו.",
+  "refocus.privacy": "בגרסה הבאה ההגדרות נשארות ב־Mac הזה, לא נשמרת היסטוריית פתיחה ובדיקות עדכונים ידניות פונות ל־GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo פרטי"
 }

@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Roghnaigh an aip ríomhphoist</p><h2>Nasc ríomhphoist,<br /><em>an aip cheart.</em></h2><p>De ghnáth, seolann macOS naisc <code>mailto:</code> chuig aip réamhshocraithe amháin. Ligeann PickVia duit roghnú as na haipeanna ríomhphoist cláraithe ar do Mac gach uair.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRÍOBHÁIDEACHAS Ó BHONN</strong>Seolann PickVia an t-iarratas bunaidh díreach chuig do rogha. Ní logálann sé ábhar ríomhphoist ná ní stórálann sé go buan é.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">An chéad leagan eile á fhorbairt</h2><p><strong>DuckDuckGo Príobháideach</strong></p><p>Coinníonn an chéad leagan eile roghanna brabhsálaí/próifíle agus Private, ríomhphost/Webmail, rialacha simplí agus roghnóirí aipeanna de réir formáid comhaid. Ní osclaíonn Safari ach gnáthnaisc.</p><p>Is é v1.5.1 an íoslódáil reatha fós. Níl na hathruithe seo eisithe fós.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Roghnaigh an aip ríomhphoist</p><h2>Nasc ríomhphoist,<br /><em>an aip cheart.</em></h2><p>De ghnáth, seolann macOS naisc <code>mailto:</code> chuig aip réamhshocraithe amháin. Ligeann PickVia duit roghnú as na haipeanna ríomhphoist cláraithe ar do Mac gach uair.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRÍOBHÁIDEACHAS Ó BHONN</strong>Seolann PickVia an t-iarratas bunaidh díreach chuig do rogha. Ní logálann sé ábhar ríomhphoist ná ní stórálann sé go buan é.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Roghnóir ríomhphoist PickVia ag tairiscint aipeanna ríomhphoist suiteáilte" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Socraigh do roghanna</p><h2>Cumraigh uair amháin.<br /><em>Roghnaigh go tapa.</em></h2><p>Cumraigh do ghnáthphróifílí brabhsálaí agus aipeanna ríomhphoist uair amháin, ansin athordaigh na spriocanna is minice a úsáideann tú.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Socruithe brabhsálaí PickVia le brabhsálaithe agus samplaí próifílí" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Suiteáil ar Mac</h2>
         <ol class="install-steps"><li>Íoslódáil agus oscail an DMG.</li><li>Tarraing <strong>PickVia</strong> isteach in <strong>Feidhmchláir</strong>.</li><li>Déan iarracht an aip a oscailt uair amháin. Má chuireann macOS bac uirthi, oscail <strong>Socruithe Córais → Príobháideachas &amp; Slándáil</strong> agus roghnaigh <strong>Oscail Mar Sin Féin</strong>.</li></ol>
-        <details><summary>Mura bhfuil “Oscail Mar Sin Féin” le feiceáil</summary><p>Tar éis duit an aip a bhogadh go Feidhmchláir, oscail Terminal agus rith:</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Cóipeáil" data-copied-label="Cóipeáilte" data-copy-failed-label="Theip ar an gcóipeáil; roghnaigh agus cóipeáil an t-ordú de láimh.">Cóipeáil</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Íoslódáil do macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Má chuidíonn sé leat, tabhair réalta don tionscadal ar GitHub <span aria-hidden="true">↗</span></a>

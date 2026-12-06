@@ -151,10 +151,10 @@
   "download.close": "بستن",
   "download.title": "نصب روی Mac",
   "download.steps": "<li>فایل DMG را دریافت و باز کنید.</li><li><strong>PickVia</strong> را به <strong>Applications</strong> بکشید.</li><li>یک بار برنامه را باز کنید. اگر macOS جلوی آن را گرفت، <strong>تنظیمات سیستم → حریم خصوصی و امنیت</strong> را باز کنید و <strong>با این حال باز شود</strong> را انتخاب کنید.</li>",
-  "download.fallback": "اگر گزینهٔ «با این حال باز شود» ظاهر نشد",
-  "download.terminal": "پس از انتقال برنامه به Applications، برنامهٔ Terminal را باز کنید و اجرا کنید:",
-  "download.copy": "کپی",
-  "download.copied": "کپی شد",
-  "download.copyFailed": "کپی انجام نشد؛ فرمان را انتخاب و به‌صورت دستی کپی کنید.",
-  "download.star": "اگر برایتان مفید است، در GitHub به پروژه ستاره بدهید <span aria-hidden=\"true\">↗</span>"
+  "download.star": "اگر برایتان مفید است، در GitHub به پروژه ستاره بدهید <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "نسخه بعدی در حال توسعه است",
+  "refocus.body": "نسخه بعدی انتخاب مرورگر/نمایه و Private، ایمیل/Webmail، قواعد ساده و انتخاب برنامه براساس قالب فایل را حفظ می‌کند. Safari فقط پیوندهای معمولی را باز می‌کند.",
+  "refocus.download": "بارگیری کنونی همچنان v1.5.1 است. این تغییرات هنوز منتشر نشده‌اند.",
+  "refocus.privacy": "در نسخه بعدی تنظیمات در همین Mac می‌مانند، سابقه بازکردن ذخیره نمی‌شود و بررسی دستی به‌روزرسانی‌ها با GitHub تماس می‌گیرد.",
+  "refocus.duckduckgo": "DuckDuckGo خصوصی"
 }

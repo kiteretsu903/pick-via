@@ -151,10 +151,10 @@
   "download.close": "Agħlaq",
   "download.title": "Installa fuq Mac",
   "download.steps": "<li>Niżżel u iftaħ id-DMG.</li><li>Iġbed <strong>PickVia</strong> għal <strong>Applications</strong>.</li><li>Ipprova iftaħ l-app darba. Jekk macOS jimblokkaha, iftaħ <strong>Settings tas-Sistema → Privatezza &amp; Sigurtà</strong> u agħżel <strong>Iftaħ Xorta Waħda</strong>.</li>",
-  "download.fallback": "Jekk “Iftaħ Xorta Waħda” ma jidhirx",
-  "download.terminal": "Wara li tmexxi l-app għal Applications, iftaħ Terminal u ħaddem:",
-  "download.copy": "Ikkopja",
-  "download.copied": "Ikkopjat",
-  "download.copyFailed": "L-ikkopjar falla; agħżel u kkopja l-kmand manwalment.",
-  "download.star": "Jekk jgħinek, agħti stilla lill-proġett fuq GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Jekk jgħinek, agħti stilla lill-proġett fuq GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Il-verżjoni li jmiss qed tiġi żviluppata",
+  "refocus.body": "Il-verżjoni li jmiss iżżomm l-għażla ta’ browser/profil u Private, posta/Webmail, regoli sempliċi u apps skont il-format tal-fajl. Safari jiftaħ biss links ordinarji.",
+  "refocus.download": "It-tniżżil attwali għadu v1.5.1. Dawn il-bidliet għadhom ma ġewx rilaxxati.",
+  "refocus.privacy": "Fil-verżjoni li jmiss is-settings jibqgħu fuq dan il-Mac, ma tinżammx kronoloġija tal-ftuħ u l-kontrolli manwali tal-aġġornamenti jikkuntattjaw GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo Privat"
 }

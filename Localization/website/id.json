@@ -151,10 +151,10 @@
   "download.close": "Tutup",
   "download.title": "Pasang di Mac",
   "download.steps": "<li>Unduh dan buka DMG.</li><li>Seret <strong>PickVia</strong> ke <strong>Aplikasi</strong>.</li><li>Coba buka aplikasi sekali. Jika macOS memblokirnya, buka <strong>Pengaturan Sistem → Privasi &amp; Keamanan</strong> dan pilih <strong>Tetap Buka</strong>.</li>",
-  "download.fallback": "Jika “Tetap Buka” tidak muncul",
-  "download.terminal": "Setelah memindahkan aplikasi ke Aplikasi, buka Terminal dan jalankan:",
-  "download.copy": "Salin",
-  "download.copied": "Disalin",
-  "download.copyFailed": "Penyalinan gagal; pilih dan salin perintah secara manual.",
-  "download.star": "Jika bermanfaat, beri bintang pada proyek di GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Jika bermanfaat, beri bintang pada proyek di GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Versi berikutnya sedang dikembangkan",
+  "refocus.body": "Versi berikutnya mempertahankan pilihan browser/profil dan Private, email/Webmail, aturan sederhana, serta pemilih aplikasi menurut format berkas. Safari hanya membuka tautan biasa.",
+  "refocus.download": "Unduhan saat ini tetap v1.5.1. Perubahan ini belum dirilis.",
+  "refocus.privacy": "Pada versi berikutnya, pengaturan tetap di Mac ini, riwayat pembukaan tidak disimpan, dan pemeriksaan pembaruan manual menghubungi GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo Pribadi"
 }

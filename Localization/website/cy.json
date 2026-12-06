@@ -151,10 +151,10 @@
   "download.close": "Cau",
   "download.title": "Gosod ar Mac",
   "download.steps": "<li>Llwythwch y DMG i lawr a'i agor.</li><li>Llusgwch <strong>PickVia</strong> i <strong>Rhaglenni</strong>.</li><li>Ceisiwch agor yr ap unwaith. Os yw macOS yn ei rwystro, agorwch <strong>Gosodiadau System → Preifatrwydd a Diogelwch</strong> a dewiswch <strong>Agor beth bynnag</strong>.</li>",
-  "download.fallback": "Os nad yw “Agor beth bynnag” yn ymddangos",
-  "download.terminal": "Ar ôl symud yr ap i Rhaglenni, agorwch Terminal a rhedeg:",
-  "download.copy": "Copïo",
-  "download.copied": "Wedi copïo",
-  "download.copyFailed": "Methodd y copïo; dewiswch a chopïwch y gorchymyn â llaw.",
-  "download.star": "Os yw'n helpu, rhowch seren i'r prosiect ar GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Os yw'n helpu, rhowch seren i'r prosiect ar GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Y fersiwn nesaf yn cael ei datblygu",
+  "refocus.body": "Mae’r fersiwn nesaf yn cadw dewisiadau porwr/proffil a Private, e-bost/Webmail, rheolau syml a dewis apiau yn ôl fformat ffeil. Dim ond dolenni arferol y mae Safari yn eu hagor.",
+  "refocus.download": "Y lawrlwythiad presennol yw v1.5.1 o hyd. Nid yw’r newidiadau hyn wedi’u rhyddhau eto.",
+  "refocus.privacy": "Yn y fersiwn nesaf mae gosodiadau’n aros ar y Mac hwn, ni chedwir hanes agor, ac mae gwirio diweddariadau â llaw yn cysylltu â GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo Preifat"
 }

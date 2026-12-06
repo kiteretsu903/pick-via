@@ -151,10 +151,10 @@
   "download.close": "Bağla",
   "download.title": "Mac-də quraşdırma",
   "download.steps": "<li>DMG-ni endirin və açın.</li><li><strong>PickVia</strong>-ı <strong>Applications</strong> qovluğuna sürükləyin.</li><li>Tətbiqi bir dəfə açmağa çalışın. macOS bloklayarsa, <strong>Sistem ayarları → Məxfilik və təhlükəsizlik</strong> bölməsini açın və <strong>Yenə də aç</strong> seçin.</li>",
-  "download.fallback": "“Yenə də aç” görünmürsə",
-  "download.terminal": "Tətbiqi Applications qovluğuna köçürdükdən sonra Terminal-ı açın və icra edin:",
-  "download.copy": "Kopyala",
-  "download.copied": "Kopyalandı",
-  "download.copyFailed": "Kopyalama alınmadı; əmri seçib əl ilə kopyalayın.",
-  "download.star": "Faydalıdırsa, layihəyə GitHub-da ulduz verin <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Faydalıdırsa, layihəyə GitHub-da ulduz verin <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Növbəti versiya hazırlanır",
+  "refocus.body": "Növbəti versiya brauzer/profil və Private seçimlərini, poçt/Webmail, sadə qaydalar və fayl formatına görə tətbiq seçicilərini saxlayır. Safari yalnız adi keçidləri açır.",
+  "refocus.download": "Hazırkı endirmə hələ v1.5.1-dir. Bu dəyişikliklər hələ buraxılmayıb.",
+  "refocus.privacy": "Növbəti versiyada ayarlar bu Mac-da qalır, açılış tarixçəsi saxlanmır və əl ilə yeniləmə yoxlamaları GitHub ilə əlaqə yaradır.",
+  "refocus.duckduckgo": "DuckDuckGo Məxfi"
 }

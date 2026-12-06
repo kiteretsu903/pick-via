@@ -151,10 +151,10 @@
   "download.close": "Aizvērt",
   "download.title": "Instalēt Mac datorā",
   "download.steps": "<li>Lejupielādējiet un atveriet DMG.</li><li>Ievelciet <strong>PickVia</strong> mapē <strong>Applications</strong>.</li><li>Vienreiz mēģiniet atvērt lietotni. Ja macOS to bloķē, atveriet <strong>Sistēmas iestatījumi → Konfidencialitāte &amp; drošība</strong> un izvēlieties <strong>Atvērt tik un tā</strong>.</li>",
-  "download.fallback": "Ja “Atvērt tik un tā” neparādās",
-  "download.terminal": "Pēc lietotnes pārvietošanas uz Applications atveriet Terminal un izpildiet:",
-  "download.copy": "Kopēt",
-  "download.copied": "Nokopēts",
-  "download.copyFailed": "Kopēšana neizdevās; atlasiet un kopējiet komandu manuāli.",
-  "download.star": "Ja noder, piešķiriet projektam zvaigzni vietnē GitHub <span aria-hidden=\"true\">↗</span>"
+  "download.star": "Ja noder, piešķiriet projektam zvaigzni vietnē GitHub <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "Nākamā versija tiek izstrādāta",
+  "refocus.body": "Nākamā versija saglabā pārlūka/profila un Private izvēli, pastu/Webmail, vienkāršus noteikumus un lietotņu izvēli pēc faila formāta. Safari atver tikai parastas saites.",
+  "refocus.download": "Pašreizējā lejupielāde joprojām ir v1.5.1. Šīs izmaiņas vēl nav izlaistas.",
+  "refocus.privacy": "Nākamajā versijā iestatījumi paliek šajā Mac, atvēršanas vēsture netiek saglabāta, un manuāla atjauninājumu pārbaude sazinās ar GitHub.",
+  "refocus.duckduckgo": "DuckDuckGo privāti"
 }
