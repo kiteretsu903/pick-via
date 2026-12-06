@@ -5,6 +5,20 @@ import XCTest
 
 @testable import PickVia
 
+/// Opt-in product screenshot capture using PickVia's real views and synthetic fixtures.
+///
+/// Invoke:
+/// `PICKVIA_CAPTURE_README_SCREENSHOTS=1 PICKVIA_SCREENSHOT_OUTPUT_DIR=/private/tmp/pickvia-product-captures swift test --disable-sandbox --filter ReadmeScreenshotCaptureTests/testCaptureSyntheticReadmeScreenshots`
+///
+/// Requires a 2x Retina display and Screen Recording permission.
+/// Approved PNGs belong in `docs/screenshots/`; settings plus browser and mail backdrop PNGs
+/// mirror to `site/assets/`. Keep `docs/screenshots/pickvia-chooser-backdrop.png` unchanged
+/// unless changing visual direction.
+///
+/// Capture judgment: keep fixtures synthetic (no real profiles, emails, or local paths); use a
+/// real active `NSWindow` with `/usr/sbin/screencapture -l` for backdrop scenes rather than
+/// `cacheDisplay` (which flattens live `.regularMaterial` blur); inspect every PNG at 1:1
+/// resolution before replacing tracked assets.
 @MainActor
 final class ReadmeScreenshotCaptureTests: XCTestCase {
   func testBackdropPNGValidationRejectsNonRetinaDimensions() throws {
@@ -59,6 +73,7 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     try model.load()
 
     let repositoryScreenshotsDirectory = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
@@ -414,10 +429,10 @@ private struct ScreenshotFixture {
       path: "/Applications/Safari.app"
     )
     let chrome = Self.browser(
-      "com.google.Chrome.dev",
-      name: "Google Chrome Dev",
+      "com.google.Chrome",
+      name: "Google Chrome",
       family: .chromium,
-      path: "/Applications/Google Chrome Dev.app"
+      path: "/Applications/Google Chrome.app"
     )
     let edge = Self.browser(
       "com.microsoft.edgemac",
@@ -444,12 +459,6 @@ private struct ScreenshotFixture {
       path: "/Applications/Firefox.app"
     )
 
-    let firefoxNightly = Self.browser(
-      "org.mozilla.nightly",
-      name: "Firefox Nightly",
-      family: .firefox,
-      path: "/Applications/Firefox Nightly.app"
-    )
 
     let appleMail = Self.mail(
       "com.apple.mail",
@@ -466,24 +475,18 @@ private struct ScreenshotFixture {
       name: "Thunderbird",
       path: "/Applications/Thunderbird.app"
     )
-    let zoom = Self.mail(
-      "us.zoom.xos",
-      name: "zoom.us",
-      path: "/Applications/zoom.us.app"
-    )
 
-    let browsers = [safari, chrome, edge, brave, vivaldi, firefox, firefoxNightly]
-    mailApplications = [appleMail, outlook, thunderbird, zoom]
+    let browsers = [safari, chrome, edge, brave, vivaldi, firefox]
+    mailApplications = [appleMail, outlook, thunderbird]
     applications = browsers + mailApplications
 
     let samples: [(RoutedApplication, String, String?)] = [
-      (chrome, "Client Work", "Work"),
-      (edge, "Team", "Organization"),
-      (brave, "Personal", "Personal"),
-      (vivaldi, "Projects", "Projects"),
-      (firefox, "Research Lab", "Research"),
-      (firefoxNightly, "Experiments", "Experiments"),
       (safari, "Default", nil),
+      (chrome, "Default", nil),
+      (edge, "Default", nil),
+      (brave, "Default", nil),
+      (vivaldi, "Default", nil),
+      (firefox, "Default", nil),
     ]
     settingsTargets = samples.enumerated().map { index, sample in
       Self.browserTarget(
@@ -495,7 +498,7 @@ private struct ScreenshotFixture {
       )
     }
 
-    browserChooserApplications = [chrome, firefox, firefoxNightly, safari]
+    browserChooserApplications = [chrome, firefox, brave, safari]
     browserChooserTargets = [
       Self.browserTarget(
         application: chrome, label: "Personal", profile: "Personal", mode: .normal, order: 0),
@@ -506,9 +509,9 @@ private struct ScreenshotFixture {
       Self.browserTarget(
         application: firefox, label: "Research", profile: "Research", mode: .normal, order: 3),
       Self.browserTarget(
-        application: firefoxNightly, label: "Default", profile: nil, mode: .normal, order: 4),
+        application: brave, label: "Default", profile: nil, mode: .normal, order: 4),
       Self.browserTarget(
-        application: firefoxNightly, label: "Private", profile: nil, mode: .private, order: 5),
+        application: brave, label: "Private", profile: nil, mode: .private, order: 5),
       Self.browserTarget(
         application: safari, label: "Safari", profile: nil, mode: .normal, order: 6),
     ]
@@ -610,14 +613,14 @@ private struct ScreenshotConfigStore: ConfigStoring {
   let config: PickViaConfig
   func load() throws -> PickViaConfig { config }
   func loadOutcome() -> ConfigLoadOutcome { .loaded(config) }
-  func save(_ config: PickViaConfig) throws {}
+  @discardableResult
+  func save(_ config: PickViaConfig) throws -> PickViaConfig { config }
 }
 
 private struct ScreenshotBrowserCatalog: BrowserDiscovering {
   let config: PickViaConfig
-  func scan() throws -> [DiscoveredBrowser] { [] }
   func scanResult() -> BrowserScanResult {
-    BrowserScanResult(browsers: [], warnings: [], isAuthoritative: true)
+    BrowserScanResult(browsers: [], profileAccessIssues: [], isAuthoritative: true)
   }
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
     self.config
@@ -659,6 +662,12 @@ private final class ScreenshotLoginItem: LoginItemServicing {
 
 @MainActor
 private final class ScreenshotRouting: AppRouting {
-  func accept(_ url: URL) {}
+  func accept(_ invocation: RouteInvocation, context: RoutingContext) {}
+  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void { {} }
+  func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
+  func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}
   func preview(_ url: URL) {}
+  func refreshCurrent() {}
+  func setContextualChooserSettingsOpen(_ isOpen: Bool) {}
+  func excludeNewChooserRule(_ ruleID: RoutingRule.ID, for requestID: UUID) {}
 }
