@@ -6,8 +6,8 @@ PickVia currently provides security updates for the latest public release.
 
 | Version | Supported |
 | --- | --- |
-| 1.3.x | Yes |
-| 1.2.x and earlier | No |
+| 1.5.1 (latest public release) | Yes |
+| Earlier public versions | No |
 
 ## Reporting a vulnerability
 
