@@ -6,36 +6,6 @@ import os
 @testable import PickViaCore
 
 extension BrowserLauncherTests {
-  @Test func updatingLocalStateDoesNotInvalidateTheSelectedProfileDirectories() throws {
-    try BrowserLauncherTestwithChromiumProfileRoot { root, profile in
-      let marker = root.appending(path: "Local State")
-      let validator = FoundationBrowserProfileLaunchPathValidator()
-      let validation = try #require(validator.chromiumValidation(root: root, profile: profile, marker: marker))
-      try Data(#"{"profile":{"info_cache":{"Profile 1":{"name":"Work updated"}}}}"#.utf8).write(to: marker, options: .atomic)
-      #expect(validator.isCurrent(validation))
-      let priorBinding = validation.profileBinding(at: profile.path)
-      try FileManager.default.moveItem(at: profile, to: root.appending(path: "Previous profile", directoryHint: .isDirectory))
-      try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: false)
-      #expect(!validator.isCurrent(validation))
-      #expect(validator.chromiumValidation(root: root, profile: profile, marker: marker)?.profileBinding(at: profile.path) != priorBinding)
-    }
-  }
-
-  @Test func emptyProfileValidationProofNeverSpawns() async {
-    let process = BrowserLauncherTestRecordingProcessRunner()
-    let launcher = BrowserLauncherTestphysicalProfileLauncher(processRunner: process)
-
-    await #expect(throws: LaunchFailure.self) {
-      try await launcher.execute(
-        .profileExecutable(
-          application: executableURL,
-          arguments: [],
-          validation: BrowserProfileLaunchValidation()
-        ))
-    }
-    #expect(process.invocations.isEmpty)
-  }
-
   @Test func newWindowUsesTheBrowserCommandWithoutChangingProfileOrURL() throws {
     let launcher = BrowserLauncherTesttestLauncher()
     let link = URL(string: "https://example.invalid/p?a=one%20two#fragment")!
@@ -60,26 +30,6 @@ extension BrowserLauncherTests {
       #expect(firefoxPlan.action == .executable(
         application: applicationURL.appending(path: "Contents/MacOS/firefox"),
         arguments: [mode == .private ? "-private-window" : "-new-window", link.absoluteString]))
-    }
-  }
-
-  @Test func browserProfileAccessStaysOpenThroughValidationAndDispatch() async throws {
-    try await BrowserLauncherTestwithFirefoxProfile { profile in
-      let browser = BrowserLauncherTestapplication(family: .firefox)
-      let scope = BrowserLauncherTestProfileLeaseProbe(root: profile.deletingLastPathComponent())
-      let process = BrowserLauncherTestRecordingProcessRunner()
-      let launcher = BrowserLauncher(
-        trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [browser.id: browser.applicationURL]),
-        processRunner: process, workspace: BrowserLauncherTestRecordingWorkspace(),
-        executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-        duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(),
-        profileLaunchValidator: scope, profileRootAccess: scope)
-      let selected = BrowserLauncherTesttarget(family: .firefox, profile: "Work", profileLaunchPath: profile.path)
-
-      try await launcher.launch(url: url, application: browser, target: selected)
-
-      #expect(process.invocations.count == 1)
-      #expect(!scope.isOpen)
     }
   }
 
@@ -122,8 +72,12 @@ extension BrowserLauncherTests {
   }
 
   @Test func unicodeURLAndProfileRemainDistinctSingleTokens() throws {
+    let fileManager = FileManager.default
+    let root = URL(fileURLWithPath: "/private/tmp/PickViaUnicodeProfile-\(UUID().uuidString)", isDirectory: true)
+    let profile = root.appending(path: "工作 👩🏽‍💻", directoryHint: .isDirectory)
+    try fileManager.createDirectory(at: profile, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: root) }
     let unicodeURL = URL(string: "https://example.com/%E8%B7%AF%E5%BE%84?q=%F0%9F%8C%9F")!
-    let profilePath = "/profiles/工作 👩🏽‍💻"
     let launcher = BrowserLauncherTesttestLauncher()
 
     let plan = try launcher.makePlan(
@@ -132,17 +86,17 @@ extension BrowserLauncherTests {
       target: BrowserLauncherTesttarget(
         family: .firefox,
         profile: "工作 👩🏽‍💻",
-        profileLaunchPath: profilePath,
+        profileLaunchPath: profile.path,
         origin: .manual
       )
     )
 
-    guard case .profileExecutable(_, let arguments, _) = plan.action else {
+    guard case .executable(_, let arguments) = plan.action else {
       Issue.record("Expected executable launch plan")
       return
     }
-    #expect(arguments == ["-profile", profilePath, "-new-tab", unicodeURL.absoluteString])
-    #expect(arguments[1] == profilePath)
+    #expect(arguments == ["-profile", profile.path, "-new-tab", unicodeURL.absoluteString])
+    #expect(arguments[1] == profile.path)
     #expect(arguments[3] == unicodeURL.absoluteString)
   }
 

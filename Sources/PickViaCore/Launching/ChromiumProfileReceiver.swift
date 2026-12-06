@@ -1,15 +1,21 @@
 import Darwin
 import Foundation
-import Security
+#if PICKVIA_E2E_AUTOMATION
+  import Security
+#endif
 
 package enum ChromiumProfileReceiverError: Error, Equatable {
-  case restartBrowser
+  #if PICKVIA_E2E_AUTOMATION
+    case restartBrowser
+  #endif
   case managedDataDirectory
   case managedPrivateBrowsing
 
   package var userMessage: String {
     switch self {
-    case .restartBrowser: "PickVia couldn’t verify the browser using this profile. Quit that browser and try again."
+    #if PICKVIA_E2E_AUTOMATION
+      case .restartBrowser: "PickVia couldn’t verify the browser using this profile. Quit that browser and try again."
+    #endif
     case .managedDataDirectory: "Browser management settings prevent PickVia from verifying this profile’s location."
     case .managedPrivateBrowsing: "PickVia couldn’t confirm that browser management settings allow a private window."
     }
@@ -17,12 +23,13 @@ package enum ChromiumProfileReceiverError: Error, Equatable {
 }
 
 enum ChromiumProfileReceiver {
-  enum State: Equatable {
-    case cold
-    case running(processIdentifier: Int32)
-  }
+  #if PICKVIA_E2E_AUTOMATION
+    enum State: Equatable {
+      case cold
+      case running(processIdentifier: Int32)
+    }
 
-  static func current(application: URL, userDataDirectory: URL) -> State? {
+    static func current(application: URL, userDataDirectory: URL) -> State? {
     let lockPath = userDataDirectory.appending(path: "SingletonLock").path
     let owner: String
     do {
@@ -175,7 +182,8 @@ enum ChromiumProfileReceiver {
       destination.hasPrefix("/")
     else { return nil }
     return stat(destination, &status) != 0 && errno == ENOENT ? .cold : nil
-  }
+    }
+  #endif
 
   static func allowsManagedDataDirectory(bundleIdentifier: String, selectedRoot: URL) -> Bool {
     let key = "UserDataDir" as CFString
@@ -210,7 +218,7 @@ enum ChromiumProfileReceiver {
     let availability = edge ? "InPrivateModeAvailability" : "IncognitoModeAvailability"
     if let value = forcedValue(availability) {
       guard let number = value as? NSNumber, CFGetTypeID(number) == CFNumberGetTypeID(),
-        "csilqCSILQ".contains(String(cString: number.objCType))
+        !CFNumberIsFloatType(number)
       else { return false }
       return number == 0 || number == 2
     }
@@ -225,33 +233,9 @@ enum ChromiumProfileReceiver {
     identifier == "com.microsoft.edgemac" || identifier.hasPrefix("com.microsoft.edgemac.")
   }
 
-  private static func defaultDataDirectory(bundleIdentifier: String) -> URL? {
-    guard let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: bundleIdentifier),
-      case .chromium(let root) = descriptor.profileStrategy
-    else { return nil }
-    return FileManager.default.homeDirectoryForCurrentUser.appending(path: root, directoryHint: .isDirectory)
-  }
-
   static func matchesManagedDataDirectory(_ setting: String?, selectedRoot: URL) -> Bool {
     guard let setting, setting.hasPrefix("/"), !setting.contains("${") else { return false }
     return isSamePhysicalDirectory(setting, as: selectedRoot)
-  }
-
-  static func argumentsMatchDataDirectory(_ arguments: [String], defaultRoot: URL?, selectedRoot: URL) -> Bool {
-    let switchName = "user-data-dir"
-    let declarations = arguments.dropFirst().map(trimArgument).prefix { $0 != "--" }
-      .compactMap { argument -> Substring? in
-        guard argument.hasPrefix("-") else { return nil }
-        let option = argument.dropFirst(argument.hasPrefix("--") ? 2 : 1)
-        return option == switchName || option.hasPrefix(switchName + "=") ? option : nil
-      }
-    if declarations.isEmpty {
-      return defaultRoot.map { isSamePhysicalDirectory($0.path, as: selectedRoot) } == true
-    }
-    guard declarations.count == 1, let value = declarations.first, value.hasPrefix(switchName + "=")
-    else { return false }
-    let path = String(value.dropFirst(switchName.count + 1))
-    return path.hasPrefix("/") && isSamePhysicalDirectory(path, as: selectedRoot)
   }
 
   private static func isSamePhysicalDirectory(_ path: String, as selectedRoot: URL) -> Bool {
@@ -269,7 +253,32 @@ enum ChromiumProfileReceiver {
     argument.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n\r\u{000B}\u{000C}"))
   }
 
-  private static func processArguments(_ pid: pid_t) -> [String]? {
+  #if PICKVIA_E2E_AUTOMATION
+    private static func defaultDataDirectory(bundleIdentifier: String) -> URL? {
+      guard let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: bundleIdentifier),
+        case .chromium(let root) = descriptor.profileStrategy
+      else { return nil }
+      return FileManager.default.homeDirectoryForCurrentUser.appending(path: root, directoryHint: .isDirectory)
+    }
+
+    static func argumentsMatchDataDirectory(_ arguments: [String], defaultRoot: URL?, selectedRoot: URL) -> Bool {
+      let switchName = "user-data-dir"
+      let declarations = arguments.dropFirst().map(trimArgument).prefix { $0 != "--" }
+        .compactMap { argument -> Substring? in
+          guard argument.hasPrefix("-") else { return nil }
+          let option = argument.dropFirst(argument.hasPrefix("--") ? 2 : 1)
+          return option == switchName || option.hasPrefix(switchName + "=") ? option : nil
+        }
+      if declarations.isEmpty {
+        return defaultRoot.map { isSamePhysicalDirectory($0.path, as: selectedRoot) } == true
+      }
+      guard declarations.count == 1, let value = declarations.first, value.hasPrefix(switchName + "=")
+      else { return false }
+      let path = String(value.dropFirst(switchName.count + 1))
+      return path.hasPrefix("/") && isSamePhysicalDirectory(path, as: selectedRoot)
+    }
+
+    private static func processArguments(_ pid: pid_t) -> [String]? {
     var selectors = [CTL_KERN, KERN_PROCARGS2, pid]
     var size = 0
     guard sysctl(&selectors, u_int(selectors.count), nil, &size, nil, 0) == 0,
@@ -307,7 +316,8 @@ enum ChromiumProfileReceiver {
     return canonicalPath(diskPath as URL) == path
   }
 
-  private static func canonicalPath(_ application: URL) -> String {
-    application.standardizedFileURL.resolvingSymlinksInPath().path
-  }
+    private static func canonicalPath(_ application: URL) -> String {
+      application.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+  #endif
 }

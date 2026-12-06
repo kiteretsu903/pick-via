@@ -2,12 +2,6 @@ import AppKit
 import Darwin
 import Foundation
 
-func requirePhysicalBrowserPath(_ url: URL) throws {
-  guard url.isFileURL else { throw BrowserLauncher.selectedInstallationChanged }
-  let resolvedPath = url.standardizedFileURL.resolvingSymlinksInPath().path
-  guard resolvedPath == url.path else { throw BrowserLauncher.selectedInstallationChanged }
-}
-
 package func installedBrowserBundleIdentifier(at application: URL) -> String? {
   guard let data = try? Data(contentsOf: application.appending(path: "Contents/Info.plist")),
     let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
@@ -15,69 +9,37 @@ package func installedBrowserBundleIdentifier(at application: URL) -> String? {
   return info["CFBundleIdentifier"] as? String
 }
 
-package func requireBrowserInstallation(at application: URL, bundleIdentifier: String) throws {
-  try requirePhysicalBrowserPath(application)
-  guard installedBrowserBundleIdentifier(at: application) == bundleIdentifier
-  else { throw BrowserLauncher.selectedInstallationChanged }
-}
-
 public struct PlannedBrowserLaunch: Equatable, Sendable {
   public let action: LaunchPlan
   fileprivate let applicationURL: URL
   fileprivate let bundleIdentifier: String
   fileprivate let requiresChromiumPrivateBrowsing: Bool
+  fileprivate let chromiumReceiver: ChromiumReceiverBinding?
+  #if PICKVIA_E2E_AUTOMATION
+    fileprivate let firefoxProfileDirectory: URL?
+
+    init(
+      action: LaunchPlan,
+      applicationURL: URL,
+      bundleIdentifier: String,
+      requiresChromiumPrivateBrowsing: Bool,
+      chromiumReceiver: ChromiumReceiverBinding? = nil,
+      firefoxProfileDirectory: URL? = nil
+    ) {
+      self.action = action
+      self.applicationURL = applicationURL
+      self.bundleIdentifier = bundleIdentifier
+      self.requiresChromiumPrivateBrowsing = requiresChromiumPrivateBrowsing
+      self.chromiumReceiver = chromiumReceiver
+      self.firefoxProfileDirectory = firefoxProfileDirectory
+    }
+  #endif
 }
 
 public enum LaunchPlan: Equatable, Sendable {
   case executable(application: URL, arguments: [String])
-  case profileExecutable(
-    application: URL,
-    arguments: [String],
-    validation: BrowserProfileLaunchValidation
-  )
   case workspace(application: URL, url: URL)
   case duckDuckGo(application: URL, url: URL, mode: BrowserMode)
-}
-
-public struct BrowserProfileLaunchValidation: Equatable, Sendable {
-  fileprivate let entries: [Entry]
-  fileprivate let chromiumReceiver: ChromiumReceiverBinding?
-
-  init() {
-    entries = []
-    chromiumReceiver = nil
-  }
-
-  init(entries: [Entry], chromiumReceiver: ChromiumReceiverBinding? = nil)
-  {
-    self.entries = entries
-    self.chromiumReceiver = chromiumReceiver
-  }
-
-  struct Entry: Equatable, Sendable {
-    let url: URL
-    let kind: Kind
-    let device: UInt64
-    let inode: UInt64
-    let owner: UInt32
-    let mode: UInt16
-    let size: Int64
-    let modificationSeconds: Int64
-    let modificationNanoseconds: Int64
-    let changeSeconds: Int64
-    let changeNanoseconds: Int64
-  }
-
-  enum Kind: Equatable, Sendable {
-    case directory
-    case regularFile
-  }
-
-  func profileBinding(at path: String) -> String? {
-    entries.first(where: { $0.kind == .directory && $0.url.path == path }).map { entry in
-      BrowserProfileDirectoryIdentity.identifier(path: path, device: entry.device, inode: entry.inode)
-    }
-  }
 }
 
 struct ChromiumReceiverBinding: Equatable, Sendable {
@@ -87,97 +49,12 @@ struct ChromiumReceiverBinding: Equatable, Sendable {
 }
 
 enum BrowserProfileError: Error, Equatable {
-  case confirmationRequired
-  case accessUnavailable
   case unsupportedChromiumPath
 
   var userMessage: String {
     switch self {
-    case .confirmationRequired: "Review this profile in Browser settings before opening it."
-    case .accessUnavailable: "Update access for this browser in Profile Access before opening it."
     case .unsupportedChromiumPath:
       "Choose a Chromium profile whose folder and browser data folder have no trailing whitespace."
-    }
-  }
-}
-
-public protocol BrowserProfileLaunchPathValidating: Sendable {
-  func chromiumValidation(
-    root: URL,
-    profile: URL,
-    marker: URL
-  ) -> BrowserProfileLaunchValidation?
-  func firefoxValidation(profile: URL) -> BrowserProfileLaunchValidation?
-  func isCurrent(_ validation: BrowserProfileLaunchValidation) -> Bool
-}
-
-public struct FoundationBrowserProfileLaunchPathValidator:
-  BrowserProfileLaunchPathValidating, Sendable
-{
-  public init() {}
-
-  public func chromiumValidation(
-    root: URL,
-    profile: URL,
-    marker: URL
-  ) -> BrowserProfileLaunchValidation? {
-    guard Self.capture(marker, kind: .regularFile) != nil else { return nil }
-    return validation(for: [(root, .directory), (profile, .directory)])
-  }
-
-  public func firefoxValidation(profile: URL) -> BrowserProfileLaunchValidation? {
-    validation(for: [(profile, .directory)])
-  }
-
-  public func isCurrent(_ validation: BrowserProfileLaunchValidation) -> Bool {
-    !validation.entries.isEmpty
-      && validation.entries.allSatisfy { entry in
-        Self.capture(entry.url, kind: entry.kind) == entry
-      }
-  }
-
-  private func validation(
-    for entries: [(URL, BrowserProfileLaunchValidation.Kind)]
-  ) -> BrowserProfileLaunchValidation? {
-    let captured = entries.compactMap { Self.capture($0.0, kind: $0.1) }
-    guard captured.count == entries.count else { return nil }
-    return BrowserProfileLaunchValidation(entries: captured)
-  }
-
-  private static func capture(
-    _ url: URL,
-    kind: BrowserProfileLaunchValidation.Kind
-  ) -> BrowserProfileLaunchValidation.Entry? {
-    let candidate = url
-    guard
-      candidate.isFileURL,
-      (candidate.path as NSString).isAbsolutePath,
-      resolvedPath(candidate) == candidate.path
-    else { return nil }
-    var metadata = stat()
-    guard candidate.path.withCString({ lstat($0, &metadata) }) == 0 else { return nil }
-    let expectedType: mode_t = kind == .directory ? mode_t(S_IFDIR) : mode_t(S_IFREG)
-    guard metadata.st_mode & mode_t(S_IFMT) == expectedType else { return nil }
-    return BrowserProfileLaunchValidation.Entry(
-      url: candidate,
-      kind: kind,
-      device: UInt64(bitPattern: Int64(metadata.st_dev)),
-      inode: UInt64(metadata.st_ino),
-      owner: metadata.st_uid,
-      mode: UInt16(metadata.st_mode & 0o7777),
-      size: kind == .regularFile ? Int64(metadata.st_size) : 0,
-      modificationSeconds: kind == .regularFile ? Int64(metadata.st_mtimespec.tv_sec) : 0,
-      modificationNanoseconds: kind == .regularFile ? Int64(metadata.st_mtimespec.tv_nsec) : 0,
-      changeSeconds: kind == .regularFile ? Int64(metadata.st_ctimespec.tv_sec) : 0,
-      changeNanoseconds: kind == .regularFile ? Int64(metadata.st_ctimespec.tv_nsec) : 0
-    )
-  }
-
-  private static func resolvedPath(_ url: URL) -> String? {
-    url.withUnsafeFileSystemRepresentation { path -> String? in
-      guard let path, let resolved = realpath(path, nil) else { return nil }
-      defer { free(resolved) }
-      return String(cString: resolved)
     }
   }
 }
@@ -193,16 +70,6 @@ public protocol ProcessRunning: Sendable {
 public protocol WorkspaceOpening: Sendable {
   @discardableResult
   func open(_ url: URL, withApplicationAt application: URL) async throws -> Int32
-  func openBrowserURL(_ url: URL, at application: URL, bundleIdentifier: String) async throws -> Int32
-
-}
-
-extension WorkspaceOpening {
-  public func openBrowserURL(_ url: URL, at application: URL, bundleIdentifier: String) async throws -> Int32 {
-    try requireBrowserInstallation(at: application, bundleIdentifier: bundleIdentifier)
-    return try await open(url, withApplicationAt: application)
-  }
-
 }
 
 public protocol ExecutableValidating: Sendable {
@@ -344,36 +211,17 @@ public struct SystemWorkspace: WorkspaceOpening {
 
   @discardableResult
   public func open(_ url: URL, withApplicationAt application: URL) async throws -> Int32 {
-    try await open(url, withApplicationAt: application, beforeDispatch: {})
-  }
-
-  public func openBrowserURL(_ url: URL, at application: URL, bundleIdentifier: String) async throws -> Int32 {
-    try await open(url, withApplicationAt: application, bundleIdentifier: bundleIdentifier) {
-      try requireBrowserInstallation(at: application, bundleIdentifier: bundleIdentifier)
-    }
-  }
-
-  private func open(
-    _ url: URL, withApplicationAt application: URL, bundleIdentifier: String? = nil,
-    beforeDispatch: () throws -> Void
-  ) async throws -> Int32 {
-    let requestedApplicationURL = bundleIdentifier == nil ? Self.canonicalFileURL(application) : application
+    let requestedApplicationURL = Self.canonicalFileURL(application)
     guard
-      let requestedBundleIdentifier = bundleIdentifier ?? Bundle(url: requestedApplicationURL)?.bundleIdentifier
+      let requestedBundleIdentifier = Bundle(url: requestedApplicationURL)?.bundleIdentifier
     else {
       throw BrowserLaunchObservationError.workspaceApplicationIdentityUnavailable
     }
-    let requestedApplicationPath = Self.canonicalFileURL(requestedApplicationURL).path
+    let requestedApplicationPath = requestedApplicationURL.path
     return try await withCheckedThrowingContinuation {
       (continuation: CheckedContinuation<Int32, any Error>) in
       let configuration = NSWorkspace.OpenConfiguration()
       configuration.allowsRunningApplicationSubstitution = false
-      do {
-        try beforeDispatch()
-      } catch {
-        continuation.resume(throwing: error)
-        return
-      }
       opener.open(
         [url],
         withApplicationAt: requestedApplicationURL,
@@ -438,13 +286,11 @@ public struct BrowserLauncher: Sendable {
   private let executableValidator: any ExecutableValidating
   private let trustedApplicationResolver: any ApplicationLocating
   private let duckDuckGoRouter: any DuckDuckGoRouting
-  private let profileLaunchValidator: any BrowserProfileLaunchPathValidating
-  private let profileRootAccess: any ProfileRootAccessProviding
-  private let currentChromiumReceiver: @Sendable (URL, URL) -> ChromiumProfileReceiver.State?
   private let allowsChromiumPrivateBrowsing: @Sendable (String) -> Bool
   private let descriptors: [BrowserDescriptor]
 
   #if PICKVIA_E2E_AUTOMATION
+    private var currentChromiumReceiver: @Sendable (URL, URL) -> ChromiumProfileReceiver.State?
     private var provenanceContext: BrowserLaunchProvenanceContext?
     private var provenanceSink: (any BrowserLaunchProvenanceSinking)?
   #endif
@@ -453,19 +299,14 @@ public struct BrowserLauncher: Sendable {
     trustedApplicationResolver: any ApplicationLocating = WorkspaceApplicationLocator(),
     processRunner: any ProcessRunning = SystemProcessRunner(),
     workspace: any WorkspaceOpening = SystemWorkspace(),
-    executableValidator: any ExecutableValidating = FoundationExecutableValidator(),
-    profileLaunchValidator: any BrowserProfileLaunchPathValidating =
-      FoundationBrowserProfileLaunchPathValidator(),
-    profileRootAccess: any ProfileRootAccessProviding = MissingProfileAccessManager()
+    executableValidator: any ExecutableValidating = FoundationExecutableValidator()
   ) {
     self.init(
       trustedApplicationResolver: trustedApplicationResolver,
       processRunner: processRunner,
       workspace: workspace,
       executableValidator: executableValidator,
-      duckDuckGoRouter: DuckDuckGoProcessCoordinator(),
-      profileLaunchValidator: profileLaunchValidator,
-      profileRootAccess: profileRootAccess
+      duckDuckGoRouter: DuckDuckGoProcessCoordinator()
     )
   }
 
@@ -474,7 +315,6 @@ public struct BrowserLauncher: Sendable {
       provenanceContext: BrowserLaunchProvenanceContext,
       provenanceSink: any BrowserLaunchProvenanceSinking,
       duckDuckGoStateDirectory: URL,
-      profileRootAccess: any ProfileRootAccessProviding = MissingProfileAccessManager(),
       fixturePrivateBrowsingBlockedFor: String? = nil,
       processRunner: any ProcessRunning = SystemProcessRunner(),
       trustedApplicationResolver: any ApplicationLocating = WorkspaceApplicationLocator()
@@ -487,8 +327,6 @@ public struct BrowserLauncher: Sendable {
         duckDuckGoRouter: DuckDuckGoProcessCoordinator(
           stateStore: DuckDuckGoManagedStateStore(rootDirectory: duckDuckGoStateDirectory),
           startsStartupCleanup: true, observesProcessExits: true),
-        profileLaunchValidator: FoundationBrowserProfileLaunchPathValidator(),
-        profileRootAccess: profileRootAccess,
         allowsChromiumPrivateBrowsing: { bundleIdentifier in
           bundleIdentifier != fixturePrivateBrowsingBlockedFor
             && ChromiumProfileReceiver.allowsManagedPrivateBrowsing(bundleIdentifier: bundleIdentifier)
@@ -505,11 +343,6 @@ public struct BrowserLauncher: Sendable {
     workspace: any WorkspaceOpening,
     executableValidator: any ExecutableValidating,
     duckDuckGoRouter: any DuckDuckGoRouting,
-    profileLaunchValidator: any BrowserProfileLaunchPathValidating =
-      FoundationBrowserProfileLaunchPathValidator(),
-    profileRootAccess: any ProfileRootAccessProviding = MissingProfileAccessManager(),
-    currentChromiumReceiver: @escaping @Sendable (URL, URL) -> ChromiumProfileReceiver.State? =
-      ChromiumProfileReceiver.current,
     allowsChromiumPrivateBrowsing: @escaping @Sendable (String) -> Bool =
       ChromiumProfileReceiver.allowsManagedPrivateBrowsing,
     descriptors: [BrowserDescriptor] = BrowserDescriptor.supported
@@ -519,12 +352,10 @@ public struct BrowserLauncher: Sendable {
     self.workspace = workspace
     self.executableValidator = executableValidator
     self.duckDuckGoRouter = duckDuckGoRouter
-    self.profileLaunchValidator = profileLaunchValidator
-    self.profileRootAccess = profileRootAccess
-    self.currentChromiumReceiver = currentChromiumReceiver
     self.allowsChromiumPrivateBrowsing = allowsChromiumPrivateBrowsing
     self.descriptors = descriptors
     #if PICKVIA_E2E_AUTOMATION
+      currentChromiumReceiver = ChromiumProfileReceiver.current
       provenanceContext = nil
       provenanceSink = nil
     #endif
@@ -539,8 +370,6 @@ public struct BrowserLauncher: Sendable {
       workspace: any WorkspaceOpening,
       executableValidator: any ExecutableValidating,
       duckDuckGoRouter: any DuckDuckGoRouting,
-      profileLaunchValidator: any BrowserProfileLaunchPathValidating =
-        FoundationBrowserProfileLaunchPathValidator(),
       currentChromiumReceiver: @escaping @Sendable (URL, URL) -> ChromiumProfileReceiver.State? =
         ChromiumProfileReceiver.current,
       descriptors: [BrowserDescriptor] = BrowserDescriptor.supported
@@ -551,10 +380,9 @@ public struct BrowserLauncher: Sendable {
         workspace: workspace,
         executableValidator: executableValidator,
         duckDuckGoRouter: duckDuckGoRouter,
-        profileLaunchValidator: profileLaunchValidator,
-        currentChromiumReceiver: currentChromiumReceiver,
         descriptors: descriptors
       )
+      self.currentChromiumReceiver = currentChromiumReceiver
       self.provenanceContext = provenanceContext
       self.provenanceSink = provenanceSink
     }
@@ -574,17 +402,32 @@ public struct BrowserLauncher: Sendable {
     opening url: URL, application: RoutedApplication, target: RouteTarget,
     discoveredChromiumProfile: RouteTarget?
   ) throws -> PlannedBrowserLaunch {
-    let action = try makePlan(opening: url, application: application, target: target,
+    let result = try buildLaunchPlan(opening: url, application: application, target: target,
       discoveredChromiumProfile: discoveredChromiumProfile)
-    return PlannedBrowserLaunch(action: action, applicationURL: application.applicationURL,
-      bundleIdentifier: application.bundleIdentifier,
-      requiresChromiumPrivateBrowsing: target.mode == .private && application.browserFamily == .chromium)
+    #if PICKVIA_E2E_AUTOMATION
+      return PlannedBrowserLaunch(
+        action: result.action,
+        applicationURL: application.applicationURL,
+        bundleIdentifier: application.bundleIdentifier,
+        requiresChromiumPrivateBrowsing: target.mode == .private && application.browserFamily == .chromium,
+        chromiumReceiver: result.chromiumReceiver,
+        firefoxProfileDirectory: result.firefoxProfileDirectory
+      )
+    #else
+      return PlannedBrowserLaunch(
+        action: result.action,
+        applicationURL: application.applicationURL,
+        bundleIdentifier: application.bundleIdentifier,
+        requiresChromiumPrivateBrowsing: target.mode == .private && application.browserFamily == .chromium,
+        chromiumReceiver: result.chromiumReceiver
+      )
+    #endif
   }
 
-  private func makePlan(
+  private func buildLaunchPlan(
     opening url: URL, application: RoutedApplication, target: RouteTarget,
     discoveredChromiumProfile: RouteTarget?
-  ) throws -> LaunchPlan {
+  ) throws -> (action: LaunchPlan, chromiumReceiver: ChromiumReceiverBinding?, firefoxProfileDirectory: URL?) {
     guard
       case .browser(let options) = target.capability,
       application.id == target.applicationID,
@@ -621,7 +464,7 @@ public struct BrowserLauncher: Sendable {
       case .unsupported:
         throw Self.launchFailure
       case .workspace where !newWindow:
-        return .workspace(application: trustedApplicationURL, url: url)
+        return (.workspace(application: trustedApplicationURL, url: url), nil, nil)
       case .workspace, .executable:
         break
       }
@@ -632,11 +475,7 @@ public struct BrowserLauncher: Sendable {
       throw Self.launchFailure
 
     case .duckDuckGo:
-      return .duckDuckGo(
-        application: trustedApplicationURL,
-        url: url,
-        mode: options.mode
-      )
+      return (.duckDuckGo(application: trustedApplicationURL, url: url, mode: options.mode), nil, nil)
 
     case .chromium(let relativeExecutable, let profileArgument):
       guard
@@ -648,28 +487,26 @@ public struct BrowserLauncher: Sendable {
         throw Self.launchFailure
       }
       var arguments: [String] = []
-      var profileRoot: (root: URL, validation: BrowserProfileLaunchValidation)?
+      var chromiumReceiver: ChromiumReceiverBinding?
       if hasProfileEvidence {
         guard
           let profile = options.profileIdentifier,
           let profileLaunchPath = options.profileLaunchPath,
           target.origin == .detected || discoveredChromiumProfile?.authorizesChromiumProfile(of: target) == true,
-          let validated = validatedChromiumProfileRoot(
+          let root = validatedChromiumProfileRoot(
             profileLaunchPath: profileLaunchPath, profileIdentifier: profile)
         else {
           throw Self.launchFailure
         }
-        guard let binding = options.profileDirectoryBinding,
-          validated.validation.profileBinding(at: profileLaunchPath) == binding
-        else { throw BrowserProfileError.confirmationRequired }
-        let profileArguments = ["--user-data-dir=\(validated.root.path)", "\(profileArgument)\(profile)"]
+        let profileArguments = ["--user-data-dir=\(root.path)", "\(profileArgument)\(profile)"]
         guard profileArguments.map(ChromiumProfileReceiver.trimArgument) == profileArguments
         else { throw BrowserProfileError.unsupportedChromiumPath }
         arguments.append(contentsOf: profileArguments)
-        profileRoot = (validated.root, BrowserProfileLaunchValidation(
-          entries: validated.validation.entries,
-          chromiumReceiver: ChromiumReceiverBinding(applicationURL: trustedApplicationURL,
-            bundleIdentifier: application.bundleIdentifier, root: validated.root)))
+        chromiumReceiver = ChromiumReceiverBinding(
+          applicationURL: trustedApplicationURL,
+          bundleIdentifier: application.bundleIdentifier,
+          root: root
+        )
       }
       if options.mode == .private {
         guard case .argument(let privateArgument) = descriptor.privateStrategy else {
@@ -679,14 +516,7 @@ public struct BrowserLauncher: Sendable {
       }
       if newWindow { arguments.append("--new-window") }
       arguments.append(url.absoluteString)
-      if let profileRoot {
-        return .profileExecutable(
-          application: executable,
-          arguments: arguments,
-          validation: profileRoot.validation
-        )
-      }
-      return .executable(application: executable, arguments: arguments)
+      return (.executable(application: executable, arguments: arguments), chromiumReceiver, nil)
 
     case .firefox(let relativeExecutable):
       guard
@@ -698,18 +528,16 @@ public struct BrowserLauncher: Sendable {
         throw Self.launchFailure
       }
       var arguments: [String] = []
-      var profileValidation: BrowserProfileLaunchValidation?
+      var firefoxProfileDirectory: URL?
       if let profilePath = options.profileLaunchPath {
-        let profileURL = URL(fileURLWithPath: profilePath, isDirectory: true)
+        var isDirectory: ObjCBool = false
         guard
           (profilePath as NSString).isAbsolutePath,
-          let validation = profileLaunchValidator.firefoxValidation(profile: profileURL)
+          FileManager.default.fileExists(atPath: profilePath, isDirectory: &isDirectory),
+          isDirectory.boolValue
         else { throw Self.launchFailure }
-        guard let binding = options.profileDirectoryBinding,
-          validation.profileBinding(at: profilePath) == binding
-        else { throw BrowserProfileError.confirmationRequired }
         arguments.append(contentsOf: ["-profile", profilePath])
-        profileValidation = BrowserProfileLaunchValidation(entries: validation.entries)
+        firefoxProfileDirectory = URL(fileURLWithPath: profilePath, isDirectory: true)
       } else if hasProfileEvidence {
         throw Self.launchFailure
       }
@@ -722,21 +550,14 @@ public struct BrowserLauncher: Sendable {
         arguments.append(newWindow ? "-new-window" : "-new-tab")
       }
       arguments.append(url.absoluteString)
-      if let profileValidation {
-        return .profileExecutable(
-          application: executable,
-          arguments: arguments,
-          validation: profileValidation
-        )
-      }
-      return .executable(application: executable, arguments: arguments)
+      return (.executable(application: executable, arguments: arguments), nil, firefoxProfileDirectory)
     }
   }
 
   private func validatedChromiumProfileRoot(
     profileLaunchPath: String,
     profileIdentifier: String
-  ) -> (root: URL, validation: BrowserProfileLaunchValidation)? {
+  ) -> URL? {
     guard
       (profileLaunchPath as NSString).isAbsolutePath,
       ChromiumProfileParser.isSafeProfileIdentifier(profileIdentifier)
@@ -744,17 +565,20 @@ public struct BrowserLauncher: Sendable {
 
     let profile = URL(fileURLWithPath: profileLaunchPath, isDirectory: true)
     let root = profile.deletingLastPathComponent()
+    var isProfileDirectory: ObjCBool = false
+    var isMarkerDirectory: ObjCBool = false
     guard
       profile.lastPathComponent == profileIdentifier,
-      root.appending(path: profileIdentifier, directoryHint: .isDirectory).path
-        == profile.path,
-      let validation = profileLaunchValidator.chromiumValidation(
-        root: root,
-        profile: profile,
-        marker: root.appending(path: "Local State")
-      )
+      root.appending(path: profileIdentifier, directoryHint: .isDirectory).path == profile.path,
+      FileManager.default.fileExists(atPath: profile.path, isDirectory: &isProfileDirectory),
+      isProfileDirectory.boolValue,
+      FileManager.default.fileExists(
+        atPath: root.appending(path: "Local State").path,
+        isDirectory: &isMarkerDirectory
+      ),
+      !isMarkerDirectory.boolValue
     else { return nil }
-    return (root, validation)
+    return root
   }
 
   private func trustedExecutable(applicationURL: URL, relativePath: String) -> URL? {
@@ -774,24 +598,22 @@ public struct BrowserLauncher: Sendable {
     let installation = resolved.standardizedFileURL.resolvingSymlinksInPath()
     guard installation.isFileURL,
       browser.applicationURL.isFileURL,
-      installation.path == browser.applicationURL.standardizedFileURL.path
+      installation.path == browser.applicationURL.standardizedFileURL.resolvingSymlinksInPath().path,
+      trustedApplicationResolver.matchesBrowserInstallation(
+        at: resolved,
+        bundleIdentifier: browser.bundleIdentifier
+      )
     else { throw Self.selectedInstallationChanged }
     return installation
   }
 
-  private func validateCurrentProfile(_ validation: BrowserProfileLaunchValidation) throws {
-    guard profileLaunchValidator.isCurrent(validation) else { throw Self.launchFailure }
-  }
-
-  @discardableResult
-  public func execute(_ plan: PlannedBrowserLaunch) async throws -> BrowserLaunchObservation {
+  public func execute(_ plan: PlannedBrowserLaunch) async throws {
     try await execute(plan.action, installation: plan)
   }
 
-  @discardableResult
-  func execute(_ plan: LaunchPlan, installation: PlannedBrowserLaunch? = nil) async throws -> BrowserLaunchObservation {
+  func execute(_ plan: LaunchPlan, installation: PlannedBrowserLaunch? = nil) async throws {
     do {
-      return try await executeObservedPlan(plan, installation: installation)
+      _ = try await executeObservedPlan(plan, installation: installation)
     } catch {
       throw Self.mapExecutionError(error)
     }
@@ -808,18 +630,23 @@ public struct BrowserLauncher: Sendable {
   }
 
   #if PICKVIA_E2E_AUTOMATION
+    @discardableResult
     func executeWithProvenance(
       _ plan: LaunchPlan, installation: PlannedBrowserLaunch? = nil
     ) async throws -> BrowserLaunchObservation {
       guard let provenanceContext, let provenanceSink else {
-        return try await execute(plan, installation: installation)
+        do {
+          return try await executeObservedPlan(plan, installation: installation)
+        } catch {
+          throw Self.mapExecutionError(error)
+        }
       }
       do {
         let profileLaunch = firefoxProfileLaunch(plan, installation: installation, mode: provenanceContext.mode)
         let resident = profileLaunch.flatMap {
           E2EFirefoxProfileReceiver.capture(profile: $0.profile, executable: $0.executable)
         }
-        let chromiumLaunch = chromiumProfileLaunch(plan)
+        let chromiumLaunch = chromiumProfileLaunch(plan, installation: installation)
         let chromiumResident = chromiumLaunch.flatMap { chromiumProfileReceiver($0) }
         guard chromiumLaunch == nil || chromiumResident != nil else {
           throw BrowserLaunchUnprovenObservationError.adapterObservationUnavailable
@@ -875,25 +702,24 @@ public struct BrowserLauncher: Sendable {
     private struct ChromiumProfileLaunch {
       let executable: URL
       let binding: ChromiumReceiverBinding
-      let directories: BrowserProfileLaunchValidation
     }
 
-    private func chromiumProfileLaunch(_ plan: LaunchPlan) -> ChromiumProfileLaunch? {
-      guard case .profileExecutable(let executable, _, let validation) = plan,
-        let binding = validation.chromiumReceiver
+    private func chromiumProfileLaunch(
+      _ plan: LaunchPlan,
+      installation: PlannedBrowserLaunch?
+    ) -> ChromiumProfileLaunch? {
+      guard case .executable(let executable, _) = plan,
+        let binding = installation?.chromiumReceiver
       else { return nil }
-      // The resident can legitimately update Local State while receiving a link.
-      let directories = BrowserProfileLaunchValidation(entries: validation.entries.filter { $0.kind == .directory })
-      return ChromiumProfileLaunch(executable: executable, binding: binding, directories: directories)
+      return ChromiumProfileLaunch(executable: executable, binding: binding)
     }
 
     private func chromiumProfileReceiver(_ launch: ChromiumProfileLaunch) -> E2EChromiumProfileReceiver? {
-      guard profileLaunchValidator.isCurrent(launch.directories),
-        let receiver = E2EChromiumProfileReceiver.capture(launch.binding,
-          executable: launch.executable, current: currentChromiumReceiver),
-        profileLaunchValidator.isCurrent(launch.directories)
-      else { return nil }
-      return receiver
+      E2EChromiumProfileReceiver.capture(
+        launch.binding,
+        executable: launch.executable,
+        current: currentChromiumReceiver
+      )
     }
 
     private func confirmNewChromiumReceiver(_ launch: ChromiumProfileLaunch,
@@ -915,142 +741,135 @@ public struct BrowserLauncher: Sendable {
     }
 
     private func firefoxProfileLaunch(_ plan: LaunchPlan, installation: PlannedBrowserLaunch?, mode: BrowserMode)
-      -> (profile: BrowserProfileLaunchValidation.Entry, executable: URL)?
+      -> (profile: E2EFirefoxProfileReceiver.ProfileDirectoryIdentity, executable: URL)?
     {
       guard let bundleIdentifier = installation?.bundleIdentifier,
         BrowserDescriptor.firefoxNamedPrivateBundleIdentifiers.contains(bundleIdentifier)
           || (bundleIdentifier == "app.zen-browser.zen" && mode == .normal),
-        case .profileExecutable(let executable, let arguments, let validation) = plan,
+        case .executable(let executable, let arguments) = plan,
         arguments.count >= 3, arguments[0] == "-profile",
         mode == .normal || (arguments.count == 4 && arguments[2] == "-private-window"),
-        let profile = validation.entries.first(where: { $0.kind == .directory && $0.url.path == arguments[1] })
+        let directory = installation?.firefoxProfileDirectory,
+        directory.path == arguments[1],
+        let profile = E2EFirefoxProfileReceiver.profileIdentity(at: directory)
       else { return nil }
       return (profile, executable)
     }
 
     private static func mechanism(for plan: LaunchPlan) -> BrowserLaunchMechanism {
       switch plan {
-      case .executable, .profileExecutable: .process
+      case .executable: .process
       case .workspace: .workspace
       case .duckDuckGo: .duckDuckGo
       }
     }
-  #endif
 
-  private func executeObservedPlan(
-    _ plan: LaunchPlan, installation: PlannedBrowserLaunch?,
-    expectedChromiumReceiver: ChromiumProfileReceiver.State? = nil
-  ) async throws -> BrowserLaunchObservation {
-    let processIdentifier: Int32
-    let mechanism: BrowserLaunchMechanism
-    do {
-      func verifyInstallation() throws {
-        guard let installation else { return }
-        try requirePhysicalBrowserPath(installation.applicationURL)
-        guard trustedApplicationResolver.matchesBrowserInstallation(at: installation.applicationURL,
-          bundleIdentifier: installation.bundleIdentifier)
-        else { throw Self.selectedInstallationChanged }
-      }
-      try verifyInstallation()
-      if let installation, installation.requiresChromiumPrivateBrowsing,
-        !allowsChromiumPrivateBrowsing(installation.bundleIdentifier)
-      {
-        throw ChromiumProfileReceiverError.managedPrivateBrowsing
-      }
-      switch plan {
-      case .executable(let application, let arguments):
-        try requirePhysicalBrowserPath(application)
-        processIdentifier = try processRunner.run(
-          executable: application,
-          arguments: arguments
-        )
-        mechanism = .process
-      case .profileExecutable(let application, let arguments, let validation):
-        try validateCurrentProfile(validation)
-        try requirePhysicalBrowserPath(application)
-        if let receiver = validation.chromiumReceiver {
-          guard ChromiumProfileReceiver.allowsManagedDataDirectory(
-            bundleIdentifier: receiver.bundleIdentifier, selectedRoot: receiver.root)
-          else { throw ChromiumProfileReceiverError.managedDataDirectory }
-          let current = currentChromiumReceiver(receiver.applicationURL, receiver.root)
-          #if PICKVIA_E2E_AUTOMATION
+    private func executeObservedPlan(
+      _ plan: LaunchPlan,
+      installation: PlannedBrowserLaunch?,
+      expectedChromiumReceiver: ChromiumProfileReceiver.State? = nil
+    ) async throws -> BrowserLaunchObservation {
+      let processIdentifier: Int32
+      let mechanism: BrowserLaunchMechanism
+      do {
+        if let installation, installation.requiresChromiumPrivateBrowsing,
+          !allowsChromiumPrivateBrowsing(installation.bundleIdentifier)
+        {
+          throw ChromiumProfileReceiverError.managedPrivateBrowsing
+        }
+        switch plan {
+        case .executable(let application, let arguments):
+          if let receiver = installation?.chromiumReceiver {
+            guard ChromiumProfileReceiver.allowsManagedDataDirectory(
+              bundleIdentifier: receiver.bundleIdentifier, selectedRoot: receiver.root)
+            else { throw ChromiumProfileReceiverError.managedDataDirectory }
+            let current = currentChromiumReceiver(receiver.applicationURL, receiver.root)
             if let expectedChromiumReceiver, current != expectedChromiumReceiver {
               throw BrowserLaunchUnprovenObservationError.adapterObservationUnavailable
             }
-          #endif
-          guard current != nil else { throw ChromiumProfileReceiverError.restartBrowser }
-        }
-        processIdentifier = try processRunner.run(
-          executable: application,
-          arguments: arguments
-        )
-        mechanism = .process
-      case .workspace(let application, let url):
-        if let installation {
-          processIdentifier = try await workspace.openBrowserURL(url, at: application,
-            bundleIdentifier: installation.bundleIdentifier)
-        } else {
+            guard current != nil else { throw ChromiumProfileReceiverError.restartBrowser }
+          }
+          processIdentifier = try processRunner.run(
+            executable: application,
+            arguments: arguments
+          )
+          mechanism = .process
+        case .workspace(let application, let url):
           processIdentifier = try await workspace.open(url, withApplicationAt: application)
+          mechanism = .workspace
+        case .duckDuckGo(let application, let url, let mode):
+          processIdentifier = try await duckDuckGoRouter.open(url: url, applicationURL: application, mode: mode)
+          mechanism = .duckDuckGo
         }
-        mechanism = .workspace
-      case .duckDuckGo(let application, let url, let mode):
-        processIdentifier = try await duckDuckGoRouter.open(url: url, applicationURL: application, mode: mode)
-        mechanism = .duckDuckGo
+      } catch BrowserLaunchObservationError.workspaceCompletionDidNotReturnExactApplication {
+        throw Self.unverifiedDelivery
+      } catch BrowserLaunchObservationError.invalidProcessIdentifier,
+        DuckDuckGoRoutingError.processIdentityMismatch
+      {
+        throw BrowserLaunchUnprovenObservationError.adapterObservationUnavailable
       }
-    } catch BrowserLaunchObservationError.workspaceCompletionDidNotReturnExactApplication {
-      throw Self.unverifiedDelivery
-    } catch BrowserLaunchObservationError.invalidProcessIdentifier,
-      DuckDuckGoRoutingError.processIdentityMismatch
-    {
-      #if PICKVIA_E2E_AUTOMATION
+      guard
+        let observation = BrowserLaunchObservation(
+          processIdentifier: processIdentifier,
+          mechanism: mechanism
+        )
+      else {
         throw BrowserLaunchUnprovenObservationError.adapterObservationUnavailable
-      #else
-        throw BrowserLaunchObservationError.invalidProcessIdentifier
-      #endif
+      }
+      return observation
     }
-    guard
-      let observation = BrowserLaunchObservation(
-        processIdentifier: processIdentifier,
-      mechanism: mechanism
-      )
-    else {
-      #if PICKVIA_E2E_AUTOMATION
-        throw BrowserLaunchUnprovenObservationError.adapterObservationUnavailable
-      #else
+  #else
+    private func executeObservedPlan(
+      _ plan: LaunchPlan,
+      installation: PlannedBrowserLaunch?
+    ) async throws {
+      let processIdentifier: Int32
+      do {
+        if let installation, installation.requiresChromiumPrivateBrowsing,
+          !allowsChromiumPrivateBrowsing(installation.bundleIdentifier)
+        {
+          throw ChromiumProfileReceiverError.managedPrivateBrowsing
+        }
+        switch plan {
+        case .executable(let application, let arguments):
+          if let receiver = installation?.chromiumReceiver {
+            guard ChromiumProfileReceiver.allowsManagedDataDirectory(
+              bundleIdentifier: receiver.bundleIdentifier, selectedRoot: receiver.root)
+            else { throw ChromiumProfileReceiverError.managedDataDirectory }
+          }
+          processIdentifier = try processRunner.run(
+            executable: application,
+            arguments: arguments
+          )
+        case .workspace(let application, let url):
+          processIdentifier = try await workspace.open(url, withApplicationAt: application)
+        case .duckDuckGo(let application, let url, let mode):
+          processIdentifier = try await duckDuckGoRouter.open(url: url, applicationURL: application, mode: mode)
+        }
+      } catch BrowserLaunchObservationError.workspaceCompletionDidNotReturnExactApplication {
+        throw Self.unverifiedDelivery
+      }
+      guard processIdentifier > 0 else {
         throw BrowserLaunchObservationError.invalidProcessIdentifier
-      #endif
+      }
     }
-    return observation
-  }
+  #endif
 
-  @discardableResult
   public func launch(
     url: URL,
     application: RoutedApplication,
     target: RouteTarget,
     discoveredChromiumProfile: RouteTarget? = nil
-  ) async throws -> BrowserLaunchObservation {
-    let profileLease = try beginProfileAccess(for: target)
-    defer { profileLease?.end() }
+  ) async throws {
     // Before makePlan succeeds there is no trustworthy mechanism to report. The E2E driver
     // therefore treats this bounded missing-provenance case as a harness failure.
     let plan = try makePlan(
       url: url, application: application, target: target,
       discoveredChromiumProfile: discoveredChromiumProfile)
     #if PICKVIA_E2E_AUTOMATION
-      return try await executeWithProvenance(plan.action, installation: plan)
+      try await executeWithProvenance(plan.action, installation: plan)
     #else
-      return try await execute(plan)
+      try await execute(plan)
     #endif
-  }
-
-  @discardableResult
-  private func beginProfileAccess(for target: RouteTarget) throws -> ProfileRootLease? {
-    guard target.browserOptions?.profileLaunchPath != nil else { return nil }
-    switch profileRootAccess.beginAccess(for: target.applicationID) {
-    case .missing: return nil
-    case .granted(let lease, _): return lease
-    case .revoked: throw BrowserProfileError.accessUnavailable
-    }
   }
 }

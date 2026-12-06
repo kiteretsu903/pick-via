@@ -205,9 +205,7 @@ func BrowserLauncherTesttarget(
   mode: BrowserMode = .normal,
   availability: TargetAvailability = .available,
   origin: TargetOrigin = .detected,
-  opensInNewWindow: Bool = false,
-  profileDirectoryBinding: String? = nil,
-  hasProfileDirectoryBinding: Bool = true
+  opensInNewWindow: Bool = false
 ) -> RouteTarget {
   let browserID = browserID ?? BrowserLauncherTestbundleID(for: family ?? .chromium)
   return RouteTarget(
@@ -223,10 +221,7 @@ func BrowserLauncherTesttarget(
     sortOrder: 0,
     origin: origin,
     availability: availability,
-    opensInNewWindow: opensInNewWindow,
-    profileDirectoryBinding: hasProfileDirectoryBinding ? (
-      profileDirectoryBinding ?? profileLaunchPath.map(BrowserLauncherTesttestProfileDirectoryBinding)
-    ) : nil
+    opensInNewWindow: opensInNewWindow
   )
 }
 
@@ -314,8 +309,7 @@ func BrowserLauncherTesttestLauncher() -> BrowserLauncher {
     processRunner: BrowserLauncherTestRecordingProcessRunner(),
     workspace: BrowserLauncherTestRecordingWorkspace(),
     executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-    duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(),
-      profileLaunchValidator: BrowserLauncherTestStubProfileLaunchValidator()
+    duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
   )
 }
 
@@ -345,7 +339,6 @@ func BrowserLauncherTestlauncher(
     workspace: BrowserLauncherTestRecordingWorkspace(),
     executableValidator: executableValidator,
     duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(),
-    profileLaunchValidator: BrowserLauncherTestStubProfileLaunchValidator(),
     descriptors: [descriptor]
   )
 }
@@ -365,78 +358,6 @@ func BrowserLauncherTestcapabilityDescriptor(
     privateStrategy: .argument("--private"),
     routeCapabilityPolicy: policy
   )
-}
-
-struct BrowserLauncherTestStubProfileLaunchValidator: BrowserProfileLaunchPathValidating {
-  func chromiumValidation(
-    root: URL,
-    profile: URL,
-    marker: URL
-  ) -> BrowserProfileLaunchValidation? {
-    BrowserLauncherTesttestProfileValidation(profile: profile)
-  }
-
-  func firefoxValidation(profile: URL) -> BrowserProfileLaunchValidation? {
-    BrowserLauncherTesttestProfileValidation(profile: profile)
-  }
-
-  func isCurrent(_ validation: BrowserProfileLaunchValidation) -> Bool {
-    true
-  }
-}
-
-func BrowserLauncherTesttestProfileDirectoryBinding(path: String) -> String {
-  BrowserProfileDirectoryIdentity.identifier(forProfilePath: path)
-    ?? BrowserProfileDirectoryIdentity.identifier(path: path, device: 1, inode: 1)
-}
-
-func BrowserLauncherTesttestProfileValidation(profile: URL) -> BrowserProfileLaunchValidation {
-  FoundationBrowserProfileLaunchPathValidator().firefoxValidation(profile: profile)
-    ?? BrowserProfileLaunchValidation(entries: [.init(
-      url: profile, kind: .directory, device: 1, inode: 1, owner: 0, mode: 0o700, size: 0,
-      modificationSeconds: 0, modificationNanoseconds: 0, changeSeconds: 0, changeNanoseconds: 0)])
-}
-
-final class BrowserLauncherTestProfileLeaseProbe: ProfileRootAccessProviding,
-  BrowserProfileLaunchPathValidating, @unchecked Sendable
-{
-  private var root: URL
-  private let lock = NSLock()
-  private let validator = FoundationBrowserProfileLaunchPathValidator()
-  private var active = false
-
-  init(root: URL) { self.root = root }
-
-  var isOpen: Bool { lock.withLock { active } }
-
-  func replaceRoot(with url: URL) {
-    lock.withLock { root = url }
-  }
-
-  func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess {
-    let scopedRoot = lock.withLock {
-      active = true
-      return root
-    }
-    return .granted(
-      ProfileRootLease(root: scopedRoot) {
-        self.lock.withLock { self.active = false }
-      },
-      provenance: .persistentBookmark
-    )
-  }
-
-  func chromiumValidation(root: URL, profile: URL, marker: URL) -> BrowserProfileLaunchValidation? {
-    nil
-  }
-
-  func firefoxValidation(profile: URL) -> BrowserProfileLaunchValidation? {
-    isOpen ? validator.firefoxValidation(profile: profile) : nil
-  }
-
-  func isCurrent(_ validation: BrowserProfileLaunchValidation) -> Bool {
-    isOpen && validator.isCurrent(validation)
-  }
 }
 
 actor BrowserLauncherTestRecordingDuckDuckGoRouter: DuckDuckGoRouting {
