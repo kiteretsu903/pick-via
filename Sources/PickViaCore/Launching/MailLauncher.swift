@@ -28,15 +28,10 @@ public struct MailLauncher: Sendable {
   }
 
   public func execute(_ plan: MailLaunchPlan) async throws {
-    _ = try await dispatch(plan)
-  }
-
-  private func dispatch(_ plan: MailLaunchPlan) async throws -> BrowserLaunchObservation? {
     do {
       switch plan {
       case .workspace(let application, let url):
-        let pid = try await workspace.open(url, withApplicationAt: application)
-        return BrowserLaunchObservation(processIdentifier: pid, mechanism: .workspace)
+        _ = try await workspace.open(url, withApplicationAt: application)
       }
     } catch BrowserLaunchObservationError.workspaceCompletionDidNotReturnExactApplication {
       throw BrowserLauncher.unverifiedDelivery
@@ -44,11 +39,6 @@ public struct MailLauncher: Sendable {
   }
 
   public func launch(url: URL, application: RoutedApplication, target: RouteTarget) async throws {
-    _ = try await launchObservingReceiver(url: url, application: application, target: target)
-  }
-
-  func launchObservingReceiver(url: URL, application: RoutedApplication, target: RouteTarget) async throws
-    -> BrowserLaunchObservation? {
-    try await dispatch(makePlan(url: url, application: application, target: target))
+    try await execute(makePlan(url: url, application: application, target: target))
   }
 }

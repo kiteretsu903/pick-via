@@ -34,7 +34,7 @@ public struct FileLauncher: Sendable {
     self.openApplication = openApplication
   }
 
-  public func launch(url: URL, application: RoutedApplication, target: RouteTarget) async throws -> BrowserLaunchObservation? {
+  public func launch(url: URL, application: RoutedApplication, target: RouteTarget) async throws {
     let access = url.startAccessingSecurityScopedResource()
     defer { if access { url.stopAccessingSecurityScopedResource() } }
     guard catalog.acceptsInput(url), RoutedFile(url: url) != nil else { throw FileRouteError.unavailable }
@@ -57,7 +57,6 @@ public struct FileLauncher: Sendable {
     guard receiver.bundleIdentifier == current.bundleIdentifier,
       receiver.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path == current.applicationURL.path
     else { throw FileRouteError.possiblyOpened }
-    return BrowserLaunchObservation(processIdentifier: receiver.processIdentifier, mechanism: .workspace)
   }
 }
 

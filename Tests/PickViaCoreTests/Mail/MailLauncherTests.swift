@@ -249,7 +249,7 @@ struct MailLauncherTests {
       mailLauncher: mailLauncher
     )
 
-    _ = try await launcher.launch(
+    try await launcher.launch(
       url: url,
       application: Fixtures.mailApplication,
       target: Fixtures.mailTarget,

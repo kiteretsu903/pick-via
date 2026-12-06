@@ -32,7 +32,7 @@ struct FileRoutingTests {
     let app = try #require(catalog.application(at: URL(filePath: appURL.path)))
     let target = FileCatalog.target(for: app, in: nil, choice: nil)
     let launcher = FileLauncher(catalog: catalog) { _, _ in (app.id, appURL, 1234) }
-    #expect(try await launcher.launch(url: source, application: app, target: target)?.processIdentifier == 1234)
+    try await launcher.launch(url: source, application: app, target: target)
   }
 
   @Test func extensionsTakePriorityOverContentTypeAndCommonTypesConform() throws {
@@ -191,7 +191,7 @@ struct FileRoutingTests {
         .atIndex(1)?.fileURLValue == source)
       return (app.id, appURL, 1234)
     }
-    #expect(try await launcher.launch(url: source, application: app, target: target)?.processIdentifier == 1234)
+    try await launcher.launch(url: source, application: app, target: target)
     let uncertain = FileLauncher(catalog: catalog) { _, _ in (app.id, root.appending(path: "Other.app"), 4321) }
     await #expect(throws: FileRouteError.possiblyOpened) {
       try await uncertain.launch(url: source, application: app, target: target)
@@ -204,6 +204,31 @@ struct FileRoutingTests {
     await #expect(throws: FileRouteError.unavailable) {
       try await launcher.launch(url: source, application: app, target: target)
     }
+  }
+
+  @Test func multipleCopiesSelectLaunchServicesDefaultOrFirstSortedCopy() throws {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let id = "dev.fixture.file.multi"
+    let first = try makeApplication(in: root, name: "Alpha", id: id)
+    let second = try makeApplication(in: root, name: "Beta", id: id)
+    let source = root.appending(path: "Sample.txt")
+    try Data("fixture".utf8).write(to: source)
+    let file = try #require(RoutedFile(url: source))
+
+    let preferredSecond = FileCatalog(
+      lookup: { _ in [first, second] },
+      lookupType: { _ in [] },
+      applicationURL: { _ in second }
+    ).snapshot(for: file, handler: FileHandler(name: "TXT", matches: [.fileExtension("txt")]))
+    #expect(preferredSecond.applications.map { Self.physicalPath($0.applicationURL) } == [Self.physicalPath(second)])
+
+    let fallbackSorted = FileCatalog(
+      lookup: { _ in [second, first] },
+      lookupType: { _ in [] },
+      applicationURL: { _ in nil }
+    ).snapshot(for: file, handler: FileHandler(name: "TXT", matches: [.fileExtension("txt")]))
+    #expect(fallbackSorted.applications.map { Self.physicalPath($0.applicationURL) } == [Self.physicalPath(first)])
   }
 
   private static func physicalPath(_ url: URL) -> String {

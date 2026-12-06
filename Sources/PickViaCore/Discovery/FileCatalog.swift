@@ -73,8 +73,15 @@ public struct FileCatalog: Sendable {
     let discovered = Set(locations.map { $0.resolvingSymlinksInPath().standardizedFileURL })
       .compactMap(application(at:)).filter { !claimedIDs.contains($0.id) }
     let byID = Dictionary(grouping: discovered, by: \.id)
-    let unambiguous = byID.values.compactMap { $0.count == 1 ? $0.first : nil }
-    let alphabetical = (configured + unambiguous).sorted {
+    let preferred = byID.compactMap { id, copies -> RoutedApplication? in
+      if copies.count == 1 { return copies[0] }
+      let defaultPath = applicationURL(id)?.resolvingSymlinksInPath().standardizedFileURL.path
+      if let defaultCopy = copies.first(where: { $0.applicationURL.path == defaultPath }) {
+        return defaultCopy
+      }
+      return copies.min { $0.applicationURL.path < $1.applicationURL.path }
+    }
+    let alphabetical = (configured + preferred).sorted {
       let order = $0.displayName.localizedStandardCompare($1.displayName)
       return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
     }

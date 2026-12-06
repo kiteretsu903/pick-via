@@ -38,11 +38,9 @@ public struct DiscoveredMailApplication: Equatable, Sendable {
 
 public struct MailScanResult: Equatable, Sendable {
   public let applications: [DiscoveredMailApplication]
-  public let isAuthoritative: Bool
 
-  public init(applications: [DiscoveredMailApplication], isAuthoritative: Bool) {
+  public init(applications: [DiscoveredMailApplication]) {
     self.applications = applications
-    self.isAuthoritative = isAuthoritative
   }
 }
 
@@ -89,11 +87,10 @@ public struct MailCatalog: MailDiscovering, Sendable {
         }
       }
       return MailScanResult(
-        applications: discoveredByBundleIdentifier.values.sorted(by: Self.displayOrder),
-        isAuthoritative: true
+        applications: discoveredByBundleIdentifier.values.sorted(by: Self.displayOrder)
       )
     } catch {
-      return MailScanResult(applications: [], isAuthoritative: false)
+      return MailScanResult(applications: [])
     }
   }
 
