@@ -48,12 +48,9 @@ public final class ProfileAccessPanelController: ProfileAccessPresenting {
 
   public func requestIfPending(model: AppModel) {
     switch model.profileAccessPresentation {
-    case .automaticPending:
-      guard model.onboardingStep >= 3 else { return }
-      request(model: model)
     case .manualPending:
       request(model: model)
-    case .idle, .presented, .suppressedForProcess:
+    case .idle, .presented:
       break
     }
   }
@@ -79,9 +76,9 @@ public final class ProfileAccessPanelController: ProfileAccessPresenting {
   private func presentIfPossible() {
     guard !isPresented, let model = pendingModel else { return }
     switch model.profileAccessPresentation {
-    case .automaticPending, .manualPending:
+    case .manualPending:
       break
-    case .idle, .presented, .suppressedForProcess:
+    case .idle, .presented:
       pendingModel = nil
       return
     }

@@ -152,30 +152,6 @@ final class ProfileAccessWizardTests: XCTestCase {
     )
   }
 
-  func testFinishEligibilityRequiresAtLeastOneUsableGrant() {
-    XCTAssertFalse(profileAccessCanFinish(rows: []))
-    XCTAssertFalse(
-      profileAccessCanFinish(rows: [row(state: .accessNeeded, hasStoredGrant: false)])
-    )
-    XCTAssertTrue(
-      profileAccessCanFinish(
-        rows: [
-          row(state: .granted(profileCount: 1, persistence: .persistent), hasStoredGrant: true)
-        ]
-      )
-    )
-    XCTAssertTrue(
-      profileAccessCanFinish(
-        rows: [
-          row(
-            state: .invalidFolder(requiredMarker: "Local State"),
-            hasStoredGrant: true
-          )
-        ]
-      )
-    )
-  }
-
   func testGuidanceUsesOnlyApprovedMarkerAndSessionRecoveryCopy() {
     XCTAssertEqual(
       profileAccessGuidanceText(
@@ -230,45 +206,6 @@ final class ProfileAccessWizardTests: XCTestCase {
     XCTAssertFalse(sources.contains("Choose Folder"))
   }
 
-  func testDurableEntryPointsSharePresenterAndUseExplicitUserRescan() throws {
-    let settings = try source("Sources/PickVia/Views/BrowserSettingsView.swift")
-    let welcome = try source("Sources/PickVia/Views/WelcomeView.swift")
-    let statusMenu = try source("Sources/PickVia/Views/StatusMenuView.swift")
-    let app = try source("Sources/PickVia/App/PickViaApp.swift")
-
-    XCTAssertTrue(
-      settings.contains("Label(L10n.tr(\"Profile Access\"), systemImage: \"folder.badge.key\")"))
-    XCTAssertTrue(settings.contains("model.openProfileAccessManager()"))
-    XCTAssertTrue(settings.contains("profileAccessPresenter.request(model: model)"))
-    XCTAssertTrue(settings.contains("profileAccessPresenter.environmentDidChange()"))
-
-    XCTAssertEqual(
-      statusMenu.components(separatedBy: ".disabled(!model.canPresentOrdinaryAppSurface)").count
-        - 1,
-      4
-    )
-    XCTAssertEqual(
-      statusMenu.components(separatedBy: ".disabled(!settingsNavigationAction.isEnabled)").count
-        - 1,
-      1
-    )
-    XCTAssertTrue(statusMenu.contains("private var aboutAction: AboutAction"))
-    XCTAssertTrue(statusMenu.contains("aboutAction.show()"))
-    XCTAssertTrue(statusMenu.contains(".disabled(!aboutAction.isEnabled)"))
-    XCTAssertFalse(statusMenu.contains("showAboutIfAllowed"))
-
-    for sources in [settings, welcome, statusMenu] {
-      XCTAssertTrue(sources.contains("model.userRequestedRescan()"))
-      XCTAssertTrue(sources.contains("profileAccessPresenter.requestIfPending(model: model)"))
-      XCTAssertFalse(sources.contains("model.rescan()"))
-    }
-
-    XCTAssertEqual(
-      app.components(separatedBy: ".environment(\\.profileAccessPresenter").count - 1,
-      3
-    )
-  }
-
   func testAppExplicitlyReplacesAutomaticSettingsCommandWithGuardedCommand() throws {
     let app = try source("Sources/PickVia/App/PickViaApp.swift")
 
@@ -296,41 +233,36 @@ final class ProfileAccessWizardTests: XCTestCase {
     XCTAssertFalse(app.contains("orderFrontStandardAboutPanel"))
 
     XCTAssertEqual(
-      statusMenu.components(separatedBy: "Button(L10n.tr(\"About PickVia\"))").count - 1, 1)
+      statusMenu.components(separatedBy: "StatusAboutMenuItem(version:").count - 1, 1)
     XCTAssertTrue(statusMenu.contains("AboutAction("))
     XCTAssertTrue(statusMenu.contains("aboutAction.show()"))
     XCTAssertTrue(statusMenu.contains(".disabled(!aboutAction.isEnabled)"))
   }
 
-  func testReviewContinueRequestsPendingWizardAfterAdvancingToDefaultStep() throws {
-    let presenter = ProfileAccessWizardPresenterSpy()
-    let model = makeOnboardingModel(step: 2)
+  func testReviewContinueAdvancesWithoutOpeningProfileAccess() throws {
+    let model = makeOnboardingModel(step: 2, profileAccessRequired: true)
     try model.load()
 
-    advanceOnboardingAndPresentProfileAccess(
-      model: model,
-      profileAccessPresenter: presenter
-    )
+    model.advanceOnboarding()
 
     XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 1)
-    XCTAssertTrue(presenter.lastModel === model)
+    XCTAssertEqual(model.profileAccessPresentation, .idle)
+    XCTAssertTrue(model.canRequestDefaultBrowser)
   }
 
-  func testReviewContinueKeepsDefaultRequestDisabledWhileWizardIsQueued() throws {
+  func testProfileAccessAfterReviewRequiresAnExplicitManagerRequest() throws {
     let driver = QueuedProfileAccessPanelDriver()
     let presenter = ProfileAccessPanelController(driver: driver)
     let model = makeOnboardingModel(step: 2, profileAccessRequired: true)
     try model.load()
+    model.advanceOnboarding()
+    XCTAssertEqual(model.profileAccessPresentation, .idle)
 
-    advanceOnboardingAndPresentProfileAccess(
-      model: model,
-      profileAccessPresenter: presenter
-    )
+    model.openProfileAccessManager()
+    presenter.request(model: model)
 
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertEqual(model.profileAccessPresentation, .automaticPending)
-    XCTAssertFalse(model.canRequestDefaultBrowser)
+    XCTAssertEqual(model.profileAccessPresentation, .manualPending)
+    XCTAssertTrue(model.canRequestDefaultBrowser)
     XCTAssertEqual(driver.presentCallCount, 0)
   }
 
@@ -380,6 +312,7 @@ final class ProfileAccessWizardTests: XCTestCase {
 
   private var repositoryRoot: URL {
     URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
@@ -430,23 +363,10 @@ private final class QueuedProfileAccessPanelDriver: ProfileAccessPanelDriving {
   func dismissAndRestoreWindows() {}
 }
 
-@MainActor
-private final class ProfileAccessWizardPresenterSpy: ProfileAccessPresenting {
-  private(set) var requestIfPendingCallCount = 0
-  private(set) weak var lastModel: AppModel?
-
-  func request(model: AppModel) { lastModel = model }
-  func requestIfPending(model: AppModel) {
-    requestIfPendingCallCount += 1
-    lastModel = model
-  }
-  func environmentDidChange() {}
-  func dismiss() {}
-}
-
 private struct ProfileAccessWizardConfigStoreStub: ConfigStoring {
   func load() throws -> PickViaConfig { .initial }
-  func save(_ config: PickViaConfig) throws {}
+  @discardableResult
+  func save(_ config: PickViaConfig) throws -> PickViaConfig { config }
 }
 
 private struct ProfileAccessWizardCatalogStub: BrowserDiscovering {
@@ -456,7 +376,6 @@ private struct ProfileAccessWizardCatalogStub: BrowserDiscovering {
     self.profileAccessRequired = profileAccessRequired
   }
 
-  func scan() throws -> [DiscoveredBrowser] { scanResult().browsers }
   func scanResult() -> BrowserScanResult {
     if profileAccessRequired {
       return BrowserScanResult(
@@ -475,7 +394,7 @@ private struct ProfileAccessWizardCatalogStub: BrowserDiscovering {
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
     PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: discovered.map(\.application),
+      applications: discovered.map(\.application),
       targets: [ProfileAccessWizardFixtures.target]
     )
   }
@@ -505,12 +424,18 @@ private final class ProfileAccessWizardLoginItemStub: LoginItemServicing {
 
 @MainActor
 private final class ProfileAccessWizardRoutingStub: AppRouting {
-  func accept(_ url: URL) {}
+  func accept(_ invocation: RouteInvocation, context: RoutingContext) {}
+  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void { {} }
+  func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
+  func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}
   func preview(_ url: URL) {}
+  func refreshCurrent() {}
+  func setContextualChooserSettingsOpen(_ isOpen: Bool) {}
+  func excludeNewChooserRule(_ ruleID: RoutingRule.ID, for requestID: UUID) {}
 }
 
 private enum ProfileAccessWizardFixtures {
-  static let application = BrowserApplication(
+  static let application = RoutedApplication(
     id: "com.google.Chrome",
     family: .chromium,
     displayName: "Google Chrome",
@@ -519,7 +444,7 @@ private enum ProfileAccessWizardFixtures {
     executableURL: nil,
     isAvailable: true
   )
-  static let target = BrowserTarget(
+  static let target = RouteTarget(
     id: "chrome-default",
     browserID: application.id,
     label: "Google Chrome",

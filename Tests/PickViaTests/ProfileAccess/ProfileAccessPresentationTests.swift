@@ -16,12 +16,12 @@ final class ProfileAccessPresentationTests: XCTestCase {
       driver: driver,
       selectionCoordinator: selectionCoordinator
     )
-    let model = try ProfileAccessModelFixture.automaticPending()
+    let model = try ProfileAccessModelFixture.explicitManager()
     let chrome = try XCTUnwrap(
       BrowserDescriptor.descriptor(forBundleIdentifier: "com.google.Chrome")
     )
     var selectedRoots: [URL] = []
-    presenter.requestIfPending(model: model)
+    presenter.request(model: model)
     XCTAssertTrue(
       selectionCoordinator.selectRoot(for: chrome) { root in
         selectedRoots.append(root)
@@ -43,8 +43,8 @@ final class ProfileAccessPresentationTests: XCTestCase {
   func testEarlySheetRetryRemainsQueuedUntilPostDetachSignalThenPresentsOnce() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: false)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
-    presenter.requestIfPending(model: model)
+    let model = try ProfileAccessModelFixture.explicitManager()
+    presenter.request(model: model)
 
     presenter.environmentDidChange()
     XCTAssertEqual(driver.presentCallCount, 0)
@@ -57,20 +57,20 @@ final class ProfileAccessPresentationTests: XCTestCase {
     XCTAssertEqual(model.profileAccessPresentation, .presented)
   }
 
-  func testFailedVisiblePresentationKeepsAutomaticRequestQueuedAndMenuAvailable() throws {
+  func testFailedVisiblePresentationKeepsExplicitRequestQueuedAndMenuAvailable() throws {
     let driver = ProfileAccessPanelDriverSpy(
       canPresent: true,
       presentResult: false
     )
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
+    let model = try ProfileAccessModelFixture.explicitManager()
 
-    presenter.requestIfPending(model: model)
+    presenter.request(model: model)
 
     XCTAssertEqual(driver.presentCallCount, 1)
     XCTAssertEqual(driver.hideCompetingWindowsCallCount, 1)
     XCTAssertEqual(driver.dismissAndRestoreWindowsCallCount, 1)
-    XCTAssertEqual(model.profileAccessPresentation, .automaticPending)
+    XCTAssertEqual(model.profileAccessPresentation, .manualPending)
     XCTAssertTrue(model.canPresentOrdinaryAppSurface)
 
     driver.presentResult = true
@@ -122,7 +122,7 @@ final class ProfileAccessPresentationTests: XCTestCase {
       makePanelKey: { _ in lifecycleEvents.append("key") }
     )
     driver.attachWizardViewFactory { _ in AnyView(EmptyView()) }
-    let model = try ProfileAccessModelFixture.automaticPending()
+    let model = try ProfileAccessModelFixture.explicitManager()
     defer { driver.dismissAndRestoreWindows() }
 
     let didPresent = driver.present(model: model, onClose: {})
@@ -145,7 +145,7 @@ final class ProfileAccessPresentationTests: XCTestCase {
       makePanelKey: { _ in keyCallCount += 1 }
     )
     driver.attachWizardViewFactory { _ in AnyView(EmptyView()) }
-    let model = try ProfileAccessModelFixture.automaticPending()
+    let model = try ProfileAccessModelFixture.explicitManager()
     defer { driver.dismissAndRestoreWindows() }
 
     let didPresent = driver.present(model: model, onClose: {})
@@ -160,7 +160,7 @@ final class ProfileAccessPresentationTests: XCTestCase {
     let keyRequests = PanelKeyRequestSpy()
     let driver = AppKitProfileAccessPanelDriver(makePanelKey: { keyRequests.record($0) })
     driver.attachWizardViewFactory { _ in AnyView(EmptyView()) }
-    let model = try ProfileAccessModelFixture.automaticPending()
+    let model = try ProfileAccessModelFixture.explicitManager()
 
     XCTAssertTrue(driver.present(model: model, onClose: {}))
     defer { driver.dismissAndRestoreWindows() }
@@ -189,24 +189,24 @@ final class ProfileAccessPresentationTests: XCTestCase {
     XCTAssertEqual(origin.y, 230)
   }
 
-  func testAutomaticRequestWaitsUntilOnboardingReviewCompletes() throws {
+  func testExplicitManagerCanPresentDuringOnboarding() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending(onboardingStep: 2)
+    let model = try ProfileAccessModelFixture.explicitManager(onboardingStep: 2)
 
-    presenter.requestIfPending(model: model)
+    presenter.request(model: model)
 
-    XCTAssertEqual(driver.presentCallCount, 0)
-    XCTAssertEqual(model.profileAccessPresentation, .automaticPending)
+    XCTAssertEqual(driver.presentCallCount, 1)
+    XCTAssertEqual(model.profileAccessPresentation, .presented)
   }
 
   func testPendingWizardWaitsForChooserThenPresentsOnce() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: false)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
+    let model = try ProfileAccessModelFixture.explicitManager()
 
-    presenter.requestIfPending(model: model)
-    presenter.requestIfPending(model: model)
+    presenter.request(model: model)
+    presenter.request(model: model)
     XCTAssertEqual(driver.presentCallCount, 0)
 
     driver.canPresent = true
@@ -220,18 +220,17 @@ final class ProfileAccessPresentationTests: XCTestCase {
     XCTAssertEqual(driver.presentCallCount, 1)
   }
 
-  func testManageWhileAutomaticRequestIsBlockedPreservesAutomaticFlow() throws {
+  func testRepeatedManagerRequestsShareThePendingPresentation() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: false)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
-    presenter.requestIfPending(model: model)
+    let model = try ProfileAccessModelFixture.explicitManager()
+    presenter.request(model: model)
 
     model.openProfileAccessManager()
     presenter.request(model: model)
 
-    XCTAssertEqual(model.profileAccessPresentation, .automaticPending)
-    XCTAssertTrue(model.hasUnresolvedAutomaticProfileAccess)
-    XCTAssertFalse(model.canRequestDefaultBrowser)
+    XCTAssertEqual(model.profileAccessPresentation, .manualPending)
+    XCTAssertTrue(model.canPresentOrdinaryAppSurface)
     XCTAssertEqual(driver.presentCallCount, 0)
 
     driver.canPresent = true
@@ -239,21 +238,20 @@ final class ProfileAccessPresentationTests: XCTestCase {
 
     XCTAssertEqual(driver.presentCallCount, 1)
     XCTAssertEqual(model.profileAccessPresentation, .presented)
-    XCTAssertTrue(model.hasUnresolvedAutomaticProfileAccess)
   }
 
-  func testHiddenActiveChooserKeepsManagerAndRescanQueuedUntilChooserLifecycleEnds()
+  func testHiddenActiveChooserBlocksTheExplicitManagerUntilChooserLifecycleEnds()
     async throws
   {
     let relay = ProfileAccessLifecycleRelay()
     let chooser = ChooserPanelController(
-      openBrowserSettings: {},
+      openSettings: { _ in },
       onPresentationChange: { _ in relay.handler?() }
     )
     let driver = ProfileAccessPanelDriverSpy(canPresent: { !chooser.hasActivePresentation })
     let presenter = ProfileAccessPanelController(driver: driver)
     relay.handler = { presenter.environmentDidChange() }
-    let model = try ProfileAccessModelFixture.automaticPending()
+    let model = try ProfileAccessModelFixture.explicitManager()
     chooser.present(
       request: RoutingRequest(
         kind: .web,
@@ -265,11 +263,12 @@ final class ProfileAccessPresentationTests: XCTestCase {
       onSelection: { _ in },
       onCancel: {}
     )
-    chooser.showBrowserSettings()
+    chooser.showSettings(for: .web)
     XCTAssertTrue(chooser.hasActivePresentation)
 
     try model.userRequestedRescan()
-    presenter.requestIfPending(model: model)
+    XCTAssertEqual(model.profileAccessPresentation, .idle)
+    XCTAssertEqual(driver.presentCallCount, 0)
     model.openProfileAccessManager()
     presenter.request(model: model)
     model.settingsDidClose()
@@ -287,21 +286,21 @@ final class ProfileAccessPresentationTests: XCTestCase {
   func testCloseRestoresOrdinaryWindowsExactlyOnce() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
-    presenter.requestIfPending(model: model)
+    let model = try ProfileAccessModelFixture.explicitManager()
+    presenter.request(model: model)
 
     driver.closePresentedPanel()
     presenter.dismiss()
 
     XCTAssertEqual(driver.dismissAndRestoreWindowsCallCount, 1)
-    XCTAssertEqual(model.profileAccessPresentation, .suppressedForProcess)
+    XCTAssertEqual(model.profileAccessPresentation, .idle)
   }
 
   func testDismissRestoresOrdinaryWindowsForFinishOrSkip() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
-    presenter.requestIfPending(model: model)
+    let model = try ProfileAccessModelFixture.explicitManager()
+    presenter.request(model: model)
 
     presenter.dismiss()
 
@@ -311,15 +310,15 @@ final class ProfileAccessPresentationTests: XCTestCase {
   func testPhysicalSurfaceRemainsExclusiveAfterSkipUntilPresenterRestoresWindows() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
-    presenter.requestIfPending(model: model)
+    let model = try ProfileAccessModelFixture.explicitManager()
+    presenter.request(model: model)
 
     XCTAssertTrue(model.isProfileAccessSurfaceActive)
     XCTAssertFalse(model.canPresentOrdinaryAppSurface)
 
     model.skipProfileAccess()
 
-    XCTAssertEqual(model.profileAccessPresentation, .suppressedForProcess)
+    XCTAssertEqual(model.profileAccessPresentation, .idle)
     XCTAssertTrue(model.isProfileAccessSurfaceActive)
     XCTAssertFalse(model.canPresentOrdinaryAppSurface)
 
@@ -341,14 +340,14 @@ final class ProfileAccessPresentationTests: XCTestCase {
     )
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     driver.onDismissAndRestore = { lifecycleEvents.append("restore") }
-    let model = try ProfileAccessModelFixture.automaticPending(routing: routing)
+    let model = try ProfileAccessModelFixture.explicitManager(routing: routing)
     let url = URL(string: "https://example.com/controller-lifetime")!
     weak var releasedController: ProfileAccessPanelController?
 
     do {
       let controller = ProfileAccessPanelController(driver: driver)
       releasedController = controller
-      controller.requestIfPending(model: model)
+      controller.request(model: model)
       model.accept(url: url)
 
       XCTAssertTrue(model.isProfileAccessSurfaceActive)
@@ -378,17 +377,16 @@ final class ProfileAccessPresentationTests: XCTestCase {
   func testProgrammaticRescanCannotOverlapAnAlreadyPresentedPanel() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
-    presenter.requestIfPending(model: model)
+    let model = try ProfileAccessModelFixture.explicitManager()
+    presenter.request(model: model)
 
     try model.userRequestedRescan()
-    presenter.requestIfPending(model: model)
+    presenter.request(model: model)
     presenter.environmentDidChange()
 
     XCTAssertEqual(driver.presentCallCount, 1)
     XCTAssertEqual(model.profileAccessPresentation, .presented)
     XCTAssertTrue(model.isProfileAccessSurfaceActive)
-    XCTAssertTrue(model.hasUnresolvedAutomaticProfileAccess)
   }
 
   func testIncomingURLsFlushInOrderOnceAfterSkipRestoresWindows() throws {
@@ -399,13 +397,13 @@ final class ProfileAccessPresentationTests: XCTestCase {
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     driver.onDismissAndRestore = { lifecycleEvents.append("restore") }
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending(routing: routing)
+    let model = try ProfileAccessModelFixture.explicitManager(routing: routing)
     let delegate = AppDelegate(
       model: model,
       profileAccessPresenter: presenter,
       openSettings: {}
     )
-    presenter.requestIfPending(model: model)
+    presenter.request(model: model)
     let urls = [
       URL(string: "https://example.com/first")!,
       URL(string: "https://example.com/second")!,
@@ -436,13 +434,13 @@ final class ProfileAccessPresentationTests: XCTestCase {
     let routing = ProfileAccessRoutingSpy()
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending(routing: routing)
+    let model = try ProfileAccessModelFixture.explicitManager(routing: routing)
     let delegate = AppDelegate(
       model: model,
       profileAccessPresenter: presenter,
       openSettings: {}
     )
-    presenter.requestIfPending(model: model)
+    presenter.request(model: model)
     let url = URL(string: "https://example.com/after-close")!
 
     delegate.application(NSApplication.shared, open: [url])
@@ -450,22 +448,41 @@ final class ProfileAccessPresentationTests: XCTestCase {
 
     driver.closePresentedPanel()
 
-    XCTAssertEqual(model.profileAccessPresentation, .suppressedForProcess)
+    XCTAssertEqual(model.profileAccessPresentation, .idle)
     XCTAssertFalse(model.isProfileAccessSurfaceActive)
     XCTAssertEqual(routing.acceptedURLs, [url])
+  }
+
+  func testDeferredChooserInvocationKeepsItsContextAndFlushesOnlyOnce() throws {
+    let routing = ProfileAccessRoutingSpy()
+    let driver = ProfileAccessPanelDriverSpy(canPresent: true)
+    let presenter = ProfileAccessPanelController(driver: driver)
+    let model = try ProfileAccessModelFixture.explicitManager(routing: routing)
+    let context = RoutingContext(
+      sourceBundleIdentifier: "example.fixture", modifiers: [.shift])
+    let url = try XCTUnwrap(URL(string: "pickvia://choose?url=https://example.invalid/q%3Fa%3Dtwo%2520words%23end"))
+    presenter.request(model: model)
+    model.accept(url: url, context: context)
+    XCTAssertTrue(routing.acceptedURLs.isEmpty)
+
+    presenter.dismiss()
+    model.profileAccessDidDismiss()
+    XCTAssertEqual(routing.acceptedURLs.map(\.absoluteString), ["https://example.invalid/q?a=two%20words#end"])
+    XCTAssertEqual(routing.acceptedIntents, [.choose])
+    XCTAssertEqual(routing.acceptedContexts, [context])
   }
 
   func testIncomingURLFlushesAfterSuccessfulFinishDismissal() throws {
     let routing = ProfileAccessRoutingSpy()
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending(routing: routing)
+    let model = try ProfileAccessModelFixture.explicitManager(routing: routing)
     let delegate = AppDelegate(
       model: model,
       profileAccessPresenter: presenter,
       openSettings: {}
     )
-    presenter.requestIfPending(model: model)
+    presenter.request(model: model)
     let url = URL(string: "https://example.com/after-finish")!
 
     delegate.application(NSApplication.shared, open: [url])
@@ -481,11 +498,11 @@ final class ProfileAccessPresentationTests: XCTestCase {
     XCTAssertEqual(routing.acceptedURLs, [url])
   }
 
-  func testSuppressedProcessDoesNotAutomaticallyRequestAgain() throws {
+  func testClosedManagerDoesNotReopenWithoutAnotherExplicitRequest() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
-    presenter.requestIfPending(model: model)
+    let model = try ProfileAccessModelFixture.explicitManager()
+    presenter.request(model: model)
     model.skipProfileAccess()
     presenter.dismiss()
 
@@ -496,11 +513,11 @@ final class ProfileAccessPresentationTests: XCTestCase {
     XCTAssertEqual(driver.hideCompetingWindowsCallCount, 1)
   }
 
-  func testQueuedRequestDoesNotPresentAfterProcessBecomesSuppressed() throws {
+  func testClosedQueuedManagerDoesNotPresentAfterEnvironmentChanges() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: false)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
-    presenter.requestIfPending(model: model)
+    let model = try ProfileAccessModelFixture.explicitManager()
+    presenter.request(model: model)
     model.closeProfileAccess()
 
     driver.canPresent = true
@@ -510,10 +527,10 @@ final class ProfileAccessPresentationTests: XCTestCase {
     XCTAssertEqual(driver.hideCompetingWindowsCallCount, 0)
   }
 
-  func testExplicitRequestPresentsManualManagerAfterAutomaticSuppression() throws {
+  func testExplicitRequestCanReopenTheClosedManager() throws {
     let driver = ProfileAccessPanelDriverSpy(canPresent: true)
     let presenter = ProfileAccessPanelController(driver: driver)
-    let model = try ProfileAccessModelFixture.automaticPending()
+    let model = try ProfileAccessModelFixture.explicitManager()
     model.skipProfileAccess()
     model.openProfileAccessManager()
 
@@ -626,11 +643,11 @@ private final class PresentationFolderSelectorSpy: ProfileAccessFolderSelecting 
 
 @MainActor
 private enum ProfileAccessModelFixture {
-  static func automaticPending(
+  static func explicitManager(
     onboardingStep: Int = 3,
     routing: any AppRouting = ProfileAccessRoutingStub()
   ) throws -> AppModel {
-    let browser = BrowserApplication(
+    let browser = RoutedApplication(
       id: "com.google.Chrome",
       family: .chromium,
       displayName: "Google Chrome",
@@ -658,19 +675,20 @@ private enum ProfileAccessModelFixture {
       routing: routing
     )
     try model.load()
+    model.openProfileAccessManager()
     return model
   }
 }
 
 private struct ProfileAccessConfigStoreStub: ConfigStoring {
   func load() throws -> PickViaConfig { .initial }
-  func save(_ config: PickViaConfig) throws {}
+  @discardableResult
+  func save(_ config: PickViaConfig) throws -> PickViaConfig { config }
 }
 
 private struct ProfileAccessCatalogStub: BrowserDiscovering {
   let result: BrowserScanResult
 
-  func scan() throws -> [DiscoveredBrowser] { result.browsers }
   func scanResult() -> BrowserScanResult { result }
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
     config
@@ -707,23 +725,41 @@ private final class ProfileAccessLoginItemStub: LoginItemServicing {
 
 @MainActor
 private final class ProfileAccessRoutingStub: AppRouting {
-  func accept(_ url: URL) {}
+  func accept(_ invocation: RouteInvocation, context: RoutingContext) {}
+  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void { {} }
+  func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
+  func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}
   func preview(_ url: URL) {}
+  func refreshCurrent() {}
+  func setContextualChooserSettingsOpen(_ isOpen: Bool) {}
+  func excludeNewChooserRule(_ ruleID: RoutingRule.ID, for requestID: UUID) {}
 }
 
 @MainActor
 private final class ProfileAccessRoutingSpy: AppRouting {
   private(set) var acceptedURLs: [URL] = []
+  private(set) var acceptedIntents: [RoutingIntent] = []
+  private(set) var acceptedContexts: [RoutingContext] = []
   private let onAccept: @MainActor (URL) -> Void
 
   init(onAccept: @escaping @MainActor (URL) -> Void = { _ in }) {
     self.onAccept = onAccept
   }
 
-  func accept(_ url: URL) {
-    acceptedURLs.append(url)
-    onAccept(url)
+  func accept(_ invocation: RouteInvocation, context: RoutingContext) {
+    acceptedURLs.append(invocation.route.url)
+    acceptedIntents.append(invocation.intent)
+    acceptedContexts.append(context)
+    onAccept(invocation.route.url)
   }
 
+  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void {
+    { self.accept(invocation, context: context) }
+  }
+  func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
+  func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}
   func preview(_ url: URL) {}
+  func refreshCurrent() {}
+  func setContextualChooserSettingsOpen(_ isOpen: Bool) {}
+  func excludeNewChooserRule(_ ruleID: RoutingRule.ID, for requestID: UUID) {}
 }

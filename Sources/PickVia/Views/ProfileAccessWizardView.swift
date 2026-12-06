@@ -29,19 +29,6 @@ func profileAccessPrimaryAction(
   }
 }
 
-func profileAccessCanFinish(rows: [BrowserProfileAccessRow]) -> Bool {
-  rows.contains { row in
-    switch row.state {
-    case .granted:
-      true
-    case .invalidFolder:
-      row.hasStoredGrant
-    case .accessNeeded, .accessRevoked, .metadataDamaged:
-      false
-    }
-  }
-}
-
 func profileAccessWizardErrorText(_ modelErrorMessage: String?) -> String? {
   guard let modelErrorMessage, !modelErrorMessage.isEmpty else { return nil }
   return modelErrorMessage
@@ -132,7 +119,7 @@ public struct ProfileAccessWizardView: View {
         .buttonStyle(.borderedProminent)
         .disabled(
           selectionCoordinator.isSelectionInFlight
-            || !profileAccessCanFinish(rows: model.profileAccessRows)
+            || !model.canFinishProfileAccess
         )
       }
     }
