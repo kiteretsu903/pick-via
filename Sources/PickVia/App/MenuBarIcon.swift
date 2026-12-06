@@ -4,6 +4,7 @@ import SwiftUI
 
 enum PickViaMenuBarIcon {
   static let fallbackSystemName = "arrow.triangle.branch"
+  static let compactSystemName = "link"
   static let displaySize = NSSize(width: 18, height: 18)
 
   static func load(bundle: Bundle = .main) -> NSImage? {
@@ -21,15 +22,19 @@ enum PickViaMenuBarIcon {
 struct PickViaMenuBarLabel: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   private let image: NSImage?
+  let appearance: MenuBarAppearance
 
-  init(bundle: Bundle = .main) {
+  init(appearance: MenuBarAppearance = .pickVia, bundle: Bundle = .main) {
+    self.appearance = appearance
     image = PickViaMenuBarIcon.load(bundle: bundle)
   }
 
   var body: some View {
     let _ = localizationSelection
     Group {
-      if let image {
+      if appearance == .compact {
+        Image(systemName: PickViaMenuBarIcon.compactSystemName)
+      } else if let image {
         Image(nsImage: image)
       } else {
         Image(systemName: PickViaMenuBarIcon.fallbackSystemName)

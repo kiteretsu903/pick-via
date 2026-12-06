@@ -9,7 +9,7 @@ public struct StatusMenuView: View {
   @Environment(\.profileAccessPresenter) private var profileAccessPresenter
   @Environment(\.openSettings) private var openSettings
 
-  public init() {}
+  let openClipboardLinks: @MainActor () -> Void
 
   private var settingsNavigationAction: SettingsNavigationAction {
     SettingsNavigationAction(
@@ -25,9 +25,9 @@ public struct StatusMenuView: View {
   private var aboutAction: AboutAction {
     AboutAction(
       model: model,
+      navigation: navigation,
       showAboutPanel: {
-        NSApp.activate(ignoringOtherApps: true)
-        NSApp.orderFrontStandardAboutPanel(nil)
+        settingsNavigationAction.open(.about)
       }
     )
   }
@@ -55,6 +55,9 @@ public struct StatusMenuView: View {
     .keyboardShortcut(",", modifiers: .command)
     .disabled(!settingsNavigationAction.isEnabled)
 
+    Button(L10n.tr("Open Links from Clipboard")) { openClipboardLinks() }
+      .disabled(!model.canPresentOrdinaryAppSurface)
+
     Button(L10n.tr("Test Browser Chooser…")) {
       model.previewChooser(kind: .web)
     }
@@ -78,10 +81,8 @@ public struct StatusMenuView: View {
 
     Divider()
 
-    Button(L10n.tr("About PickVia")) {
-      aboutAction.show()
-    }
-    .disabled(!aboutAction.isEnabled)
+    StatusAboutMenuItem(version: navigation.releaseUpdates.installedVersionLabel, aboutAction: aboutAction)
+    ReleaseMenuItems(action: settingsNavigationAction)
 
     Divider()
 
@@ -89,5 +90,16 @@ public struct StatusMenuView: View {
       NSApp.terminate(nil)
     }
     .keyboardShortcut("q", modifiers: .command)
+  }
+}
+
+struct StatusAboutMenuItem: View {
+  let version: String?
+  let aboutAction: AboutAction
+
+  var body: some View {
+    let about = L10n.tr("About PickVia")
+    Button(version.map { "\(about) (\($0))" } ?? about) { aboutAction.show() }
+      .disabled(!aboutAction.isEnabled)
   }
 }
