@@ -58,7 +58,6 @@ final class RouteModelTests: XCTestCase {
     XCTAssertEqual(decoded.targets[0].browserOptions?.profileIdentity, "Profile 1")
     XCTAssertNil(decoded.targets[0].browserOptions?.profileLaunchPath)
     XCTAssertEqual(decoded.targets[0].browserOptions?.mode, .normal)
-    XCTAssertEqual(decoded.targets[0].browserOptions?.pendingDefaultMigration, false)
     XCTAssertEqual(decoded.targets[0].browserOptions?.validationError, "Needs rescan")
   }
 
@@ -162,7 +161,6 @@ final class RouteModelTests: XCTestCase {
           "sortOrder": 7,
           "origin": "detected",
           "availability": "unavailable",
-          "pendingDefaultMigration": false,
           "validationError": "Needs rescan"
         }
       ]
