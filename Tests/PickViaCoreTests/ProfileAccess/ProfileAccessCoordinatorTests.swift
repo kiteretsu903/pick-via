@@ -10,9 +10,10 @@ struct ProfileAccessCoordinatorTests {
 
     let result = harness.coordinator.beginAccess(for: chromeBundleIdentifier)
 
-    #expect(result.state == .missing)
-    #expect(result.provenance == .none)
-    #expect(result.lease == nil)
+    guard case .missing = result else {
+      Issue.record("Expected missing access")
+      return
+    }
     #expect(harness.scope.started.isEmpty)
   }
 
@@ -20,12 +21,13 @@ struct ProfileAccessCoordinatorTests {
     let root = URL(fileURLWithPath: "/Chrome")
     let harness = CoordinatorHarness.resolved(root: root)
 
-    let result = harness.coordinator.beginAccess(for: chromeBundleIdentifier)
-    let lease = try #require(result.lease)
+    guard case .granted(let lease, let provenance) = harness.coordinator.beginAccess(for: chromeBundleIdentifier) else {
+      Issue.record("Expected granted access")
+      return
+    }
     defer { lease.end() }
 
-    #expect(result.state == .granted)
-    #expect(result.provenance == .persistentBookmark)
+    #expect(provenance == .persistentBookmark)
     #expect(lease.root == root)
     #expect(harness.scope.started == [root])
   }
@@ -35,9 +37,10 @@ struct ProfileAccessCoordinatorTests {
 
     let result = harness.coordinator.beginAccess(for: chromeBundleIdentifier)
 
-    #expect(result.state == .revoked)
-    #expect(result.provenance == .none)
-    #expect(result.lease == nil)
+    guard case .revoked = result else {
+      Issue.record("Expected revoked access")
+      return
+    }
     #expect(harness.scope.started.isEmpty)
   }
 
@@ -47,9 +50,10 @@ struct ProfileAccessCoordinatorTests {
 
     let result = harness.coordinator.beginAccess(for: chromeBundleIdentifier)
 
-    #expect(result.state == .revoked)
-    #expect(result.provenance == .none)
-    #expect(result.lease == nil)
+    guard case .revoked = result else {
+      Issue.record("Expected revoked access")
+      return
+    }
     #expect(harness.scope.stopped.isEmpty)
   }
 
@@ -57,21 +61,25 @@ struct ProfileAccessCoordinatorTests {
     let root = URL(fileURLWithPath: "/Chrome")
     let harness = CoordinatorHarness.stale(root: root)
 
-    let result = harness.coordinator.beginAccess(for: chromeBundleIdentifier)
-    let lease = try #require(result.lease)
+    guard case .granted(let lease, let provenance) = harness.coordinator.beginAccess(for: chromeBundleIdentifier) else {
+      Issue.record("Expected granted access")
+      return
+    }
     defer { lease.end() }
 
     #expect(harness.store.saved.count == 1)
     #expect(harness.store.saved.first?.bundleIdentifier == chromeBundleIdentifier)
     #expect(harness.store.saved.first?.bookmark == Data("refreshed".utf8))
-    #expect(result.state == .granted)
-    #expect(result.provenance == .refreshedPersistentBookmark)
+    #expect(provenance == .refreshedPersistentBookmark)
   }
 
   @Test func successfulOperationStopsScopedAccessExactlyOnce() throws {
     let root = URL(fileURLWithPath: "/Chrome")
     let harness = CoordinatorHarness.resolved(root: root)
-    let lease = try #require(harness.coordinator.beginAccess(for: chromeBundleIdentifier).lease)
+    guard case .granted(let lease, _) = harness.coordinator.beginAccess(for: chromeBundleIdentifier) else {
+      Issue.record("Expected granted access")
+      return
+    }
 
     defer { lease.end() }
     lease.end()
@@ -83,7 +91,10 @@ struct ProfileAccessCoordinatorTests {
   @Test func thrownOperationStillStopsScopedAccessExactlyOnce() throws {
     let root = URL(fileURLWithPath: "/Chrome")
     let harness = CoordinatorHarness.resolved(root: root)
-    let lease = try #require(harness.coordinator.beginAccess(for: chromeBundleIdentifier).lease)
+    guard case .granted(let lease, _) = harness.coordinator.beginAccess(for: chromeBundleIdentifier) else {
+      Issue.record("Expected granted access")
+      return
+    }
 
     #expect(throws: ProbeError.failed) {
       defer { lease.end() }
@@ -108,7 +119,13 @@ struct ProfileAccessCoordinatorTests {
     let root = URL(fileURLWithPath: "/Chrome")
     let harness = CoordinatorHarness.resolved(root: root)
 
-    _ = try #require(harness.coordinator.beginAccess(for: chromeBundleIdentifier).lease)
+    do {
+      guard case .granted(let lease, _) = harness.coordinator.beginAccess(for: chromeBundleIdentifier) else {
+        Issue.record("Expected granted access")
+        return
+      }
+      _ = lease
+    }
 
     #expect(harness.scope.stopped == [root])
   }
@@ -144,7 +161,10 @@ struct ProfileAccessCoordinatorTests {
       )
     }
     #expect(harness.coordinator.persistence(for: chromeBundleIdentifier) == nil)
-    #expect(harness.coordinator.beginAccess(for: chromeBundleIdentifier).state == .missing)
+    guard case .missing = harness.coordinator.beginAccess(for: chromeBundleIdentifier) else {
+      Issue.record("Expected missing access")
+      return
+    }
   }
 
   @Test func signingLimitedBookmarkCreationRetainsCurrentSessionAccess() throws {
@@ -157,14 +177,15 @@ struct ProfileAccessCoordinatorTests {
       root: root,
       for: chromeBundleIdentifier
     )
-    let result = harness.coordinator.beginAccess(for: chromeBundleIdentifier)
-    let lease = try #require(result.lease)
+    guard case .granted(let lease, let provenance) = harness.coordinator.beginAccess(for: chromeBundleIdentifier) else {
+      Issue.record("Expected granted access")
+      return
+    }
     lease.end()
 
     #expect(persistence == .currentSessionOnly)
     #expect(harness.coordinator.persistence(for: chromeBundleIdentifier) == .currentSessionOnly)
-    #expect(result.state == .granted)
-    #expect(result.provenance == .currentSessionGrant)
+    #expect(provenance == .currentSessionGrant)
     #expect(lease.root == root)
     #expect(harness.store.saved.isEmpty)
     #expect(harness.scope.stopped.isEmpty)
@@ -211,7 +232,10 @@ struct ProfileAccessCoordinatorTests {
 
     #expect(harness.store.removed == [chromeBundleIdentifier])
     #expect(harness.coordinator.persistence(for: chromeBundleIdentifier) == nil)
-    #expect(harness.coordinator.beginAccess(for: chromeBundleIdentifier).state == .missing)
+    guard case .missing = harness.coordinator.beginAccess(for: chromeBundleIdentifier) else {
+      Issue.record("Expected missing access")
+      return
+    }
   }
 
   @Test func concurrentRemoveWaitsForInstallStateTransition() throws {
@@ -266,7 +290,10 @@ struct ProfileAccessCoordinatorTests {
   @Test func missingManagerReportsUnavailableWithoutSideEffects() {
     let manager = MissingProfileAccessManager()
 
-    #expect(manager.beginAccess(for: chromeBundleIdentifier).state == .missing)
+    guard case .missing = manager.beginAccess(for: chromeBundleIdentifier) else {
+      Issue.record("Expected missing access")
+      return
+    }
     #expect(manager.persistence(for: chromeBundleIdentifier) == nil)
     #expect(throws: ProfileAccessManagementError.unavailable) {
       try manager.installGrant(
@@ -279,8 +306,8 @@ struct ProfileAccessCoordinatorTests {
     }
   }
 
-  private func exerciseEarlyReturn(_ result: ProfileRootAccessResult) {
-    guard let lease = result.lease else { return }
+  private func exerciseEarlyReturn(_ result: ProfileRootAccess) {
+    guard case .granted(let lease, _) = result else { return }
     defer { lease.end() }
     return
   }

@@ -231,10 +231,7 @@ struct ProfileAccessStoreTests {
   }
 
   private func temporaryDirectory() throws -> URL {
-    let directory = FileManager.default.temporaryDirectory
-      .appending(path: "ProfileAccessStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    return directory
+    try makeTemporaryDirectory(prefix: "ProfileAccessStoreTests")
   }
 }
 
