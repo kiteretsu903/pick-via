@@ -8,14 +8,14 @@ public struct DiscoveredBrowser: Equatable, Sendable {
   let profileMetadataUsesSavedGrant: Bool
   let profilesUsedByOtherEditions: [DiscoveredProfile]
   public let privateModeIsAvailable: Bool
-  public let routingCapabilities: BrowserRoutingCapabilities?
+  public let descriptor: BrowserDescriptor?
 
   public init(
     application: RoutedApplication,
     profiles: [DiscoveredProfile],
     metadataStatus: ProfileMetadataStatus = .loaded,
     privateModeIsAvailable: Bool = true,
-    routingCapabilities: BrowserRoutingCapabilities? = nil
+    descriptor: BrowserDescriptor? = nil
   ) {
     self.init(
       application: application,
@@ -23,7 +23,7 @@ public struct DiscoveredBrowser: Equatable, Sendable {
       metadataStatus: metadataStatus,
       profileMetadataUsesSavedGrant: false,
       privateModeIsAvailable: privateModeIsAvailable,
-      routingCapabilities: routingCapabilities
+      descriptor: descriptor
     )
   }
 
@@ -34,7 +34,7 @@ public struct DiscoveredBrowser: Equatable, Sendable {
     profileMetadataUsesSavedGrant: Bool,
     profilesUsedByOtherEditions: [DiscoveredProfile] = [],
     privateModeIsAvailable: Bool,
-    routingCapabilities: BrowserRoutingCapabilities?
+    descriptor: BrowserDescriptor?
   ) {
     self.application = application
     self.profiles = profiles
@@ -42,11 +42,9 @@ public struct DiscoveredBrowser: Equatable, Sendable {
     self.profileMetadataUsesSavedGrant = profileMetadataUsesSavedGrant
     self.profilesUsedByOtherEditions = profilesUsedByOtherEditions
     self.privateModeIsAvailable = privateModeIsAvailable
-    self.routingCapabilities =
-      routingCapabilities
-      ?? BrowserDescriptor.descriptor(
-        forBundleIdentifier: application.bundleIdentifier
-      ).map(BrowserRoutingCapabilities.init(descriptor:))
+    self.descriptor =
+      descriptor
+      ?? BrowserDescriptor.descriptor(forBundleIdentifier: application.bundleIdentifier)
   }
 }
 
@@ -65,8 +63,6 @@ public enum BrowserProfileAccessIssue: Equatable, Sendable {
   case metadataDamaged(bundleIdentifier: String)
 }
 
-public typealias BrowserDiscoveryWarning = BrowserProfileAccessIssue
-
 public struct BrowserScanResult: Equatable, Sendable {
   public let browsers: [DiscoveredBrowser]
   public let profileAccessIssues: [BrowserProfileAccessIssue]
@@ -81,40 +77,20 @@ public struct BrowserScanResult: Equatable, Sendable {
     self.profileAccessIssues = profileAccessIssues
     self.isAuthoritative = isAuthoritative
   }
-
-  public init(
-    browsers: [DiscoveredBrowser],
-    warnings: [BrowserDiscoveryWarning],
-    isAuthoritative: Bool = true
-  ) {
-    self.init(
-      browsers: browsers,
-      profileAccessIssues: warnings,
-      isAuthoritative: isAuthoritative
-    )
-  }
-
-  public var warnings: [BrowserDiscoveryWarning] { profileAccessIssues }
-}
-
-public struct BrowserRuntimeFallback: Equatable, Sendable {
-  public let config: PickViaConfig
-  public let authoritativeTargetIDByRuntimeTargetID: [RouteTarget.ID: RouteTarget.ID]
-
-  public init(
-    config: PickViaConfig,
-    authoritativeTargetIDByRuntimeTargetID: [RouteTarget.ID: RouteTarget.ID]
-  ) {
-    self.config = config
-    self.authoritativeTargetIDByRuntimeTargetID = authoritativeTargetIDByRuntimeTargetID
-  }
 }
 
 public protocol ApplicationLocating: Sendable {
   func applicationURL(forBundleIdentifier bundleIdentifier: String) -> URL?
+  func matchesBrowserInstallation(at application: URL, bundleIdentifier: String) -> Bool
 }
 
-public struct WorkspaceApplicationLocator: ApplicationLocating, TrustedApplicationResolving {
+extension ApplicationLocating {
+  public func matchesBrowserInstallation(at application: URL, bundleIdentifier: String) -> Bool {
+    installedBrowserBundleIdentifier(at: application) == bundleIdentifier
+  }
+}
+
+public struct WorkspaceApplicationLocator: ApplicationLocating {
   public init() {}
 
   public func applicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
@@ -123,21 +99,12 @@ public struct WorkspaceApplicationLocator: ApplicationLocating, TrustedApplicati
 }
 
 public protocol BrowserDiscovering: Sendable {
-  func scan() throws -> [DiscoveredBrowser]
   func scanResult() -> BrowserScanResult
   func scanResult(for bundleIdentifier: String) -> DiscoveredBrowser?
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig
 }
 
 extension BrowserDiscovering {
-  public func scanResult() -> BrowserScanResult {
-    do {
-      return BrowserScanResult(browsers: try scan(), warnings: [], isAuthoritative: true)
-    } catch {
-      return BrowserScanResult(browsers: [], warnings: [], isAuthoritative: false)
-    }
-  }
-
   public func scanResult(for bundleIdentifier: String) -> DiscoveredBrowser? {
     scanResult().browsers.first {
       $0.application.bundleIdentifier == bundleIdentifier
@@ -173,10 +140,6 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     self.homeDirectory = homeDirectory
   }
 
-  public func scan() throws -> [DiscoveredBrowser] {
-    scanResult().browsers
-  }
-
   public func scanResult() -> BrowserScanResult {
     var issues: [BrowserProfileAccessIssue] = []
     let browsers = descriptors.compactMap { descriptor -> DiscoveredBrowser? in
@@ -202,10 +165,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     return discover(descriptor)?.browser
   }
 
-  public func reconcile(
-    discovered: [DiscoveredBrowser],
-    with config: PickViaConfig
-  ) -> PickViaConfig {
+  public func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
     Self.reconcile(discovered: discovered, with: config)
   }
 
@@ -252,10 +212,9 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
           target.profileIdentity == profile.identifier
             || (target.profileLaunchPath != nil
               && target.profileLaunchPath == profile.directoryURL?.path)
-            || (target.profileIdentity == nil
-              && target.profileIdentifier == profile.launchIdentifier)
         }) {
           consumedExistingIDs.insert(target.id)
+          reconciled.append(copying(target, availability: .unavailable, profileLaunchPath: nil))
         }
       }
     }
@@ -264,59 +223,12 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       let candidates = targetCandidates(for: browser)
       for candidate in candidates {
         let canonicalExisting = existingByID[candidate.id]
-        if isBrowserLevelTarget(candidate),
-          let canonicalExisting,
-          !isBrowserLevelTarget(canonicalExisting)
-            || canonicalExisting.mode != candidate.mode
-            || canonicalExisting.applicationID != candidate.applicationID
-        {
-          consumedExistingIDs.insert(canonicalExisting.id)
-          reconciled.append(
-            copying(
-              canonicalExisting,
-              availability: .unavailable,
-              profileLaunchPath: canonicalExisting.profileLaunchPath,
-              isEnabled: false
-            )
-          )
-          continue
-        }
-        let canonicalDefaultMatches = legacyCanonicalDefaultMatches(
-          for: candidate,
-          browser: browser,
-          in: browserTargets
-        )
-        let legacyAbsolutePathMatches = legacyAbsolutePathProfileMatches(
-          for: candidate,
-          in: browserTargets
-        )
-        let legacyCanonicalWinner = canonicalDefaultMatches.min(by: stableCustomizationOrder)
-        let preferredCanonical = canonicalExisting.flatMap { existing in
-          existing.pendingDefaultMigration && legacyCanonicalWinner != nil ? nil : existing
-        }
-        let existing =
-          preferredCanonical
-          ?? legacyCanonicalWinner
-          ?? canonicalExisting
-          ?? legacyAbsolutePathMatches.min(by: stableCustomizationOrder)
-          ?? ((!supportsProfiles(browser)
-            || routingCapabilities(for: browser)?.profileStrategy == .safariAccessibility
-            || !isBrowserLevelTarget(candidate))
-            && hasUniqueMutableProfileName(candidate, among: candidates)
-            ? legacyProfileMatch(for: candidate, in: browserTargets) : nil)
-        consumedExistingIDs.formUnion(canonicalDefaultMatches.map(\.id))
-        if let existing {
+        if let existing = canonicalExisting {
           consumedExistingIDs.insert(existing.id)
-          consumedExistingIDs.formUnion(legacyAbsolutePathMatches.map(\.id))
           reconciled.append(
             merging(
               candidate,
-              preserving: existing,
-              pendingDefaultMigration: shouldPreservePendingDefaultMigration(
-                from: existing,
-                candidate: candidate,
-                browser: browser
-              )
+              preserving: existing
             ))
         } else {
           reconciled.append(
@@ -333,12 +245,8 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
               sortOrder: nextSortOrder,
               origin: candidate.origin,
               availability: candidate.availability,
-              pendingDefaultMigration: shouldMarkPendingDefaultMigration(
-                candidate: candidate,
-                browser: browser,
-                existingTargets: browserTargets
-              ),
-              validationError: nil
+              validationError: nil,
+              profileDirectoryBinding: candidate.profileDirectoryBinding
             ))
           nextSortOrder += 1
         }
@@ -408,12 +316,6 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
   }
 
   public static func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig {
-    runtimeSanitizedFallbackResult(config).config
-  }
-
-  public static func runtimeSanitizedFallbackResult(
-    _ config: PickViaConfig
-  ) -> BrowserRuntimeFallback {
     let firefoxApplicationIDs: Set<RoutedApplication.ID> = Set(
       config.applications.compactMap { application in
         guard
@@ -425,84 +327,36 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         return application.id
       }
     )
-    var authoritativeTargetIDByRuntimeTargetID: [RouteTarget.ID: RouteTarget.ID] = [:]
-    var usedTargetIDs = Set(
-      config.targets.compactMap { target in
-        target.routeKind == .web
-          && firefoxApplicationIDs.contains(target.applicationID)
-          ? nil : target.id
-      })
-    let targets = config.targets.enumerated().map { index, target in
-      guard
-        target.routeKind == .web,
-        firefoxApplicationIDs.contains(target.applicationID)
-      else {
-        authoritativeTargetIDByRuntimeTargetID[target.id] = target.id
+    let targets = config.targets.compactMap { target -> RouteTarget? in
+      guard target.routeKind == .web, firefoxApplicationIDs.contains(target.applicationID) else {
         return target
       }
-
-      var sanitized = runtimeSanitizedFirefoxTarget(target)
-      if !usedTargetIDs.insert(sanitized.id).inserted {
-        var attempt = 0
-        while true {
-          let seed =
-            attempt == 0
-            ? "\(target.id)#\(index)"
-            : "\(target.id)#\(index)#\(attempt)"
-          let candidate =
-            "firefox-runtime-target|\(FirefoxProfileIdentity.identifier(forLegacyValue: seed))"
-          attempt += 1
-          guard usedTargetIDs.insert(candidate).inserted else { continue }
-          sanitized = copying(sanitized, id: candidate)
-          break
-        }
-      }
-      authoritativeTargetIDByRuntimeTargetID[sanitized.id] = target.id
-      return sanitized
+      guard FirefoxPersistencePolicy.hasValidProfileIdentity(target) else { return nil }
+      let sanitized = runtimeSanitizedFirefoxTarget(target)
+      return FirefoxPersistencePolicy.isPersistenceSafe(sanitized) ? sanitized : nil
     }
-    return BrowserRuntimeFallback(
-      config: PickViaConfig(
-        schemaVersion: config.schemaVersion,
-        applications: config.applications,
-        targets: targets
-      ),
-      authoritativeTargetIDByRuntimeTargetID: authoritativeTargetIDByRuntimeTargetID
+    return PickViaConfig(
+      schemaVersion: config.schemaVersion,
+      applications: config.applications,
+      targets: targets
     )
   }
 
-  static func isProfileBearingFirefoxTarget(_ target: RouteTarget) -> Bool {
-    if target.profileIdentifier != nil || target.profileDisplayName != nil
-      || target.profileIdentity != nil || target.profileLaunchPath != nil
-      || isSensitivePathShaped(target.id)
-    {
-      return true
-    }
-    guard target.origin == .detected else { return false }
-    return target.id
-      != targetID(
-        bundleIdentifier: target.applicationID,
-        profileIdentifier: nil,
-        mode: target.mode
-      )
-  }
-
   private static func isBrowserLevelTarget(_ target: RouteTarget) -> Bool {
-    target.profileIdentifier == nil
-      && target.profileDisplayName == nil
-      && target.profileIdentity == nil
-      && target.profileLaunchPath == nil
+    target.browserOptions?.hasProfile == false
   }
 
   private func discover(
     _ descriptor: BrowserDescriptor
   ) -> (browser: DiscoveredBrowser, issue: BrowserProfileAccessIssue?)? {
     guard
-      let applicationURL = applicationLocator.applicationURL(
+      let locatedApplicationURL = applicationLocator.applicationURL(
         forBundleIdentifier: descriptor.bundleIdentifier
       )
     else {
       return nil
     }
+    let applicationURL = locatedApplicationURL.standardizedFileURL.resolvingSymlinksInPath()
 
     let privateModeIsAvailable: Bool
     if descriptor.privateStrategy == .duckDuckGoFire {
@@ -512,8 +366,6 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       case .fire:
         privateModeIsAvailable = true
       }
-    } else if descriptor.privateStrategy == .safariShortcut {
-      privateModeIsAvailable = false
     } else {
       privateModeIsAvailable =
         descriptor.supportsRoute(hasProfile: false, mode: .private)
@@ -539,7 +391,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         profileMetadataUsesSavedGrant: metadata.usesSavedGrant,
         profilesUsedByOtherEditions: metadata.excluded,
         privateModeIsAvailable: privateModeIsAvailable,
-        routingCapabilities: BrowserRoutingCapabilities(descriptor: descriptor)
+        descriptor: descriptor
       ),
       issue(for: metadata.status, bundleIdentifier: descriptor.bundleIdentifier)
     )
@@ -554,13 +406,9 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     usesSavedGrant: Bool,
     excluded: [DiscoveredProfile]
   ) {
-    if descriptor.profileStrategy == .safariAccessibility {
-      let profiles = SafariProfilePreferences().discoveredProfiles
-      return (profiles, .loaded, false, [])
-    }
     let profileRoot: String
     switch descriptor.profileStrategy {
-    case .none, .safariShortcut, .safariAccessibility:
+    case .none:
       return ([], .notApplicable, false, [])
     case .chromium(let root), .firefox(let root):
       profileRoot = root
@@ -570,27 +418,19 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       directoryHint: .isDirectory
     )
     let access = profileRootAccess.beginAccess(for: descriptor.bundleIdentifier)
-    switch access.state {
+    switch access {
     case .revoked:
       return ([], .accessRevoked, false, [])
-    case .granted:
-      guard let lease = access.lease else { return ([], .accessRevoked, false, []) }
+    case .granted(let lease, _):
       defer { lease.end() }
       let metadata = readProfiles(
         at: lease.root,
         for: descriptor,
         usesSavedGrant: true
       )
-      let usesSavedGrant =
-        switch access.provenance {
-        case .none:
-          false
-        case .currentSessionGrant, .persistentBookmark, .refreshedPersistentBookmark:
-          true
-        }
       let partition = partitionFirefoxProfiles(
         metadata.profiles, descriptor: descriptor, applicationURL: applicationURL)
-      return (partition.included, metadata.status, usesSavedGrant, partition.excluded)
+      return (partition.included, metadata.status, true, partition.excluded)
     case .missing:
       let metadata = readProfiles(
         at: conventionalRoot,
@@ -603,14 +443,14 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     }
   }
 
-  // Firefox editions share profiles.ini. Associate initialized profiles using the
-  // application path Firefox itself recorded, never the editable profile name.
+  // Associate initialized Gecko profiles using the app path Gecko recorded.
   private func partitionFirefoxProfiles(
     _ profiles: [DiscoveredProfile],
     descriptor: BrowserDescriptor,
     applicationURL: URL
   ) -> (included: [DiscoveredProfile], excluded: [DiscoveredProfile]) {
     guard case .firefox = descriptor.profileStrategy else { return (profiles, []) }
+    let installedPath = applicationURL.resolvingSymlinksInPath().standardizedFileURL.path
     var included: [DiscoveredProfile] = []
     var excluded: [DiscoveredProfile] = []
     for profile in profiles {
@@ -623,16 +463,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         fileSystem.fileExists(at: marker)
         ? (try? fileSystem.read(from: marker)).flatMap(FirefoxProfileAssociation.applicationURL)
         : nil
-      if let owner, owner.standardizedFileURL.path != applicationURL.standardizedFileURL.path,
-        descriptors.contains(where: { other in
-          guard other.bundleIdentifier != descriptor.bundleIdentifier,
-            case .firefox = other.profileStrategy,
-            let otherURL = applicationLocator.applicationURL(
-              forBundleIdentifier: other.bundleIdentifier)
-          else { return false }
-          return otherURL.standardizedFileURL.path == owner.standardizedFileURL.path
-        })
-      {
+      if let owner, owner.resolvingSymlinksInPath().standardizedFileURL.path != installedPath {
         excluded.append(profile)
       } else {
         included.append(profile)
@@ -665,7 +496,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
 
     do {
       switch descriptor.profileStrategy {
-      case .none, .safariShortcut, .safariAccessibility:
+      case .none:
         return ([], .notApplicable)
       case .chromium:
         let profiles = try ChromiumProfileParser.parse(data: data, baseDirectory: root)
@@ -718,9 +549,9 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
   }
 
   private static func targetCandidates(for browser: DiscoveredBrowser) -> [RouteTarget] {
-    guard let capabilities = routingCapabilities(for: browser) else { return [] }
+    guard let descriptor = descriptor(for: browser) else { return [] }
     var defaults: [RouteTarget] = []
-    if capabilities.supportsRoute(hasProfile: false, mode: .normal) {
+    if descriptor.supportsRoute(hasProfile: false, mode: .normal) {
       defaults.append(candidate(browser: browser.application, profile: nil, mode: .normal))
     }
     if supportsBrowserPrivateMode(browser) {
@@ -736,7 +567,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       let preservesGrantedFirefoxDefault =
         browser.profileMetadataUsesSavedGrant
         && {
-          if case .firefox = capabilities.profileStrategy { return true }
+          if case .firefox = descriptor.profileStrategy { return true }
           return false
         }()
       let absorbedID =
@@ -748,13 +579,9 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     }
 
     return defaults
-      + explicitProfiles.filter { profile in
-        capabilities.profileStrategy != .safariAccessibility
-          || (SafariProfileMenuItem(identifier: profile.identifier) != nil
-            && profile.launchIdentifier == profile.identifier && profile.directoryURL == nil)
-      }.flatMap { profile in
+      + explicitProfiles.flatMap { profile in
         var candidates: [RouteTarget] = []
-        if capabilities.supportsRoute(hasProfile: true, mode: .normal) {
+        if descriptor.supportsRoute(hasProfile: true, mode: .normal) {
           candidates.append(
             candidate(browser: browser.application, profile: profile, mode: .normal))
         }
@@ -766,28 +593,28 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       }
   }
 
-  private static func routingCapabilities(
+  private static func descriptor(
     for browser: DiscoveredBrowser
-  ) -> BrowserRoutingCapabilities? {
+  ) -> BrowserDescriptor? {
     guard
-      browser.routingCapabilities?.bundleIdentifier
+      browser.descriptor?.bundleIdentifier
         == browser.application.bundleIdentifier
     else { return nil }
-    return browser.routingCapabilities
+    return browser.descriptor
   }
 
   private static func supportsProfiles(_ browser: DiscoveredBrowser) -> Bool {
-    routingCapabilities(for: browser)?.supportsProfiles == true
+    descriptor(for: browser)?.supportsProfiles == true
   }
 
   private static func supportsBrowserPrivateMode(_ browser: DiscoveredBrowser) -> Bool {
-    routingCapabilities(for: browser)?.supportsRoute(hasProfile: false, mode: .private) == true
+    descriptor(for: browser)?.supportsRoute(hasProfile: false, mode: .private) == true
       && browser.privateModeIsAvailable
   }
 
   private static func supportsProfilePrivateMode(_ browser: DiscoveredBrowser) -> Bool {
-    guard let capabilities = routingCapabilities(for: browser) else { return false }
-    return capabilities.supportsRoute(hasProfile: true, mode: .private)
+    guard let descriptor = descriptor(for: browser) else { return false }
+    return descriptor.supportsRoute(hasProfile: true, mode: .private)
       && browser.privateModeIsAvailable
   }
 
@@ -798,6 +625,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
   ) -> RouteTarget {
     let baseLabel = profile?.displayName ?? browser.displayName
     let label = mode == .private ? "\(baseLabel) Private" : baseLabel
+    let launchPath = profile?.directoryURL?.path
     return RouteTarget(
       id: targetID(
         bundleIdentifier: browser.bundleIdentifier,
@@ -809,66 +637,38 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       profileIdentifier: profile?.launchIdentifier,
       profileDisplayName: profile?.displayName,
       profileIdentity: profile?.identifier,
-      profileLaunchPath: profile?.directoryURL?.path,
+      profileLaunchPath: launchPath,
       mode: mode,
       isEnabled: profile == nil || mode == .normal,
       sortOrder: 0,
       origin: .detected,
-      availability: .available
+      availability: .available,
+      profileDirectoryBinding: profile?.directoryBinding
     )
   }
 
   private static func merging(
     _ discovered: RouteTarget,
-    preserving existing: RouteTarget,
-    pendingDefaultMigration: Bool
+    preserving existing: RouteTarget
   ) -> RouteTarget {
     RouteTarget(
       id: discovered.id,
       browserID: discovered.applicationID,
-      label: reconciledLabel(discovered: discovered, existing: existing),
+      label: existing.label,
       profileIdentifier: discovered.profileIdentifier,
       profileDisplayName: discovered.profileDisplayName,
       profileIdentity: discovered.profileIdentity,
       profileLaunchPath: discovered.profileLaunchPath,
       mode: discovered.mode,
-      isEnabled:
-        existing.pendingDefaultMigration
-        && isBrowserLevelTarget(discovered)
-        && !isBrowserLevelTarget(existing)
-        ? discovered.isEnabled : existing.isEnabled,
+      isEnabled: existing.isEnabled,
       sortOrder: existing.sortOrder,
       origin: existing.origin,
       availability: .available,
-      pendingDefaultMigration: pendingDefaultMigration,
-      validationError: nil
-    )
-  }
 
-  private static func reconciledLabel(
-    discovered: RouteTarget,
-    existing: RouteTarget
-  ) -> String {
-    let duckDuckGoBundleIdentifier = DuckDuckGoBuildCompatibilityChecker.bundleIdentifier
-    let canonicalPrivateID = targetID(
-      bundleIdentifier: duckDuckGoBundleIdentifier,
-      profileIdentifier: nil,
-      mode: .private
+      validationError: nil,
+      opensInNewWindow: existing.opensInNewWindow,
+      profileDirectoryBinding: existing.profileDirectoryBinding
     )
-    guard
-      discovered.id == canonicalPrivateID,
-      existing.id == canonicalPrivateID,
-      discovered.applicationID == duckDuckGoBundleIdentifier,
-      existing.applicationID == duckDuckGoBundleIdentifier,
-      discovered.mode == .private,
-      existing.mode == .private,
-      discovered.origin == .detected,
-      existing.origin == .detected,
-      isBrowserLevelTarget(discovered),
-      isBrowserLevelTarget(existing),
-      existing.label == "DuckDuckGo Fire Window"
-    else { return existing.label }
-    return discovered.label
   }
 
   private static func preservingAvailability(
@@ -876,20 +676,19 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     discovered: [DiscoveredBrowser]
   ) -> RouteTarget {
     let browser = discovered.first { $0.application.id == target.applicationID }
-    let capabilities =
-      browser.flatMap(routingCapabilities(for:))
+    let targetDescriptor =
+      browser.flatMap(descriptor(for:))
       ?? BrowserDescriptor.descriptor(forBundleIdentifier: target.applicationID)
-      .map(BrowserRoutingCapabilities.init(descriptor:))
     let availability: TargetAvailability
     var resolvedProfile: DiscoveredProfile?
     var refreshesMutableLaunchSelector = false
     if let browser,
       browser.application.isAvailable(for: .web),
-      let capabilities
+      let targetDescriptor
     {
       if isBrowserLevelTarget(target) {
         let capabilityIsAvailable =
-          capabilities.supportsRoute(
+          targetDescriptor.supportsRoute(
             hasProfile: false,
             mode: target.mode
           ) && (target.mode == .normal || supportsBrowserPrivateMode(browser))
@@ -899,12 +698,12 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         case .metadataDamaged, .accessRequired, .accessRevoked:
           return preservingWithoutAuthoritativeMetadata(
             target,
-            capabilities: capabilities,
+            descriptor: targetDescriptor,
             privateModeIsAvailable: supportsBrowserPrivateMode(browser)
           )
         case .notApplicable, .metadataAbsent, .loaded:
           let profileCapabilityIsAvailable =
-            capabilities.supportsRoute(
+            targetDescriptor.supportsRoute(
               hasProfile: true,
               mode: target.mode
             ) && (target.mode == .normal || supportsProfilePrivateMode(browser))
@@ -918,30 +717,13 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
           }
           let profiles = uniqueProfiles(browser.profiles)
           if let profileIdentity = target.profileIdentity {
-            if case .firefox = capabilities.profileStrategy,
-              (profileIdentity as NSString).isAbsolutePath
-            {
-              let normalizedLegacyPath = URL(
-                fileURLWithPath: profileIdentity,
-                isDirectory: true
-              ).standardizedFileURL.path
-              resolvedProfile = profiles.first {
-                $0.directoryURL?.standardizedFileURL.path == normalizedLegacyPath
-              }
-            } else {
-              resolvedProfile = profiles.first { $0.identifier == profileIdentity }
-            }
-          } else if case .firefox = capabilities.profileStrategy {
-            let nameMatches = profiles.filter {
-              $0.launchIdentifier == target.profileIdentifier
-            }
-            resolvedProfile = nameMatches.count == 1 ? nameMatches[0] : nil
+            resolvedProfile = profiles.first { $0.identifier == profileIdentity }
+          } else if case .firefox = targetDescriptor.profileStrategy {
+            resolvedProfile = nil
           } else {
-            resolvedProfile = profiles.first {
-              $0.identifier == target.profileIdentifier
-            }
+            resolvedProfile = profiles.first { $0.identifier == target.profileIdentifier }
           }
-          if case .firefox = capabilities.profileStrategy {
+          if case .firefox = targetDescriptor.profileStrategy {
             refreshesMutableLaunchSelector = true
           }
           availability = resolvedProfile == nil ? .unavailable : .available
@@ -951,17 +733,8 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       availability = .unavailable
     }
 
-    let migratedIdentity = migratedProfileIdentity(
-      for: target,
-      resolvedProfile: resolvedProfile,
-      profileStrategy: capabilities?.profileStrategy
-    )
     return RouteTarget(
-      id: migratedTargetID(
-        for: target,
-        profileIdentity: migratedIdentity,
-        profileStrategy: capabilities?.profileStrategy
-      ),
+      id: target.id,
       browserID: target.applicationID,
       label: target.label,
       profileIdentifier: refreshesMutableLaunchSelector
@@ -970,242 +743,43 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       profileDisplayName: refreshesMutableLaunchSelector
         ? (resolvedProfile?.displayName ?? target.profileDisplayName)
         : target.profileDisplayName,
-      profileIdentity: migratedIdentity,
+      profileIdentity: target.profileIdentity,
       profileLaunchPath: availability == .available
         ? (resolvedProfile?.directoryURL?.path ?? target.profileLaunchPath)
         : target.profileLaunchPath,
       mode: target.mode,
-      isEnabled: capabilities?.supportsRoute(
+      isEnabled: targetDescriptor?.supportsRoute(
         hasProfile: !isBrowserLevelTarget(target),
         mode: target.mode
       ) == true ? target.isEnabled : false,
       sortOrder: target.sortOrder,
       origin: target.origin,
       availability: availability,
-      pendingDefaultMigration: target.pendingDefaultMigration,
-      validationError: target.validationError
-    )
-  }
 
-  private static func legacyProfileMatch(
-    for candidate: RouteTarget,
-    in targets: [RouteTarget]
-  ) -> RouteTarget? {
-    targets.first {
-      $0.applicationID == candidate.applicationID
-        && $0.mode == candidate.mode
-        && $0.origin == .detected
-        && $0.profileIdentity == nil
-        && $0.profileIdentifier == candidate.profileIdentifier
-        && (!isBrowserLevelTarget(candidate) || isBrowserLevelTarget($0))
-    }
-  }
-
-  private static func legacyCanonicalDefaultMatches(
-    for candidate: RouteTarget,
-    browser: DiscoveredBrowser,
-    in targets: [RouteTarget]
-  ) -> [RouteTarget] {
-    guard
-      browser.metadataStatus == .loaded || browser.metadataStatus == .metadataAbsent
-    else { return [] }
-    guard
-      isBrowserLevelTarget(candidate)
-    else { return [] }
-    let marked = uniqueProfiles(browser.profiles).filter(\.isDefault)
-    guard marked.count == 1 else { return [] }
-    let profile = marked[0]
-    let normalizedPath = profile.directoryURL?.standardizedFileURL.path
-
-    return targets.filter { target in
-      guard
-        target.applicationID == candidate.applicationID,
-        target.mode == candidate.mode,
-        target.origin == .detected
-      else { return false }
-      let legacyIdentityPath: String? = target.profileIdentity.flatMap { identity in
-        guard
-          case .firefox? = routingCapabilities(for: browser)?.profileStrategy,
-          (identity as NSString).isAbsolutePath
-        else { return nil }
-        return URL(fileURLWithPath: identity, isDirectory: true).standardizedFileURL.path
-      }
-      return target.profileIdentity == profile.identifier
-        || (target.profileIdentity == nil
-          && (target.profileIdentifier == profile.identifier
-            || target.profileIdentifier == profile.launchIdentifier))
-        || (normalizedPath != nil
-          && (target.profileLaunchPath == normalizedPath
-            || legacyIdentityPath == normalizedPath))
-    }
-  }
-
-  private static func legacyAbsolutePathProfileMatches(
-    for candidate: RouteTarget,
-    in targets: [RouteTarget]
-  ) -> [RouteTarget] {
-    guard let candidatePath = candidate.profileLaunchPath else { return [] }
-    return targets.filter { target in
-      guard
-        target.applicationID == candidate.applicationID,
-        target.mode == candidate.mode,
-        target.origin == .detected,
-        let identity = target.profileIdentity,
-        (identity as NSString).isAbsolutePath
-      else { return false }
-      return URL(fileURLWithPath: identity, isDirectory: true).standardizedFileURL.path
-        == candidatePath
-    }
-  }
-
-  private static func stableCustomizationOrder(
-    _ lhs: RouteTarget,
-    _ rhs: RouteTarget
-  ) -> Bool {
-    if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
-    return lhs.id < rhs.id
-  }
-
-  private static func shouldMarkPendingDefaultMigration(
-    candidate: RouteTarget,
-    browser: DiscoveredBrowser,
-    existingTargets: [RouteTarget]
-  ) -> Bool {
-    guard
-      routingCapabilities(for: browser)?.hasFileBackedProfiles == true,
-      isBrowserLevelTarget(candidate),
-      hasNonAuthoritativeProfileMetadata(browser.metadataStatus)
-    else { return false }
-    return existingTargets.contains { target in
-      target.applicationID == candidate.applicationID
-        && target.mode == candidate.mode
-        && target.origin == .detected
-        && !isBrowserLevelTarget(target)
-    }
-  }
-
-  private static func shouldPreservePendingDefaultMigration(
-    from existing: RouteTarget,
-    candidate: RouteTarget,
-    browser: DiscoveredBrowser
-  ) -> Bool {
-    existing.pendingDefaultMigration
-      && isBrowserLevelTarget(candidate)
-      && hasNonAuthoritativeProfileMetadata(browser.metadataStatus)
-  }
-
-  private static func hasNonAuthoritativeProfileMetadata(
-    _ status: ProfileMetadataStatus
-  ) -> Bool {
-    switch status {
-    case .metadataDamaged, .accessRequired, .accessRevoked:
-      true
-    case .notApplicable, .metadataAbsent, .loaded:
-      false
-    }
-  }
-
-  private static func migratedProfileIdentity(
-    for target: RouteTarget,
-    resolvedProfile: DiscoveredProfile?,
-    profileStrategy: BrowserProfileStrategy?
-  ) -> String? {
-    guard case .firefox? = profileStrategy else { return target.profileIdentity }
-    if let resolvedProfile { return resolvedProfile.identifier }
-    guard
-      let identity = target.profileIdentity,
-      (identity as NSString).isAbsolutePath
-    else { return target.profileIdentity }
-    return FirefoxProfileIdentity.identifier(
-      for: URL(fileURLWithPath: identity, isDirectory: true)
-    )
-  }
-
-  private static func migratedTargetID(
-    for target: RouteTarget,
-    profileIdentity: String?,
-    profileStrategy: BrowserProfileStrategy?
-  ) -> RouteTarget.ID {
-    guard
-      case .firefox? = profileStrategy,
-      target.origin == .detected,
-      let legacyIdentity = target.profileIdentity,
-      (legacyIdentity as NSString).isAbsolutePath
-    else { return target.id }
-    return targetID(
-      bundleIdentifier: target.applicationID,
-      profileIdentifier: profileIdentity,
-      mode: target.mode
-    )
-  }
-
-  private static func sanitizingLegacyFirefoxIdentity(
-    _ target: RouteTarget,
-    profileStrategy: BrowserProfileStrategy
-  ) -> RouteTarget {
-    guard
-      case .firefox = profileStrategy,
-      let legacyIdentity = target.profileIdentity,
-      (legacyIdentity as NSString).isAbsolutePath
-    else { return target }
-    let opaqueIdentity = FirefoxProfileIdentity.identifier(
-      for: URL(fileURLWithPath: legacyIdentity, isDirectory: true)
-    )
-    return RouteTarget(
-      id: target.origin == .detected
-        ? targetID(
-          bundleIdentifier: target.applicationID,
-          profileIdentifier: opaqueIdentity,
-          mode: target.mode
-        )
-        : target.id,
-      browserID: target.applicationID,
-      label: target.label,
-      profileIdentifier: target.profileIdentifier,
-      profileDisplayName: target.profileDisplayName,
-      profileIdentity: opaqueIdentity,
-      profileLaunchPath: target.profileLaunchPath,
-      mode: target.mode,
-      isEnabled: target.isEnabled,
-      sortOrder: target.sortOrder,
-      origin: target.origin,
-      availability: target.availability,
-      pendingDefaultMigration: target.pendingDefaultMigration,
-      validationError: target.validationError
+      validationError: target.validationError,
+      opensInNewWindow: target.opensInNewWindow,
+      profileDirectoryBinding: target.profileDirectoryBinding
     )
   }
 
   private static func preservingWithoutAuthoritativeMetadata(
     _ target: RouteTarget,
-    capabilities: BrowserRoutingCapabilities,
+    descriptor: BrowserDescriptor,
     privateModeIsAvailable: Bool
   ) -> RouteTarget {
-    let sanitized = sanitizingLegacyFirefoxIdentity(
-      target,
-      profileStrategy: capabilities.profileStrategy
-    )
     let browserLevelIsAvailable =
-      isBrowserLevelTarget(sanitized)
-      && capabilities.supportsRoute(hasProfile: false, mode: sanitized.mode)
-      && (sanitized.mode == .normal || privateModeIsAvailable)
+      isBrowserLevelTarget(target)
+      && descriptor.supportsRoute(hasProfile: false, mode: target.mode)
+      && (target.mode == .normal || privateModeIsAvailable)
     return copying(
-      sanitized,
+      target,
       availability: browserLevelIsAvailable ? .available : .unavailable,
-      profileLaunchPath: sanitized.profileLaunchPath,
-      isEnabled: capabilities.supportsRoute(
-        hasProfile: !isBrowserLevelTarget(sanitized),
-        mode: sanitized.mode
-      ) ? sanitized.isEnabled : false
+      profileLaunchPath: target.profileLaunchPath,
+      isEnabled: descriptor.supportsRoute(
+        hasProfile: !isBrowserLevelTarget(target),
+        mode: target.mode
+      ) ? target.isEnabled : false
     )
-  }
-
-  private static func hasUniqueMutableProfileName(
-    _ candidate: RouteTarget,
-    among candidates: [RouteTarget]
-  ) -> Bool {
-    candidates.filter {
-      $0.mode == candidate.mode && $0.profileIdentifier == candidate.profileIdentifier
-    }.count == 1
   }
 
   private static func uniqueProfiles(_ profiles: [DiscoveredProfile]) -> [DiscoveredProfile] {
@@ -1227,7 +801,8 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
           displayName: representative.displayName,
           directoryURL: representative.directoryURL,
           launchIdentifier: representative.launchIdentifier,
-          isDefault: true
+          isDefault: true,
+          directoryBinding: representative.directoryBinding
         )
       } else {
         indexByIdentifier[profile.identifier] = unique.count
@@ -1238,86 +813,23 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
   }
 
   private static func runtimeSanitizedFirefoxTarget(_ target: RouteTarget) -> RouteTarget {
-    let wasProfiled = isProfileBearingFirefoxTarget(target)
-    let sanitizedIdentity: String?
-    if let identity = target.profileIdentity,
-      FirefoxProfileIdentity.isOpaqueIdentifier(identity)
-    {
-      sanitizedIdentity = identity
-    } else if let identity = target.profileIdentity,
-      isSensitivePathShaped(identity)
-    {
-      let decoded = identity.removingPercentEncoding ?? identity
-      sanitizedIdentity =
-        (decoded as NSString).isAbsolutePath
-        ? FirefoxProfileIdentity.identifier(
-          for: URL(fileURLWithPath: decoded, isDirectory: true)
-        )
-        : FirefoxProfileIdentity.identifier(forLegacyValue: decoded)
-    } else {
-      sanitizedIdentity = nil
-    }
-
-    let profileIdentifier = target.profileIdentifier.flatMap {
-      isSensitivePathShaped($0) ? nil : $0
-    }
-    let profileDisplayName = target.profileDisplayName.flatMap {
-      isSensitivePathShaped($0) ? nil : $0
-    }
-    let sanitizedID: RouteTarget.ID
-    if target.origin == .detected, wasProfiled {
-      let identityForID =
-        sanitizedIdentity ?? profileIdentifier
-        ?? FirefoxProfileIdentity.identifier(forLegacyValue: target.id)
-      sanitizedID = targetID(
-        bundleIdentifier: target.applicationID,
-        profileIdentifier: identityForID,
-        mode: target.mode
-      )
-    } else if isSensitivePathShaped(target.id) {
-      sanitizedID =
-        "firefox-runtime-target|\(FirefoxProfileIdentity.identifier(forLegacyValue: target.id))"
-    } else {
-      sanitizedID = target.id
-    }
-
+    let wasProfiled = !isBrowserLevelTarget(target)
     return RouteTarget(
-      id: sanitizedID,
+      id: target.id,
       browserID: target.applicationID,
       label: target.label,
-      profileIdentifier: profileIdentifier,
-      profileDisplayName: profileDisplayName,
-      profileIdentity: sanitizedIdentity,
+      profileIdentifier: target.profileIdentifier,
+      profileDisplayName: target.profileDisplayName,
+      profileIdentity: target.profileIdentity,
       profileLaunchPath: nil,
       mode: target.mode,
       isEnabled: target.isEnabled,
       sortOrder: target.sortOrder,
       origin: target.origin,
       availability: wasProfiled ? .unavailable : target.availability,
-      pendingDefaultMigration: target.pendingDefaultMigration,
-      validationError: nil
-    )
-  }
-
-  private static func copying(
-    _ target: RouteTarget,
-    id: RouteTarget.ID
-  ) -> RouteTarget {
-    RouteTarget(
-      id: id,
-      browserID: target.applicationID,
-      label: target.label,
-      profileIdentifier: target.profileIdentifier,
-      profileDisplayName: target.profileDisplayName,
-      profileIdentity: target.profileIdentity,
-      profileLaunchPath: target.profileLaunchPath,
-      mode: target.mode,
-      isEnabled: target.isEnabled,
-      sortOrder: target.sortOrder,
-      origin: target.origin,
-      availability: target.availability,
-      pendingDefaultMigration: target.pendingDefaultMigration,
-      validationError: target.validationError
+      validationError: nil,
+      opensInNewWindow: target.opensInNewWindow,
+      profileDirectoryBinding: target.profileDirectoryBinding
     )
   }
 
@@ -1340,12 +852,11 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       sortOrder: target.sortOrder,
       origin: target.origin,
       availability: availability,
-      pendingDefaultMigration: target.pendingDefaultMigration,
-      validationError: target.validationError
+
+      validationError: target.validationError,
+      opensInNewWindow: target.opensInNewWindow,
+      profileDirectoryBinding: target.profileDirectoryBinding
     )
   }
 
-  private static func isSensitivePathShaped(_ value: String) -> Bool {
-    FirefoxPersistencePolicy.isForbiddenTargetID(value)
-  }
 }

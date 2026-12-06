@@ -1,13 +1,13 @@
+import Foundation
+
 public enum BrowserProfileStrategy: Equatable, Sendable {
   case none
   case chromium(root: String)
   case firefox(root: String)
-  case safariShortcut
-  case safariAccessibility
 
   var requiredProfileMarker: String? {
     switch self {
-    case .none, .safariShortcut, .safariAccessibility:
+    case .none:
       nil
     case .chromium:
       "Local State"
@@ -28,7 +28,6 @@ public enum BrowserPrivateStrategy: Equatable, Sendable {
   case unsupported
   case argument(String)
   case duckDuckGoFire
-  case safariShortcut
 }
 
 public enum BrowserNormalStrategy: Equatable, Sendable {
@@ -72,46 +71,6 @@ public struct BrowserRouteCapabilityPolicy: Equatable, Sendable {
   }
 }
 
-public struct BrowserRoutingCapabilities: Equatable, Sendable {
-  public let bundleIdentifier: String
-  public let profileStrategy: BrowserProfileStrategy
-  public let privateStrategy: BrowserPrivateStrategy
-  public let routeCapabilityPolicy: BrowserRouteCapabilityPolicy
-  public let hasCompatibleStrategies: Bool
-
-  public init(descriptor: BrowserDescriptor) {
-    bundleIdentifier = descriptor.bundleIdentifier
-    profileStrategy = descriptor.profileStrategy
-    privateStrategy = descriptor.privateStrategy
-    routeCapabilityPolicy = descriptor.routeCapabilityPolicy
-    hasCompatibleStrategies = descriptor.hasCompatibleStrategies
-  }
-
-  public var supportsProfiles: Bool {
-    supportsRoute(hasProfile: true, mode: .normal)
-      || supportsRoute(hasProfile: true, mode: .private)
-  }
-
-  public var supportsPrivateMode: Bool {
-    supportsRoute(hasProfile: false, mode: .private)
-  }
-
-  public func supportsRoute(hasProfile: Bool, mode: BrowserMode) -> Bool {
-    hasCompatibleStrategies
-      && routeCapabilityPolicy.supportsRoute(hasProfile: hasProfile, mode: mode)
-  }
-
-  public var hasFileBackedProfiles: Bool {
-    guard supportsProfiles else { return false }
-    return switch profileStrategy {
-    case .chromium, .firefox:
-      true
-    case .none, .safariShortcut, .safariAccessibility:
-      false
-    }
-  }
-}
-
 public enum BrowserPrivateCapabilityResolver {
   public static func isAvailable(
     descriptor: BrowserDescriptor,
@@ -122,29 +81,14 @@ public enum BrowserPrivateCapabilityResolver {
       descriptor.bundleIdentifier == applicationID,
       descriptor.supportsRoute(hasProfile: false, mode: .private)
     else { return false }
-    switch descriptor.privateStrategy {
-    case .unsupported:
-      return false
-    case .argument:
-      return true
-    case .duckDuckGoFire, .safariShortcut:
-      let canonicalID = BrowserCatalog.targetID(
-        bundleIdentifier: applicationID,
-        profileIdentifier: nil,
-        mode: .private
-      )
-      return targets.contains { target in
-        target.routeKind == .web
-          && target.id == canonicalID
-          && target.applicationID == applicationID
-          && target.origin == .detected
-          && target.availability == .available
-          && target.mode == .private
-          && target.profileIdentifier == nil
-          && target.profileDisplayName == nil
-          && target.profileIdentity == nil
-          && target.profileLaunchPath == nil
-      }
+    guard case .duckDuckGoFire = descriptor.privateStrategy else { return true }
+    let canonicalID = BrowserCatalog.targetID(
+      bundleIdentifier: applicationID,
+      profileIdentifier: nil,
+      mode: .private
+    )
+    return targets.contains { target in
+      target.id == canonicalID && target.availability == .available
     }
   }
 }
@@ -165,7 +109,7 @@ public struct BrowserDescriptor: Equatable, Sendable {
     profileStrategy: BrowserProfileStrategy,
     launchStrategy: BrowserLaunchStrategy,
     privateStrategy: BrowserPrivateStrategy,
-    routeCapabilityPolicy: BrowserRouteCapabilityPolicy? = nil
+    routeCapabilityPolicy: BrowserRouteCapabilityPolicy
   ) {
     self.bundleIdentifier = bundleIdentifier
     self.family = family
@@ -173,18 +117,12 @@ public struct BrowserDescriptor: Equatable, Sendable {
     self.profileStrategy = profileStrategy
     self.launchStrategy = launchStrategy
     self.privateStrategy = privateStrategy
-    self.routeCapabilityPolicy =
-      routeCapabilityPolicy
-      ?? Self.defaultRouteCapabilityPolicy(
-        profileStrategy: profileStrategy,
-        launchStrategy: launchStrategy,
-        privateStrategy: privateStrategy
-      )
+    self.routeCapabilityPolicy = routeCapabilityPolicy
   }
 
   public var profileRoot: String? {
     switch profileStrategy {
-    case .none, .safariShortcut, .safariAccessibility:
+    case .none:
       nil
     case .chromium(let root), .firefox(let root):
       root
@@ -213,95 +151,48 @@ public struct BrowserDescriptor: Equatable, Sendable {
     supportsRoute(hasProfile: false, mode: .private)
   }
 
+  public var hasFileBackedProfiles: Bool {
+    guard supportsProfiles else { return false }
+    switch profileStrategy {
+    case .chromium, .firefox: return true
+    case .none: return false
+    }
+  }
+
   public func supportsRoute(hasProfile: Bool, mode: BrowserMode) -> Bool {
-    hasCompatibleStrategies
-      && routeCapabilityPolicy.supportsRoute(hasProfile: hasProfile, mode: mode)
+    routeCapabilityPolicy.supportsRoute(hasProfile: hasProfile, mode: mode)
   }
 
   public var hasCompatibleStrategies: Bool {
-    let profileIsCompatible =
-      switch profileStrategy {
-      case .none:
-        true
-      case .chromium:
-        if case .chromium = launchStrategy { true } else { false }
-      case .firefox:
-        if case .firefox = launchStrategy { true } else { false }
-      case .safariShortcut, .safariAccessibility:
-        launchStrategy == .workspace
+    let profiles: Bool
+    switch (profileStrategy, launchStrategy) {
+    case (.none, _), (.chromium, .chromium), (.firefox, .firefox): profiles = true
+    default: profiles = false
+    }
+    let privateMode: Bool
+    switch privateStrategy {
+    case .unsupported: privateMode = true
+    case .argument:
+      switch launchStrategy {
+      case .chromium, .firefox: privateMode = true
+      case .workspace, .duckDuckGo: privateMode = false
       }
-    let privateModeIsCompatible =
-      switch privateStrategy {
-      case .unsupported:
-        true
-      case .argument:
-        switch launchStrategy {
-        case .chromium, .firefox:
-          true
-        case .workspace, .duckDuckGo:
-          false
-        }
-      case .duckDuckGoFire:
-        launchStrategy == .duckDuckGo
-      case .safariShortcut:
-        launchStrategy == .workspace
-      }
-    let policyNormalIsCompatible =
-      switch routeCapabilityPolicy.normal {
-      case .unsupported, .workspace:
-        true
-      case .executable:
-        launchStrategy != .workspace
-      }
-    let policyProfileIsCompatible =
-      !(routeCapabilityPolicy.profile || routeCapabilityPolicy.profilePrivate)
-      || {
-        switch (profileStrategy, launchStrategy) {
-        case (.chromium, .chromium), (.firefox, .firefox), (.safariAccessibility, .workspace):
-          true
-        case (.none, _), (.safariShortcut, _), (.safariAccessibility, _), (.chromium, _), (.firefox, _):
-          false
-        }
-      }()
-    let policyPrivateIsCompatible =
-      !(routeCapabilityPolicy.browserPrivate || routeCapabilityPolicy.profilePrivate)
-      || {
-        switch privateStrategy {
-        case .argument, .duckDuckGoFire:
-          true
-        case .unsupported, .safariShortcut:
-          false
-        }
-      }()
-    return profileIsCompatible && privateModeIsCompatible
-      && policyNormalIsCompatible && policyProfileIsCompatible && policyPrivateIsCompatible
+    case .duckDuckGoFire: privateMode = launchStrategy == .duckDuckGo
+    }
+    let profilePolicy = !(routeCapabilityPolicy.profile || routeCapabilityPolicy.profilePrivate)
+      || (profileStrategy != .none && profiles)
+    let privatePolicy = !(routeCapabilityPolicy.browserPrivate || routeCapabilityPolicy.profilePrivate)
+      || privateStrategy != .unsupported
+    let normalPolicy = routeCapabilityPolicy.normal != .executable || launchStrategy != .workspace
+    return profiles && privateMode && profilePolicy && privatePolicy && normalPolicy
   }
 
-  private static func defaultRouteCapabilityPolicy(
-    profileStrategy: BrowserProfileStrategy,
-    launchStrategy: BrowserLaunchStrategy,
-    privateStrategy: BrowserPrivateStrategy
-  ) -> BrowserRouteCapabilityPolicy {
-    let profile =
-      switch (profileStrategy, launchStrategy) {
-      case (.chromium, .chromium), (.firefox, .firefox), (.safariAccessibility, .workspace):
-        true
-      case (.none, _), (.safariShortcut, _), (.safariAccessibility, _), (.chromium, _), (.firefox, _):
-        false
-      }
-    let browserPrivate =
-      switch privateStrategy {
-      case .argument, .duckDuckGoFire:
-        true
-      case .unsupported, .safariShortcut:
-        false
-      }
-    return BrowserRouteCapabilityPolicy(
-      normal: launchStrategy == .workspace ? .workspace : .executable,
-      browserPrivate: browserPrivate,
-      profile: profile,
-      profilePrivate: false
-    )
+  public func supportsNewWindow(hasProfile: Bool, mode: BrowserMode) -> Bool {
+    guard supportsRoute(hasProfile: hasProfile, mode: mode) else { return false }
+    switch launchStrategy {
+    case .chromium, .firefox: return true
+    case .workspace, .duckDuckGo: return false
+    }
   }
 
   public static let supported: [BrowserDescriptor] = [
@@ -309,13 +200,13 @@ public struct BrowserDescriptor: Equatable, Sendable {
       bundleIdentifier: "com.apple.Safari",
       family: .safari,
       displayName: "Safari",
-      profileStrategy: .safariAccessibility,
+      profileStrategy: .none,
       launchStrategy: .workspace,
       privateStrategy: .unsupported,
       routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
         normal: .workspace,
         browserPrivate: false,
-        profile: true,
+        profile: false,
         profilePrivate: false
       )
     ),
@@ -351,7 +242,8 @@ public struct BrowserDescriptor: Equatable, Sendable {
       bundleIdentifier: "com.google.Chrome",
       displayName: "Google Chrome",
       profileRoot: "Library/Application Support/Google/Chrome",
-      executableRelativePath: "Contents/MacOS/Google Chrome"
+      executableRelativePath: "Contents/MacOS/Google Chrome",
+      profilePrivate: true
     ),
     chromium(
       bundleIdentifier: "com.google.Chrome.beta",
@@ -376,6 +268,12 @@ public struct BrowserDescriptor: Equatable, Sendable {
       displayName: "Chromium",
       profileRoot: "Library/Application Support/Chromium",
       executableRelativePath: "Contents/MacOS/Chromium"
+    ),
+    chromium(
+      bundleIdentifier: "net.imput.helium",
+      displayName: "Helium",
+      profileRoot: "Library/Application Support/net.imput.helium",
+      executableRelativePath: "Contents/MacOS/Helium"
     ),
     chromium(
       bundleIdentifier: "com.microsoft.edgemac",
@@ -409,7 +307,8 @@ public struct BrowserDescriptor: Equatable, Sendable {
       bundleIdentifier: "com.brave.Browser",
       displayName: "Brave Browser",
       profileRoot: "Library/Application Support/BraveSoftware/Brave-Browser",
-      executableRelativePath: "Contents/MacOS/Brave Browser"
+      executableRelativePath: "Contents/MacOS/Brave Browser",
+      profilePrivate: true
     ),
     chromium(
       bundleIdentifier: "com.brave.Browser.beta",
@@ -424,6 +323,30 @@ public struct BrowserDescriptor: Equatable, Sendable {
       executableRelativePath: "Contents/MacOS/Brave Browser Nightly"
     ),
     chromium(
+      bundleIdentifier: "com.brave.Browser.origin",
+      displayName: "Brave Origin",
+      profileRoot: "Library/Application Support/BraveSoftware/Brave-Origin",
+      executableRelativePath: "Contents/MacOS/Brave Origin"
+    ),
+    chromium(
+      bundleIdentifier: "com.brave.Browser.origin.beta",
+      displayName: "Brave Origin Beta",
+      profileRoot: "Library/Application Support/BraveSoftware/Brave-Origin-Beta",
+      executableRelativePath: "Contents/MacOS/Brave Origin Beta"
+    ),
+    chromium(
+      bundleIdentifier: "com.brave.Browser.origin.nightly",
+      displayName: "Brave Origin Nightly",
+      profileRoot: "Library/Application Support/BraveSoftware/Brave-Origin-Nightly",
+      executableRelativePath: "Contents/MacOS/Brave Origin Nightly"
+    ),
+    chromium(
+      bundleIdentifier: "ai.perplexity.comet",
+      displayName: "Comet",
+      profileRoot: "Library/Application Support/Comet",
+      executableRelativePath: "Contents/MacOS/Comet"
+    ),
+    chromium(
       bundleIdentifier: "com.vivaldi.Vivaldi",
       displayName: "Vivaldi",
       profileRoot: "Library/Application Support/Vivaldi",
@@ -435,47 +358,23 @@ public struct BrowserDescriptor: Equatable, Sendable {
       profileRoot: "Library/Application Support/Vivaldi Snapshot",
       executableRelativePath: "Contents/MacOS/Vivaldi Snapshot"
     ),
-    BrowserDescriptor(
+    firefox(
       bundleIdentifier: "org.mozilla.firefox",
-      family: .firefox,
-      displayName: "Firefox",
-      profileStrategy: .firefox(root: "Library/Application Support/Firefox"),
-      launchStrategy: .firefox(executableRelativePath: "Contents/MacOS/firefox"),
-      privateStrategy: .argument("-private-window"),
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .executable,
-        browserPrivate: true,
-        profile: true,
-        profilePrivate: false
-      )
+      displayName: "Firefox"
     ),
-    BrowserDescriptor(
+    firefox(
       bundleIdentifier: "org.mozilla.firefoxdeveloperedition",
-      family: .firefox,
-      displayName: "Firefox Developer Edition",
-      profileStrategy: .firefox(root: "Library/Application Support/Firefox"),
-      launchStrategy: .firefox(executableRelativePath: "Contents/MacOS/firefox"),
-      privateStrategy: .argument("-private-window"),
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .executable,
-        browserPrivate: true,
-        profile: true,
-        profilePrivate: false
-      )
+      displayName: "Firefox Developer Edition"
     ),
-    BrowserDescriptor(
+    firefox(
       bundleIdentifier: "org.mozilla.nightly",
-      family: .firefox,
-      displayName: "Firefox Nightly",
-      profileStrategy: .firefox(root: "Library/Application Support/Firefox"),
-      launchStrategy: .firefox(executableRelativePath: "Contents/MacOS/firefox"),
-      privateStrategy: .argument("-private-window"),
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .executable,
-        browserPrivate: true,
-        profile: true,
-        profilePrivate: false
-      )
+      displayName: "Firefox Nightly"
+    ),
+    firefox(
+      bundleIdentifier: "app.zen-browser.zen",
+      displayName: "Zen Browser",
+      profileRoot: "Library/Application Support/zen",
+      executableRelativePath: "Contents/MacOS/zen"
     ),
     BrowserDescriptor(
       bundleIdentifier: "com.operasoftware.Opera",
@@ -535,7 +434,8 @@ public struct BrowserDescriptor: Equatable, Sendable {
     displayName: String,
     profileRoot: String,
     executableRelativePath: String,
-    privateArgument: String = "--incognito"
+    privateArgument: String = "--incognito",
+    profilePrivate: Bool = false
   ) -> BrowserDescriptor {
     BrowserDescriptor(
       bundleIdentifier: bundleIdentifier,
@@ -551,7 +451,33 @@ public struct BrowserDescriptor: Equatable, Sendable {
         normal: .workspace,
         browserPrivate: true,
         profile: true,
-        profilePrivate: false
+        profilePrivate: profilePrivate
+      )
+    )
+  }
+
+  static let firefoxNamedPrivateBundleIdentifiers: Set<String> = [
+    "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition",
+  ]
+
+  private static func firefox(
+    bundleIdentifier: String,
+    displayName: String,
+    profileRoot: String = "Library/Application Support/Firefox",
+    executableRelativePath: String = "Contents/MacOS/firefox"
+  ) -> BrowserDescriptor {
+    BrowserDescriptor(
+      bundleIdentifier: bundleIdentifier,
+      family: .firefox,
+      displayName: displayName,
+      profileStrategy: .firefox(root: profileRoot),
+      launchStrategy: .firefox(executableRelativePath: executableRelativePath),
+      privateStrategy: .argument("-private-window"),
+      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
+        normal: .executable,
+        browserPrivate: true,
+        profile: true,
+        profilePrivate: firefoxNamedPrivateBundleIdentifiers.contains(bundleIdentifier)
       )
     )
   }
