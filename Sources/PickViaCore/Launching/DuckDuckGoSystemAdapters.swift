@@ -140,10 +140,9 @@ public struct SystemDuckDuckGoApplicationManager: DuckDuckGoApplicationManaging 
   public func launch(_ request: DuckDuckGoApplicationLaunchRequest) async throws
     -> DuckDuckGoApplicationSnapshot
   {
-    try requireBrowserInstallation(
-      at: request.applicationURL,
-      bundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier
-    )
+    guard installedBrowserBundleIdentifier(at: request.applicationURL)
+      == DuckDuckGoBuildCompatibilityChecker.bundleIdentifier
+    else { throw BrowserLauncher.selectedInstallationChanged }
     let configuration = Self.configuration(for: request)
     let application = try await withCheckedThrowingContinuation {
       (continuation: CheckedContinuation<NSRunningApplication, any Error>) in
