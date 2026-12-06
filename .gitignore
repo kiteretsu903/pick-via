@@ -1,19 +1,16 @@
 .*powers*/
 .*dex/
-docs/*powers*/
-docs/*dex*/
 .DS_Store
 .worktrees/
 .build/
 build/
 .build-e2e/
+.build-e2e-unit/
 build-e2e/
 dist/
+.ruff_cache/
 .vscode/
 
 .signing-identity
 
 __pycache__/
-
-# Keep local verification reports out of future releases.
-/docs/testing/
