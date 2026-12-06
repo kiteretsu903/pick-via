@@ -51,32 +51,42 @@ struct ProfileParserTests {
   }
 
   @Test func chromiumParsesInfoCacheAndSkipsMalformedEntriesInStableOrder() throws {
-    let profiles = try ChromiumProfileParser.parse(data: fixtureData("chromium-local-state.json"))
+    let base = URL(fileURLWithPath: "/private/tmp/pickvia-e2e/profiles/chrome", isDirectory: true)
+    let profiles = try ChromiumProfileParser.parse(
+      data: fixtureData("chromium-local-state.json"),
+      baseDirectory: base
+    )
 
     #expect(
       profiles == [
         DiscoveredProfile(
           identifier: "Default",
           displayName: "Personal",
-          directoryURL: nil,
+          directoryURL: base.appending(path: "Default", directoryHint: .isDirectory),
           isDefault: true
         ),
         DiscoveredProfile(
           identifier: "Profile 1",
           displayName: "Work",
-          directoryURL: nil
+          directoryURL: base.appending(path: "Profile 1", directoryHint: .isDirectory)
         ),
       ])
   }
 
   @Test func chromiumRejectsInvalidJSON() {
     #expect(throws: (any Error).self) {
-      try ChromiumProfileParser.parse(data: Data("not json".utf8))
+      try ChromiumProfileParser.parse(
+        data: Data("not json".utf8),
+        baseDirectory: URL(fileURLWithPath: "/private/tmp/pickvia-e2e/profiles/chrome", isDirectory: true)
+      )
     }
   }
 
   @Test func chromiumMarksOnlyTheCanonicalDefaultDirectoryAsDefault() throws {
-    let profiles = try ChromiumProfileParser.parse(data: fixtureData("chromium-local-state.json"))
+    let profiles = try ChromiumProfileParser.parse(
+      data: fixtureData("chromium-local-state.json"),
+      baseDirectory: URL(fileURLWithPath: "/private/tmp/pickvia-e2e/profiles/chrome", isDirectory: true)
+    )
 
     #expect(profiles.first { $0.identifier == "Default" }?.isDefault == true)
     #expect(profiles.first { $0.identifier == "Profile 1" }?.isDefault == false)
@@ -401,6 +411,7 @@ func fixtureText(_ name: String) throws -> String {
 
 func fixtureURL(_ name: String) -> URL {
   URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
     .deletingLastPathComponent()
     .deletingLastPathComponent()
     .appending(path: "Fixtures")
