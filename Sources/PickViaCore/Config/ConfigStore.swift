@@ -43,7 +43,7 @@ public struct FoundationFileSystem: FileSystem, Sendable {
 public protocol ConfigStoring: Sendable {
   func load() throws -> PickViaConfig
   func loadOutcome() -> ConfigLoadOutcome
-  func save(_ config: PickViaConfig) throws
+  @discardableResult func save(_ config: PickViaConfig) throws -> PickViaConfig
 }
 
 public enum ConfigLoadFailure: Error, Equatable, Sendable {
@@ -66,194 +66,25 @@ public enum ConfigLoadOutcome: Equatable, Sendable {
   }
 }
 
-public struct FirefoxPersistenceShape: Equatable, Sendable {
-  public let targetID: RouteTarget.ID
-  public let profileIdentifier: String?
-  public let profileDisplayName: String?
-  public let profileIdentity: String?
-  public let availability: TargetAvailability
-
-  public init(
-    targetID: RouteTarget.ID,
-    profileIdentifier: String?,
-    profileDisplayName: String?,
-    profileIdentity: String?,
-    availability: TargetAvailability
-  ) {
-    self.targetID = targetID
-    self.profileIdentifier = profileIdentifier
-    self.profileDisplayName = profileDisplayName
-    self.profileIdentity = profileIdentity
-    self.availability = availability
-  }
-}
-
 public enum FirefoxPersistencePolicy {
-  public static func isForbiddenTargetID(_ id: RouteTarget.ID) -> Bool {
-    guard let normalized = normalizedForPathInspection(id) else { return true }
-    let lowercase = normalized.lowercased()
-    return normalized.contains("/") || normalized.contains("\\") || normalized.contains("~")
-      || (normalized as NSString).isAbsolutePath
-      || lowercase.contains("file:")
-  }
-
-  public static func canonicalShape(
-    for target: RouteTarget,
-    profileIdentity: String?
-  ) -> FirefoxPersistenceShape {
-    let wasOriginallyProfileBearing = isOriginallyProfileBearing(target)
-    let profileIdentifier = sanitizedProfileValue(target.profileIdentifier)
-    let profileDisplayName = sanitizedProfileValue(target.profileDisplayName)
-
-    if let profileIdentity {
-      return FirefoxPersistenceShape(
-        targetID: target.origin == .detected
-          ? BrowserCatalog.targetID(
-            bundleIdentifier: target.applicationID,
-            profileIdentifier: profileIdentity,
-            mode: target.mode
-          )
-          : target.id,
-        profileIdentifier: profileIdentifier,
-        profileDisplayName: profileDisplayName,
-        profileIdentity: profileIdentity,
-        availability: target.availability
-      )
+  public static func hasValidProfileIdentity(_ target: RouteTarget) -> Bool {
+    if let identity = target.profileIdentity {
+      return FirefoxProfileIdentity.isOpaqueIdentifier(identity)
     }
-
-    if target.origin == .detected {
-      if wasOriginallyProfileBearing, profileIdentifier == nil {
-        let placeholderIdentity = FirefoxProfileIdentity.identifier(
-          forLegacyValue: "firefox-persistence-placeholder|\(target.id)|\(target.mode.rawValue)"
-        )
-        return FirefoxPersistenceShape(
-          targetID: BrowserCatalog.targetID(
-            bundleIdentifier: target.applicationID,
-            profileIdentifier: placeholderIdentity,
-            mode: target.mode
-          ),
-          profileIdentifier: nil,
-          profileDisplayName: nil,
-          profileIdentity: placeholderIdentity,
-          availability: .unavailable
-        )
-      }
-      return FirefoxPersistenceShape(
-        targetID: BrowserCatalog.targetID(
-          bundleIdentifier: target.applicationID,
-          profileIdentifier: profileIdentifier,
-          mode: target.mode
-        ),
-        profileIdentifier: profileIdentifier,
-        profileDisplayName: profileDisplayName,
-        profileIdentity: nil,
-        availability: profileIdentifier == nil ? target.availability : .unavailable
-      )
-    }
-
-    return FirefoxPersistenceShape(
-      targetID: target.id,
-      profileIdentifier: profileIdentifier,
-      profileDisplayName: profileDisplayName,
-      profileIdentity: nil,
-      availability: target.availability
-    )
+    return target.profileIdentifier == nil && target.profileDisplayName == nil
+      && target.profileLaunchPath == nil
   }
 
   public static func isPersistenceSafe(_ target: RouteTarget) -> Bool {
-    guard !isForbiddenTargetID(target.id) else { return false }
-    guard
-      target.profileIdentity == nil
-        || FirefoxProfileIdentity.isOpaqueIdentifier(target.profileIdentity!)
-    else { return false }
-
-    let shape = canonicalShape(for: target, profileIdentity: target.profileIdentity)
-    return target.id == shape.targetID
-      && target.profileIdentifier == shape.profileIdentifier
-      && target.profileDisplayName == shape.profileDisplayName
-      && target.profileIdentity == shape.profileIdentity
-      && target.availability == shape.availability
-  }
-
-  private static func sanitizedProfileValue(_ value: String?) -> String? {
-    guard let value, !isForbiddenTargetID(value) else { return nil }
-    return value
-  }
-
-  private static func isOriginallyProfileBearing(_ target: RouteTarget) -> Bool {
-    target.profileIdentifier != nil
-      || target.profileDisplayName != nil
-      || target.profileIdentity != nil
-      || target.profileLaunchPath != nil
-      || isForbiddenTargetID(target.id)
-  }
-
-  private static func normalizedForPathInspection(_ value: String) -> String? {
-    let maximumUTF8Count = 65_536
-    let maximumDecodeCount = 8
-    guard value.utf8.count <= maximumUTF8Count else { return nil }
-
-    var normalized = value
-    var visited = Set([normalized])
-    for _ in 0..<maximumDecodeCount {
-      let decoded = decodingValidPercentEscapes(in: normalized)
-      guard decoded.utf8.count <= maximumUTF8Count else { return nil }
-      guard decoded != normalized else { return normalized }
-      guard visited.insert(decoded).inserted else { return nil }
-      normalized = decoded
+    guard hasValidProfileIdentity(target) else { return false }
+    if target.origin == .detected {
+      return target.id == BrowserCatalog.targetID(
+        bundleIdentifier: target.applicationID,
+        profileIdentifier: target.profileIdentity,
+        mode: target.mode
+      )
     }
-
-    return containsValidPercentEscape(in: normalized) ? nil : normalized
-  }
-
-  private static func decodingValidPercentEscapes(in value: String) -> String {
-    let bytes = Array(value.utf8)
-    var decoded: [UInt8] = []
-    decoded.reserveCapacity(bytes.count)
-    var index = 0
-
-    while index < bytes.count {
-      if bytes[index] == 0x25,
-        index + 2 < bytes.count,
-        let high = hexadecimalValue(bytes[index + 1]),
-        let low = hexadecimalValue(bytes[index + 2])
-      {
-        decoded.append((high << 4) | low)
-        index += 3
-      } else {
-        decoded.append(bytes[index])
-        index += 1
-      }
-    }
-
-    return String(decoding: decoded, as: UTF8.self)
-  }
-
-  private static func containsValidPercentEscape(in value: String) -> Bool {
-    let bytes = Array(value.utf8)
-    guard bytes.count >= 3 else { return false }
-    for index in 0...(bytes.count - 3) {
-      guard bytes[index] == 0x25 else { continue }
-      if hexadecimalValue(bytes[index + 1]) != nil,
-        hexadecimalValue(bytes[index + 2]) != nil
-      {
-        return true
-      }
-    }
-    return false
-  }
-
-  private static func hexadecimalValue(_ byte: UInt8) -> UInt8? {
-    switch byte {
-    case 0x30...0x39:
-      byte - 0x30
-    case 0x41...0x46:
-      byte - 0x41 + 10
-    case 0x61...0x66:
-      byte - 0x61 + 10
-    default:
-      nil
-    }
+    return true
   }
 }
 
@@ -344,23 +175,9 @@ public struct JSONConfigStore: ConfigStoring, Sendable {
     }
   }
 
-  public func save(_ config: PickViaConfig) throws {
-    let config = try config.validatedAndMigrated(descriptors: browserDescriptors)
-    guard
-      config.targets.allSatisfy({ target in
-        guard
-          let application = config.applications.first(where: { $0.id == target.applicationID }),
-          let descriptor = browserDescriptors.first(where: {
-            $0.bundleIdentifier == application.bundleIdentifier
-          }),
-          case .firefox = descriptor.profileStrategy,
-          target.browserOptions != nil
-        else { return true }
-        return FirefoxPersistencePolicy.isPersistenceSafe(target)
-      })
-    else {
-      throw ConfigDocumentError.invalidTarget
-    }
+  @discardableResult
+  public func save(_ config: PickViaConfig) throws -> PickViaConfig {
+    let config = try Self.persistable(config, browserDescriptors: browserDescriptors)
     try fileSystem.createDirectory(at: directory)
     let temporary = directory.appending(path: "PickViaConfig.json.tmp")
     let encoder = JSONEncoder()
@@ -373,5 +190,28 @@ public struct JSONConfigStore: ConfigStoring, Sendable {
     } else {
       try fileSystem.moveItem(at: temporary, to: fileURL)
     }
+    return config
+  }
+
+  static func persistable(_ config: PickViaConfig, browserDescriptors: [BrowserDescriptor] = BrowserDescriptor.supported
+  ) throws -> PickViaConfig {
+    let config = try config.validatedAndMigrated(descriptors: browserDescriptors)
+    let applicationsByID = Dictionary(uniqueKeysWithValues: config.applications.map { ($0.id, $0) })
+    let descriptorsByBundle = Dictionary(browserDescriptors.map { ($0.bundleIdentifier, $0) },
+      uniquingKeysWith: { first, _ in first })
+    guard
+      config.targets.allSatisfy({ target in
+        guard
+          let application = applicationsByID[target.applicationID],
+          let descriptor = descriptorsByBundle[application.bundleIdentifier],
+          case .firefox = descriptor.profileStrategy,
+          target.browserOptions != nil
+        else { return true }
+        return FirefoxPersistencePolicy.isPersistenceSafe(target)
+      })
+    else {
+      throw ConfigDocumentError.invalidTarget
+    }
+    return config
   }
 }
