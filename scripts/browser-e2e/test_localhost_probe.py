@@ -35,8 +35,8 @@ class ReceiverAvailabilityTests(unittest.TestCase):
 @unittest.skipIf(probe is None, "localhost receiver API is not implemented")
 class LocalhostProbeTests(unittest.TestCase):
     @contextlib.contextmanager
-    def running_server(self, registry):
-        server = probe.create_server(registry, port=0)
+    def running_server(self, registry, *, html_response=False):
+        server = probe.create_server(registry, port=0, html_response=html_response)
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
@@ -93,6 +93,34 @@ class LocalhostProbeTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "127[.]0[.]0[.]1"):
             probe.create_server(registry, host="0.0.0.0", port=0)
+
+    def test_opt_in_html_delivers_an_inert_page_and_keeps_the_token_one_shot(self):
+        registry = probe.ProbeRegistry()
+        token = registry.issue_token()
+        with self.running_server(registry, html_response=True) as server:
+            status, body, headers = self.request(server, f"/{token}")
+            self.assertEqual(status, 200)
+            self.assertIn(b"<title>PickVia fixture</title>", body)
+            self.assertNotIn(token.encode("ascii"), body)
+            self.assertEqual(headers["Content-Type"], "text/html; charset=utf-8")
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(self.request(server, f"/{token}")[0], 404)
+        (receipt,) = registry.receipts
+        self.assertEqual(receipt["token"], token)
+
+    def test_a_failed_html_write_does_not_publish_a_receipt_or_reuse_the_token(self):
+        registry = probe.ProbeRegistry()
+        token = registry.issue_token()
+        with self.assertRaises(BrokenPipeError):
+            registry.record_request_target(
+                f"/{token}",
+                probe.LOOPBACK_HOST,
+                before_receipt=mock.Mock(side_effect=BrokenPipeError()),
+            )
+        self.assertEqual(registry.receipts, [])
+        self.assertIsNone(
+            registry.record_request_target(f"/{token}", probe.LOOPBACK_HOST)
+        )
 
     def test_token_generation_uses_injectable_urlsafe_24_byte_seam(self):
         calls = []
@@ -232,6 +260,15 @@ class LocalhostProbeTests(unittest.TestCase):
         self.assertEqual(unregistered[:2], (404, b""))
         self.assertEqual(duplicate, unregistered)
         self.assertEqual(len(registry.receipts), 1)
+        self.assertFalse(registry.stayed_single(0))
+
+    def test_single_delivery_ignores_an_unrelated_request(self):
+        registry = probe.ProbeRegistry()
+        token = registry.issue_token()
+        with self.running_server(registry, html_response=True) as server:
+            self.assertEqual(self.request(server, "/" + token)[0], 200)
+            self.assertEqual(self.request(server, "/favicon.ico")[0], 404)
+            self.assertTrue(registry.stayed_single(0))
 
     def test_receipt_limit_atomically_rejects_concurrent_extra_token(self):
         tokens = iter(("first-token", "second-token"))
