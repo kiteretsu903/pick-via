@@ -26,15 +26,15 @@ func makeMailSettingsRows(
       return $0.id < $1.id
     }
     .compactMap { target in
-      applicationsByID[target.applicationID].map {
-        MailSettingsRow(target: target, application: $0)
-      }
+      guard let discovered = applicationsByID[target.applicationID] else { return nil }
+      return MailSettingsRow(target: target, application: discovered)
     }
 }
 
 public struct MailSettingsView: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
+  @State private var showingWebmailEditor = false
 
   public init() {}
 
@@ -42,6 +42,7 @@ public struct MailSettingsView: View {
     let _ = localizationSelection
     VStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 8) {
+        RoutingPolicySummary(kind: .mail)
         HStack(spacing: 10) {
           Button(action: rescan) {
             Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
@@ -49,6 +50,7 @@ public struct MailSettingsView: View {
           Button(L10n.tr("Make PickVia Default")) {
             Task { await model.requestDefaultMail() }
           }
+          .disabled(model.isRequestingDefault || !model.canContinueMailReview)
           Button(L10n.tr("Refresh Status")) {
             model.refreshDefaultStatus()
           }
@@ -58,6 +60,13 @@ public struct MailSettingsView: View {
         .controlSize(.regular)
 
         MailDefaultStatusRow(status: model.defaultStatus.mailto)
+        HStack(spacing: 10) {
+          Button {
+            showingWebmailEditor = true
+          } label: {
+            Label(L10n.tr("Add Webmail…"), systemImage: "plus")
+          }
+        }
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 10)
@@ -72,6 +81,7 @@ public struct MailSettingsView: View {
           }
         }
 
+
         if model.mailApplications.isEmpty {
           ContentUnavailableView(
             L10n.tr("No Mail Applications"),
@@ -85,9 +95,11 @@ public struct MailSettingsView: View {
             try? model.moveMailTargets(fromOffsets: offsets, toOffset: destination)
           }
         }
+        if !model.webmailDestinations.isEmpty { WebmailSettingsSection() }
       }
     }
     .navigationTitle(L10n.tr("Mail"))
+    .sheet(isPresented: $showingWebmailEditor) { WebmailTargetEditor() }
   }
 
   private var rows: [MailSettingsRow] {
@@ -151,18 +163,17 @@ private struct MailTargetSettingsRow: View {
           set: { try? model.renameTarget(id: row.targetID, label: $0) }
         )
       )
+      TargetPresentationButton(target: row.target)
       if !row.isAvailable {
-        Text(L10n.tr("Missing")).foregroundStyle(.red)
+        Text(L10n.tr("Missing"))
+          .foregroundStyle(.red)
       }
     }
     .padding(.vertical, 4)
   }
 
   private var applicationIcon: some View {
-    let image = NSWorkspace.shared.icon(forFile: row.application.applicationURL.path)
-    image.size = NSSize(width: 22, height: 22)
-    return Image(nsImage: image)
-      .resizable()
-      .frame(width: 22, height: 22)
+    Image(nsImage: NSWorkspace.shared.icon(forFile: row.application.applicationURL.path)).resizable()
+    .frame(width: 22, height: 22)
   }
 }
