@@ -2947,11 +2947,6 @@ def _seed_named_private_target(task_root, storage, target_id, bundle, strategy):
     ):
         raise _IdentityError
     profile_identity = target_id.split("|")[1]
-    binding_input = f"{profile}\0{identity.device & ((1 << 64) - 1)}\0{identity.inode}"
-    binding = (
-        "chromium-profile-v1:"
-        + hashlib.sha256(binding_input.encode("utf-8")).hexdigest()
-    )
     seed = {
         "schemaVersion": 3,
         "applications": [
@@ -2980,7 +2975,6 @@ def _seed_named_private_target(task_root, storage, target_id, bundle, strategy):
                         "profileIdentifier": "PickVia E2E",
                         "profileDisplayName": "PickVia E2E",
                         "profileIdentity": profile_identity,
-                        "profileDirectoryBinding": binding,
                     },
                 },
             }

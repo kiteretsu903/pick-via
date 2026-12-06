@@ -70,11 +70,8 @@ def seed_fixture(root, bundle):
 
 
 def write_config(root, bundle, name, profile, *, new_window, mode="normal", profile_name=PROFILE_NAME, label=None):
-    identity = profile.stat()
-    device = identity.st_dev & ((1 << 64) - 1)
-    digest = hashlib.sha256(f"{profile}\0{device}\0{identity.st_ino}".encode()).hexdigest()
     options = {"mode": mode, "profileIdentifier": profile.name, "profileIdentity": profile.name,
-               "profileDisplayName": profile_name, "profileDirectoryBinding": f"chromium-profile-v1:{digest}"}
+               "profileDisplayName": profile_name}
     if new_window:
         options["opensInNewWindow"] = True
     config = {

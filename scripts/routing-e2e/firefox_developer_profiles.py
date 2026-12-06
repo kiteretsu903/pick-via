@@ -127,8 +127,6 @@ def prepare_developer_profile(root):
     presented_root = Path("/tmp") / root.name / RELATIVE_ROOT
     normal, private = (_derived_profile_target_id(BUNDLE, "firefox", presented_root, mode)
                        for mode in ("normal", "private"))
-    metadata = profile.stat()
-    binding = sha256(f"{profile}\0{metadata.st_dev & ((1 << 64) - 1)}\0{metadata.st_ino}".encode()).hexdigest()
     with (root / "PickViaConfig.json").open("x") as output:
         json.dump({
             "schemaVersion": 3,
@@ -141,7 +139,7 @@ def prepare_developer_profile(root):
                 "availability": "available", "origin": "detected", "isEnabled": True, "sortOrder": 0,
                 "capability": {"kind": "browser", "browserOptions": {
                     "mode": "private", "profileIdentifier": PROFILE_NAME, "profileDisplayName": PROFILE_NAME,
-                    "profileIdentity": private.split("|")[1], "profileDirectoryBinding": "chromium-profile-v1:" + binding,
+                    "profileIdentity": private.split("|")[1],
                 }},
             }],
         }, output)
