@@ -7,6 +7,27 @@ import XCTest
 
 @MainActor
 final class ChooserPanelControllerTests: XCTestCase {
+  func testLiquidGlassPreferenceRefreshesBetweenPrewarmAndEveryPresentation() throws {
+    @MainActor final class Preference { var enabled = false }
+    let preference = Preference()
+    var panel: NSPanel?
+    let controller = ChooserPanelController(usesLiquidGlassProvider: { preference.enabled }, orderPanelFront: { panel = $0 })
+    defer { controller.dismiss() }
+    controller.prepare(applications: [Fixtures.chrome], targets: [Fixtures.work])
+    XCTAssertFalse(controller.usesLiquidGlassForCurrentPresentation)
+    let preparedPanel = controller.panelIdentifierForTesting
+    for value in [true, false, true] {
+      preference.enabled = value
+      controller.present(request: Fixtures.request, applications: [Fixtures.chrome], targets: [Fixtures.work],
+        error: nil, onSelection: { _ in }, onCancel: {})
+      XCTAssertEqual(controller.usesLiquidGlassForCurrentPresentation, value)
+      XCTAssertEqual(controller.panelIdentifierForTesting, preparedPanel)
+      let view = try XCTUnwrap(panel?.contentView as? NSHostingView<ChooserView>).rootView
+      XCTAssertEqual(view.usesLiquidGlass, LiquidGlassAppearance.isActive(preference: value))
+      controller.dismiss()
+    }
+  }
+
   func testCallbacksFromAnOlderViewCannotActOnTheNextRequest() throws {
     var panel: NSPanel?
     var selected: [String] = []
@@ -649,10 +670,10 @@ final class ChooserPanelControllerTests: XCTestCase {
     }
   }
 
-  func testQueuedRoutingRequestCoalescesChooserLifecycleBeforeWizardRetry() async throws {
-    let wizardPresented = expectation(description: "wizard retry presents")
-    let retryObserver = ProfileAccessRetryObserver(
-      onWizardPresent: { wizardPresented.fulfill() }
+  func testQueuedRoutingRequestCoalescesChooserLifecycle() async throws {
+    let ended = expectation(description: "presentation ended")
+    let retryObserver = ChooserLifecycleObserver(
+      onDismiss: { ended.fulfill() }
     )
     let controller = ChooserPanelController(
       onPresentationChange: { isPresented in
@@ -671,14 +692,14 @@ final class ChooserPanelControllerTests: XCTestCase {
     await Task.yield()
 
     XCTAssertEqual(retryObserver.presentationChanges, [true])
-    XCTAssertEqual(retryObserver.wizardPresentCallCount, 0)
+    XCTAssertEqual(retryObserver.dismissCount, 0)
     XCTAssertEqual(coordinator.currentRequest?.url, URL(string: "https://example.com/second"))
 
     NSApp.sendEvent(try makeKeyEvent(keyCode: 53, characters: "\u{1b}"))
-    await fulfillment(of: [wizardPresented], timeout: 1)
+    await fulfillment(of: [ended], timeout: 1)
 
     XCTAssertEqual(retryObserver.presentationChanges, [true, false])
-    XCTAssertEqual(retryObserver.wizardPresentCallCount, 1)
+    XCTAssertEqual(retryObserver.dismissCount, 1)
     XCTAssertNil(coordinator.currentRequest)
   }
 
@@ -1041,20 +1062,20 @@ final class ChooserPanelControllerTests: XCTestCase {
 }
 
 @MainActor
-private final class ProfileAccessRetryObserver {
+private final class ChooserLifecycleObserver {
   private(set) var presentationChanges: [Bool] = []
-  private(set) var wizardPresentCallCount = 0
-  private let onWizardPresent: @MainActor () -> Void
+  private(set) var dismissCount = 0
+  private let onDismiss: @MainActor () -> Void
 
-  init(onWizardPresent: @escaping @MainActor () -> Void) {
-    self.onWizardPresent = onWizardPresent
+  init(onDismiss: @escaping @MainActor () -> Void) {
+    self.onDismiss = onDismiss
   }
 
   func chooserPresentationDidChange(_ isPresented: Bool) {
     presentationChanges.append(isPresented)
     if !isPresented {
-      wizardPresentCallCount += 1
-      onWizardPresent()
+      dismissCount += 1
+      onDismiss()
     }
   }
 }
@@ -1076,7 +1097,7 @@ private struct ChooserLauncherStub: RouteLaunching {
     application: RoutedApplication,
     target: RouteTarget,
     discoveredChromiumProfile: RouteTarget?
-  ) async throws -> BrowserLaunchObservation? { nil }
+  ) async throws {}
 }
 
 @MainActor

@@ -11,6 +11,7 @@ struct ChooserTargetRow: View {
   let isIndented: Bool
   let isSelected: Bool
   let metrics: ChooserMetrics
+  var usesLiquidGlass = false
   let action: () -> Void
 
   @State private var isHovering = false
@@ -33,18 +34,18 @@ struct ChooserTargetRow: View {
         if let shortcut {
           Text(shortcut.label)
             .font(.callout.monospaced())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(usesLiquidGlass ? .primary : .secondary)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: usesLiquidGlass ? 12 : 5))
         }
       }
       .contentShape(Rectangle())
       .padding(.horizontal, metrics.rowHorizontalPadding)
       .padding(.vertical, metrics.rowVerticalPadding)
-      .background(selectionFill, in: RoundedRectangle(cornerRadius: 7))
+      .background(selectionFill, in: RoundedRectangle(cornerRadius: usesLiquidGlass ? 10 : 7, style: usesLiquidGlass ? .continuous : .circular))
       .overlay {
-        RoundedRectangle(cornerRadius: 7)
+        RoundedRectangle(cornerRadius: usesLiquidGlass ? 10 : 7, style: usesLiquidGlass ? .continuous : .circular)
           .strokeBorder(
             isSelected ? Color.accentColor.opacity(0.55) : .clear,
             lineWidth: 1
@@ -58,8 +59,8 @@ struct ChooserTargetRow: View {
   }
 
   private var selectionFill: Color {
-    if isSelected { return Color.accentColor.opacity(0.16) }
-    if isHovering { return Color.accentColor.opacity(0.07) }
+    if isSelected { return Color.accentColor.opacity(usesLiquidGlass ? 0.22 : 0.16) }
+    if isHovering { return Color.accentColor.opacity(usesLiquidGlass ? 0.12 : 0.07) }
     return .clear
   }
 

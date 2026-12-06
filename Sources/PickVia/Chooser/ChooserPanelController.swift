@@ -38,12 +38,14 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, ChooserP
   private let densityProvider: @MainActor () -> ChooserDensity
   private let assignedKeysProvider: @MainActor (RouteKind) -> [RouteTarget.ID: String]
   private let targetStylesProvider: @MainActor () -> [RouteTarget.ID: PickerTargetStyle]
+  private let usesLiquidGlassProvider: @MainActor () -> Bool
   private let reduceMotionProvider: @MainActor () -> Bool
   private let onPresentationChange: @MainActor (Bool) -> Void
   private let pointerLocationProvider: @MainActor () -> NSPoint
   private let orderPanelFront: @MainActor (NSPanel) -> Void
   private let makePanelKey: @MainActor (NSPanel) -> Void
 
+  private(set) var usesLiquidGlassForCurrentPresentation = true
   private(set) var showsURLForCurrentPresentation = true
   private(set) var densityForCurrentPresentation: ChooserDensity = .compact
   private var panel: ChooserPanel?
@@ -92,6 +94,7 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, ChooserP
     densityProvider: @escaping @MainActor () -> ChooserDensity = { .compact },
     assignedKeysProvider: @escaping @MainActor (RouteKind) -> [RouteTarget.ID: String] = { _ in [:] },
     targetStylesProvider: @escaping @MainActor () -> [RouteTarget.ID: PickerTargetStyle] = { [:] },
+    usesLiquidGlassProvider: @escaping @MainActor () -> Bool = { true },
     reduceMotionProvider: @escaping @MainActor () -> Bool = { false },
     clipboard: any ClipboardWriting = SystemClipboardWriter(),
     openSettings: @escaping @MainActor (RouteKind) -> Void = { _ in },
@@ -106,6 +109,7 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, ChooserP
     self.densityProvider = densityProvider
     self.assignedKeysProvider = assignedKeysProvider
     self.targetStylesProvider = targetStylesProvider
+    self.usesLiquidGlassProvider = usesLiquidGlassProvider
     self.reduceMotionProvider = reduceMotionProvider
     self.onPresentationChange = onPresentationChange
     self.pointerLocationProvider = pointerLocationProvider
@@ -122,11 +126,21 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, ChooserP
 
   func prepare(applications: [RoutedApplication], targets: [RouteTarget]) {
     guard panel == nil else { return }
+    usesLiquidGlassForCurrentPresentation = usesLiquidGlassProvider()
     showsURLForCurrentPresentation = showsURLProvider()
     densityForCurrentPresentation = densityProvider()
     let prepared = ChooserPresentation.make(
       request: RoutingRequest(kind: .web, url: Self.prewarmRequestURL), applications: applications, targets: targets)
     render(presentation: prepared, maximumContentHeight: nil)
+  }
+
+  func refreshAppearance() {
+    let preference = usesLiquidGlassProvider()
+    guard usesLiquidGlassForCurrentPresentation != preference else { return }
+    usesLiquidGlassForCurrentPresentation = preference
+    guard let presentation else { return }
+    // Restyle the existing presentation without activating, moving or rerouting it.
+    render(presentation: presentation, maximumContentHeight: maximumContentHeightForCurrentPresentation)
   }
 
   public func captureChooserAnchor() -> ChooserAnchor? {
@@ -149,6 +163,7 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, ChooserP
       pointerAnchor = request.chooserAnchor ?? captureChooserAnchor()
       densityForCurrentPresentation = densityProvider()
     }
+    usesLiquidGlassForCurrentPresentation = usesLiquidGlassProvider()
     showsURLForCurrentPresentation = showsURLProvider()
     let presentation = ChooserPresentation.make(request: request, applications: applications, targets: targets,
       error: error, preservingSelection: selectedTarget, assignedKeys: assignedKeysProvider(request.kind))
@@ -267,6 +282,7 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, ChooserP
       presentation: presentation, showsURL: showsURLForCurrentPresentation,
       density: densityForCurrentPresentation, maximumContentHeight: maximumContentHeight,
       iconSize: .small, styles: targetStylesProvider(), reducesMotion: reducesMotion, showsDetails: showsDetails,
+      usesLiquidGlass: LiquidGlassAppearance.isActive(preference: usesLiquidGlassForCurrentPresentation),
       onSelection: { [weak self] target in self?.select(target, for: requestID) },
       onCopyURL: { [weak self] in self?.copyCurrentURL(for: requestID) },
       onOpenSettings: { [weak self] kind in
