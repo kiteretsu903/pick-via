@@ -3014,9 +3014,7 @@ class PickViaE2EDriverTests(unittest.TestCase):
                     self.assertEqual(options["profileIdentity"], profile.name)
                     self.assertEqual(options["mode"], "private")
                     self.assertNotIn("profileLaunchPath", options)
-                    device = storage.identity.device & ((1 << 64) - 1)
-                    digest = hashlib.sha256(f"{profile}\0{device}\0{storage.identity.inode}".encode()).hexdigest()
-                    self.assertEqual(options["profileDirectoryBinding"], f"chromium-profile-v1:{digest}")
+                    self.assertNotIn("profileDirectoryBinding", options)
                 finally:
                     storage.close()
                     self.assertTrue(root.remove())
