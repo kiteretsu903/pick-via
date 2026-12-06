@@ -8,11 +8,11 @@ tests remain the source of truth for implementation details.
 ## Module split
 
 - `Sources/PickViaCore` (`PickViaCore` library): discovery, configuration and
-  policy persistence, routing evaluation and queueing, Profile access
-  coordination, localization runtime, and launch planning/adapters.
+  policy persistence, routing evaluation and queueing, localization runtime,
+  and launch planning/adapters.
 - `Sources/PickVia` (`PickVia` executable): AppKit/SwiftUI shell, system URL/file
-  intake (`AppDelegate`, clipboard, App Intents), chooser windowing, Settings UI,
-  and Profile-access prompts.
+  intake (`AppDelegate`, clipboard, App Intents), chooser windowing, and
+  Settings UI.
 
 ## Load-bearing boundaries
 
@@ -32,15 +32,14 @@ tests remain the source of truth for implementation details.
    v1.5 Safari Profile entries) remain `.unavailable` until the user explicitly
    replaces them.
 3. **Persistence split.** Target/application configuration (`ConfigStore`),
-   web/mail/file routing rules (`RoutingPolicyStore`), security-scoped Profile
-   access bookmarks (`ProfileAccessStore`), and general UI/language preferences
-   (`GeneralPreferences`) are stored separately rather than coupled into one
-   blob.
+   web/mail/file routing rules (`RoutingPolicyStore`), and general UI/language
+   preferences (`GeneralPreferences`) are stored separately rather than coupled
+   into one blob.
 4. **DuckDuckGo managed Private ownership.** Managed Private sessions run in
-   disposable directories owned and journaled by PickVia
-   (`DuckDuckGoProcessCoordinator`, `DuckDuckGoManagedStateStore`). Process
-   reuse, quarantine, restart recovery and cleanup require confirmed process
-   identity and never remove unowned user state.
+   disposable directories owned by PickVia (`DuckDuckGoProcessCoordinator`,
+   `DuckDuckGoManagedStateStore`). Process reuse, restart cleanup and
+   ordinary-mode PID exclusion match recorded process identity against live
+   running applications and never remove unowned user state.
 5. **Production vs E2E isolation.** Native E2E hooks compile only under
    `-DPICKVIA_E2E_AUTOMATION` into `build-e2e/PickVia E2E.app`
    (`dev.bozhenpeng.PickVia.E2E`). Production builds (`build/PickVia.app`) must

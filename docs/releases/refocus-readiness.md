@@ -24,6 +24,19 @@ Developer ID provisioning, notarization and public distribution are deferred.
 
 Safari ordinary opening remains; Safari Profile/Private and Safari Web App automation is removed. Old published Safari Profile targets remain `.unavailable` until the user explicitly chooses ordinary Safari.
 
+## Optional Liquid Glass appearance
+
+On macOS 26 or later, the next version enables Liquid Glass by default for the
+chooser, settings, sheets and setup windows. General → Behavior → Use Liquid
+Glass switches immediately to classic materials and bordered buttons. macOS
+14–15 keep the classic appearance and hide this setting. The native menu-bar
+menu is unchanged. The minimum system version remains macOS 14.
+
+The new setting is translated into all 80 app locales. Translations are
+AI-authored and self-reviewed; no native-speaker review is claimed.
+
+Verification on 2026-12-05: `python3 scripts/check.py` (`docs`, `swift`, `swift-e2e`, `localization`), `scripts/build-e2e-app.sh` (with `-warnings-as-errors`), `scripts/routing-e2e/core_chooser.py`, and `scripts/routing-e2e/core_settings.py` (80 locales) all passed on macOS 27.2.1 (Apple Silicon). Native macOS 14–15 runtime behavior and interactive visual inspection of Liquid Glass toggle transitions remain to be verified by the user.
+
 ## Local checks
 
 Run on the final candidate, after all removal and integration fixes:
