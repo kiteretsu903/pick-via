@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / 选择邮件应用</p><h2>邮件链接，<br /><em>打开在合适的应用。</em></h2><p>macOS 通常将 <code>mailto:</code> 链接发送到一个默认应用。PickVia 让你每次都能从 Mac 上已注册的邮件应用中选择。</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>从设计之初保护隐私</strong>PickVia 将原始请求直接传给你选择的应用，不记录或持久保存邮件内容。</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">下一版开发中</h2><p><strong>DuckDuckGo隐私</strong></p><p>下一版保留浏览器／个人资料与Private选择、邮件／Webmail、简单规则和按文件格式选择App。Safari仅打开普通链接。</p><p>当前下载仍是v1.5.1，这些改动尚未发布。</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / 选择邮件应用</p><h2>邮件链接，<br /><em>打开在合适的应用。</em></h2><p>macOS 通常将 <code>mailto:</code> 链接发送到一个默认应用。PickVia 让你每次都能从 Mac 上已注册的邮件应用中选择。</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>从设计之初保护隐私</strong>PickVia 将原始请求直接传给你选择的应用，不记录或持久保存邮件内容。</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="PickVia 邮件选择器，提供已安装的邮件应用" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / 设置常用选项</p><h2>一次设置。<br /><em>快速选择。</em></h2><p>一次配置常用浏览器个人资料和邮件应用，然后为最常用的目标调整顺序。</p></div><div class="settings-window"><img src="../assets/settings.png" alt="PickVia 浏览器设置，包含浏览器和个人资料示例" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">在 Mac 上安装</h2>
         <ol class="install-steps"><li>下载并打开 DMG。</li><li>将 <strong>PickVia</strong> 拖入<strong>应用程序</strong>。</li><li>先尝试打开应用一次。如果 macOS 阻止打开，请前往<strong>系统设置 → 隐私与安全性</strong>，选择<strong>仍要打开</strong>。</li></ol>
-        <details><summary>如果没有出现“仍要打开”</summary><p>将应用移入“应用程序”后，打开终端并运行：</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="复制" data-copied-label="已复制" data-copy-failed-label="复制失败；请手动选择并复制命令。">复制</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">下载 macOS 版 <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">如果对你有帮助，请在 GitHub 上点亮星标 <span aria-hidden="true">↗</span></a>

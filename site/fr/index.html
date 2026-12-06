@@ -60,6 +60,7 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
+      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -186,8 +187,8 @@
     <link rel="alternate" hreflang="lt" href="https://kiteretsu903.github.io/pick-via/lt/" />
     <link rel="alternate" hreflang="sq" href="https://kiteretsu903.github.io/pick-via/sq/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=bcbe360b9d9f" />
-    <script src="../assets/localization.js?v=c02279db2a2b" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
+    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -218,7 +219,8 @@
         </div>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Choisissez l’application de messagerie</p><h2>Lien d’e-mail,<br /><em>bonne application.</em></h2><p>macOS envoie normalement les liens <code>mailto:</code> à une seule application par défaut. PickVia vous permet de choisir à chaque fois parmi les applications de messagerie enregistrées sur votre Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>CONFIDENTIALITÉ DÈS LA CONCEPTION</strong>PickVia transmet directement la demande d’origine à l’application choisie. Il ne journalise pas et ne conserve pas le contenu des e-mails.</div></div></article></div></section>
+      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Prochaine version en développement</h2><p><strong>DuckDuckGo Privé</strong></p><p>La prochaine version conserve le choix du navigateur/profil et du mode Private, les e-mails/Webmail, les règles simples et le choix d’apps par format de fichier. Safari ouvre uniquement les liens ordinaires.</p><p>Le téléchargement actuel reste la v1.5.1. Ces changements ne sont pas encore publiés.</p></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Choisissez l’application de messagerie</p><h2>Lien d’e-mail,<br /><em>bonne application.</em></h2><p>macOS envoie normalement les liens <code>mailto:</code> à une seule application par défaut. PickVia vous permet de choisir à chaque fois parmi les applications de messagerie enregistrées sur votre Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>CONFIDENTIALITÉ DÈS LA CONCEPTION</strong>PickVia transmet directement la demande d’origine à l’application choisie. Il ne journalise pas et ne conserve pas le contenu des e-mails.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Sélecteur de messagerie PickVia proposant les applications de messagerie installées" /></figure></div></section>
 
       <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Configurez vos choix</p><h2>Configurez une fois.<br /><em>Choisissez rapidement.</em></h2><p>Configurez une fois vos profils de navigateur et applications de messagerie habituels, puis réorganisez les destinations les plus utilisées.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Réglages des navigateurs de PickVia avec des navigateurs et des exemples de profils" /></div></div></section>
 
@@ -230,10 +232,6 @@
         <p class="dialog-platform">PickVia v1.5.1 · macOS</p>
         <h2 id="download-dialog-title">Installer sur Mac</h2>
         <ol class="install-steps"><li>Téléchargez et ouvrez le DMG.</li><li>Faites glisser <strong>PickVia</strong> dans <strong>Applications</strong>.</li><li>Essayez d’ouvrir l’application une première fois. Si macOS la bloque, ouvrez <strong>Réglages Système → Confidentialité &amp; sécurité</strong> et sélectionnez <strong>Ouvrir quand même</strong>.</li></ol>
-        <details><summary>Si « Ouvrir quand même » n’apparaît pas</summary><p>Après avoir déplacé l’application dans Applications, ouvrez Terminal et exécutez :</p>
-          <div class="command-row"><code dir="ltr">xattr -dr com.apple.quarantine "/Applications/PickVia.app"</code><button type="button" data-copy-command data-copy-label="Copier" data-copied-label="Copié" data-copy-failed-label="Échec de la copie ; sélectionnez et copiez la commande manuellement.">Copier</button></div>
-          <p class="copy-status" role="status" aria-live="polite"></p>
-        </details>
         <div class="dialog-actions">
           <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.5.1/PickVia-v1.5.1.dmg">Télécharger pour macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Si le projet vous aide, donnez-lui une étoile sur GitHub <span aria-hidden="true">↗</span></a>

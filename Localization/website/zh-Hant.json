@@ -151,10 +151,10 @@
   "download.close": "關閉",
   "download.title": "在 Mac 上安裝",
   "download.steps": "<li>下載並開啟 DMG。</li><li>將 <strong>PickVia</strong> 拖入<strong>應用程式</strong>。</li><li>先嘗試開啟 App 一次。如果 macOS 阻擋開啟，請前往<strong>系統設定 → 隱私權與安全性</strong>，然後選擇<strong>強制打開</strong>。</li>",
-  "download.fallback": "如果未出現「強制打開」",
-  "download.terminal": "將 App 移至「應用程式」後，開啟「終端機」並執行：",
-  "download.copy": "拷貝",
-  "download.copied": "已拷貝",
-  "download.copyFailed": "拷貝失敗；請手動選取並拷貝指令。",
-  "download.star": "如果對你有幫助，歡迎在 GitHub 上加星支持 <span aria-hidden=\"true\">↗</span>"
+  "download.star": "如果對你有幫助，歡迎在 GitHub 上加星支持 <span aria-hidden=\"true\">↗</span>",
+  "refocus.title": "下一版開發中",
+  "refocus.body": "下一版保留瀏覽器／設定檔與Private選擇、郵件／Webmail、簡單規則及依檔案格式選擇App。Safari僅開啟一般連結。",
+  "refocus.download": "目前下載仍是v1.5.1，這些變更尚未發布。",
+  "refocus.privacy": "下一版的設定儲存在本機，不保留開啟紀錄；僅在手動檢查更新時連線至GitHub。",
+  "refocus.duckduckgo": "DuckDuckGo私密"
 }
