@@ -7,6 +7,7 @@ struct ChooserTargetRow: View {
   let label: String
   let shortcut: ChooserShortcut?
   let applicationURL: URL?
+  let iconSize: CGFloat
   let isIndented: Bool
   let isSelected: Bool
   let metrics: ChooserMetrics
@@ -19,9 +20,9 @@ struct ChooserTargetRow: View {
     Button(action: action) {
       HStack(spacing: 10) {
         if let applicationURL {
-          applicationIcon(applicationURL)
+          PickerTargetIcon(applicationURL: applicationURL, size: iconSize)
         } else if isIndented {
-          Color.clear.frame(width: 22, height: 1)
+          Color.clear.frame(width: iconSize, height: 1)
         }
 
         Text(label)
@@ -52,6 +53,7 @@ struct ChooserTargetRow: View {
     }
     .buttonStyle(.plain)
     .focusEffectDisabled()
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
     .onHover { isHovering = $0 }
   }
 
@@ -61,9 +63,4 @@ struct ChooserTargetRow: View {
     return .clear
   }
 
-  private func applicationIcon(_ url: URL) -> some View {
-    let image = NSWorkspace.shared.icon(forFile: url.path)
-    image.size = NSSize(width: 22, height: 22)
-    return Image(nsImage: image).resizable().frame(width: 22, height: 22)
-  }
 }
