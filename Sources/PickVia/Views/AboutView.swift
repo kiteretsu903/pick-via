@@ -50,6 +50,7 @@ public struct AboutView: View {
       }
     }
     .formStyle(.grouped)
+    .pickViaSettingsAppearance()
     .disabled(!navigation.canShowReleaseControls(model: model))
     .navigationTitle(L10n.tr("About"))
   }

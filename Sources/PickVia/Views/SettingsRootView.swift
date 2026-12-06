@@ -35,7 +35,6 @@ public struct SettingsRootView: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
   @Environment(SettingsNavigation.self) private var navigation
-  @Environment(\.profileAccessPresenter) private var profileAccessPresenter
   @Environment(\.layoutDirection) private var layoutDirection
   @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
 
@@ -73,7 +72,7 @@ public struct SettingsRootView: View {
     .frame(minWidth: LocalizationLayout.settingsWidth, minHeight: 480)
     .background {
       SettingsWindowCloseObserver(onWindowChange: { navigation.settingsWindow = $0 }) {
-        settingsDidClose(model: model, profileAccessPresenter: profileAccessPresenter)
+        model.settingsDidClose()
       }
     }
   }
@@ -119,13 +118,4 @@ private struct SettingsWindowCloseObserver: NSViewRepresentable {
       DispatchQueue.main.async { completion?() }
     }
   }
-}
-
-@MainActor
-func settingsDidClose(
-  model: AppModel,
-  profileAccessPresenter: any ProfileAccessPresenting
-) {
-  model.settingsDidClose()
-  profileAccessPresenter.requestIfPending(model: model)
 }

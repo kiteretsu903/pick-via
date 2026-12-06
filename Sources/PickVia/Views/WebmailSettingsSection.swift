@@ -97,15 +97,17 @@ struct WebmailTargetEditor: View {
       }
       .formStyle(.grouped)
       Divider()
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(L10n.tr("Add"), action: add)
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .keyboardShortcut(.defaultAction)
           .disabled(!choices.contains { $0.id == browserTargetID })
       }
       .padding(14)
     }
+    .pickViaSettingsAppearance()
     .frame(width: 530, height: 365)
     .onChange(of: provider) { browserTargetID = nil }
   }

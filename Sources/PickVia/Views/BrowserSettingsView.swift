@@ -5,7 +5,6 @@ import SwiftUI
 public struct BrowserSettingsView: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
-  @Environment(\.profileAccessPresenter) private var profileAccessPresenter
   @State private var showsAddTarget = false
 
   public init() {}
@@ -15,23 +14,14 @@ public struct BrowserSettingsView: View {
     VStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 8) {
         RoutingPolicySummary(kind: .web)
-        HStack {
-          Button(L10n.tr("Add Target"), systemImage: "plus") { showsAddTarget = true }
-            .disabled(availableBrowsers.isEmpty)
-          Button(L10n.tr("Profile Access"), systemImage: "folder.badge.key") {
-            model.openProfileAccessManager()
-            profileAccessPresenter.request(model: model)
-          }
-          Button(L10n.tr("Rescan"), systemImage: "arrow.clockwise", action: rescan)
-          Spacer()
-        }
         if !model.browserSettingsIssueSummary.segments.isEmpty {
           Text(model.browserSettingsIssueSummary.segments.map(\.text).joined(separator: " · "))
             .font(.caption).foregroundStyle(.secondary)
         }
       }
       .padding(16)
-      Divider()
+      .pickViaSurfaceCard(glass: model.usesLiquidGlass)
+      .padding(12)
       List {
         if let message = model.configurationRecoveryMessage {
           Label(L10n.tr(message), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
@@ -55,16 +45,25 @@ public struct BrowserSettingsView: View {
         }
       }
     }
+    .pickViaSettingsAppearance()
+    .toolbar {
+      ToolbarItemGroup {
+        Group {
+          Button(L10n.tr("Add Target"), systemImage: "plus") { showsAddTarget = true }
+            .disabled(availableBrowsers.isEmpty)
+          Button(L10n.tr("Rescan"), systemImage: "arrow.clockwise", action: rescan)
+        }
+        .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+      }
+    }
     .navigationTitle(L10n.tr("Browsers"))
     .sheet(isPresented: $showsAddTarget) { AddTargetView(browsers: availableBrowsers) }
-    .onChange(of: showsAddTarget) { _, shown in if !shown { profileAccessPresenter.environmentDidChange() } }
   }
 
   private var availableBrowsers: [RoutedApplication] { availableBrowsersForManualTargets(model.browsers) }
 
   private func rescan() {
     try? model.userRequestedRescan()
-    profileAccessPresenter.requestIfPending(model: model)
   }
 
   private func move(_ targets: [RouteTarget], _ offsets: IndexSet, _ destination: Int) {
@@ -92,18 +91,6 @@ private struct TargetSettingsRow: View {
 
   private var retiredSafariTarget: Bool { browser.browserFamily == .safari && (hasProfile || target.mode == .private) }
 
-  private var binding: String? {
-    guard hasProfile, target.availability == .available,
-      browser.browserFamily == .chromium || browser.browserFamily == .firefox else { return nil }
-    return model.currentBrowserProfileBinding(for: target)
-  }
-
-  private var needsProfileReview: Bool {
-    hasProfile && target.availability == .available
-      && (browser.browserFamily == .chromium || browser.browserFamily == .firefox)
-      && (binding == nil || binding != target.profileDirectoryBinding)
-  }
-
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
@@ -127,15 +114,6 @@ private struct TargetSettingsRow: View {
       } else if !browser.isAvailable || target.availability == .unavailable {
         Text(L10n.tr(browser.isAvailable ? "Profile missing" : "Browser missing"))
           .font(.caption).foregroundStyle(.red)
-      } else if needsProfileReview {
-        Text(L10n.tr("Profile needs confirmation")).font(.caption).foregroundStyle(.secondary)
-        if let path = target.profileLaunchPath, let binding {
-          Text(path).font(.caption).textSelection(.enabled)
-          Button(L10n.tr("Use Current Profile")) {
-            do { try model.confirmCurrentBrowserProfile(id: target.id, expectedPath: path, expectedBinding: binding) }
-            catch { errorMessage = "The profile could not be saved. Review the current location again." }
-          }
-        }
       }
       if BrowserDescriptor.descriptor(forBundleIdentifier: browser.bundleIdentifier)?
         .supportsNewWindow(hasProfile: hasProfile, mode: target.mode) == true {
@@ -144,7 +122,7 @@ private struct TargetSettingsRow: View {
             do { try model.setTargetOpensInNewWindow(id: target.id, enabled: value) }
             catch { errorMessage = "Could not save the browser target setting." }
           }))
-          .toggleStyle(.checkbox).disabled(needsProfileReview)
+          .toggleStyle(.checkbox)
           .accessibilityLabel(L10n.tr("Open links in a new window for {0}", target.label))
       }
       if let errorMessage { Text(L10n.tr(errorMessage)).font(.caption).foregroundStyle(.red) }
@@ -188,13 +166,15 @@ private struct AddTargetView: View {
         }
       }
       if let errorMessage { Text(L10n.tr(errorMessage)).foregroundStyle(.red) }
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(L10n.tr("Add"), action: add).keyboardShortcut(.defaultAction)
+        Button(L10n.tr("Add"), action: add).pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .keyboardShortcut(.defaultAction)
           .disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || browser == nil || modes.isEmpty)
       }
     }
+    .pickViaSettingsAppearance()
     .padding(24).frame(width: 440)
     .onAppear { browserID = browsers.first?.id ?? ""; selectProfile() }
     .onChange(of: browserID) { selectProfile() }

@@ -25,6 +25,7 @@ public struct WelcomeView: View {
           .accessibilityHidden(true)
       }
     }
+    .pickViaSettingsAppearance()
     .navigationTitle(L10n.tr("Welcome to PickVia"))
     .onAppear {
       lifecycle.synchronize(isOnboardingComplete: model.isOnboardingComplete)
@@ -45,18 +46,22 @@ public struct WelcomeView: View {
         .font(.largeTitle.bold())
 
       if let step = welcomeStep(for: model.onboardingStep) {
-        switch step {
-        case .discovery:
-          discoveryStep
-        case .browserReview:
-          reviewStep
-        case .defaultBrowser:
-          defaultBrowserStep
-        case .mailReview:
-          mailReviewStep
-        case .defaultMail:
-          defaultMailStep
+        Group {
+          switch step {
+          case .discovery:
+            discoveryStep
+          case .browserReview:
+            reviewStep
+          case .defaultBrowser:
+            defaultBrowserStep
+          case .mailReview:
+            mailReviewStep
+          case .defaultMail:
+            defaultMailStep
+          }
         }
+        .padding(16)
+        .pickViaSurfaceCard(glass: model.usesLiquidGlass)
       }
 
       if let errorMessage = targetEditFailed ? "Could not save the target choice. Try again." : onboardingErrorMessage {
@@ -78,11 +83,11 @@ public struct WelcomeView: View {
         L10n.tr("Browsers"), value: String(model.browsers.filter(\.isAvailable).count)
       )
       .foregroundStyle(.secondary)
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         Button(L10n.tr("Scan Again")) { rescan() }
         Spacer()
         Button(L10n.tr("Continue")) { model.advanceOnboarding() }
-          .buttonStyle(.borderedProminent)
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .accessibilityIdentifier("welcome-discover-continue")
       }
     }
@@ -112,14 +117,14 @@ public struct WelcomeView: View {
       Button(L10n.tr("Preview Browser Chooser…")) { model.previewChooser(kind: .web) }
         .disabled(!model.canContinueOnboardingReview)
         .accessibilityIdentifier("welcome-browser-preview")
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         backButton
         Button(L10n.tr("Rescan")) { rescan() }
         Spacer()
         Button(L10n.tr("Continue")) {
           model.advanceOnboarding()
         }
-        .buttonStyle(.borderedProminent)
+        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
         .disabled(!model.canContinueOnboardingReview)
         .accessibilityIdentifier("welcome-browser-continue")
       }
@@ -136,7 +141,7 @@ public struct WelcomeView: View {
           .foregroundStyle(.secondary)
       }
       BrowserDefaultStatusRows(status: model.defaultStatus)
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         backButton
         Spacer()
         Button(L10n.tr(ownsDefault ? "Continue" : "Set as Default")) {
@@ -146,7 +151,7 @@ public struct WelcomeView: View {
             Task { await model.requestDefaultBrowser() }
           }
         }
-        .buttonStyle(.borderedProminent)
+        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
         .disabled(model.isRequestingDefault || !model.canRequestDefaultBrowser)
         .accessibilityIdentifier("welcome-web-default")
       }
@@ -166,14 +171,14 @@ public struct WelcomeView: View {
       Button(L10n.tr("Preview Mail Chooser…")) { model.previewChooser(kind: .mail) }
         .disabled(!model.canContinueMailReview)
         .accessibilityIdentifier("welcome-mail-preview")
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         Button(L10n.tr("Rescan")) { try? model.rescanMailApplications() }
         Spacer()
         Button(L10n.tr("Skip Mail Setup")) { model.skipMailSetup() }
           .disabled(model.isRequestingDefault)
           .accessibilityIdentifier("welcome-skip-mail")
         Button(L10n.tr("Continue")) { model.continueMailReview() }
-          .buttonStyle(.borderedProminent)
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .disabled(!model.canContinueMailReview)
           .accessibilityIdentifier("welcome-mail-continue")
       }
@@ -192,7 +197,7 @@ public struct WelcomeView: View {
       Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
         DefaultStatusRow(scheme: "MAILTO", status: model.defaultStatus.mailto)
       }
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         backButton
         Spacer()
         Button(L10n.tr("Skip Mail Setup")) { model.skipMailSetup() }
@@ -205,7 +210,7 @@ public struct WelcomeView: View {
             Task { await model.requestDefaultMail() }
           }
         }
-        .buttonStyle(.borderedProminent)
+        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
         .disabled(model.isRequestingDefault || !model.canContinueMailReview)
         .accessibilityIdentifier("welcome-mail-default")
       }

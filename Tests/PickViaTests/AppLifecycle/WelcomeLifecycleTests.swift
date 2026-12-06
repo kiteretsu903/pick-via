@@ -44,16 +44,17 @@ final class WelcomeLifecycleTests: XCTestCase {
     _ = NSApplication.shared
     let window = RecordingWindow()
     let view = CompletedWelcomeWindow.ClosingView()
-    var isComplete = true
-    view.shouldClose = { isComplete }
+    @MainActor final class SetupState { var isComplete = true }
+    let setup = SetupState()
+    view.shouldClose = { setup.isComplete }
     window.identifier = .init("welcome")
     window.contentView = view
 
-    isComplete = false
+    setup.isComplete = false
     await nextMainQueueTurn()
     XCTAssertEqual(window.closeCount, 0)
 
-    isComplete = true
+    setup.isComplete = true
     NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
     await nextMainQueueTurn()
     XCTAssertEqual(window.closeCount, 1)

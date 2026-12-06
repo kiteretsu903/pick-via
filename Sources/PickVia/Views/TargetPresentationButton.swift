@@ -42,13 +42,15 @@ private struct TargetPresentationEditor: View {
       if hasConflict {
         Button(L10n.tr("Reassign Key")) { save(replacing: true) }.accessibilityIdentifier("reassign-picker-key")
       }
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(L10n.tr("Save")) { save() }.keyboardShortcut(.defaultAction)
+        Button(L10n.tr("Save")) { save() }.pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .keyboardShortcut(.defaultAction)
           .accessibilityIdentifier("save-picker-customization")
       }
     }
+    .pickViaSettingsAppearance()
     .padding(24).frame(width: 380)
     .onChange(of: key) { message = nil; hasConflict = false }
   }

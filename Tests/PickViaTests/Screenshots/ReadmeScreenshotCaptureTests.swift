@@ -620,7 +620,7 @@ private struct ScreenshotConfigStore: ConfigStoring {
 private struct ScreenshotBrowserCatalog: BrowserDiscovering {
   let config: PickViaConfig
   func scanResult() -> BrowserScanResult {
-    BrowserScanResult(browsers: [], profileAccessIssues: [], isAuthoritative: true)
+    BrowserScanResult(browsers: [])
   }
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
     self.config
@@ -630,7 +630,7 @@ private struct ScreenshotBrowserCatalog: BrowserDiscovering {
 private struct ScreenshotMailCatalog: MailDiscovering {
   let config: PickViaConfig
   func scanResult() -> MailScanResult {
-    MailScanResult(applications: [], isAuthoritative: true)
+    MailScanResult(applications: [])
   }
   func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig {
     self.config

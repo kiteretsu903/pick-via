@@ -85,22 +85,4 @@ final class SettingsSceneOpenerTests: XCTestCase {
     XCTAssertTrue(menu.isTemporarilyRevealed)
     XCTAssertFalse(menu.showsMenuBarItem)
   }
-
-  func testDeferredRecoveryUsesTheCurrentInstallationAfterProfileAccess() {
-    let menu = MenuBarPresence()
-    let opener = SettingsSceneOpener()
-    var deferred: (@MainActor () -> Void)?
-    opener.presentWhenAvailable = { deferred = $0 }
-    var applied: [String] = []
-    let first = UUID()
-    menu.setShown(false)
-    menu.prepareForSettings(using: opener)
-    opener.install(id: first) { applied.append("stale") }
-    XCTAssertTrue(menu.isTemporarilyRevealed)
-    XCTAssertEqual(applied, [])
-    opener.uninstall(id: first)
-    opener.install(id: UUID()) { applied.append("current") }
-    deferred?()
-    XCTAssertEqual(applied, ["current"])
-  }
 }

@@ -43,13 +43,11 @@ public struct MailSettingsView: View {
     VStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 8) {
         RoutingPolicySummary(kind: .mail)
-        HStack(spacing: 10) {
-          Button(action: rescan) {
-            Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
-          }
+        PickViaGlassButtonGroup(glass: model.usesLiquidGlass, spacing: 10, reducesMotion: model.reducesPickerMotion) {
           Button(L10n.tr("Make PickVia Default")) {
             Task { await model.requestDefaultMail() }
           }
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .disabled(model.isRequestingDefault || !model.canContinueMailReview)
           Button(L10n.tr("Refresh Status")) {
             model.refreshDefaultStatus()
@@ -60,18 +58,10 @@ public struct MailSettingsView: View {
         .controlSize(.regular)
 
         MailDefaultStatusRow(status: model.defaultStatus.mailto)
-        HStack(spacing: 10) {
-          Button {
-            showingWebmailEditor = true
-          } label: {
-            Label(L10n.tr("Add Webmail…"), systemImage: "plus")
-          }
-        }
       }
-      .padding(.horizontal, 16)
-      .padding(.vertical, 10)
-
-      Divider()
+      .padding(16)
+      .pickViaSurfaceCard(glass: model.usesLiquidGlass)
+      .padding(12)
 
       List {
         if let errorMessage = model.mailErrorMessage {
@@ -96,6 +86,16 @@ public struct MailSettingsView: View {
           }
         }
         if !model.webmailDestinations.isEmpty { WebmailSettingsSection() }
+      }
+    }
+    .pickViaSettingsAppearance()
+    .toolbar {
+      ToolbarItemGroup {
+        Group {
+          Button(L10n.tr("Add Webmail…"), systemImage: "plus") { showingWebmailEditor = true }
+          Button(L10n.tr("Rescan"), systemImage: "arrow.clockwise", action: rescan)
+        }
+        .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
       }
     }
     .navigationTitle(L10n.tr("Mail"))

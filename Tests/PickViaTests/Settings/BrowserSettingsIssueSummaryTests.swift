@@ -5,100 +5,6 @@ import XCTest
 @testable import PickViaCore
 
 final class BrowserSettingsIssueSummaryTests: XCTestCase {
-  func testAccessOnlyCountsRequiredAndRevokedSupportedInstalledBrowsers() {
-    let chrome = issueBrowser(id: "com.google.Chrome", family: .chromium, available: true)
-    let firefox = issueBrowser(id: "org.mozilla.firefox", family: .firefox, available: true)
-    let scan = BrowserScanResult(
-      browsers: [
-        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessRequired),
-        DiscoveredBrowser(application: firefox, profiles: [], metadataStatus: .accessRevoked),
-      ],
-      profileAccessIssues: [
-        .accessRequired(bundleIdentifier: chrome.id),
-        .accessRevoked(bundleIdentifier: firefox.id),
-      ]
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [chrome, firefox],
-      targets: [
-        issueTarget(
-          id: "chrome-work", browserID: chrome.id, profileIdentifier: "Work"),
-        issueTarget(
-          id: "firefox-personal", browserID: firefox.id,
-          profileIdentity: "firefox-personal"),
-      ]
-    )
-
-    let summary = makeBrowserSettingsIssueSummary(
-      authoritativeScan: scan,
-      metadataOverrides: [:],
-      config: config
-    )
-
-    XCTAssertEqual(summary.accessIssueBrowserCount, 2)
-    XCTAssertEqual(summary.missingEnabledProfileCount, 0)
-    XCTAssertEqual(
-      summary.segments,
-      [BrowserSettingsIssueSegment(kind: .access, count: 2)]
-    )
-  }
-
-  func testAccessSummaryUsesFileBackedDescriptorCapabilityNotFamilyLabel() {
-    let chromeWithSafariFamily = issueBrowser(
-      id: "com.google.Chrome",
-      family: .safari,
-      available: true
-    )
-    let operaWithChromiumFamily = issueBrowser(
-      id: "com.operasoftware.Opera",
-      family: .chromium,
-      available: true
-    )
-    let duckDuckGo = issueBrowser(
-      id: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-      family: .duckDuckGo,
-      available: true
-    )
-    let scan = BrowserScanResult(
-      browsers: [
-        DiscoveredBrowser(
-          application: chromeWithSafariFamily,
-          profiles: [],
-          metadataStatus: .accessRequired
-        ),
-        DiscoveredBrowser(
-          application: operaWithChromiumFamily,
-          profiles: [],
-          metadataStatus: .accessRequired
-        ),
-        DiscoveredBrowser(
-          application: duckDuckGo,
-          profiles: [],
-          metadataStatus: .accessRevoked
-        ),
-      ],
-      profileAccessIssues: [
-        .accessRequired(bundleIdentifier: chromeWithSafariFamily.id),
-        .accessRequired(bundleIdentifier: operaWithChromiumFamily.id),
-        .accessRevoked(bundleIdentifier: duckDuckGo.id),
-      ]
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [chromeWithSafariFamily, operaWithChromiumFamily, duckDuckGo],
-      targets: []
-    )
-
-    let summary = makeBrowserSettingsIssueSummary(
-      authoritativeScan: scan,
-      metadataOverrides: [:],
-      config: config
-    )
-
-    XCTAssertEqual(summary.accessIssueBrowserCount, 1)
-  }
-
   func testMissingOnlyRecognizesEachProfileSpecificIdentityField() {
     let chrome = issueBrowser(id: "com.google.Chrome", family: .chromium, available: true)
     let firefox = issueBrowser(id: "org.mozilla.firefox", family: .firefox, available: true)
@@ -106,8 +12,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
       browsers: [
         DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .loaded),
         DiscoveredBrowser(application: firefox, profiles: [], metadataStatus: .loaded),
-      ],
-      profileAccessIssues: []
+      ]
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
@@ -127,54 +32,13 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
 
     let summary = makeBrowserSettingsIssueSummary(
       authoritativeScan: scan,
-      metadataOverrides: [:],
       config: config
     )
 
-    XCTAssertEqual(summary.accessIssueBrowserCount, 0)
     XCTAssertEqual(summary.missingEnabledProfileCount, 4)
     XCTAssertEqual(
       summary.segments,
       [BrowserSettingsIssueSegment(kind: .missingProfile, count: 4)]
-    )
-  }
-
-  func testCombinedSummarySeparatesAccessAndMissingProfilesWithoutDoubleCounting() {
-    let chrome = issueBrowser(id: "com.google.Chrome", family: .chromium, available: true)
-    let firefox = issueBrowser(id: "org.mozilla.firefox", family: .firefox, available: true)
-    let scan = BrowserScanResult(
-      browsers: [
-        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessRequired),
-        DiscoveredBrowser(application: firefox, profiles: [], metadataStatus: .loaded),
-      ],
-      profileAccessIssues: [.accessRequired(bundleIdentifier: chrome.id)]
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [chrome, firefox],
-      targets: [
-        issueTarget(
-          id: "chrome-work", browserID: chrome.id, profileIdentifier: "Work"),
-        issueTarget(
-          id: "firefox-personal", browserID: firefox.id,
-          profileDisplayName: "Personal"),
-      ]
-    )
-
-    let summary = makeBrowserSettingsIssueSummary(
-      authoritativeScan: scan,
-      metadataOverrides: [:],
-      config: config
-    )
-
-    XCTAssertEqual(summary.accessIssueBrowserCount, 1)
-    XCTAssertEqual(summary.missingEnabledProfileCount, 1)
-    XCTAssertEqual(
-      summary.segments,
-      [
-        BrowserSettingsIssueSegment(kind: .access, count: 1),
-        BrowserSettingsIssueSegment(kind: .missingProfile, count: 1),
-      ]
     )
   }
 
@@ -187,14 +51,10 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     let scan = BrowserScanResult(
       browsers: [
         DiscoveredBrowser(
-          application: unavailableChrome, profiles: [], metadataStatus: .accessRevoked),
+          application: unavailableChrome, profiles: [], metadataStatus: .metadataDamaged),
         DiscoveredBrowser(
-          application: unsupported, profiles: [], metadataStatus: .accessRequired),
+          application: unsupported, profiles: [], metadataStatus: .metadataDamaged),
         DiscoveredBrowser(application: firefox, profiles: [], metadataStatus: .loaded),
-      ],
-      profileAccessIssues: [
-        .accessRevoked(bundleIdentifier: unavailableChrome.id),
-        .accessRequired(bundleIdentifier: unsupported.id),
       ]
     )
     let config = PickViaConfig(
@@ -222,111 +82,38 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
 
     let summary = makeBrowserSettingsIssueSummary(
       authoritativeScan: scan,
-      metadataOverrides: [:],
       config: config
     )
 
-    XCTAssertEqual(summary, .init(accessIssueBrowserCount: 0, missingEnabledProfileCount: 0))
+    XCTAssertEqual(summary, .init(missingEnabledProfileCount: 0))
     XCTAssertTrue(summary.segments.isEmpty)
     XCTAssertEqual(
       makeBrowserSettingsIssueSummary(
         authoritativeScan: nil,
-        metadataOverrides: [firefox.id: .accessRevoked],
         config: config
       ),
-      .init(accessIssueBrowserCount: 0, missingEnabledProfileCount: 0)
+      .init(missingEnabledProfileCount: 0)
     )
   }
 
-  func testTargetedMetadataOverrideUpdatesAccessCount() {
+  func testDamagedMetadataDoesNotCountUnavailableProfilesAsMissing() {
     let chrome = issueBrowser(id: "com.google.Chrome", family: .chromium, available: true)
     let scan = BrowserScanResult(
       browsers: [
-        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessRequired)
-      ],
-      profileAccessIssues: [.accessRequired(bundleIdentifier: chrome.id)]
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion, applications: [chrome], targets: [])
-
-    XCTAssertEqual(
-      makeBrowserSettingsIssueSummary(
-        authoritativeScan: scan, metadataOverrides: [:], config: config
-      ).accessIssueBrowserCount,
-      1
-    )
-    XCTAssertEqual(
-      makeBrowserSettingsIssueSummary(
-        authoritativeScan: scan,
-        metadataOverrides: [chrome.id: .loaded],
-        config: config
-      ).accessIssueBrowserCount,
-      0
-    )
-  }
-
-  func testTargetedLoadedDiscoverySuppressesOnlyProfilesThatAreActuallyPresent() {
-    let chrome = issueBrowser(id: "com.google.Chrome", family: .chromium, available: true)
-    let scan = BrowserScanResult(
-      browsers: [
-        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessRequired)
-      ],
-      profileAccessIssues: [.accessRequired(bundleIdentifier: chrome.id)]
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [chrome],
-      targets: [
-        issueTarget(id: "work", browserID: chrome.id, profileIdentifier: "Profile 1"),
-        issueTarget(id: "missing", browserID: chrome.id, profileIdentifier: "Profile 2"),
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .metadataDamaged)
       ]
-    )
-    let targeted = DiscoveredBrowser(
-      application: chrome,
-      profiles: [
-        DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)
-      ],
-      metadataStatus: .loaded
-    )
-
-    let summary = makeBrowserSettingsIssueSummary(
-      authoritativeScan: scan,
-      metadataOverrides: [chrome.id: .loaded],
-      targetedDiscoveries: [chrome.id: targeted],
-      config: config
-    )
-
-    XCTAssertEqual(summary.accessIssueBrowserCount, 0)
-    XCTAssertEqual(summary.missingEnabledProfileCount, 1)
-  }
-
-  func testTargetedAccessFailureNeverDoubleCountsUnavailableProfilesAsMissing() {
-    let chrome = issueBrowser(id: "com.google.Chrome", family: .chromium, available: true)
-    let scan = BrowserScanResult(
-      browsers: [
-        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessRequired)
-      ],
-      profileAccessIssues: [.accessRequired(bundleIdentifier: chrome.id)]
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
       applications: [chrome],
       targets: [issueTarget(id: "work", browserID: chrome.id, profileIdentifier: "Profile 1")]
     )
-    let revoked = DiscoveredBrowser(
-      application: chrome,
-      profiles: [],
-      metadataStatus: .accessRevoked
-    )
 
     let summary = makeBrowserSettingsIssueSummary(
       authoritativeScan: scan,
-      metadataOverrides: [chrome.id: .accessRevoked],
-      targetedDiscoveries: [chrome.id: revoked],
       config: config
     )
 
-    XCTAssertEqual(summary.accessIssueBrowserCount, 1)
     XCTAssertEqual(summary.missingEnabledProfileCount, 0)
   }
 
@@ -362,25 +149,15 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
       authoritativeScan: BrowserScanResult(
         browsers: [
           DiscoveredBrowser(application: application, profiles: [], metadataStatus: .loaded)
-        ],
-        profileAccessIssues: []
+        ]
       ),
-      metadataOverrides: [:],
       config: config
     )
 
-    XCTAssertEqual(summary, .init(accessIssueBrowserCount: 0, missingEnabledProfileCount: 0))
+    XCTAssertEqual(summary, .init(missingEnabledProfileCount: 0))
   }
 
   func testSegmentsUsePluralNeutralLocalizedCounts() {
-    XCTAssertEqual(
-      BrowserSettingsIssueSegment(kind: .access, count: 1).text,
-      "Browsers needing access: 1"
-    )
-    XCTAssertEqual(
-      BrowserSettingsIssueSegment(kind: .access, count: 2).text,
-      "Browsers needing access: 2"
-    )
     XCTAssertEqual(
       BrowserSettingsIssueSegment(kind: .missingProfile, count: 1).text,
       "Missing profiles: 1"

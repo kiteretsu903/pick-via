@@ -16,7 +16,6 @@ public struct GeneralSettingsView: View {
       if !model.isOnboardingComplete {
         Section {
           Button(L10n.tr("Continue Setup…")) { openWindow(id: "welcome") }
-            .disabled(!model.canPresentOrdinaryAppSurface)
             .accessibilityIdentifier("continue-setup")
         }
       }
@@ -55,6 +54,10 @@ public struct GeneralSettingsView: View {
       }
 
       Section(L10n.tr("Behavior")) {
+        if LiquidGlassAppearance.isSupported {
+          Toggle(L10n.tr("Use Liquid Glass"), isOn: $model.usesLiquidGlass)
+            .accessibilityIdentifier("liquid-glass-setting")
+        }
         Toggle(
           L10n.tr("Launch PickVia at login"),
           isOn: Binding(
@@ -92,6 +95,7 @@ public struct GeneralSettingsView: View {
       }
     }
     .formStyle(.grouped)
+    .pickViaSettingsAppearance()
     .onAppear { model.refreshLoginItemStatus() }
     .navigationTitle(L10n.tr("General"))
   }

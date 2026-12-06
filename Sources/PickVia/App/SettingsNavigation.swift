@@ -20,7 +20,7 @@ public final class SettingsNavigation {
   }
 
   func canShowReleaseControls(model: AppModel) -> Bool {
-    model.canPresentOrdinaryAppSurface && !isRoutingPickerPresented
+    !isRoutingPickerPresented
   }
 
 
@@ -32,9 +32,7 @@ struct SettingsNavigationAction {
   let navigation: SettingsNavigation
   let openSettings: @MainActor () -> Void
 
-  var isEnabled: Bool {
-    model.canPresentOrdinaryAppSurface
-  }
+  var isEnabled: Bool { true }
 
   var canOpenAbout: Bool { navigation.canShowReleaseControls(model: model) }
 
