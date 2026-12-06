@@ -3,6 +3,21 @@
   import Foundation
   import PickViaCore
 
+  enum E2ENonce {
+    static func isValid(_ value: String) -> Bool {
+      guard (16...64).contains(value.utf8.count), value.unicodeScalars.count == value.utf8.count
+      else { return false }
+      return value.utf8.allSatisfy { byte in
+        switch byte {
+        case 45, 48...57, 65...90, 95, 97...122:
+          true
+        default:
+          false
+        }
+      }
+    }
+  }
+
   enum E2EEnvironmentKey {
     static let targetID = "PICKVIA_E2E_TARGET_ID"
     static let bundleIdentifier = "PICKVIA_E2E_BUNDLE_ID"
@@ -28,6 +43,12 @@
       applicationSupportDirectory.appending(path: "profile-grant.json")
     }
 
+    func simulatesBlockedChromiumPrivate(in environment: [String: String]) -> Bool {
+      environment["PICKVIA_E2E_BLOCK_CHROMIUM_PRIVATE"] == "1"
+        && expectedMode == .private
+        && BrowserDescriptor.descriptor(forBundleIdentifier: expectedBundleIdentifier)?.family == .chromium
+    }
+
     static func load(environment: [String: String]) -> E2EControl? {
       load(
         environment: environment,
@@ -50,9 +71,9 @@
         let rawMode = nonempty(environment[E2EEnvironmentKey.mode], limit: 16),
         let mode = BrowserMode(rawValue: rawMode),
         let nonce = nonempty(environment[E2EEnvironmentKey.sessionNonce], limit: 64),
-        isValidNonce(nonce),
+        E2ENonce.isValid(nonce),
         let requestNonce = nonempty(environment[E2EEnvironmentKey.requestNonce], limit: 64),
-        isValidNonce(requestNonce),
+        E2ENonce.isValid(requestNonce),
         let supportPath = nonempty(
           environment[E2EEnvironmentKey.supportDirectory],
           limit: 1_024
@@ -121,6 +142,7 @@
     case targetShapeMismatch = "target-shape-mismatch"
     case nonWebRequest = "non-web-request"
     case launchError = "launch-error"
+    case managedPrivateBrowsingBlocked = "managed-private-browsing-blocked"
   }
 
   enum E2ETargetDecision: Equatable {
@@ -154,7 +176,6 @@
         let descriptor = descriptors.first(where: {
           $0.bundleIdentifier == application.bundleIdentifier
         }),
-        descriptor.hasCompatibleStrategies,
         descriptor.family == application.browserFamily
       else { return .reject(.targetBrowserMismatch) }
       guard
@@ -162,7 +183,6 @@
         options.mode == control.expectedMode
       else { return .reject(.targetModeMismatch) }
       guard
-        target.applicationID == application.id,
         target.origin == .detected,
         isCanonical(
           control: control,
@@ -183,11 +203,7 @@
       descriptor: BrowserDescriptor,
       profileGrant: E2EValidatedProfileGrant?
     ) -> Bool {
-      let hasProfileEvidence =
-        options.profileIdentifier != nil
-        || options.profileDisplayName != nil
-        || options.profileIdentity != nil
-        || options.profileLaunchPath != nil
+      let hasProfileEvidence = options.hasProfile
       guard
         descriptor.supportsRoute(
           hasProfile: hasProfileEvidence,
@@ -204,12 +220,9 @@
       }
 
       guard
-        let identifier = nonempty(options.profileIdentifier, limit: 512),
-        identifier == options.profileIdentifier,
-        let displayName = nonempty(options.profileDisplayName, limit: 512),
-        displayName == options.profileDisplayName,
-        let identity = nonempty(options.profileIdentity, limit: 512),
-        identity == options.profileIdentity,
+        let identifier = options.profileIdentifier,
+        options.profileDisplayName != nil,
+        let identity = options.profileIdentity,
         target.id
           == BrowserCatalog.targetID(
             bundleIdentifier: descriptor.bundleIdentifier,
@@ -225,7 +238,6 @@
         guard identifier == identity else { return false }
         guard
           let launchPath = options.profileLaunchPath,
-          nonempty(launchPath, limit: 1_024) == launchPath,
           let lexicalLaunchPath = lexicallyStandardizedAbsolutePath(launchPath),
           lexicalLaunchPath == launchPath
         else { return false }
@@ -234,7 +246,7 @@
           isDirectory: true
         )
         guard profileDirectory.path == launchPath else { return false }
-        return profileGrant?.matchesChromiumTarget(
+        return profileGrant?.matchesTarget(
           control: control,
           descriptor: descriptor,
           profileIdentifier: identifier,
@@ -243,20 +255,19 @@
       case .firefox:
         guard
           FirefoxProfileIdentity.isOpaqueIdentifier(identity),
-          let launchPath = nonempty(options.profileLaunchPath, limit: 1_024),
-          launchPath == options.profileLaunchPath,
+          let launchPath = options.profileLaunchPath,
           let lexicalLaunchPath = lexicallyStandardizedAbsolutePath(launchPath),
           lexicalLaunchPath == launchPath
         else { return false }
         let normalizedURL = URL(
           fileURLWithPath: launchPath,
           isDirectory: true
-        ).standardizedFileURL
+        ).standardized
         return normalizedURL.path == launchPath
           && FirefoxProfileIdentity.identifier(for: normalizedURL) == identity
-      case .safariShortcut, .safariAccessibility:
-        guard let launchPath = options.profileLaunchPath else { return true }
-        return nonempty(launchPath, limit: 1_024) == launchPath
+          && profileGrant?.matchesTarget(
+            control: control, descriptor: descriptor,
+            profileIdentifier: normalizedURL.lastPathComponent, profileDirectory: normalizedURL) == true
       }
     }
   }
@@ -269,19 +280,6 @@
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed == value, !trimmed.isEmpty, trimmed.utf8.count <= limit else { return nil }
     return trimmed
-  }
-
-  private func isValidNonce(_ value: String) -> Bool {
-    guard (16...64).contains(value.utf8.count), value.unicodeScalars.count == value.utf8.count
-    else { return false }
-    return value.utf8.allSatisfy { byte in
-      switch byte {
-      case 45, 48...57, 65...90, 95, 97...122:
-        true
-      default:
-        false
-      }
-    }
   }
 
   private func lexicallyStandardizedAbsolutePath(_ path: String) -> String? {
