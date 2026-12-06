@@ -21,6 +21,14 @@ Private mode a rule or the user selects.
 - Keep technical docs minimal and in English: put enforceable rules in tests,
   lints or `scripts/check.py`, keep local invariants in code comments next to
   their owner, update [ARCHITECTURE.md](ARCHITECTURE.md) only when a top-level
-  boundary changes, and update `Localization/readme/` and `docs/releases/` for
-  user-visible changes. Turn recurring failures into tests or lints instead of
+  boundary changes, and turn recurring failures into tests or lints instead of
   adding standalone wiki or archive Markdown.
+- Daily development vs. public release: during normal development, leave
+  `Support/Info.plist` version/build, the other 79 app locales,
+  `Localization/readme/`, `Localization/website/`, `site/`, `CHANGELOG.md`,
+  `docs/releases/`, screenshots, and DMG packaging untouched; add new UI strings
+  only to `Localization/app/en.json` and run
+  `python3 scripts/generate-app-localizations.py` (`L10n` falls back to English
+  at runtime). Only when the user explicitly asks for a public release, follow
+  [.agents/skills/public-release/SKILL.md](.agents/skills/public-release/SKILL.md)
+  and run `python3 scripts/check.py --release`.
