@@ -13,11 +13,6 @@ struct FileSettingsView: View {
   var body: some View {
     @Bindable var navigation = navigation
     VStack(spacing: 0) {
-      HStack {
-        Button(L10n.tr("Add File Type…"), systemImage: "plus") { addingType = true }
-        Spacer()
-      }.padding(12)
-      Divider()
       HStack(spacing: 0) {
         List(settings.fileHandlers, selection: $navigation.selectedFileHandler) { handler in
           VStack(alignment: .leading, spacing: 3) {
@@ -33,6 +28,13 @@ struct FileSettingsView: View {
           ContentUnavailableView(L10n.tr("Choose a file type"), systemImage: "doc.on.doc")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+      }
+    }
+    .pickViaSettingsAppearance()
+    .toolbar {
+      ToolbarItem {
+        Button(L10n.tr("Add File Type…"), systemImage: "plus") { addingType = true }
+        .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
       }
     }
     .navigationTitle(L10n.tr("Files"))
@@ -77,12 +79,15 @@ private struct AddFileTypeView: View {
       if saveFailed {
         Text(L10n.tr("This file type is already configured or could not be saved.")).foregroundStyle(.red)
       }
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(L10n.tr("Add")) { add() }.keyboardShortcut(.defaultAction).disabled(match == nil)
+        Button(L10n.tr("Add")) { add() }.pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .keyboardShortcut(.defaultAction).disabled(match == nil)
       }
-    }.padding(24).frame(width: 420)
+    }
+    .pickViaSettingsAppearance()
+    .padding(24).frame(width: 420)
   }
 
   private func add() {

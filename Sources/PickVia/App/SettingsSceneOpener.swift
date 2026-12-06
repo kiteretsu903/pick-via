@@ -7,8 +7,6 @@ final class SettingsSceneOpener {
   private var installer: UUID?
   private var hasPendingOpen = false
   private var pendingCompletion: (@MainActor () -> Void)?
-  private var waitsForSurface = false
-  var presentWhenAvailable: ((@escaping @MainActor () -> Void) -> Void)?
 
   func install(id: UUID? = nil, _ action: @escaping @MainActor () -> Void) {
     installer = id
@@ -32,17 +30,8 @@ final class SettingsSceneOpener {
   }
 
   private func replayIfInstalled() {
-    guard hasPendingOpen, action != nil, !waitsForSurface else { return }
-    if let presentWhenAvailable {
-      waitsForSurface = true
-      presentWhenAvailable { [weak self] in
-        guard let self else { return }
-        waitsForSurface = false
-        deliverPendingOpen()
-      }
-    } else {
-      deliverPendingOpen()
-    }
+    guard hasPendingOpen, action != nil else { return }
+    deliverPendingOpen()
   }
 
   private func deliverPendingOpen() {

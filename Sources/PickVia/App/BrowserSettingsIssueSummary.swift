@@ -1,7 +1,6 @@
 import PickViaCore
 
 public enum BrowserSettingsIssueKind: Hashable, Sendable {
-  case access
   case missingProfile
 }
 
@@ -17,87 +16,40 @@ public struct BrowserSettingsIssueSegment: Equatable, Identifiable, Sendable {
   public var id: BrowserSettingsIssueKind { kind }
 
   public var text: String {
-    switch (kind, count) {
-    case (.access, _): L10n.tr("Browsers needing access: {0}", String(count))
-    case (.missingProfile, _): L10n.tr("Missing profiles: {0}", String(count))
+    switch kind {
+    case .missingProfile: L10n.tr("Missing profiles: {0}", String(count))
     }
   }
 }
 
 public struct BrowserSettingsIssueSummary: Equatable, Sendable {
-  public let accessIssueBrowserCount: Int
   public let missingEnabledProfileCount: Int
 
-  public init(accessIssueBrowserCount: Int, missingEnabledProfileCount: Int) {
-    self.accessIssueBrowserCount = accessIssueBrowserCount
+  public init(missingEnabledProfileCount: Int) {
     self.missingEnabledProfileCount = missingEnabledProfileCount
   }
 
   public var segments: [BrowserSettingsIssueSegment] {
-    var result: [BrowserSettingsIssueSegment] = []
-    if accessIssueBrowserCount > 0 {
-      result.append(.init(kind: .access, count: accessIssueBrowserCount))
-    }
-    if missingEnabledProfileCount > 0 {
-      result.append(.init(kind: .missingProfile, count: missingEnabledProfileCount))
-    }
-    return result
+    guard missingEnabledProfileCount > 0 else { return [] }
+    return [.init(kind: .missingProfile, count: missingEnabledProfileCount)]
   }
 }
 
 func makeBrowserSettingsIssueSummary(
   authoritativeScan: BrowserScanResult?,
-  metadataOverrides: [String: ProfileMetadataStatus],
-  targetedDiscoveries: [String: DiscoveredBrowser] = [:],
   config: PickViaConfig
 ) -> BrowserSettingsIssueSummary {
   guard let authoritativeScan else {
-    return .init(accessIssueBrowserCount: 0, missingEnabledProfileCount: 0)
+    return .init(missingEnabledProfileCount: 0)
   }
-  var statusByBundleID = Dictionary(
+  let statusByBundleID = Dictionary(
     uniqueKeysWithValues: authoritativeScan.browsers.map {
       ($0.application.bundleIdentifier, $0.metadataStatus)
     }
   )
-  for (bundleIdentifier, status) in metadataOverrides {
-    statusByBundleID[bundleIdentifier] = status
-  }
   let installedByID = Dictionary(
     uniqueKeysWithValues: config.browsers.map { ($0.id, $0) }
   )
-  let targetedBundleIDs = Set(targetedDiscoveries.keys)
-  let targetedTargetsByID: [RouteTarget.ID: RouteTarget]
-  if targetedDiscoveries.isEmpty {
-    targetedTargetsByID = [:]
-  } else {
-    let reconciliation = BrowserCatalog.reconcile(
-      discovered: targetedDiscoveries.values.sorted {
-        $0.application.bundleIdentifier < $1.application.bundleIdentifier
-      },
-      with: config
-    )
-    targetedTargetsByID = Dictionary(
-      reconciliation.targets.map { ($0.id, $0) },
-      uniquingKeysWith: { first, _ in first }
-    )
-  }
-
-  let accessIDs = Set(
-    config.browsers.compactMap { browser -> String? in
-      guard
-        browser.isAvailable,
-        let descriptor = BrowserDescriptor.descriptor(
-          forBundleIdentifier: browser.bundleIdentifier
-        ),
-        descriptor.hasFileBackedProfiles,
-        descriptor.profileRoot != nil,
-        descriptor.requiredProfileMarker != nil
-      else { return nil }
-      switch statusByBundleID[browser.bundleIdentifier] {
-      case .accessRequired?, .accessRevoked?: return browser.id
-      default: return nil
-      }
-    })
 
   let missingCount = config.targets.filter { target in
     guard target.routeKind == .web,
@@ -106,23 +58,13 @@ func makeBrowserSettingsIssueSummary(
       BrowserDescriptor.descriptor(
         forBundleIdentifier: browser.bundleIdentifier
       ) != nil,
-      !accessIDs.contains(browser.id)
+      statusByBundleID[browser.bundleIdentifier] != .metadataDamaged
     else { return false }
-    let isProfileSpecific =
-      target.profileIdentifier != nil
+    return target.profileIdentifier != nil
       || target.profileDisplayName != nil
       || target.profileIdentity != nil
       || target.profileLaunchPath != nil
-    guard isProfileSpecific else { return false }
-    guard targetedBundleIDs.contains(browser.bundleIdentifier) else { return true }
-    guard let targetedTarget = targetedTargetsByID[target.id] else {
-      return false
-    }
-    return targetedTarget.availability == .unavailable
   }.count
 
-  return .init(
-    accessIssueBrowserCount: accessIDs.count,
-    missingEnabledProfileCount: missingCount
-  )
+  return .init(missingEnabledProfileCount: missingCount)
 }

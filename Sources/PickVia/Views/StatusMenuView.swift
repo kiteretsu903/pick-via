@@ -6,7 +6,6 @@ public struct StatusMenuView: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
   @Environment(SettingsNavigation.self) private var navigation
-  @Environment(\.profileAccessPresenter) private var profileAccessPresenter
   @Environment(\.openSettings) private var openSettings
 
   let openClipboardLinks: @MainActor () -> Void
@@ -56,28 +55,22 @@ public struct StatusMenuView: View {
     .disabled(!settingsNavigationAction.isEnabled)
 
     Button(L10n.tr("Open Links from Clipboard")) { openClipboardLinks() }
-      .disabled(!model.canPresentOrdinaryAppSurface)
 
     Button(L10n.tr("Test Browser Chooser…")) {
       model.previewChooser(kind: .web)
     }
-    .disabled(!model.canPresentOrdinaryAppSurface)
 
     Button(L10n.tr("Rescan Browsers")) {
       try? model.userRequestedRescan()
-      profileAccessPresenter.requestIfPending(model: model)
     }
-    .disabled(!model.canPresentOrdinaryAppSurface)
 
     Button(L10n.tr("Test Mail Chooser…")) {
       model.previewChooser(kind: .mail)
     }
-    .disabled(!model.canPresentOrdinaryAppSurface)
 
     Button(L10n.tr("Rescan Mail Apps")) {
       try? model.rescanMailApplications()
     }
-    .disabled(!model.canPresentOrdinaryAppSurface)
 
     Divider()
 
