@@ -20,7 +20,8 @@ final class MenuBarIconTests: XCTestCase {
     let source = try String(
       contentsOf: repositoryRoot.appending(path: "Sources/PickVia/App/PickViaApp.swift"))
 
-    XCTAssertTrue(source.contains("PickViaMenuBarLabel()"))
+    XCTAssertTrue(source.contains("PickViaMenuBarLabel(appearance: menuBar.appearance)"))
+    XCTAssertTrue(source.contains("MenuBarExtra(isInserted: $menuBar.isInserted)"))
     XCTAssertFalse(source.contains("MenuBarExtra(\"PickVia\", systemImage:"))
   }
 
@@ -30,6 +31,7 @@ final class MenuBarIconTests: XCTestCase {
 
   private var repositoryRoot: URL {
     URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()

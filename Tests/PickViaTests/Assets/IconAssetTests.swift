@@ -155,6 +155,7 @@ final class IconAssetTests: XCTestCase {
 
   private var repositoryRoot: URL {
     URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
