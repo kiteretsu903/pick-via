@@ -75,17 +75,19 @@ final class RouteModelTests: XCTestCase {
     XCTAssertEqual(second, first)
   }
 
-  func testMailTargetRejectsApplicationWithoutMailCapability() {
+  func testMailTargetDropsTargetWhenApplicationLacksMailCapability() throws {
     let config = PickViaConfig(
       schemaVersion: 3,
       applications: [Fixtures.chromeApplication],
       targets: [Fixtures.mailTarget(applicationID: Fixtures.chromeApplication.id)]
     )
 
-    XCTAssertThrowsError(try config.validatedAndMigrated())
+    let sanitized = try config.validatedAndMigrated()
+    XCTAssertEqual(sanitized.applications, [Fixtures.chromeApplication])
+    XCTAssertTrue(sanitized.targets.isEmpty)
   }
 
-  func testSchemaThreeDocumentRejectsApplicationWithoutCapabilities() throws {
+  func testSchemaThreeDocumentDropsApplicationWithoutCapabilities() throws {
     let data = Data(
       """
       {
@@ -104,7 +106,9 @@ final class RouteModelTests: XCTestCase {
     )
     let decoded = try JSONDecoder().decode(PickViaConfig.self, from: data)
 
-    XCTAssertThrowsError(try decoded.validatedAndMigrated())
+    let sanitized = try decoded.validatedAndMigrated()
+    XCTAssertTrue(sanitized.applications.isEmpty)
+    XCTAssertTrue(sanitized.targets.isEmpty)
   }
 
   func testMailApplicationCapabilityRejectsBrowserOnlyFamilyPayload() {

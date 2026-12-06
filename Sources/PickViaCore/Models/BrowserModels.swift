@@ -65,8 +65,7 @@ extension RouteTarget {
     origin: TargetOrigin,
     availability: TargetAvailability,
     validationError: String? = nil,
-    opensInNewWindow: Bool = false,
-    profileDirectoryBinding: String? = nil
+    opensInNewWindow: Bool = false
   ) {
     self.init(
       id: id,
@@ -84,8 +83,7 @@ extension RouteTarget {
           profileLaunchPath: profileLaunchPath,
           mode: mode,
           validationError: validationError,
-          opensInNewWindow: opensInNewWindow,
-          profileDirectoryBinding: profileDirectoryBinding
+          opensInNewWindow: opensInNewWindow
         )
       )
     )
@@ -97,7 +95,6 @@ extension RouteTarget {
   public var profileLaunchPath: String? { browserOptions?.profileLaunchPath }
   public var mode: BrowserMode { browserOptions!.mode }
   public var opensInNewWindow: Bool { browserOptions?.opensInNewWindow ?? false }
-  public var profileDirectoryBinding: String? { browserOptions?.profileDirectoryBinding }
   public var validationError: String? { browserOptions?.validationError }
 
   func authorizesChromiumProfile(of target: RouteTarget) -> Bool {

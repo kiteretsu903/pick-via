@@ -103,144 +103,134 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
       throw ConfigDocumentError.unsupportedSchema
     }
 
-    let applicationIDs = applications.map(\.id)
-    guard Set(applicationIDs).count == applicationIDs.count else {
-      throw ConfigDocumentError.duplicateBrowserIdentity
-    }
-    let bundleIdentifiers = applications.map(\.bundleIdentifier)
-    guard Set(bundleIdentifiers).count == bundleIdentifiers.count else {
-      throw ConfigDocumentError.duplicateBrowserIdentity
-    }
     let descriptorByBundleIdentifier = Dictionary(
       descriptors.map { ($0.bundleIdentifier, $0) },
       uniquingKeysWith: { first, _ in first }
     )
 
+    var validApplications: [RoutedApplication] = []
+    var seenApplicationIDs = Set<RoutedApplication.ID>()
+    var seenBundleIdentifiers = Set<String>()
     for application in applications {
-      let routeKinds = application.capabilities.map(\.routeKind)
-      guard
-        application.id == application.bundleIdentifier,
+      guard application.id == application.bundleIdentifier,
         !application.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-        !application.capabilities.isEmpty,
-        Set(routeKinds).count == routeKinds.count
-      else { throw ConfigDocumentError.invalidBrowser }
+        !seenApplicationIDs.contains(application.id),
+        !seenBundleIdentifiers.contains(application.bundleIdentifier)
+      else { continue }
 
-      if let browserFamily = application.browserFamily {
-        guard
-          let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier],
+      var seenKinds = Set<RouteKind>()
+      let uniqueCapabilities = application.capabilities.filter { seenKinds.insert($0.routeKind).inserted }
+      guard !uniqueCapabilities.isEmpty else { continue }
+
+      let browserFamily = uniqueCapabilities.lazy.compactMap { capability -> BrowserFamily? in
+        guard case .browser(let family, _) = capability else { return nil }
+        return family
+      }.first
+      if let browserFamily {
+        guard let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier],
           descriptor.family == browserFamily
-        else { throw ConfigDocumentError.invalidBrowser }
+        else { continue }
       }
+
+      seenApplicationIDs.insert(application.id)
+      seenBundleIdentifiers.insert(application.bundleIdentifier)
+      validApplications.append(
+        RoutedApplication(
+          id: application.id,
+          displayName: application.displayName,
+          bundleIdentifier: application.bundleIdentifier,
+          capabilities: uniqueCapabilities,
+          applicationURL: application.applicationURL,
+          browserExecutableURL: application.browserExecutableURL
+        )
+      )
     }
 
-    let targetIDs = targets.map(\.id)
-    guard Set(targetIDs).count == targetIDs.count else {
-      throw ConfigDocumentError.duplicateTargetIdentity
-    }
-    let applicationsByID = Dictionary(
-      uniqueKeysWithValues: applications.map { ($0.id, $0) }
-    )
+    let applicationsByID = Dictionary(uniqueKeysWithValues: validApplications.map { ($0.id, $0) })
+    var seenTargetIDs = Set<RouteTarget.ID>()
+    var migratedTargets: [RouteTarget] = []
     for target in targets {
-      guard
+      guard !seenTargetIDs.contains(target.id),
         let application = applicationsByID[target.applicationID],
         application.supports(target.routeKind),
         !target.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         !target.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         target.sortOrder >= 0
-      else { throw ConfigDocumentError.invalidTarget }
+      else { continue }
 
       switch target.capability {
       case .webmail, .file:
-        throw ConfigDocumentError.invalidTarget
+        continue
       case .mail:
-        guard
-          target.origin == .detected,
+        guard target.origin == .detected,
           target.id == RouteTarget.mailID(bundleIdentifier: application.bundleIdentifier)
-        else { throw ConfigDocumentError.invalidTarget }
+        else { continue }
+        seenTargetIDs.insert(target.id)
+        migratedTargets.append(target)
       case .browser(let options):
-        guard let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier] else {
-          throw ConfigDocumentError.invalidTarget
-        }
-        try validateBrowserTarget(
-          target,
-          options: options,
-          application: application,
-          descriptor: descriptor
-        )
-      }
-    }
-
-    let migratedTargets = targets.map { target in
-      guard
-        let application = applicationsByID[target.applicationID],
-        let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier],
-        let options = target.browserOptions
-      else { return target }
-      guard
-        !descriptor.supportsRoute(
-          hasProfile: options.hasProfile,
-          mode: options.mode
-        )
-      else { return target }
-      return RouteTarget(
-        id: target.id,
-        applicationID: target.applicationID,
-        label: target.label,
-        isEnabled: false,
-        sortOrder: target.sortOrder,
-        origin: target.origin,
-        availability: .unavailable,
-        capability: .browser(
-          BrowserTargetOptions(
-            profileIdentifier: options.profileIdentifier,
-            profileDisplayName: options.profileDisplayName,
-            profileIdentity: options.profileIdentity,
-            profileLaunchPath: options.profileLaunchPath,
-            mode: options.mode,
-            validationError: descriptor.family == .safari
-              ? "Safari Profile and Private destinations are no longer supported. Choose Safari or another browser."
-              : options.validationError,
-            opensInNewWindow: options.opensInNewWindow,
-            profileDirectoryBinding: options.profileDirectoryBinding
+        guard let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier],
+          isValidBrowserTargetOptions(options, descriptor: descriptor)
+        else { continue }
+        seenTargetIDs.insert(target.id)
+        if !descriptor.supportsRoute(hasProfile: options.hasProfile, mode: options.mode) {
+          migratedTargets.append(
+            RouteTarget(
+              id: target.id,
+              applicationID: target.applicationID,
+              label: target.label,
+              isEnabled: false,
+              sortOrder: target.sortOrder,
+              origin: target.origin,
+              availability: .unavailable,
+              capability: .browser(
+                BrowserTargetOptions(
+                  profileIdentifier: options.profileIdentifier,
+                  profileDisplayName: options.profileDisplayName,
+                  profileIdentity: options.profileIdentity,
+                  profileLaunchPath: options.profileLaunchPath,
+                  mode: options.mode,
+                  validationError: descriptor.family == .safari
+                    ? "Safari Profile and Private destinations are no longer supported. Choose Safari or another browser."
+                    : options.validationError,
+                  opensInNewWindow: options.opensInNewWindow
+                )
+              )
+            )
           )
-        )
-      )
+        } else {
+          migratedTargets.append(target)
+        }
+      }
     }
 
     return PickViaConfig(
       schemaVersion: Self.currentSchemaVersion,
-      applications: applications,
+      applications: validApplications,
       targets: migratedTargets
     )
   }
 
-  private func validateBrowserTarget(
-    _ target: RouteTarget,
-    options: BrowserTargetOptions,
-    application: RoutedApplication,
+  private func isValidBrowserTargetOptions(
+    _ options: BrowserTargetOptions,
     descriptor: BrowserDescriptor
-  ) throws {
+  ) -> Bool {
     if let profileIdentifier = options.profileIdentifier,
       profileIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     {
-      throw ConfigDocumentError.invalidTarget
+      return false
     }
     if let profileDisplayName = options.profileDisplayName,
       profileDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     {
-      throw ConfigDocumentError.invalidTarget
+      return false
     }
     if let profileIdentity = options.profileIdentity,
       profileIdentity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     {
-      throw ConfigDocumentError.invalidTarget
+      return false
     }
     // Published Safari Profile targets keep their identity for an explicit upgrade notice.
-    // They become unavailable below; none is converted into an ordinary Safari target.
-    guard !options.hasProfile || Self.hasFileBackedProfiles(descriptor) || descriptor.family == .safari else {
-      throw ConfigDocumentError.invalidTarget
-    }
-
+    return !options.hasProfile || Self.hasFileBackedProfiles(descriptor) || descriptor.family == .safari
   }
 
   private static func hasFileBackedProfiles(_ descriptor: BrowserDescriptor) -> Bool {
@@ -329,8 +319,5 @@ private struct LegacyPickViaConfig: Decodable {
 
 enum ConfigDocumentError: Error {
   case unsupportedSchema
-  case duplicateBrowserIdentity
-  case duplicateTargetIdentity
-  case invalidBrowser
   case invalidTarget
 }
