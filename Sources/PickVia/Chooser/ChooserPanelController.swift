@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import PickViaCore
 import SwiftUI
 
@@ -9,31 +10,35 @@ public protocol ClipboardWriting: AnyObject {
 
 @MainActor
 public final class SystemClipboardWriter: ClipboardWriting {
-  public init() {}
+  private let pasteboard: NSPasteboard
+
+  public convenience init() { self.init(pasteboard: .general) }
+
+  init(pasteboard: NSPasteboard) {
+    self.pasteboard = pasteboard
+  }
 
   public func write(_ string: String) {
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(string, forType: .string)
+    pasteboard.clearContents()
+    pasteboard.setString(string, forType: .string)
   }
 }
 
 @MainActor
 protocol ChooserPrewarming: AnyObject {
-  func prepare(applications: [BrowserApplication], targets: [BrowserTarget])
+  func prepare(applications: [RoutedApplication], targets: [RouteTarget])
 }
 
 @MainActor
-public final class ChooserPanelController: NSObject,
-  ChooserPresenting,
-  ChooserPrewarming,
-  NSWindowDelegate
-{
+public final class ChooserPanelController: NSObject, ChooserPresenting, ChooserPrewarming, NSWindowDelegate {
   private static let prewarmRequestURL = URL(string: "https://chooser-prewarm.invalid/")!
-
   private let clipboard: any ClipboardWriting
   private let openSettings: @MainActor (RouteKind) -> Void
   private let showsURLProvider: @MainActor () -> Bool
   private let densityProvider: @MainActor () -> ChooserDensity
+  private let assignedKeysProvider: @MainActor (RouteKind) -> [RouteTarget.ID: String]
+  private let targetStylesProvider: @MainActor () -> [RouteTarget.ID: PickerTargetStyle]
+  private let reduceMotionProvider: @MainActor () -> Bool
   private let onPresentationChange: @MainActor (Bool) -> Void
   private let pointerLocationProvider: @MainActor () -> NSPoint
   private let orderPanelFront: @MainActor (NSPanel) -> Void
@@ -41,26 +46,30 @@ public final class ChooserPanelController: NSObject,
 
   private(set) var showsURLForCurrentPresentation = true
   private(set) var densityForCurrentPresentation: ChooserDensity = .compact
-
-  private var panel: NSPanel?
+  private var panel: ChooserPanel?
   private var hostingView: NSHostingView<ChooserView>?
-  private var pointerAnchor: NSPoint?
+  private var pointerAnchor: ChooserAnchor?
   private var maximumContentHeightForCurrentPresentation: CGFloat?
   private var visibleFrameForCurrentPresentation: CGRect?
-  // NSEvent monitor tokens are opaque and non-Sendable. The controller owns the
-  // token exclusively; this escape hatch lets nonisolated deinit remove it too.
+  private var displayIDForCurrentPresentation: UInt32?
   nonisolated(unsafe) private var keyMonitor: Any?
+  nonisolated(unsafe) private var outsideClickMonitor: Any?
   private var presentation: ChooserPresentation?
   private var onSelection: ((RouteTarget.ID) -> Void)?
   private var onCancel: (() -> Void)?
   private var isDismissing = false
-  private var suppressesResignCancellation = false
+  private var isSuspendedForSettings = false
+  private var showsDetails = false
+  private var highlightedControl: ChooserControl?
+  private var presentationTimestamp: TimeInterval = 0
+  private var isObservingWorkspace = false
+  private var expectedReceiverActivations: [String: ContinuousClock.Instant] = [:]
   private var hasReportedPresentation = false
   private var isPresentationEndReportScheduled = false
 
   var hasActivePresentation: Bool { presentation != nil }
   var isKeyboardMonitorInstalled: Bool { keyMonitor != nil }
-  var pointerAnchorForCurrentPresentation: NSPoint? { pointerAnchor }
+  var pointerAnchorForCurrentPresentation: NSPoint? { pointerAnchor?.point }
   var isPanelPreparedForTesting: Bool { panel != nil && hostingView != nil }
   var isPanelVisibleForTesting: Bool { panel?.isVisible == true }
   var panelIdentifierForTesting: ObjectIdentifier? { panel.map(ObjectIdentifier.init) }
@@ -69,86 +78,35 @@ public final class ChooserPanelController: NSObject,
     panel.map { $0.contentRect(forFrameRect: $0.frame).size } ?? .zero
   }
   var panelFrameForTesting: NSRect { panel?.frame ?? .zero }
-
-  public convenience init(
-    clipboard: any ClipboardWriting = SystemClipboardWriter(),
-    showsURL: Bool = true,
-    densityProvider: @escaping @MainActor () -> ChooserDensity = { .compact },
-    openBrowserSettings: @escaping @MainActor () -> Void = {},
-    onPresentationChange: @escaping @MainActor (Bool) -> Void = { _ in },
-    pointerLocationProvider: @escaping @MainActor () -> NSPoint = { NSEvent.mouseLocation },
-    orderPanelFront: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() },
-    makePanelKey: @escaping @MainActor (NSPanel) -> Void = { $0.makeKey() }
-  ) {
-    self.init(
-      clipboard: clipboard,
-      showsURL: showsURL,
-      densityProvider: densityProvider,
-      openSettings: { _ in openBrowserSettings() },
-      onPresentationChange: onPresentationChange,
-      pointerLocationProvider: pointerLocationProvider,
-      orderPanelFront: orderPanelFront,
-      makePanelKey: makePanelKey
-    )
-  }
+  #if PICKVIA_E2E_AUTOMATION
+    typealias E2EPickerState = (window: NSWindow, presentation: ChooserPresentation, styles: [RouteTarget.ID: PickerTargetStyle])
+    var activePickerForFixture: E2EPickerState? {
+      guard let presentation, let panel, panel.isVisible, keyMonitor != nil, !showsDetails else { return nil }
+      return (panel, presentation, targetStylesProvider())
+    }
+    var requestIDForFixture: UUID? { presentation?.request.id }
+  #endif
 
   public init(
-    clipboard: any ClipboardWriting = SystemClipboardWriter(),
-    showsURL: Bool = true,
+    showsURLProvider: @escaping @MainActor () -> Bool = { true },
     densityProvider: @escaping @MainActor () -> ChooserDensity = { .compact },
-    openSettings: @escaping @MainActor (RouteKind) -> Void,
+    assignedKeysProvider: @escaping @MainActor (RouteKind) -> [RouteTarget.ID: String] = { _ in [:] },
+    targetStylesProvider: @escaping @MainActor () -> [RouteTarget.ID: PickerTargetStyle] = { [:] },
+    reduceMotionProvider: @escaping @MainActor () -> Bool = { false },
+    clipboard: any ClipboardWriting = SystemClipboardWriter(),
+    openSettings: @escaping @MainActor (RouteKind) -> Void = { _ in },
     onPresentationChange: @escaping @MainActor (Bool) -> Void = { _ in },
     pointerLocationProvider: @escaping @MainActor () -> NSPoint = { NSEvent.mouseLocation },
     orderPanelFront: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() },
     makePanelKey: @escaping @MainActor (NSPanel) -> Void = { $0.makeKey() }
   ) {
     self.clipboard = clipboard
-    self.showsURLProvider = { showsURL }
-    self.densityProvider = densityProvider
     self.openSettings = openSettings
-    self.onPresentationChange = onPresentationChange
-    self.pointerLocationProvider = pointerLocationProvider
-    self.orderPanelFront = orderPanelFront
-    self.makePanelKey = makePanelKey
-    super.init()
-  }
-
-  public convenience init(
-    showsURLProvider: @escaping @MainActor () -> Bool,
-    densityProvider: @escaping @MainActor () -> ChooserDensity = { .compact },
-    clipboard: any ClipboardWriting = SystemClipboardWriter(),
-    openBrowserSettings: @escaping @MainActor () -> Void = {},
-    onPresentationChange: @escaping @MainActor (Bool) -> Void = { _ in },
-    pointerLocationProvider: @escaping @MainActor () -> NSPoint = { NSEvent.mouseLocation },
-    orderPanelFront: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() },
-    makePanelKey: @escaping @MainActor (NSPanel) -> Void = { $0.makeKey() }
-  ) {
-    self.init(
-      showsURLProvider: showsURLProvider,
-      densityProvider: densityProvider,
-      clipboard: clipboard,
-      openSettings: { _ in openBrowserSettings() },
-      onPresentationChange: onPresentationChange,
-      pointerLocationProvider: pointerLocationProvider,
-      orderPanelFront: orderPanelFront,
-      makePanelKey: makePanelKey
-    )
-  }
-
-  public init(
-    showsURLProvider: @escaping @MainActor () -> Bool,
-    densityProvider: @escaping @MainActor () -> ChooserDensity = { .compact },
-    clipboard: any ClipboardWriting = SystemClipboardWriter(),
-    openSettings: @escaping @MainActor (RouteKind) -> Void,
-    onPresentationChange: @escaping @MainActor (Bool) -> Void = { _ in },
-    pointerLocationProvider: @escaping @MainActor () -> NSPoint = { NSEvent.mouseLocation },
-    orderPanelFront: @escaping @MainActor (NSPanel) -> Void = { $0.orderFrontRegardless() },
-    makePanelKey: @escaping @MainActor (NSPanel) -> Void = { $0.makeKey() }
-  ) {
-    self.clipboard = clipboard
     self.showsURLProvider = showsURLProvider
     self.densityProvider = densityProvider
-    self.openSettings = openSettings
+    self.assignedKeysProvider = assignedKeysProvider
+    self.targetStylesProvider = targetStylesProvider
+    self.reduceMotionProvider = reduceMotionProvider
     self.onPresentationChange = onPresentationChange
     self.pointerLocationProvider = pointerLocationProvider
     self.orderPanelFront = orderPanelFront
@@ -157,84 +115,64 @@ public final class ChooserPanelController: NSObject,
   }
 
   deinit {
-    if let keyMonitor {
-      NSEvent.removeMonitor(keyMonitor)
-    }
+    if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
+    NSWorkspace.shared.notificationCenter.removeObserver(self)
   }
 
-  func prepare(applications: [BrowserApplication], targets: [BrowserTarget]) {
-    guard panel == nil, hostingView == nil else { return }
+  func prepare(applications: [RoutedApplication], targets: [RouteTarget]) {
+    guard panel == nil else { return }
     showsURLForCurrentPresentation = showsURLProvider()
     densityForCurrentPresentation = densityProvider()
-    let preparedPresentation = ChooserPresentation.make(
-      request: RoutingRequest(kind: .web, url: Self.prewarmRequestURL),
-      applications: applications,
-      targets: targets
-    )
-    render(presentation: preparedPresentation, maximumContentHeight: nil)
+    let prepared = ChooserPresentation.make(
+      request: RoutingRequest(kind: .web, url: Self.prewarmRequestURL), applications: applications, targets: targets)
+    render(presentation: prepared, maximumContentHeight: nil)
+  }
+
+  public func captureChooserAnchor() -> ChooserAnchor? {
+    let point = pointerLocationProvider()
+    let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) }
+    return ChooserAnchor(point: point, displayID: screen?.chooserDisplayID, displayOrigin: screen?.frame.origin ?? .zero)
   }
 
   public func present(
-    request: RoutingRequest,
-    applications: [RoutedApplication],
-    targets: [RouteTarget],
-    error: LaunchFailure?,
-    onSelection: @escaping (RouteTarget.ID) -> Void,
-    onCancel: @escaping () -> Void
+    request: RoutingRequest, applications: [RoutedApplication], targets: [RouteTarget], error: LaunchFailure?,
+    onSelection: @escaping (RouteTarget.ID) -> Void, onCancel: @escaping () -> Void
   ) {
     let isNewRequest = presentation?.request.id != request.id
-    if isNewRequest || pointerAnchor == nil {
-      pointerAnchor = pointerLocationProvider()
-    }
+    let selectedTarget: RouteTarget.ID? = !isNewRequest ? presentation?.selectedIndex.flatMap { index in
+      presentation?.rows.indices.contains(index) == true ? presentation?.rows[index].targetID : nil
+    } : nil
     if isNewRequest {
+      showsDetails = false
+      highlightedControl = nil
+      pointerAnchor = request.chooserAnchor ?? captureChooserAnchor()
       densityForCurrentPresentation = densityProvider()
     }
     showsURLForCurrentPresentation = showsURLProvider()
-    let preservedTargetID: RouteTarget.ID?
-    if presentation?.request.id == request.id,
-      let index = presentation?.selectedIndex,
-      let rows = presentation?.rows,
-      rows.indices.contains(index)
-    {
-      preservedTargetID = rows[index].targetID
-    } else {
-      preservedTargetID = nil
-    }
-
-    presentation = ChooserPresentation.make(
-      request: request,
-      applications: applications,
-      targets: targets,
-      error: error,
-      preservingSelection: preservedTargetID
-    )
-    guard let presentation else { return }
+    let presentation = ChooserPresentation.make(request: request, applications: applications, targets: targets,
+      error: error, preservingSelection: selectedTarget, assignedKeys: assignedKeysProvider(request.kind))
+    self.presentation = presentation
     self.onSelection = onSelection
     self.onCancel = onCancel
-    isDismissing = false
-    suppressesResignCancellation = false
-
+    isSuspendedForSettings = false
     let screens = NSScreen.screens
     let placement = ChooserPanelLayout.placement(
-      pointer: pointerAnchor,
-      screenFrames: screens.map(\.frame)
+      anchor: pointerAnchor,
+      screens: screens.map { .init(displayID: $0.chooserDisplayID, frame: $0.frame) }
     )
-    let containingScreen: NSScreen? =
-      switch placement {
-      case .pointerAnchored(let screenIndex) where screens.indices.contains(screenIndex):
-        screens[screenIndex]
-      case .pointerAnchored, .centered:
-        nil
-      }
-    let mainVisibleFrame = NSScreen.main?.visibleFrame
-    let retainedOrigin = isNewRequest ? nil : panel?.frame.origin
-    let visibleFrame =
-      isNewRequest
-      ? containingScreen?.visibleFrame ?? mainVisibleFrame
-      : visibleFrameForCurrentPresentation
-    if isNewRequest {
-      visibleFrameForCurrentPresentation = visibleFrame
+    let placementScreen: NSScreen?
+    switch placement {
+    case .pointerAnchored(let index, _): placementScreen = screens[index]
+    case .centered: placementScreen = NSScreen.main
     }
+    let visibleFrame = placementScreen?.visibleFrame
+    let displayID = placementScreen?.chooserDisplayID
+    let needsPlacement = isNewRequest || displayID != displayIDForCurrentPresentation
+      || visibleFrame != visibleFrameForCurrentPresentation
+    let retainedOrigin = needsPlacement ? nil : panel?.frame.origin
+    visibleFrameForCurrentPresentation = visibleFrame
+    displayIDForCurrentPresentation = displayID
     let maximumHeight: CGFloat?
     if let retainedOrigin, let visibleFrame {
       let remainingHeight = max(
@@ -256,20 +194,21 @@ public final class ChooserPanelController: NSObject,
     installKeyMonitor()
 
     guard let panel else { return }
-    if isNewRequest {
-      if let pointerAnchor, let visibleFrame = containingScreen?.visibleFrame {
+    if needsPlacement, let visibleFrame {
+      switch placement {
+      case .pointerAnchored(_, let point):
         panel.setFrameOrigin(
           ChooserPanelLayout.origin(
-            pointer: pointerAnchor,
+            pointer: point,
             panelSize: panel.frame.size,
             visibleFrame: visibleFrame
           )
         )
-      } else if let mainVisibleFrame {
+      case .centered:
         panel.setFrameOrigin(
           ChooserPanelLayout.centeredOrigin(
             panelSize: panel.frame.size,
-            visibleFrame: mainVisibleFrame
+            visibleFrame: visibleFrame
           )
         )
       }
@@ -290,57 +229,54 @@ public final class ChooserPanelController: NSObject,
     onSelection = nil
     onCancel = nil
     presentation = nil
+    showsDetails = false
+    highlightedControl = nil
     pointerAnchor = nil
     maximumContentHeightForCurrentPresentation = nil
     visibleFrameForCurrentPresentation = nil
-    suppressesResignCancellation = false
+    displayIDForCurrentPresentation = nil
+    isSuspendedForSettings = false
     isDismissing = false
     schedulePresentationEndReport()
   }
 
-  public func windowDidResignKey(_ notification: Notification) {
-    guard notification.object as? NSPanel === panel, !isDismissing else { return }
-    handleResignKey()
-  }
+  public func windowWillClose(_ notification: Notification) { cancelAndDismiss() }
 
-  public func windowWillClose(_ notification: Notification) {
-    cancelAndDismiss()
-  }
-
-  func copyURL(_ url: URL) {
-    clipboard.write(url.absoluteString)
+  public func expectRoutedApplicationActivation(at applicationURL: URL) {
+    let path = Self.canonicalPath(applicationURL)
+    if NSWorkspace.shared.frontmostApplication?.bundleURL.map(Self.canonicalPath) == path { return }
+    expectedReceiverActivations = expectedReceiverActivations.filter { $0.value > .now }
+    expectedReceiverActivations[path] = .now + .seconds(15)
   }
 
   func showSettings(for kind: RouteKind) {
-    suppressesResignCancellation = true
+    guard presentation?.request.isPreview != true else { return }
+    isSuspendedForSettings = true
     removeKeyMonitor()
     panel?.orderOut(nil)
     openSettings(kind)
   }
 
-  func showBrowserSettings() {
-    showSettings(for: .web)
+  private var reducesMotion: Bool {
+    reduceMotionProvider() || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
   }
 
-  func resignKeyForTesting() {
-    handleResignKey()
-  }
-
-  private func render(
-    presentation: ChooserPresentation,
-    maximumContentHeight: CGFloat?
-  ) {
-    let view = ChooserView(
-      presentation: presentation,
-      showsURL: showsURLForCurrentPresentation,
-      density: densityForCurrentPresentation,
-      maximumContentHeight: maximumContentHeight,
-      onSelection: { [weak self] targetID in self?.select(targetID) },
-      onCopyURL: { [weak self] in self?.copyCurrentURL() },
-      onOpenSettings: { [weak self] kind in self?.showSettings(for: kind) },
-      onCancel: { [weak self] in self?.cancelAndDismiss() }
+  private func render(presentation: ChooserPresentation, maximumContentHeight: CGFloat?) {
+    let requestID = presentation.request.id
+    var view = ChooserView(
+      presentation: presentation, showsURL: showsURLForCurrentPresentation,
+      density: densityForCurrentPresentation, maximumContentHeight: maximumContentHeight,
+      iconSize: .small, styles: targetStylesProvider(), reducesMotion: reducesMotion, showsDetails: showsDetails,
+      onSelection: { [weak self] target in self?.select(target, for: requestID) },
+      onCopyURL: { [weak self] in self?.copyCurrentURL(for: requestID) },
+      onOpenSettings: { [weak self] kind in
+        guard self?.presentation?.request.id == requestID else { return }
+        self?.showSettings(for: kind)
+      },
+      onCancel: { [weak self] in self?.cancelAndDismiss(requestID: requestID) },
+      onToggleDetails: { [weak self] in self?.toggleDetails(requestID: requestID) }
     )
-
+    view.highlightedControl = highlightedControl
     if let hostingView {
       hostingView.rootView = view
     } else {
@@ -371,6 +307,7 @@ public final class ChooserPanelController: NSObject,
     }
 
     guard let hostingView, let panel else { return }
+    panel.animationBehavior = reducesMotion ? .none : .default
     hostingView.layoutSubtreeIfNeeded()
     let contentWidth = densityForCurrentPresentation.localizedContentWidth
     let fittingSize = hostingView.fittingSize
@@ -386,111 +323,211 @@ public final class ChooserPanelController: NSObject,
 
   private func installKeyMonitor() {
     removeKeyMonitor()
-    keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+    let mouseButtons: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+    presentationTimestamp = ProcessInfo.processInfo.systemUptime
+    if !isObservingWorkspace {
+      isObservingWorkspace = true
+      NSWorkspace.shared.notificationCenter.addObserver(self,
+        selector: #selector(frontmostApplicationDidChange(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+    }
+    keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, mouseButtons]) { [weak self] event in
       guard let self else { return event }
-      return self.handle(event) ? nil : event
+      if event.type != .keyDown {
+        handleOutsideClick(at: NSEvent.mouseLocation, timestamp: event.timestamp)
+        return event
+      }
+      guard event.window == nil || event.window === panel else { return event }
+      return handle(event) ? nil : event
+    }
+    outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseButtons) { [weak self] event in
+      self?.handleOutsideClick(at: NSEvent.mouseLocation, timestamp: event.timestamp)
     }
   }
 
   private func removeKeyMonitor() {
-    guard let keyMonitor else { return }
-    NSEvent.removeMonitor(keyMonitor)
-    self.keyMonitor = nil
+    if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
+    keyMonitor = nil
+    outsideClickMonitor = nil
   }
 
   private func handle(_ event: NSEvent) -> Bool {
-    let key: ChooserKey?
-    switch event.keyCode {
-    case 126: key = .up
-    case 125: key = .down
-    case 36, 76: key = .returnKey
-    case 53: key = .escape
-    default:
-      key = Self.shortcutKey(
-        character: event.charactersIgnoringModifiers?.first,
-        modifiers: event.modifierFlags
-      )
+    guard let presentation else { return false }
+    let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    if event.keyCode == 48, modifiers.isEmpty || modifiers == .shift {
+      moveTab(backward: modifiers == .shift)
+      return true
     }
-
-    guard let key else { return false }
+    if modifiers == .command, event.characters?.lowercased() == "i" {
+      if !event.isARepeat { toggleDetails() }
+      return true
+    }
+    if modifiers == .command, !event.modifierFlags.contains(.function),
+      event.characters?.lowercased() == "c", !showsDetails, presentation.showsCopyAction, let panel,
+      event.window === panel || (event.window == nil && NSApp.keyWindow === panel) {
+      if !event.isARepeat { copyCurrentURL() }
+      return true
+    }
+    guard let key = Self.navigationKey(keyCode: event.keyCode, modifiers: event.modifierFlags)
+      ?? Self.shortcutKey(character: event.charactersIgnoringModifiers?.first,
+        modifiers: event.modifierFlags, keyCode: event.keyCode) else { return false }
+    if key == .escape && event.isARepeat { return true }
+    if key == .returnKey, let highlightedControl {
+      if !event.isARepeat { activate(highlightedControl) }
+      return true
+    }
+    if showsDetails {
+      if key == .escape { toggleDetails(); return true }
+      return false
+    }
     switch key {
-    case .up:
-      presentation?.moveSelection(.up)
-      if let presentation {
-        render(
-          presentation: presentation,
-          maximumContentHeight: maximumContentHeightForCurrentPresentation
-        )
-      }
-    case .down:
-      presentation?.moveSelection(.down)
-      if let presentation {
-        render(
-          presentation: presentation,
-          maximumContentHeight: maximumContentHeightForCurrentPresentation
-        )
-      }
+    case .up, .down:
+      highlightedControl = nil
+      self.presentation?.moveSelection(key == .up ? .up : .down)
+      renderCurrentPresentation()
     default:
-      guard let action = presentation?.handle(key) else { return false }
-      perform(action)
+      guard let action = self.presentation?.handle(key) else { return false }
+      if event.isARepeat, case .select = action { return true }
+      switch action {
+      case .select(let target): select(target, for: presentation.request.id)
+      case .cancel: cancelAndDismiss()
+      case .none: break
+      }
     }
     return true
   }
 
-  private func perform(_ action: ChooserAction) {
-    switch action {
-    case .select(let targetID): select(targetID)
+  private func moveTab(backward: Bool) {
+    guard let current = presentation else { return }
+    let rowCount = showsDetails ? 0 : current.rows.count
+    let controls = current.controls(showingDetails: showsDetails)
+    let count = rowCount + controls.count
+    let index = highlightedControl.flatMap { controls.firstIndex(of: $0) }.map { rowCount + $0 }
+      ?? (showsDetails ? nil : current.selectedIndex)
+    let next = index.map { ($0 + (backward ? -1 : 1) + count) % count }
+      ?? (backward ? (rowCount > 0 ? rowCount : count) - 1 : 0)
+    highlightedControl = next < rowCount ? nil : controls[next - rowCount]
+    presentation?.highlightRow(at: next < rowCount ? next : nil)
+    renderCurrentPresentation()
+  }
+
+  private func activate(_ control: ChooserControl) {
+    switch control {
+    case .details: toggleDetails()
+    case .copy: copyCurrentURL()
+    case .settings: if let kind = presentation?.kind { showSettings(for: kind) }
     case .cancel: cancelAndDismiss()
-    case .none: break
     }
   }
 
-  private func select(_ targetID: RouteTarget.ID) {
-    onSelection?(targetID)
+  private func select(_ target: RouteTarget.ID, for requestID: UUID) {
+    guard presentation?.request.id == requestID, !isSuspendedForSettings else { return }
+    onSelection?(target)
   }
 
   func copyCurrentURL() {
-    guard presentation?.kind == .web, let url = presentation?.request.url else { return }
-    copyURL(url)
+    guard let requestID = presentation?.request.id else { return }
+    copyCurrentURL(for: requestID)
   }
 
-  private func cancelAndDismiss() {
-    guard !isDismissing else { return }
+  private func copyCurrentURL(for requestID: UUID) {
+    guard let presentation, presentation.request.id == requestID, !showsDetails,
+      presentation.kind == .web, presentation.showsCopyAction else { return }
+    clipboard.write(presentation.request.url.absoluteString)
+  }
+
+  private func toggleDetails(requestID: UUID? = nil) {
+    guard let presentation, requestID == nil || presentation.request.id == requestID,
+      presentation.allowsDetails, let panel else { return }
+    let origin = panel.frame.origin
+    showsDetails.toggle()
+    highlightedControl = highlightedControl == .details ? .details : nil
+    renderCurrentPresentation()
+    panel.setFrameOrigin(visibleFrameForCurrentPresentation.map {
+      ChooserPanelLayout.clampedOrigin(origin, panelSize: panel.frame.size, visibleFrame: $0)
+    } ?? origin)
+  }
+
+  private func renderCurrentPresentation() {
+    guard let presentation else { return }
+    render(presentation: presentation, maximumContentHeight: maximumContentHeightForCurrentPresentation)
+  }
+
+  private func cancelAndDismiss(requestID: UUID? = nil) {
+    guard !isDismissing, presentation != nil,
+      requestID == nil || presentation?.request.id == requestID else { return }
     let callback = onCancel
     dismiss()
     callback?()
   }
 
-  private func handleResignKey() {
-    guard !suppressesResignCancellation else { return }
+  private func handleOutsideClick(at point: NSPoint, timestamp: TimeInterval) {
+    guard timestamp >= presentationTimestamp, let panel, panel.isVisible, !panel.frame.contains(point),
+      !isSuspendedForSettings else { return }
     cancelAndDismiss()
+  }
+
+  @objc private func frontmostApplicationDidChange(_ notification: Notification) {
+    guard let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+      application != NSRunningApplication.current else { return }
+    let path = application.bundleURL.map(Self.canonicalPath)
+    let isReceiver = path.flatMap { expectedReceiverActivations.removeValue(forKey: $0) }.map { $0 > .now } ?? false
+    guard let panel, panel.isVisible, !isSuspendedForSettings else { return }
+    if isReceiver { makePanelKey(panel) }
+    else { cancelAndDismiss() }
+  }
+
+  private static func canonicalPath(_ url: URL) -> String {
+    url.resolvingSymlinksInPath().standardizedFileURL.path
   }
 
   private func schedulePresentationEndReport() {
     guard hasReportedPresentation, !isPresentationEndReportScheduled else { return }
     isPresentationEndReportScheduled = true
     Task { @MainActor [weak self] in
-      self?.reportPresentationEndedIfInactive()
+      guard let self else { return }
+      isPresentationEndReportScheduled = false
+      guard hasReportedPresentation, presentation == nil else { return }
+      hasReportedPresentation = false
+      onPresentationChange(false)
     }
   }
 
-  private func reportPresentationEndedIfInactive() {
-    isPresentationEndReportScheduled = false
-    guard hasReportedPresentation, presentation == nil else { return }
-    hasReportedPresentation = false
-    onPresentationChange(false)
-  }
+  private static let keypadDigitCodes = [
+    UInt16(kVK_ANSI_Keypad0), UInt16(kVK_ANSI_Keypad1), UInt16(kVK_ANSI_Keypad2), UInt16(kVK_ANSI_Keypad3),
+    UInt16(kVK_ANSI_Keypad4), UInt16(kVK_ANSI_Keypad5), UInt16(kVK_ANSI_Keypad6), UInt16(kVK_ANSI_Keypad7),
+    UInt16(kVK_ANSI_Keypad8), UInt16(kVK_ANSI_Keypad9),
+  ]
 
   static func shortcutKey(
-    character: Character?,
-    modifiers: NSEvent.ModifierFlags
+    character: Character?, modifiers: NSEvent.ModifierFlags, keyCode: UInt16
   ) -> ChooserKey? {
     let disallowed: NSEvent.ModifierFlags = [.command, .option, .control]
-    guard modifiers.intersection(disallowed).isEmpty,
-      let shortcut = ChooserShortcut.parse(character)
-    else { return nil }
-    return .shortcut(shortcut)
+    guard modifiers.intersection(disallowed).isEmpty else { return nil }
+    if modifiers.contains(.numericPad) {
+      return keypadDigitCodes.firstIndex(of: keyCode).map { .shortcut(.number($0)) }
+    }
+    return ChooserShortcut.parse(character).map(ChooserKey.shortcut)
   }
+
+  static func navigationKey(
+    keyCode: UInt16, modifiers: NSEvent.ModifierFlags
+  ) -> ChooserKey? {
+    let commandModifiers: NSEvent.ModifierFlags = [.command, .option, .control]
+    guard modifiers.intersection(commandModifiers).isEmpty else { return nil }
+    switch keyCode {
+    case 126: return .up
+    case 125: return .down
+    case 48: return modifiers.contains(.shift) ? .up : .down
+    case 36, 49, 76: return .returnKey
+    case 53: return .escape
+    default: return nil
+    }
+  }
+}
+
+private extension NSScreen {
+  var chooserDisplayID: UInt32? { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 }
 }
 
 private final class ChooserPanel: NSPanel {
