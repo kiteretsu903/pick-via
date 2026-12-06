@@ -1,3 +1,4 @@
+import AppKit
 import PickViaCore
 import SwiftUI
 
@@ -5,6 +6,7 @@ public enum SettingsDestination: String, CaseIterable, Identifiable {
   case general
   case browsers
   case mail
+  case files
   case about
 
   public var id: Self { self }
@@ -13,6 +15,7 @@ public enum SettingsDestination: String, CaseIterable, Identifiable {
     case .general: L10n.tr("General")
     case .browsers: L10n.tr("Browsers")
     case .mail: L10n.tr("Mail")
+    case .files: L10n.tr("Files")
     case .about: L10n.tr("About")
     }
   }
@@ -22,6 +25,7 @@ public enum SettingsDestination: String, CaseIterable, Identifiable {
     case .general: "gear"
     case .browsers: "globe"
     case .mail: "envelope"
+    case .files: "doc.on.doc"
     case .about: "info.circle"
     }
   }
@@ -32,16 +36,25 @@ public struct SettingsRootView: View {
   @Environment(AppModel.self) private var model
   @Environment(SettingsNavigation.self) private var navigation
   @Environment(\.profileAccessPresenter) private var profileAccessPresenter
+  @Environment(\.layoutDirection) private var layoutDirection
+  @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
 
   public init() {}
 
   public var body: some View {
     let _ = localizationSelection
     @Bindable var navigation = navigation
-    NavigationSplitView {
-      List(SettingsDestination.allCases, selection: $navigation.destination) { destination in
-        Label(destination.title, systemImage: destination.systemImage)
-          .tag(destination)
+    NavigationSplitView(columnVisibility: $columnVisibility) {
+      List(SettingsDestination.allCases,
+        selection: $navigation.destination) { destination in
+        Label {
+          Text(destination.title)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+          Image(systemName: destination.systemImage)
+        }
+        .tag(destination)
       }
       .navigationSplitViewColumnWidth(min: 150, ideal: 180)
     } detail: {
@@ -49,16 +62,61 @@ public struct SettingsRootView: View {
       case .general: GeneralSettingsView()
       case .browsers: BrowserSettingsView()
       case .mail: MailSettingsView()
+      case .files: FileSettingsView()
       case .about: AboutView()
       }
     }
+    // The native split view places its sidebar when it is created. Recreate
+    // only the split view when the reading direction changes.
+    .id(layoutDirection)
     .environment(model)
     .frame(minWidth: LocalizationLayout.settingsWidth, minHeight: 480)
-    .onDisappear {
-      settingsDidClose(
-        model: model,
-        profileAccessPresenter: profileAccessPresenter
+    .background {
+      SettingsWindowCloseObserver(onWindowChange: { navigation.settingsWindow = $0 }) {
+        settingsDidClose(model: model, profileAccessPresenter: profileAccessPresenter)
+      }
+    }
+  }
+}
+
+/// SwiftUI retains the Settings scene after the native window closes. Observe
+/// its AppKit window so a chooser put aside during Settings can be presented
+/// again after the window leaves the screen.
+private struct SettingsWindowCloseObserver: NSViewRepresentable {
+  let onWindowChange: @MainActor (NSWindow?) -> Void
+  let onClose: @MainActor () -> Void
+
+  func makeNSView(context: Context) -> ObserverView {
+    let view = ObserverView()
+    view.onWindowChange = onWindowChange
+    view.onClose = onClose
+    return view
+  }
+
+  func updateNSView(_ view: ObserverView, context: Context) {
+    view.onWindowChange = onWindowChange
+    view.onClose = onClose
+  }
+
+  final class ObserverView: NSView {
+    var onWindowChange: (@MainActor (NSWindow?) -> Void)?
+    var onClose: (@MainActor () -> Void)?
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      NotificationCenter.default.removeObserver(
+        self, name: NSWindow.willCloseNotification, object: nil)
+      onWindowChange?(window)
+      guard let window else { return }
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification,
+        object: window
       )
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+      let completion = onClose
+      DispatchQueue.main.async { completion?() }
     }
   }
 }

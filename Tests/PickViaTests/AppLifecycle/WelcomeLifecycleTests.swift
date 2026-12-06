@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import PickVia
@@ -37,5 +38,36 @@ final class WelcomeLifecycleTests: XCTestCase {
 
     XCTAssertFalse(lifecycle.shouldShowContent(isOnboardingComplete: true))
     XCTAssertEqual(dismissCallCount, 1)
+  }
+
+  func testLateWelcomeCloseRechecksWhetherSetupIsComplete() async {
+    _ = NSApplication.shared
+    let window = RecordingWindow()
+    let view = CompletedWelcomeWindow.ClosingView()
+    var isComplete = true
+    view.shouldClose = { isComplete }
+    window.identifier = .init("welcome")
+    window.contentView = view
+
+    isComplete = false
+    await nextMainQueueTurn()
+    XCTAssertEqual(window.closeCount, 0)
+
+    isComplete = true
+    NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+    await nextMainQueueTurn()
+    XCTAssertEqual(window.closeCount, 1)
+  }
+
+  private func nextMainQueueTurn() async {
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+  }
+
+  private final class RecordingWindow: NSWindow {
+    private(set) var closeCount = 0
+    override var isVisible: Bool { true }
+    override func close() { closeCount += 1 }
   }
 }
