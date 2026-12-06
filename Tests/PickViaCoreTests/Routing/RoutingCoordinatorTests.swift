@@ -217,6 +217,39 @@ final class RoutingCoordinatorTests: XCTestCase {
     await coordinator.selected(targetID: target.id)
     XCTAssertEqual(launcher.recorded().map(\.url), [file])
   }
+
+  @MainActor
+  func testCosmeticTargetAndApplicationChangesDoNotBlockLaunchSelection() async throws {
+    let url = try XCTUnwrap(URL(string: "https://example.invalid/launch"))
+    let launcher = LauncherSpy(), chooser = ChooserSpy()
+    let provider = Provider()
+    let coordinator = RoutingCoordinator(targetProvider: provider, chooser: chooser, launcher: launcher)
+    coordinator.enqueue(try RouteInvocation(url: url))
+    let renamedApp = RoutedApplication(
+      id: Provider.webApp.id,
+      displayName: "Renamed Web",
+      bundleIdentifier: Provider.webApp.bundleIdentifier,
+      capabilities: Provider.webApp.capabilities,
+      applicationURL: Provider.webApp.applicationURL
+    )
+    let reorderedTarget = RouteTarget(
+      id: Provider.webTarget.id,
+      browserID: Provider.webApp.id,
+      label: "Renamed Target",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 99,
+      origin: .detected,
+      availability: .available
+    )
+    provider.publish(.init(applications: [renamedApp], targets: [reorderedTarget]))
+
+    await coordinator.selected(targetID: Provider.webTarget.id)
+    XCTAssertNil(coordinator.currentError)
+    XCTAssertEqual(launcher.recorded().map(\.url), [url])
+  }
 }
 
 private final class Provider: TargetProviding, @unchecked Sendable {
@@ -251,12 +284,11 @@ private final class LauncherSpy: RouteLaunching, @unchecked Sendable {
   private let gate: LaunchGate?
   init(fails: Bool = false, gate: LaunchGate? = nil) { self.fails = fails; self.gate = gate }
   func launch(url: URL, application: RoutedApplication, target: RouteTarget,
-    discoveredChromiumProfile: RouteTarget?) async throws -> BrowserLaunchObservation? {
+    discoveredChromiumProfile: RouteTarget?) async throws {
     lock.withLock { calls.append(.init(url: url, target: target.id, applicationURL: application.applicationURL,
       profileLaunchPath: target.browserOptions?.profileLaunchPath)) }
     if let gate { await gate.pause() }
     if lock.withLock({ fails }) { throw LaunchFailure(message: "Fixture failure. It may already have opened.") }
-    return nil
   }
   func recorded() -> [Call] { lock.withLock { calls } }
   func allowSuccess() { lock.withLock { fails = false } }

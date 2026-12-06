@@ -74,13 +74,13 @@ public final class RoutingPolicySettings {
   }
 
   private func commit(_ updated: RoutingPolicies) throws {
-    guard !couldNotLoad else { throw CocoaError(.fileReadCorruptFile) }
     if let store {
       try store.save(updated)
     } else {
       try updated.validate()
     }
     policies = updated
+    couldNotLoad = false
   }
 }
 

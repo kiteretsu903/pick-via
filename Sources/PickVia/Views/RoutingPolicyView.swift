@@ -124,7 +124,7 @@ struct RoutingPolicyEditor: View {
       }
       .formStyle(.grouped)
       Divider()
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         if model.routingPolicySettings.couldNotLoad {
           Text(L10n.tr("Routing settings could not be read. The saved file is unchanged."))
             .foregroundStyle(.red)
@@ -137,12 +137,13 @@ struct RoutingPolicyEditor: View {
           .keyboardShortcut(.cancelAction)
           .accessibilityIdentifier("cancel-routing-policy")
         Button(L10n.tr("Save"), action: save)
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .keyboardShortcut(.defaultAction)
           .accessibilityIdentifier("save-routing-policy")
-          .disabled(model.routingPolicySettings.couldNotLoad)
       }
       .padding()
     }
+    .pickViaSettingsAppearance()
     .frame(width: 570, height: 560)
     .onChange(of: policy) { clearPreview() }
     .onChange(of: sample) { clearPreview() }
@@ -249,6 +250,7 @@ struct RoutingActionPicker: View {
 }
 
 private struct RoutingRuleEditor: View {
+  @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
   @State private var rule: RoutingRule
   @State private var fields: [RoutingConditionField]
@@ -294,14 +296,16 @@ private struct RoutingRuleEditor: View {
       }
       .formStyle(.grouped)
       Divider()
-      HStack {
+      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         if hasError { Text(L10n.tr("Enter a name and complete all condition fields.")).foregroundStyle(.red) }
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(L10n.tr("Done"), action: save).keyboardShortcut(.defaultAction)
+        Button(L10n.tr("Done"), action: save).pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .keyboardShortcut(.defaultAction)
       }
       .padding()
     }
+    .pickViaSettingsAppearance()
     .frame(width: 520, height: 500)
   }
 

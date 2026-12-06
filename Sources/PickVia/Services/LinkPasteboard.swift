@@ -9,9 +9,11 @@ enum LinkPasteboard {
     for item in items {
       guard !item.types.contains(.fileURL),
         let text = item.string(forType: item.types.contains(.URL) ? .URL : .string),
-        let links = invocations(in: text), result.count + links.count <= 64
-      else { return nil }
-      result.append(contentsOf: links)
+        let links = invocations(in: text)
+      else { continue }
+      let remaining = 64 - result.count
+      guard remaining > 0 else { break }
+      result.append(contentsOf: links.prefix(remaining))
     }
     return result.isEmpty ? nil : result
   }
@@ -22,9 +24,14 @@ enum LinkPasteboard {
       let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
       return value.isEmpty ? nil : value
     }
-    guard (1...64).contains(values.count) else { return nil }
-    let parsed = values.compactMap(invocation)
-    return parsed.count == values.count ? parsed : nil
+    var parsed: [RouteInvocation] = []
+    for value in values {
+      if let request = invocation(value) {
+        parsed.append(request)
+        if parsed.count == 64 { break }
+      }
+    }
+    return parsed.isEmpty ? nil : parsed
   }
 
   private static func invocation(_ text: String) -> RouteInvocation? {
