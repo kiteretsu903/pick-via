@@ -248,6 +248,22 @@ class MatrixRunnerTests(unittest.TestCase):
             ],
         )
 
+    def test_verified_named_private_cells_are_required_and_planned(self):
+        manifest = matrix.load_manifest(CHECKED_MANIFEST, enforce_required=True)
+        private_profiles = [
+            (cell.bundle_identifier, cell.state, cell.mechanism)
+            for cell in matrix.plan_cells(manifest, lambda _application: True)
+            if cell.capability == "profile-private"
+        ]
+        self.assertEqual(
+            private_profiles,
+            [
+                (bundle, state, "process")
+                for bundle in ("com.google.Chrome", "com.brave.Browser", "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition")
+                for state in ("cold", "running", "reopen")
+            ],
+        )
+
     def test_edge_pilot_is_first_and_three_state_then_remaining_cells_are_sequential(
         self,
     ):
@@ -1013,7 +1029,9 @@ class MatrixRunnerTests(unittest.TestCase):
         context = {
             "bundleIdentifier": "com.example.Fake",
             "targetID": "com.example.Fake||normal",
-            "capability": "normal",
+            "capability": "profile",
+            "profileStrategy": "chromium",
+            "createProfile": True,
             "browserAppIdentity": "a" * 64,
             "e2eAppIdentity": "b" * 64,
             "browserExecutable": os.fspath(browser_executable),
@@ -1036,7 +1054,7 @@ class MatrixRunnerTests(unittest.TestCase):
         publisher.baseline_empty()
         publisher.observe_child(child)
         publisher.observe_browser(browser)
-        publisher.close()
+        publisher.publish("profile-started")
         live = {child.generation_key: child, browser.generation_key: browser}
         terminated = []
 
@@ -1056,23 +1074,46 @@ class MatrixRunnerTests(unittest.TestCase):
 
         clock = [0.0]
 
-        recovered = matrix._recover_cleanup_handoff(
-            handoff,
-            identity_reader=identity_reader,
-            terminator=terminate,
-            snapshotter=lambda _executable: frozenset(
-                value for value in live.values() if value == browser
-            ),
-            direct_child_snapshotter=lambda _group: frozenset(
-                {driver_identity} | {value for value in live.values() if value == child}
-            ),
-            static_checker=lambda _context: True,
-            root_reopener=lambda record: root,
-            root_remover=lambda pinned: pinned.remove(),
-            monotonic=lambda: clock[0],
-            sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
-        )
-        self.assertTrue(recovered)
+        def recover(terminator):
+            return matrix._recover_cleanup_handoff(
+                handoff,
+                identity_reader=identity_reader,
+                terminator=terminator,
+                snapshotter=lambda _executable: frozenset(
+                    value for value in live.values() if value == browser
+                ),
+                direct_child_snapshotter=lambda _group: frozenset(
+                    {driver_identity} | {value for value in live.values() if value == child}
+                ),
+                static_checker=lambda _context: True,
+                root_reopener=lambda record: root,
+                root_remover=lambda pinned: pinned.remove(),
+                monotonic=lambda: clock[0],
+                sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+            )
+
+        def terminate_with_path_drift(identity, executable, deadline):
+            terminate(identity, executable, deadline)
+            if identity == browser:
+                live[browser.generation_key] = matrix.browser_driver.ProcessIdentity(
+                    browser.pid, browser.parent_pid, browser.start_seconds, browser.start_microseconds,
+                    pathlib.Path("/private/tmp/relocated-browser-executable"),
+                )
+            return True
+
+        # The supervisor must retain the profile and avoid signalling any
+        # process if the driver stopped before confirming the profile receipt.
+        self.assertFalse(recover(terminate))
+        self.assertEqual(terminated, [])
+        self.assertTrue(root.path.exists())
+        publisher.publish("profile-settled")
+        publisher.close()
+        self.assertFalse(recover(terminate_with_path_drift))
+        self.assertTrue(root.path.exists())
+        self.assertFalse(handoff.task_root_finalized)
+        live.update({child.generation_key: child, browser.generation_key: browser})
+        terminated.clear()
+        self.assertTrue(recover(terminate))
         self.assertEqual(terminated, [child.generation_key, browser.generation_key])
         self.assertFalse(root.path.exists())
         handoff.close()
