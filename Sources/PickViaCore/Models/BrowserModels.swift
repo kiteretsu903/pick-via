@@ -25,11 +25,6 @@ public enum TargetAvailability: String, Codable, Sendable {
   case unavailable
 }
 
-public typealias BrowserApplication = RoutedApplication
-public typealias BrowserTarget = RouteTarget
-public typealias BrowserTargetOrigin = TargetOrigin
-public typealias BrowserTargetAvailability = TargetAvailability
-
 extension RoutedApplication {
   public init(
     id: ID,
@@ -58,7 +53,7 @@ extension RoutedApplication {
 extension RouteTarget {
   public init(
     id: ID,
-    browserID: BrowserApplication.ID,
+    browserID: RoutedApplication.ID,
     label: String,
     profileIdentifier: String?,
     profileDisplayName: String?,
@@ -67,10 +62,11 @@ extension RouteTarget {
     mode: BrowserMode,
     isEnabled: Bool,
     sortOrder: Int,
-    origin: BrowserTargetOrigin,
-    availability: BrowserTargetAvailability,
-    pendingDefaultMigration: Bool = false,
-    validationError: String? = nil
+    origin: TargetOrigin,
+    availability: TargetAvailability,
+    validationError: String? = nil,
+    opensInNewWindow: Bool = false,
+    profileDirectoryBinding: String? = nil
   ) {
     self.init(
       id: id,
@@ -87,21 +83,32 @@ extension RouteTarget {
           profileIdentity: profileIdentity,
           profileLaunchPath: profileLaunchPath,
           mode: mode,
-          pendingDefaultMigration: pendingDefaultMigration,
-          validationError: validationError
+          validationError: validationError,
+          opensInNewWindow: opensInNewWindow,
+          profileDirectoryBinding: profileDirectoryBinding
         )
       )
     )
   }
 
-  public var browserID: BrowserApplication.ID { applicationID }
-  public var profileIdentifier: String? { browserOptions!.profileIdentifier }
-  public var profileDisplayName: String? { browserOptions!.profileDisplayName }
-  public var profileIdentity: String? { browserOptions!.profileIdentity }
-  public var profileLaunchPath: String? { browserOptions!.profileLaunchPath }
+  public var profileIdentifier: String? { browserOptions?.profileIdentifier }
+  public var profileDisplayName: String? { browserOptions?.profileDisplayName }
+  public var profileIdentity: String? { browserOptions?.profileIdentity }
+  public var profileLaunchPath: String? { browserOptions?.profileLaunchPath }
   public var mode: BrowserMode { browserOptions!.mode }
-  public var pendingDefaultMigration: Bool { browserOptions!.pendingDefaultMigration }
-  public var validationError: String? { browserOptions!.validationError }
+  public var opensInNewWindow: Bool { browserOptions?.opensInNewWindow ?? false }
+  public var profileDirectoryBinding: String? { browserOptions?.profileDirectoryBinding }
+  public var validationError: String? { browserOptions?.validationError }
+
+  func authorizesChromiumProfile(of target: RouteTarget) -> Bool {
+    guard origin == .detected, availability == .available,
+      applicationID == target.applicationID,
+      let source = browserOptions, let destination = target.browserOptions,
+      let path = source.profileLaunchPath, let identifier = source.profileIdentifier
+    else { return false }
+    return path == destination.profileLaunchPath && identifier == destination.profileIdentifier
+      && source.profileIdentity == destination.profileIdentity
+  }
 }
 
 // Stored labels remain unchanged. Only an untouched detected private label gets
