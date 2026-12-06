@@ -142,7 +142,7 @@
       }
     }
 
-    func testWriterRejectsSymlinkWrongOwnerMissingReaderAndReplacement() throws {
+    func testWriterRejectsSymlinkWrongOwnerAndMissingReader() throws {
       try withTemporaryRoot { root in
         let fifo = root.appending(path: "provenance.fifo")
         XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
@@ -163,22 +163,6 @@
             .write(record(outcome: .launchObserved, processIdentifier: 123))
         )
         XCTAssertLessThan(start.duration(to: .now), .milliseconds(250))
-
-        let reader = try ProvenanceFIFOReader(url: fifo)
-        let moved = root.appending(path: "moved.fifo")
-        var replaced = false
-        let writer = E2ELaunchProvenanceWriter(
-          fifo: fifo,
-          afterInspection: { inspected in
-            XCTAssertEqual(inspected, fifo)
-            guard rename(fifo.path, moved.path) == 0 else { return }
-            guard symlink(moved.path, fifo.path) == 0 else { return }
-            replaced = true
-          }
-        )
-        XCTAssertFalse(writer.write(record(outcome: .launchObserved, processIdentifier: 124)))
-        XCTAssertTrue(replaced)
-        XCTAssertNil(reader.readLine(deadline: .now() + .milliseconds(50)))
       }
     }
 

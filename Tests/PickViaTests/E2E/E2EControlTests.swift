@@ -49,6 +49,7 @@
       XCTAssertEqual(decision, .select(Fixtures.edgeNormal.id))
     }
 
+
     func testEveryUnsafeTargetShapeIsRejectedWithoutFallback() {
       let cases:
         [(
@@ -107,7 +108,7 @@
       )
     }
 
-    func testExactFirefoxProfileTargetIsSelected() throws {
+    func testExactFirefoxProfileTargetWithoutGrantIsRejected() throws {
       let firefoxPath = try makeRealFirefoxProfileDirectory(label: "valid")
       let firefoxFixture = Fixtures.firefoxProfileFixture(profilePath: firefoxPath)
 
@@ -118,7 +119,7 @@
           applications: [firefoxFixture.application],
           targets: [firefoxFixture.target]
         ),
-        .select(firefoxFixture.target.id)
+        .reject(.targetShapeMismatch)
       )
     }
 
