@@ -46,9 +46,9 @@ extension AppModelTests {
   func testInvalidStartupReconciliationPreservesLastValidConfigAndSnapshot() throws {
     let valid = AppModelTestFixtures.editableConfig
     let invalid = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
+      schemaVersion: 99,
       applications: valid.browsers,
-      targets: [valid.targets[0], valid.targets[0]]
+      targets: valid.targets
     )
     let store = AppModelTestConfigStoreStub(config: valid)
     let snapshot = MutableTargetSnapshot()
@@ -64,53 +64,6 @@ extension AppModelTests {
     XCTAssertEqual(snapshot.availableSnapshot(for: .web).targets.map(\.id), ["work"])
     XCTAssertTrue(store.saved.isEmpty)
     XCTAssertNotNil(model.errorMessage)
-  }
-
-  func testTransientDiscoveryFailurePreservesCurrentAvailability() throws {
-    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
-    let catalog = AppModelTestBrowserCatalogStub(
-      scanResult: BrowserScanResult(browsers: [], profileAccessIssues: [], isAuthoritative: false)
-    )
-    let model = makeModel(store: store, catalog: catalog)
-
-    try model.load()
-
-    XCTAssertEqual(model.config, AppModelTestFixtures.editableConfig)
-    XCTAssertTrue(store.saved.isEmpty)
-    XCTAssertNotNil(model.errorMessage)
-  }
-
-  func testNonAuthoritativeRescanPreservesBrowserSettingsIssueSummary() throws {
-    let discovered = AppModelTestFixtures.installedBrowser(
-      "com.google.Chrome", status: .accessRequired)
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [discovered.application],
-      targets: []
-    )
-    let catalog = AppModelTestBrowserCatalogStub(
-      reconciled: config,
-      scanResult: BrowserScanResult(
-        browsers: [discovered],
-        profileAccessIssues: [
-          .accessRequired(bundleIdentifier: discovered.application.bundleIdentifier)
-        ]
-      )
-    )
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: config),
-      catalog: catalog
-    )
-    try model.load()
-    XCTAssertEqual(model.browserSettingsIssueSummary.accessIssueBrowserCount, 1)
-
-    catalog.setScanResult(
-      BrowserScanResult(
-        browsers: [], profileAccessIssues: [], isAuthoritative: false)
-    )
-    try model.rescan()
-
-    XCTAssertEqual(model.browserSettingsIssueSummary.accessIssueBrowserCount, 1)
   }
 
   func testRescanReconcilesAndPersistsConfiguration() throws {
@@ -143,7 +96,7 @@ extension AppModelTests {
         discovered: [AppModelTestFixtures.discoveredChrome],
         reconciled: AppModelTestFixtures.webAndMailConfig
       ),
-      mailCatalog: .nonAuthoritative,
+      mailCatalog: .passthrough,
       routing: routing
     )
     try model.load()
@@ -174,7 +127,7 @@ extension AppModelTests {
         discovered: [AppModelTestFixtures.discoveredChrome],
         reconciled: AppModelTestFixtures.webAndMailConfig
       ),
-      mailCatalog: .nonAuthoritative,
+      mailCatalog: .passthrough,
       routing: routing
     )
     try model.load()

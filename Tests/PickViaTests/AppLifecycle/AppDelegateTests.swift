@@ -76,14 +76,12 @@ final class AppDelegateTests: XCTestCase {
 
   #endif
 
-  func testBecomingActiveRefreshesDefaultHandlerStatusAndRetriesProfileAccess() throws {
+  func testBecomingActiveRefreshesDefaultHandlerStatus() throws {
     let defaults = AppDelegateDefaultBrowserStub()
-    let presenter = AppDelegateProfileAccessPresenterSpy()
     let model = makeModel(defaultBrowser: defaults)
     try model.load()
     let delegate = AppDelegate(
       model: model,
-      profileAccessPresenter: presenter,
       openSettings: {}
     )
 
@@ -91,7 +89,6 @@ final class AppDelegateTests: XCTestCase {
       Notification(name: NSApplication.didBecomeActiveNotification))
 
     XCTAssertEqual(defaults.statusCallCount, 2)
-    XCTAssertEqual(presenter.environmentDidChangeCallCount, 1)
   }
 
   func testWillBecomeActivePreparesVisibleWindowsForCurrentSpace() {
@@ -125,12 +122,10 @@ final class AppDelegateTests: XCTestCase {
     let navigation = SettingsNavigation()
     let scheduler = AppDelegateLaunchSchedulerSpy()
     var destinationWhenOpened: SettingsDestination?
-    let presenter = AppDelegateProfileAccessPresenterSpy()
     let prewarmer = AppDelegateChooserPrewarmerSpy()
     let delegate = AppDelegate(
       model: model,
       navigation: navigation,
-      profileAccessPresenter: presenter,
       chooserPrewarmer: prewarmer,
       launchScheduler: scheduler,
       openSettings: { destinationWhenOpened = navigation.destination }
@@ -143,126 +138,31 @@ final class AppDelegateTests: XCTestCase {
     XCTAssertNil(destinationWhenOpened)
     scheduler.runNext()
     XCTAssertEqual(destinationWhenOpened, .browsers)
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 0)
     XCTAssertEqual(scheduler.scheduleCallCount, 1)
     XCTAssertEqual(prewarmer.prepareCallCount, 1)
   }
 
   #endif
 
-  func testClosingRecoveredSettingsDoesNotQueueProfileAccess() throws {
+  func testClosingRecoveredSettingsClearsRecoveryState() throws {
     let model = AppModel(
       configStore: AppDelegateConfigStoreStub(
         outcome: .recoveredCorruption(.initial)
       ),
-      browserCatalog: AppDelegateCatalogStub(
-        scanResult: AppDelegateFixtures.profileAccessRequiredScan
-      ),
+      browserCatalog: AppDelegateCatalogStub(),
       preferences: AppDelegatePreferencesStub(onboardingStep: 3),
       defaultBrowser: AppDelegateDefaultBrowserStub(),
       loginItem: AppDelegateLoginItemStub(),
       routing: AppDelegateRoutingSpy()
     )
     try model.load()
-    let presenter = AppDelegateProfileAccessPresenterSpy()
-    let delegate = AppDelegate(
-      model: model,
-      profileAccessPresenter: presenter,
-      openSettings: {}
-    )
-    delegate.applicationDidFinishLaunching(
-      Notification(name: NSApplication.didFinishLaunchingNotification)
-    )
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 0)
 
-    settingsDidClose(model: model, profileAccessPresenter: presenter)
+    model.settingsDidClose()
 
     XCTAssertEqual(model.configurationRecovery, .none)
-    XCTAssertEqual(model.profileAccessPresentation, .idle)
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 1)
-    XCTAssertTrue(presenter.lastModel === model)
   }
 
-  func testLaunchWithProfileAccessWarningsDoesNotPresentTheManager() throws {
-    let scheduler = AppDelegateLaunchSchedulerSpy()
-    var lifecycleEvents: [String] = []
-    let presenter = AppDelegateProfileAccessPresenterSpy {
-      lifecycleEvents.append("profile-access")
-    }
-    let prewarmer = AppDelegateChooserPrewarmerSpy {
-      lifecycleEvents.append("prewarm")
-    }
-    let model = makeModel(
-      catalog: AppDelegateCatalogStub(
-        scanResult: AppDelegateFixtures.profileAccessRequiredScan
-      ),
-      preferences: AppDelegatePreferencesStub(onboardingStep: 3)
-    )
-    try model.load()
-    try model.userRequestedRescan()
-    let delegate = AppDelegate(
-      model: model,
-      profileAccessPresenter: presenter,
-      chooserPrewarmer: prewarmer,
-      launchScheduler: scheduler,
-      openSettings: {}
-    )
-
-    delegate.applicationDidFinishLaunching(
-      Notification(name: NSApplication.didFinishLaunchingNotification)
-    )
-
-    XCTAssertEqual(scheduler.scheduleCallCount, 1)
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 0)
-    XCTAssertEqual(prewarmer.prepareCallCount, 0)
-
-    scheduler.runNext()
-
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 0)
-    XCTAssertEqual(prewarmer.prepareCallCount, 1)
-    XCTAssertEqual(prewarmer.lastApplications, model.browsers)
-    XCTAssertEqual(prewarmer.lastTargets, model.targets)
-    XCTAssertEqual(lifecycleEvents, ["prewarm"])
-  }
-
-  func testFirstLaunchDoesNotRequestProfileAccessDuringOnboardingReview() throws {
-    let presenter = AppDelegateProfileAccessPresenterSpy()
-    let scheduler = AppDelegateLaunchSchedulerSpy()
-    let prewarmer = AppDelegateChooserPrewarmerSpy()
-    let model = makeModel(
-      catalog: AppDelegateCatalogStub(
-        scanResult: AppDelegateFixtures.profileAccessRequiredScan
-      ),
-      preferences: AppDelegatePreferencesStub(onboardingStep: 2)
-    )
-    try model.load()
-    let delegate = AppDelegate(
-      model: model,
-      profileAccessPresenter: presenter,
-      chooserPrewarmer: prewarmer,
-      launchScheduler: scheduler,
-      openSettings: {}
-    )
-
-    delegate.applicationDidFinishLaunching(
-      Notification(name: NSApplication.didFinishLaunchingNotification)
-    )
-
-    XCTAssertEqual(model.profileAccessPresentation, .idle)
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 0)
-    XCTAssertEqual(scheduler.scheduleCallCount, 1)
-    XCTAssertEqual(prewarmer.prepareCallCount, 0)
-
-    scheduler.runNext()
-
-    XCTAssertEqual(prewarmer.prepareCallCount, 1)
-    XCTAssertEqual(prewarmer.lastApplications, model.browsers)
-    XCTAssertEqual(prewarmer.lastTargets, model.targets)
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 0)
-  }
-
-  func testLaunchPrewarmsWithoutPendingProfileAccess() throws {
-    let presenter = AppDelegateProfileAccessPresenterSpy()
+  func testLaunchPrewarmsChooser() throws {
     let scheduler = AppDelegateLaunchSchedulerSpy()
     let prewarmer = AppDelegateChooserPrewarmerSpy()
     let model = makeModel(
@@ -271,7 +171,6 @@ final class AppDelegateTests: XCTestCase {
     try model.load()
     let delegate = AppDelegate(
       model: model,
-      profileAccessPresenter: presenter,
       chooserPrewarmer: prewarmer,
       launchScheduler: scheduler,
       openSettings: {}
@@ -281,8 +180,6 @@ final class AppDelegateTests: XCTestCase {
       Notification(name: NSApplication.didFinishLaunchingNotification)
     )
 
-    XCTAssertEqual(model.profileAccessPresentation, .idle)
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 0)
     XCTAssertEqual(scheduler.scheduleCallCount, 1)
     XCTAssertEqual(prewarmer.prepareCallCount, 0)
 
@@ -291,7 +188,6 @@ final class AppDelegateTests: XCTestCase {
     XCTAssertEqual(prewarmer.prepareCallCount, 1)
     XCTAssertEqual(prewarmer.lastApplications, model.browsers)
     XCTAssertEqual(prewarmer.lastTargets, model.targets)
-    XCTAssertEqual(presenter.requestIfPendingCallCount, 0)
   }
 
   func testOpenURLsPassesNativeFilesMissingFilesAndLinksInOrder() throws {
@@ -370,114 +266,6 @@ final class AppDelegateTests: XCTestCase {
     XCTAssertTrue(handled)
     XCTAssertEqual(navigation.destination, .browsers)
     XCTAssertEqual(openCount, 1)
-  }
-
-  func testReopenCannotOpenSettingsWhileProfileAccessPanelIsPresented() throws {
-    var openSettingsCallCount = 0
-    let model = makeModel(
-      catalog: AppDelegateCatalogStub(
-        scanResult: AppDelegateFixtures.profileAccessRequiredScan
-      )
-    )
-    try model.load()
-    model.openProfileAccessManager()
-    model.profileAccessDidPresent()
-    let delegate = AppDelegate(
-      model: model,
-      openSettings: { openSettingsCallCount += 1 }
-    )
-
-    let activeResult = delegate.applicationShouldHandleReopen(
-      NSApplication.shared,
-      hasVisibleWindows: false
-    )
-    XCTAssertFalse(activeResult)
-    XCTAssertEqual(openSettingsCallCount, 0)
-
-    model.closeProfileAccess()
-    let closingResult = delegate.applicationShouldHandleReopen(
-      NSApplication.shared,
-      hasVisibleWindows: false
-    )
-    XCTAssertFalse(closingResult)
-    XCTAssertEqual(openSettingsCallCount, 0)
-
-    model.profileAccessDidDismiss()
-    let dismissedResult = delegate.applicationShouldHandleReopen(
-      NSApplication.shared,
-      hasVisibleWindows: false
-    )
-    XCTAssertTrue(dismissedResult)
-    XCTAssertEqual(openSettingsCallCount, 1)
-  }
-
-  func testAppSettingsCommandWaitsForExactProfileAccessDismissal() throws {
-    var openSettingsCallCount = 0
-    let navigation = SettingsNavigation(destination: .browsers)
-    var destinationWhenOpened: SettingsDestination?
-    let model = makeModel(
-      catalog: AppDelegateCatalogStub(
-        scanResult: AppDelegateFixtures.profileAccessRequiredScan
-      )
-    )
-    try model.load()
-    model.openProfileAccessManager()
-    model.profileAccessDidPresent()
-    let delegate = AppDelegate(
-      model: model,
-      navigation: navigation,
-      openSettings: {
-        openSettingsCallCount += 1
-        destinationWhenOpened = navigation.destination
-      }
-    )
-
-    XCTAssertFalse(delegate.settingsNavigationAction.isEnabled)
-    XCTAssertFalse(delegate.settingsNavigationAction.open(.general))
-    XCTAssertEqual(openSettingsCallCount, 0)
-    XCTAssertEqual(navigation.destination, .browsers)
-
-    model.closeProfileAccess()
-    XCTAssertFalse(delegate.settingsNavigationAction.isEnabled)
-    XCTAssertFalse(delegate.settingsNavigationAction.open(.general))
-    XCTAssertEqual(openSettingsCallCount, 0)
-
-    model.profileAccessDidDismiss()
-    XCTAssertTrue(delegate.settingsNavigationAction.isEnabled)
-    XCTAssertTrue(delegate.settingsNavigationAction.open(.general))
-    XCTAssertEqual(openSettingsCallCount, 1)
-    XCTAssertEqual(destinationWhenOpened, .general)
-  }
-
-  func testAboutCommandWaitsForExactProfileAccessDismissal() throws {
-    var aboutCallCount = 0
-    let model = makeModel(
-      catalog: AppDelegateCatalogStub(
-        scanResult: AppDelegateFixtures.profileAccessRequiredScan
-      )
-    )
-    try model.load()
-    model.openProfileAccessManager()
-    model.profileAccessDidPresent()
-    let delegate = AppDelegate(
-      model: model,
-      openSettings: {},
-      showAbout: { aboutCallCount += 1 }
-    )
-
-    XCTAssertFalse(delegate.aboutAction.isEnabled)
-    XCTAssertFalse(delegate.aboutAction.show())
-    model.closeProfileAccess()
-    XCTAssertFalse(delegate.aboutAction.isEnabled)
-    XCTAssertFalse(delegate.aboutAction.show())
-
-    XCTAssertEqual(aboutCallCount, 0)
-
-    model.profileAccessDidDismiss()
-    XCTAssertTrue(delegate.aboutAction.isEnabled)
-    XCTAssertTrue(delegate.aboutAction.show())
-
-    XCTAssertEqual(aboutCallCount, 1)
   }
 
   func testStatusAboutMenuShowsTheBundleVersionAndOpensAbout() throws {
@@ -592,9 +380,7 @@ private struct AppDelegateCatalogStub: BrowserDiscovering {
   let configuredScanResult: BrowserScanResult
 
   init(
-    scanResult: BrowserScanResult = BrowserScanResult(
-      browsers: [], profileAccessIssues: [], isAuthoritative: true
-    )
+    scanResult: BrowserScanResult = BrowserScanResult(browsers: [])
   ) {
     configuredScanResult = scanResult
   }
@@ -659,33 +445,6 @@ private final class AppDelegateRoutingSpy: AppRouting {
 }
 
 @MainActor
-private final class AppDelegateProfileAccessPresenterSpy: ProfileAccessPresenting {
-  private(set) var requestIfPendingCallCount = 0
-  private(set) var environmentDidChangeCallCount = 0
-  private(set) weak var lastModel: AppModel?
-  private let onRequestIfPending: @MainActor () -> Void
-
-  init(onRequestIfPending: @escaping @MainActor () -> Void = {}) {
-    self.onRequestIfPending = onRequestIfPending
-  }
-
-  func request(model: AppModel) {
-    lastModel = model
-  }
-
-  func requestIfPending(model: AppModel) {
-    requestIfPendingCallCount += 1
-    lastModel = model
-    onRequestIfPending()
-  }
-
-  func environmentDidChange() {
-    environmentDidChangeCallCount += 1
-  }
-  func dismiss() {}
-}
-
-@MainActor
 private final class AppDelegateChooserPrewarmerSpy: ChooserPrewarming {
   private(set) var prepareCallCount = 0
   private(set) var lastApplications: [RoutedApplication]?
@@ -728,27 +487,4 @@ private final class AppWindowSpaceCoordinatorSpy: AppWindowSpaceCoordinating {
   func prepareVisibleWindowsForActivation() {
     prepareVisibleWindowsForActivationCallCount += 1
   }
-}
-
-private enum AppDelegateFixtures {
-  static let chrome = RoutedApplication(
-    id: "com.google.Chrome",
-    family: .chromium,
-    displayName: "Google Chrome",
-    bundleIdentifier: "com.google.Chrome",
-    applicationURL: URL(fileURLWithPath: "/Applications/Google Chrome.app"),
-    executableURL: nil,
-    isAvailable: true
-  )
-
-  static let profileAccessRequiredScan = BrowserScanResult(
-    browsers: [
-      DiscoveredBrowser(
-        application: chrome,
-        profiles: [],
-        metadataStatus: .accessRequired
-      )
-    ],
-    profileAccessIssues: [.accessRequired(bundleIdentifier: chrome.bundleIdentifier)]
-  )
 }

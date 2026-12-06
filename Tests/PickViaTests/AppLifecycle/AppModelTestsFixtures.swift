@@ -363,7 +363,7 @@ final class AppModelTestFailOnceConfigStore: ConfigStoring, @unchecked Sendable 
 
 final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Sendable {
   var discovered: [DiscoveredBrowser]
-  var reconciled: PickViaConfig
+  var reconciled: PickViaConfig?
   private(set) var reconcileInputs: [PickViaConfig] = []
   private let reconciler: ((PickViaConfig) -> PickViaConfig)?
   private var configuredScanResult: BrowserScanResult?
@@ -373,7 +373,7 @@ final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Senda
 
   init(
     discovered: [DiscoveredBrowser] = [],
-    reconciled: PickViaConfig = .initial,
+    reconciled: PickViaConfig? = nil,
     scanResult: BrowserScanResult? = nil,
     targeted: [String: DiscoveredBrowser] = [:],
     reconciler: ((PickViaConfig) -> PickViaConfig)? = nil
@@ -393,14 +393,12 @@ final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Senda
     scanResultCallCount += 1
     return configuredScanResult
       ?? BrowserScanResult(
-        browsers: discovered,
-        profileAccessIssues: [],
-        isAuthoritative: !discovered.isEmpty || reconciled != .initial
+        browsers: discovered
       )
   }
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
     reconcileInputs.append(config)
-    return reconciler?(config) ?? reconciled
+    return reconciler?(config) ?? reconciled ?? config
   }
   func resetReconcileInputs() { reconcileInputs.removeAll() }
   func resetScanCalls() { scanResultCallCount = 0 }
@@ -430,13 +428,14 @@ final class AppModelTestMailCatalogStub: MailDiscovering, @unchecked Sendable {
     _ applications: [DiscoveredMailApplication]
   ) -> AppModelTestMailCatalogStub {
     AppModelTestMailCatalogStub(
-      scan: MailScanResult(applications: applications, isAuthoritative: true)
+      scan: MailScanResult(applications: applications)
     )
   }
 
-  static var nonAuthoritative: AppModelTestMailCatalogStub {
+  static var passthrough: AppModelTestMailCatalogStub {
     AppModelTestMailCatalogStub(
-      scan: MailScanResult(applications: [], isAuthoritative: false)
+      scan: MailScanResult(applications: []),
+      reconciler: { _, config in config }
     )
   }
 
@@ -462,65 +461,6 @@ final class AppModelTestMailCatalogStub: MailDiscovering, @unchecked Sendable {
   func setScan(_ scan: MailScanResult) {
     configuredScan = scan
   }
-}
-
-final class AppModelTestProfileAccessManagerSpy: ProfileAccessManaging, @unchecked Sendable {
-  private var persistenceByBundleIdentifier: [String: ProfileGrantPersistence]
-  private let installOutcome: ProfileGrantPersistence
-  private let installError: Error?
-  private(set) var installed: [(root: URL, bundleIdentifier: String)] = []
-  private(set) var removedBundleIdentifiers: [String] = []
-
-  init(
-    persistence: [String: ProfileGrantPersistence] = [:],
-    installOutcome: ProfileGrantPersistence = .persistent,
-    installError: Error? = nil
-  ) {
-    persistenceByBundleIdentifier = persistence
-    self.installOutcome = installOutcome
-    self.installError = installError
-  }
-
-  func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess {
-    .missing
-  }
-
-  func installGrant(
-    root: URL,
-    for bundleIdentifier: String
-  ) throws -> ProfileGrantPersistence {
-    installed.append((root, bundleIdentifier))
-    if let installError { throw installError }
-    persistenceByBundleIdentifier[bundleIdentifier] = installOutcome
-    return installOutcome
-  }
-
-  func persistence(for bundleIdentifier: String) -> ProfileGrantPersistence? {
-    persistenceByBundleIdentifier[bundleIdentifier]
-  }
-
-  func removeGrant(for bundleIdentifier: String) throws {
-    removedBundleIdentifiers.append(bundleIdentifier)
-    persistenceByBundleIdentifier[bundleIdentifier] = nil
-  }
-}
-
-final class AppModelTestProfileRootValidatorFileSystem: FileSystem, @unchecked Sendable {
-  let files: [URL: Data]
-
-  init(files: [URL: Data]) {
-    self.files = files
-  }
-
-  func createDirectory(at url: URL) throws {}
-  func fileExists(at url: URL) -> Bool { files[url] != nil }
-  func read(from url: URL) throws -> Data {
-    guard let data = files[url] else { throw CocoaError(.fileReadNoSuchFile) }
-    return data
-  }
-  func writeAtomically(_ data: Data, to url: URL) throws {}
-  func moveItem(at source: URL, to destination: URL) throws {}
-  func replaceItem(at destination: URL, with source: URL) throws {}
 }
 
 @MainActor
