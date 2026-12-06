@@ -79,9 +79,14 @@ public struct MailCatalog: MailDiscovering, Sendable {
       var discoveredByBundleIdentifier: [String: DiscoveredMailApplication] = [:]
       for url in applications {
         guard let application = discoveredApplication(at: url) else { continue }
-        guard application.bundleIdentifier != pickViaBundleIdentifier else { continue }
-        discoveredByBundleIdentifier[application.bundleIdentifier] =
-          discoveredByBundleIdentifier[application.bundleIdentifier] ?? application
+        let id = application.bundleIdentifier
+        guard id != pickViaBundleIdentifier else { continue }
+        // Prefer the copy Launch Services opens by bundle ID, among registered mail handlers.
+        if discoveredByBundleIdentifier[id] == nil ||
+          applicationLocator.applicationURL(forBundleIdentifier: id)?.resolvingSymlinksInPath().standardizedFileURL
+            == application.applicationURL.resolvingSymlinksInPath().standardizedFileURL {
+          discoveredByBundleIdentifier[id] = application
+        }
       }
       return MailScanResult(
         applications: discoveredByBundleIdentifier.values.sorted(by: Self.displayOrder),
@@ -100,8 +105,6 @@ public struct MailCatalog: MailDiscovering, Sendable {
     _ scan: MailScanResult,
     with config: PickViaConfig
   ) -> PickViaConfig {
-    guard scan.isAuthoritative else { return config }
-
     var seenBundleIdentifiers = Set<String>()
     let discoveredApplications = scan.applications.filter {
       seenBundleIdentifiers.insert($0.bundleIdentifier).inserted
@@ -119,7 +122,6 @@ public struct MailCatalog: MailDiscovering, Sendable {
         return merging(discovered, into: application)
       }
       + discoveredApplications
-      .filter { discoveredByBundleIdentifier[$0.bundleIdentifier] != nil }
       .filter { discovered in
         !config.applications.contains { $0.bundleIdentifier == discovered.bundleIdentifier }
       }

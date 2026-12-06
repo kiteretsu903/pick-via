@@ -68,6 +68,19 @@ struct MailCatalogTests {
     #expect(result.applications.isEmpty)
   }
 
+  @Test func scanUsesTheCurrentlyTrustedMailCopyAmongRegisteredHandlers() throws {
+    try withTemporaryApplications { root in
+      let id = "com.example.copies"
+      let first = try application(at: root.appending(path: "First.app"), bundleIdentifier: id, displayName: "First")
+      let second = try application(at: root.appending(path: "Second.app"), bundleIdentifier: id, displayName: "Second")
+      for trusted in [first, second] {
+        let locator = MailApplicationLocatorStub(urls: [first, second], applications: [id: trusted])
+        let result = MailCatalog(applicationLocator: locator).scanResult()
+        #expect(result.applications.map(\.applicationURL) == [trusted.standardizedFileURL])
+      }
+    }
+  }
+
   @Test func scanUsesFirstTrimmedNonemptyDisplayMetadataWithoutDroppingValidHandlers() throws {
     try withTemporaryApplications { root in
       let valid = try application(
@@ -419,7 +432,7 @@ private func browserTarget(bundleIdentifier: String, order: Int) -> RouteTarget 
         profileIdentity: nil,
         profileLaunchPath: nil,
         mode: .normal,
-        pendingDefaultMigration: false,
+
         validationError: nil
       )
     )

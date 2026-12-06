@@ -241,17 +241,19 @@ struct MailLauncherTests {
       trustedApplicationResolver: StubTrustedApplicationResolver(urls: [:]),
       processRunner: browserProcess,
       workspace: RecordingMailWorkspace(),
-      executableValidator: AlwaysExecutableValidator()
+      executableValidator: AlwaysExecutableValidator(),
+      duckDuckGoRouter: UnusedMailDuckDuckGoRouter()
     )
     let launcher = RouteLauncher(
       browserLauncher: browserLauncher,
       mailLauncher: mailLauncher
     )
 
-    try await launcher.launch(
+    _ = try await launcher.launch(
       url: url,
       application: Fixtures.mailApplication,
-      target: Fixtures.mailTarget
+      target: Fixtures.mailTarget,
+      discoveredChromiumProfile: nil
     )
 
     #expect(
@@ -273,6 +275,12 @@ struct MailLauncherTests {
       workspace: workspace,
       pickViaBundleIdentifier: pickViaBundleIdentifier
     )
+  }
+}
+
+private struct UnusedMailDuckDuckGoRouter: DuckDuckGoRouting {
+  func open(url: URL, applicationURL: URL, mode: BrowserMode) async throws -> Int32 {
+    throw LaunchFailure(message: "Unexpected DuckDuckGo routing in a Mail test.")
   }
 }
 
@@ -302,7 +310,7 @@ private enum Fixtures {
     capability: .mail
   )
 
-  static let browserTarget = BrowserTarget(
+  static let browserTarget = RouteTarget(
     id: "browser-target",
     browserID: mailApplication.id,
     label: "Browser",
@@ -316,7 +324,7 @@ private enum Fixtures {
   )
 }
 
-private struct StubTrustedApplicationResolver: TrustedApplicationResolving {
+private struct StubTrustedApplicationResolver: ApplicationLocating {
   let urls: [String: URL]
 
   func applicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
