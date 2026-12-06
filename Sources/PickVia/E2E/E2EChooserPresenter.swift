@@ -5,23 +5,28 @@
   @MainActor
   final class E2EChooserPresenter: ChooserPresenting {
     private let base: any ChooserPresenting
-    private let control: E2EControl?
+    private let control: E2EControl
     private let profileGrant: E2EValidatedProfileGrant?
     private let statusWriter: any E2EStatusWriting
+    private let expectsPrivateBrowsingBlock: Bool
     private var handledRequestIDs: Set<UUID> = []
     private var reportedLaunchErrorRequestIDs: Set<UUID> = []
 
     init(
       base: any ChooserPresenting,
-      control: E2EControl?,
+      control: E2EControl,
       profileGrant: E2EValidatedProfileGrant? = nil,
-      statusWriter: any E2EStatusWriting
+      statusWriter: any E2EStatusWriting,
+      expectsPrivateBrowsingBlock: Bool = false
     ) {
       self.base = base
       self.control = control
       self.profileGrant = profileGrant
       self.statusWriter = statusWriter
+      self.expectsPrivateBrowsingBlock = expectsPrivateBrowsingBlock
     }
+
+    func captureChooserAnchor() -> ChooserAnchor? { base.captureChooserAnchor() }
 
     func present(
       request: RoutingRequest,
@@ -40,20 +45,17 @@
         onCancel: {}
       )
 
-      if error != nil {
+      if let error {
         handledRequestIDs.insert(request.id)
         if reportedLaunchErrorRequestIDs.insert(request.id).inserted {
-          report(.launchError)
+          report(expectsPrivateBrowsingBlock && error.message == ChromiumProfileReceiverError.managedPrivateBrowsing.userMessage
+            ? .managedPrivateBrowsingBlocked : .launchError)
         }
         base.dismiss()
         return
       }
 
       guard handledRequestIDs.insert(request.id).inserted else {
-        base.dismiss()
-        return
-      }
-      guard let control else {
         base.dismiss()
         return
       }
@@ -89,8 +91,11 @@
       base.dismiss()
     }
 
+    func expectRoutedApplicationActivation(at applicationURL: URL) {
+      base.expectRoutedApplicationActivation(at: applicationURL)
+    }
+
     private func report(_ outcome: E2ESelectionOutcome) {
-      guard let control else { return }
       _ = statusWriter.write(
         outcome,
         sessionNonce: control.sessionNonce,
