@@ -126,20 +126,6 @@
       XCTAssertEqual(fixture.base.dismissCallCount, 2)
     }
 
-    func testMissingControlDismissesWithoutSelectingOrCancelling() async {
-      let fixture = makeFixture(control: nil)
-
-      fixture.present()
-      fixture.base.invokePresentedSelection(Fixtures.edgeNormal.id)
-      fixture.base.invokePresentedCancel()
-      await Task.yield()
-
-      XCTAssertTrue(fixture.selectedTargetIDs.isEmpty)
-      XCTAssertEqual(fixture.cancelCallCount, 0)
-      XCTAssertTrue(fixture.status.outcomes.isEmpty)
-      XCTAssertEqual(fixture.base.dismissCallCount, 1)
-    }
-
     func testDismissDelegatesToBase() {
       let base = E2EBaseChooserSpy()
       let presenter = E2EChooserPresenter(
@@ -154,7 +140,7 @@
     }
 
     private func makeFixture(
-      control: E2EControl? = Fixtures.control,
+      control: E2EControl = Fixtures.control,
       targets: [RouteTarget] = [Fixtures.edgeNormal],
       statusSucceeds: Bool = true
     ) -> PresenterFixture {
@@ -173,7 +159,7 @@
     var events: [String] = []
 
     init(
-      control: E2EControl?,
+      control: E2EControl,
       targets: [RouteTarget],
       statusSucceeds: Bool
     ) {
@@ -184,6 +170,9 @@
         self?.events.append("status:\(outcome.rawValue)")
       }
     }
+
+    func captureChooserAnchor() -> ChooserAnchor? { nil }
+    func expectRoutedApplicationActivation(at applicationURL: URL) {}
 
     func present(
       request: RoutingRequest = Fixtures.request,
@@ -209,6 +198,9 @@
     private(set) var dismissCallCount = 0
     private var onSelection: ((RouteTarget.ID) -> Void)?
     private var onCancel: (() -> Void)?
+
+    func captureChooserAnchor() -> ChooserAnchor? { nil }
+    func expectRoutedApplicationActivation(at applicationURL: URL) {}
 
     func present(
       request: RoutingRequest,
@@ -280,7 +272,7 @@
         fileURLWithPath: "/private/tmp/pickvia-e2e-presenter/provenance.fifo"
       )
     )
-    static let edge = BrowserApplication(
+    static let edge = RoutedApplication(
       id: bundleIdentifier,
       family: .chromium,
       displayName: "Synthetic Browser",
@@ -289,7 +281,7 @@
       executableURL: URL(fileURLWithPath: "/Applications/Synthetic.app/Contents/MacOS/App"),
       isAvailable: true
     )
-    static let edgeNormal = BrowserTarget(
+    static let edgeNormal = RouteTarget(
       id: BrowserCatalog.targetID(
         bundleIdentifier: bundleIdentifier,
         profileIdentifier: nil,
