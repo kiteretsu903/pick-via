@@ -162,6 +162,27 @@ class SelectionTests(unittest.TestCase):
             self.assertIn("swift", check.select(paths, refs=refs, root=repo))
             self.assertTrue(any("gpt-6-astra" in note for note in check.advisories(paths)))
 
+    def test_release_mode_enables_all_suites_and_strict_localization_flags(self):
+        dev_cmds = check.suites_for(release=False)["localization"].commands
+        self.assertNotIn("--release", dev_cmds[0])
+        self.assertNotIn("--release", dev_cmds[1])
+        rel_cmds = check.suites_for(release=True)["localization"].commands
+        self.assertEqual(rel_cmds[0], ("python3", "scripts/validate-localizations.py", "--release"))
+        self.assertEqual(rel_cmds[1], ("python3", "scripts/generate-app-localizations.py", "--check", "--release"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            git = lambda *args: subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            git("config", "user.name", "test")
+            git("config", "user.email", "test@example.invalid")
+            (repo / "AGENTS.md").write_text("# Test\n")
+            git("add", "-A")
+            git("commit", "-qm", "init")
+            self.assertEqual(check.main(["--release", "--list"], root=repo), 0)
+            self.assertEqual(check.main(["--suite", "localization", "--release", "--list"], root=repo), 0)
+            self.assertTrue(any("public-release" in note for note in check.advisories(set(), release=True)))
+
 
 if __name__ == "__main__":
     unittest.main()

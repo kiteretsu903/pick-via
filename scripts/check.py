@@ -26,9 +26,9 @@ class Suite:
     commands: tuple[tuple[str, ...], ...]
 
 
-SUITES = {
-    suite.name: suite
-    for suite in (
+def suites_for(*, release: bool = False) -> dict[str, Suite]:
+    release_flag = ("--release",) if release else ()
+    ordered = (
         Suite("docs", (
             ("python3", "scripts/check_docs.py"),
             ("python3", "scripts/test_check_docs.py"),
@@ -43,8 +43,8 @@ SUITES = {
             "-Xswiftc", f"-D{E2E_FLAG}", "--skip", "LocalizationTests",
         ),)),
         Suite("localization", (
-            ("python3", "scripts/validate-localizations.py"),
-            ("python3", "scripts/generate-app-localizations.py", "--check"),
+            ("python3", "scripts/validate-localizations.py", *release_flag),
+            ("python3", "scripts/generate-app-localizations.py", "--check", *release_flag),
             ("python3", "scripts/localize-website.py", "--check"),
             ("python3", "scripts/localize-readmes.py", "--check"),
             ("python3", "scripts/test_localization_validation.py"),
@@ -57,7 +57,10 @@ SUITES = {
             ("python3", "-m", "unittest", "discover", "-s", "scripts/browser-e2e", "-p", "test_*.py"),
         )),
     )
-}
+    return {suite.name: suite for suite in ordered}
+
+
+SUITES = suites_for()
 
 LOCALIZED_SURFACES = ("Localization/", "README.md", "docs/readme/", "site/", "Support/Info.plist")
 SWIFT_INPUT_PREFIXES = ("Sources/", "Tests/", "Support/", "Localization/app/")
@@ -70,11 +73,11 @@ BUILD_PATHS = (
 )
 REVIEW_PATHS = (
     "Sources/PickViaCore/Routing/", "Sources/PickViaCore/Config/", "Sources/PickViaCore/Models/",
-    "Sources/PickViaCore/Launching/", "Sources/PickViaCore/ProfileAccess/",
+    "Sources/PickViaCore/Launching/",
     "Sources/PickVia/App/AppDelegate.swift", "Sources/PickVia/App/AppModel.swift",
     "Sources/PickVia/App/RoutingPolicySettings.swift",
     "Sources/PickVia/Chooser/ChooserModels.swift", "Sources/PickVia/Chooser/ChooserPanelController.swift",
-    "Sources/PickVia/ProfileAccess/", "Sources/PickVia/Services/",
+    "Sources/PickVia/Services/",
 )
 NATIVE_PATHS = ("Sources/PickVia/", "Sources/PickViaCore/Launching/", "Sources/PickViaCore/Discovery/")
 
@@ -153,6 +156,7 @@ def advisories(
     uncommitted: set[str] | None = None,
     committed: set[str] | None = None,
     base: str | None = None,
+    release: bool = False,
 ) -> list[str]:
     notes = []
     uncommitted_review = any(path.startswith(REVIEW_PATHS) for path in (paths if uncommitted is None else uncommitted))
@@ -182,13 +186,18 @@ def advisories(
             "App build, packaging or E2E build-isolation script changed: run "
             "zsh scripts/browser-e2e/test-e2e-build-isolation.sh (and the changed build/smoke script)."
         )
+    if release:
+        notes.append(
+            "Public release mode: also complete .agents/skills/public-release/SKILL.md "
+            "(native E2E drivers including core_settings.py, production build/smoke, and DMG packaging)."
+        )
     return notes
 
 
-def run(names: list[str]) -> int:
+def run(names: list[str], active_suites: dict[str, Suite] = SUITES) -> int:
     failures = []
     for name in names:
-        for command in SUITES[name].commands:
+        for command in active_suites[name].commands:
             print(f"\n==> [{name}] {' '.join(command)}", flush=True)
             started = time.monotonic()
             code = subprocess.run(command, cwd=ROOT).returncode
@@ -217,14 +226,16 @@ def explicit_advisory_paths(base: str | None, root: Path = ROOT) -> tuple[set[st
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--all", action="store_true", help="run every suite")
+    parser.add_argument("--release", action="store_true", help="run all suites with strict public-release localization checks")
     parser.add_argument("--suite", action="append", choices=SUITES, help="run only this suite (repeatable)")
     parser.add_argument("--base", help="compare committed changes against this ref instead of main")
     parser.add_argument("--list", action="store_true", help="print the selected suites without running them")
     args = parser.parse_args(argv)
 
-    if args.all or args.suite:
+    active_suites = suites_for(release=args.release)
+    if args.all or args.release or args.suite:
         paths, uncommitted, committed, advisory_base = explicit_advisory_paths(args.base, root=root)
-        names = list(SUITES) if args.all else args.suite
+        names = args.suite or list(active_suites)
     else:
         paths, refs = changed_paths(args.base, root=root)
         uncommitted = uncommitted_paths(root=root)
@@ -232,13 +243,13 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         advisory_base = args.base
         names = select(paths, refs=refs, root=root)
     for name in names:
-        print(f"{name}: " + " && ".join(" ".join(command) for command in SUITES[name].commands))
-    notes = advisories(paths, uncommitted=uncommitted, committed=committed, base=advisory_base)
+        print(f"{name}: " + " && ".join(" ".join(command) for command in active_suites[name].commands))
+    notes = advisories(paths, uncommitted=uncommitted, committed=committed, base=advisory_base, release=args.release)
     for note in notes:
         print(f"note: {note}")
     if args.list:
         return 0
-    code = run(names)
+    code = run(names, active_suites)
     for note in notes:
         print(f"note: {note}")
     return code
