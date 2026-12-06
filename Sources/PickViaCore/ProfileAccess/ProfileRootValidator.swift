@@ -17,7 +17,7 @@ public struct BrowserProfileRootValidator: Sendable {
     _ root: URL,
     for descriptor: BrowserDescriptor
   ) -> ProfileRootValidation {
-    guard let marker = Self.requiredMarker(for: descriptor) else {
+    guard let marker = descriptor.requiredProfileMarker else {
       return .invalid(requiredMarker: "")
     }
 
@@ -32,14 +32,6 @@ public struct BrowserProfileRootValidator: Sendable {
         return .unreadable
       }
     }
-  }
-
-  public static func requiredMarker(for descriptor: BrowserDescriptor) -> String? {
-    descriptor.requiredProfileMarker
-  }
-
-  public static func requiredMarker(for strategy: BrowserProfileStrategy) -> String? {
-    strategy.requiredProfileMarker
   }
 }
 
