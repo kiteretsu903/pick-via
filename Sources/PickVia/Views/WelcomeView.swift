@@ -5,8 +5,8 @@ import SwiftUI
 public struct WelcomeView: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
-  @Environment(\.profileAccessPresenter) private var profileAccessPresenter
   @Environment(\.dismissWindow) private var dismissWindow
+  @State private var targetEditFailed = false
 
   public init() {}
 
@@ -20,17 +20,19 @@ public struct WelcomeView: View {
         }
         .frame(maxHeight: max(240, LocalizationLayout.availableHeight - 80))
       } else {
-        Color.clear
+        CompletedWelcomeWindow(shouldClose: { [weak model] in model?.isOnboardingComplete == true })
           .frame(width: 0, height: 0)
           .accessibilityHidden(true)
       }
     }
+    .navigationTitle(L10n.tr("Welcome to PickVia"))
     .onAppear {
       lifecycle.synchronize(isOnboardingComplete: model.isOnboardingComplete)
     }
     .onChange(of: model.isOnboardingComplete) { _, isComplete in
       lifecycle.synchronize(isOnboardingComplete: isComplete)
     }
+    .onChange(of: model.onboardingStep) { _, _ in targetEditFailed = false }
   }
 
   private var lifecycle: WelcomeLifecycle {
@@ -57,9 +59,10 @@ public struct WelcomeView: View {
         }
       }
 
-      if let errorMessage = onboardingErrorMessage {
+      if let errorMessage = targetEditFailed ? "Could not save the target choice. Try again." : onboardingErrorMessage {
         Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
           .foregroundStyle(.red)
+          .accessibilityIdentifier("welcome-error")
       }
     }
     .padding(32)
@@ -80,61 +83,72 @@ public struct WelcomeView: View {
         Spacer()
         Button(L10n.tr("Continue")) { model.advanceOnboarding() }
           .buttonStyle(.borderedProminent)
+          .accessibilityIdentifier("welcome-discover-continue")
       }
     }
   }
 
   private var reviewStep: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    let targets = model.targets.filter { $0.routeKind == .web }.sorted {
+      ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id)
+    }
+    let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: targets)
+    return VStack(alignment: .leading, spacing: 14) {
       Label(L10n.tr("Review browser targets"), systemImage: "checklist")
         .font(.title2.bold())
       Text(L10n.tr("Choose which profiles and modes should appear when you open a link."))
         .foregroundStyle(.secondary)
-      List(
-        model.targets.filter { $0.routeKind == .web }.sorted {
-          $0.sortOrder < $1.sortOrder
-        }
-      ) { target in
-        HStack {
-          Text(
-            target.localizedLabel(
-              applicationName: model.browsers.first { $0.id == target.applicationID }?.displayName
-                ?? target.label))
-          Spacer()
-          Text(target.isEnabled ? L10n.tr("Enabled") : L10n.tr("Hidden"))
-            .foregroundStyle(.secondary)
-        }
+      List(targets) { target in
+        let browser = model.browsers.first { $0.id == target.applicationID }
+        targetToggle(target,
+          name: labels[target.id] ?? target.localizedLabel(applicationName: browser?.displayName ?? target.label),
+          available: target.availability == .available && browser?.isAvailable(for: .web) == true)
       }
       .frame(minHeight: 150)
+      if !model.canContinueOnboardingReview {
+        Text(L10n.tr("Enable at least one available browser target to continue."))
+          .foregroundStyle(.secondary)
+      }
+      Button(L10n.tr("Preview Browser Chooser…")) { model.previewChooser(kind: .web) }
+        .disabled(!model.canContinueOnboardingReview)
+        .accessibilityIdentifier("welcome-browser-preview")
       HStack {
+        backButton
         Button(L10n.tr("Rescan")) { rescan() }
         Spacer()
         Button(L10n.tr("Continue")) {
-          advanceOnboardingAndPresentProfileAccess(
-            model: model,
-            profileAccessPresenter: profileAccessPresenter
-          )
+          model.advanceOnboarding()
         }
         .buttonStyle(.borderedProminent)
         .disabled(!model.canContinueOnboardingReview)
+        .accessibilityIdentifier("welcome-browser-continue")
       }
     }
   }
 
   private var defaultBrowserStep: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    let ownsDefault = model.setupOwnsWebDefault
+    return VStack(alignment: .leading, spacing: 14) {
       Label(L10n.tr("Make PickVia your default browser"), systemImage: "checkmark.seal")
         .font(.title2.bold())
-      Text(L10n.tr("macOS asks separately for permission to handle HTTP and HTTPS links."))
-        .foregroundStyle(.secondary)
+      if !ownsDefault {
+        Text(L10n.tr("macOS asks separately for permission to handle HTTP and HTTPS links."))
+          .foregroundStyle(.secondary)
+      }
       BrowserDefaultStatusRows(status: model.defaultStatus)
       HStack {
+        backButton
         Spacer()
-        Button(L10n.tr("Set as Default")) {
-          Task { await model.requestDefaultBrowser() }
+        Button(L10n.tr(ownsDefault ? "Continue" : "Set as Default")) {
+          if ownsDefault {
+            model.continueWithCurrentDefault(.web)
+          } else {
+            Task { await model.requestDefaultBrowser() }
+          }
         }
         .buttonStyle(.borderedProminent)
-        .disabled(!model.canRequestDefaultBrowser)
+        .disabled(model.isRequestingDefault || !model.canRequestDefaultBrowser)
+        .accessibilityIdentifier("welcome-web-default")
       }
     }
   }
@@ -146,42 +160,54 @@ public struct WelcomeView: View {
       Text(L10n.tr("Choose which mail applications should appear when you open a mail link."))
         .foregroundStyle(.secondary)
       List(mailReviewRows) { row in
-        HStack(spacing: 10) {
-          applicationIcon(row.application)
-          Text(row.application.displayName)
-          Spacer()
-          Text(row.target.isEnabled ? L10n.tr("Enabled") : L10n.tr("Hidden"))
-            .foregroundStyle(.secondary)
-        }
+        targetToggle(row.target, name: row.application.displayName, available: row.isAvailable)
       }
       .frame(minHeight: 150)
+      Button(L10n.tr("Preview Mail Chooser…")) { model.previewChooser(kind: .mail) }
+        .disabled(!model.canContinueMailReview)
+        .accessibilityIdentifier("welcome-mail-preview")
       HStack {
         Button(L10n.tr("Rescan")) { try? model.rescanMailApplications() }
         Spacer()
         Button(L10n.tr("Skip Mail Setup")) { model.skipMailSetup() }
+          .disabled(model.isRequestingDefault)
+          .accessibilityIdentifier("welcome-skip-mail")
         Button(L10n.tr("Continue")) { model.continueMailReview() }
           .buttonStyle(.borderedProminent)
           .disabled(!model.canContinueMailReview)
+          .accessibilityIdentifier("welcome-mail-continue")
       }
     }
   }
 
   private var defaultMailStep: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    let ownsDefault = model.setupOwnsMailDefault
+    return VStack(alignment: .leading, spacing: 14) {
       Label(L10n.tr("Make PickVia your default mail app"), systemImage: "checkmark.seal")
         .font(.title2.bold())
-      Text(L10n.tr("macOS asks for permission to handle mail links."))
-        .foregroundStyle(.secondary)
+      if !ownsDefault {
+        Text(L10n.tr("macOS asks for permission to handle mail links."))
+          .foregroundStyle(.secondary)
+      }
       Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
         DefaultStatusRow(scheme: "MAILTO", status: model.defaultStatus.mailto)
       }
       HStack {
+        backButton
         Spacer()
         Button(L10n.tr("Skip Mail Setup")) { model.skipMailSetup() }
-        Button(L10n.tr("Set as Default")) {
-          Task { await model.requestDefaultMail() }
+          .disabled(model.isRequestingDefault)
+          .accessibilityIdentifier("welcome-skip-mail")
+        Button(L10n.tr(ownsDefault ? "Continue" : "Set as Default")) {
+          if ownsDefault {
+            model.continueWithCurrentDefault(.mail)
+          } else {
+            Task { await model.requestDefaultMail() }
+          }
         }
         .buttonStyle(.borderedProminent)
+        .disabled(model.isRequestingDefault || !model.canContinueMailReview)
+        .accessibilityIdentifier("welcome-mail-default")
       }
     }
   }
@@ -202,17 +228,34 @@ public struct WelcomeView: View {
     }
   }
 
-  private func applicationIcon(_ application: RoutedApplication) -> some View {
-    Image(nsImage: NSWorkspace.shared.icon(forFile: application.applicationURL.path))
-      .resizable()
-      .scaledToFit()
-      .frame(width: 24, height: 24)
-      .accessibilityHidden(true)
+  private var backButton: some View {
+    Button(L10n.tr("Back")) { model.goBackInOnboarding() }
+      .disabled(model.isRequestingDefault)
+      .accessibilityIdentifier("welcome-back")
+  }
+
+  private func targetToggle(_ target: RouteTarget, name: String, available: Bool) -> some View {
+    Toggle(isOn: Binding(get: { target.isEnabled }, set: { enabled in
+      do {
+        if target.routeKind == .web {
+          try model.setTargetEnabled(id: target.id, isEnabled: enabled)
+        } else {
+          try model.setMailTargetEnabled(id: target.id, isEnabled: enabled)
+        }
+        targetEditFailed = false
+      } catch {
+        targetEditFailed = true
+      }
+    })) {
+      Text(available ? name : L10n.tr("{0} (Unavailable)", name))
+    }
+    .toggleStyle(.checkbox)
+    .disabled(!available)
+    .accessibilityIdentifier("welcome-target-\(target.id)")
   }
 
   private func rescan() {
     try? model.userRequestedRescan()
-    profileAccessPresenter.requestIfPending(model: model)
   }
 }
 
@@ -235,15 +278,44 @@ func welcomeStep(for onboardingStep: Int) -> WelcomeStep? {
   }
 }
 
-@MainActor
-func advanceOnboardingAndPresentProfileAccess(
-  model: AppModel,
-  profileAccessPresenter: any ProfileAccessPresenting
-) {
-  let previousStep = model.onboardingStep
-  model.advanceOnboarding()
-  if previousStep == 2, model.onboardingStep == 3 {
-    profileAccessPresenter.requestIfPending(model: model)
+struct CompletedWelcomeWindow: NSViewRepresentable {
+  let shouldClose: @MainActor () -> Bool
+
+  func makeNSView(context: Context) -> ClosingView {
+    let view = ClosingView()
+    view.shouldClose = shouldClose
+    return view
+  }
+
+  func updateNSView(_ view: ClosingView, context: Context) {
+    view.shouldClose = shouldClose
+  }
+
+  final class ClosingView: NSView {
+    var shouldClose: @MainActor () -> Bool = { false }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
+      guard let window else { return }
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(windowDidBecomeKey), name: NSWindow.didBecomeKeyNotification, object: window)
+      closeWhenVisible(window)
+    }
+
+    @objc private func windowDidBecomeKey(_ notification: Notification) {
+      guard let window = notification.object as? NSWindow else { return }
+      closeWhenVisible(window)
+    }
+
+    private func closeWhenVisible(_ window: NSWindow) {
+      // SwiftUI can order the completed scene in after its initial dismiss action.
+      DispatchQueue.main.async { [weak self, weak window] in
+        guard let self, let window, self.window === window,
+          window.identifier?.rawValue == "welcome", window.isVisible, self.shouldClose() else { return }
+        window.close()
+      }
+    }
   }
 }
 
