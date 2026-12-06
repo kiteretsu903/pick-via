@@ -2,13 +2,24 @@ import AppKit
 import Foundation
 import PickViaCore
 
-public enum ChooserDensity: Int, CaseIterable, Identifiable, Sendable {
-  case compact = 0
-  case balanced = 1
-  case spacious = 2
+public typealias PickerIconSize = GeneralPreferences.IconSize
+public typealias ChooserDensity = GeneralPreferences.Density
 
-  public var id: Int { rawValue }
+extension PickerIconSize {
+  var points: CGFloat { CGFloat(rawValue) }
 
+  var title: String {
+    switch self {
+    case .small: L10n.tr("Small")
+    case .medium: L10n.tr("Medium")
+    case .large: L10n.tr("Large")
+    case .extraLarge: L10n.tr("Extra Large")
+    case .largest: L10n.tr("Largest")
+    }
+  }
+}
+
+extension ChooserDensity {
   public var title: String {
     switch self {
     case .compact: L10n.tr("Compact")
@@ -60,10 +71,13 @@ struct ChooserMetrics: Equatable, Sendable {
 extension ChooserDensity {
   var localizedContentWidth: CGFloat {
     let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-    let labels = ["Copy", "Settings", "Cancel"].map {
-      (L10n.tr($0) as NSString).size(withAttributes: [.font: font]).width + 24
+    let actionWidths = [["Back to Apps", "Copy", "Share"], ["Settings", "Cancel"]].map { row in
+      row.map {
+        (L10n.tr($0) as NSString).size(withAttributes: [.font: font]).width + 24
+      }.reduce(0, +)
     }
     return min(
-      max(metrics.contentWidth, labels.reduce(0, +) + 70), LocalizationLayout.availableWidth - 32)
+      max(metrics.contentWidth, (actionWidths.max() ?? 0) + 70),
+      LocalizationLayout.availableWidth - 32)
   }
 }

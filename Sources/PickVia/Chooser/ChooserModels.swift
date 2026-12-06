@@ -29,7 +29,7 @@ public enum ChooserShortcut: Equatable, Sendable {
     guard let character, let asciiValue = character.asciiValue else { return nil }
 
     switch asciiValue {
-    case 49...57:
+    case 48...57:
       return .number(Int(asciiValue - 48))
     case 65...90:
       return .letter(character)
@@ -61,12 +61,12 @@ public enum ChooserRow: Equatable, Identifiable, Sendable {
 }
 
 public enum ChooserGroup: Equatable, Identifiable, Sendable {
-  case direct(browserID: BrowserApplication.ID, row: ChooserRow)
-  case group(browserID: BrowserApplication.ID, rows: [ChooserRow])
+  case direct(browserID: RoutedApplication.ID, row: ChooserRow)
+  case group(browserID: RoutedApplication.ID, rows: [ChooserRow])
 
-  public var id: BrowserApplication.ID { browserID }
+  public var id: RoutedApplication.ID { browserID }
 
-  public var browserID: BrowserApplication.ID {
+  public var browserID: RoutedApplication.ID {
     switch self {
     case .direct(let browserID, _), .group(let browserID, _): browserID
     }
@@ -99,6 +99,10 @@ public enum ChooserAction: Equatable, Sendable {
   case none
 }
 
+enum ChooserControl: CaseIterable, Hashable {
+  case details, copy, settings, cancel
+}
+
 public struct ChooserPresentation: Equatable, Sendable {
   public let request: RoutingRequest
   public let groups: [ChooserGroup]
@@ -113,15 +117,40 @@ public struct ChooserPresentation: Equatable, Sendable {
   public var kind: RouteKind { request.kind }
 
   public var heading: String {
-    request.kind == .mail ? L10n.tr("Open email with") : L10n.tr("Open link with")
+    if request.isPreview {
+      return L10n.tr(request.kind == .mail ? "Mail Chooser Preview" : "Browser Chooser Preview")
+    }
+    if request.kind == .file {
+      return L10n.tr("Open {0} with", request.url.lastPathComponent)
+    }
+    return request.kind == .mail ? L10n.tr("Open email with") : L10n.tr("Open link with")
   }
 
-  public var showsCopyAction: Bool { request.kind == .web }
+  public var showsCopyAction: Bool { !request.isPreview && kind == .web }
+  var allowsDetails: Bool { !request.isPreview && kind != .file }
+
+  func showsPayloadActions(showingDetails: Bool) -> Bool { showsCopyAction && !showingDetails }
+
+  func controls(showingDetails: Bool) -> [ChooserControl] {
+    if request.isPreview { return [.cancel] }
+    return (allowsDetails ? [.details] : []) + (showsPayloadActions(showingDetails: showingDetails) ? [.copy] : []) + [.settings, .cancel]
+  }
+
+  func previewURL(_ url: URL) -> String {
+    switch request.kind {
+    case .file: url.path(percentEncoded: false)
+    case .mail: url.absoluteString
+    default: Self.sanitizedDisplayURL(url)
+    }
+  }
 
   public var emptyStateMessage: String {
-    request.kind == .mail
-      ? L10n.tr("No available mail applications. Open Mail Settings to enable or rescan one.")
-      : L10n.tr("No available browser targets. Open Browser Settings to add or enable one.")
+    if request.isPreview { return L10n.tr("No available targets to preview.") }
+    return switch request.kind {
+    case .web: L10n.tr("No available browser targets. Open Browser Settings to add or enable one.")
+    case .mail: L10n.tr("No available mail applications. Open Mail Settings to enable or rescan one.")
+    case .file: L10n.tr("No available apps for this file. Open Files in Settings to choose a destination.")
+    }
   }
 
   public static func make(
@@ -129,7 +158,8 @@ public struct ChooserPresentation: Equatable, Sendable {
     applications: [RoutedApplication],
     targets: [RouteTarget],
     error: LaunchFailure? = nil,
-    preservingSelection targetID: RouteTarget.ID? = nil
+    preservingSelection targetID: RouteTarget.ID? = nil,
+    assignedKeys: [RouteTarget.ID: String] = [:]
   ) -> ChooserPresentation {
     let availableApplications = applications.filter {
       $0.supports(request.kind) && $0.isAvailable(for: request.kind)
@@ -148,16 +178,19 @@ public struct ChooserPresentation: Equatable, Sendable {
       }
       return left.element.sortOrder < right.element.sortOrder
     }.map(\.element)
+    let visibleIDs = Set(sortedTargets.map(\.id))
+    let shortcuts = assignedKeys.filter { visibleIDs.contains($0.key) }
+      .compactMapValues { ChooserShortcut.parse($0.count == 1 ? $0.first : nil) }
+    let reservedLabels = Set(shortcuts.values.map(\.label))
 
     var shortcutIndex = 0
     var groups: [ChooserGroup] = []
     var rows: [ChooserRow] = []
-    let orderedApplications =
-      request.kind == .mail
-      ? sortedTargets.compactMap { target in
-        availableApplications.first { $0.id == target.applicationID }
-      }
-      : availableApplications
+    var seenApplications = Set<RoutedApplication.ID>()
+    let orderedApplications = sortedTargets.compactMap { target -> RoutedApplication? in
+      guard seenApplications.insert(target.applicationID).inserted else { return nil }
+      return availableApplications.first { $0.id == target.applicationID }
+    }
 
     for application in orderedApplications {
       let applicationTargets = sortedTargets.filter { $0.applicationID == application.id }
@@ -168,7 +201,10 @@ public struct ChooserPresentation: Equatable, Sendable {
       )
 
       let applicationRows = applicationTargets.map { target -> ChooserRow in
-        let shortcut = ChooserShortcut.forVisibleIndex(shortcutIndex)
+        let automatic = ChooserShortcut.forVisibleIndex(shortcutIndex)
+        let shortcut = shortcuts[target.id] ?? automatic.flatMap {
+          reservedLabels.contains($0.label) ? nil : $0
+        }
         shortcutIndex += 1
         let row = ChooserRow.target(target.id, shortcut: shortcut)
         rows.append(row)
@@ -190,7 +226,7 @@ public struct ChooserPresentation: Equatable, Sendable {
       request: request,
       groups: groups,
       rows: rows,
-      displayURL: request.kind == .web ? sanitizedDisplayURL(request.url) : nil,
+      displayURL: request.kind == .web && !request.isPreview ? sanitizedDisplayURL(request.url) : nil,
       selectedIndex: selectedIndex,
       errorMessage: error?.message,
       applications: availableApplications,
@@ -221,6 +257,10 @@ public struct ChooserPresentation: Equatable, Sendable {
     }
   }
 
+  mutating func highlightRow(at index: Int?) {
+    selectedIndex = index.flatMap { rows.indices.contains($0) ? $0 : nil }
+  }
+
   public func handle(_ key: ChooserKey) -> ChooserAction {
     switch key {
     case .up, .down:
@@ -242,6 +282,57 @@ public struct ChooserPresentation: Equatable, Sendable {
 
   public func application(for applicationID: RoutedApplication.ID) -> RoutedApplication? {
     applications.first { $0.id == applicationID }
+  }
+
+  func distinctLabels(styles: [RouteTarget.ID: PickerTargetStyle] = [:]) -> [RouteTarget.ID: String] {
+    Self.distinctLabels(applications: applications, targets: targets, styles: styles)
+  }
+
+  static func label(for target: RouteTarget, applicationName: String, style: PickerTargetStyle?) -> String {
+    switch (target.capability, style?.name) {
+    case (.file, .some(let name)):
+      return name
+    default:
+      return target.localizedLabel(applicationName: applicationName)
+    }
+  }
+
+  static func distinctLabels(applications: [RoutedApplication], targets: [RouteTarget],
+    styles: [RouteTarget.ID: PickerTargetStyle] = [:]) -> [RouteTarget.ID: String] {
+    let appNames = Dictionary(uniqueKeysWithValues: applications.map { ($0.id, $0.displayName) })
+    let byLabel = Dictionary(grouping: targets) {
+      label(for: $0, applicationName: appNames[$0.applicationID] ?? $0.label, style: styles[$0.id])
+    }
+    var reserved = Set(byLabel.keys)
+    var labels: [RouteTarget.ID: String] = [:]
+    for label in byLabel.keys.sorted() {
+      guard let duplicates = byLabel[label], duplicates.count > 1 else { continue }
+      let byAppName = Dictionary(grouping: duplicates) { appNames[$0.applicationID] ?? "" }
+      let byProfile = Dictionary(grouping: duplicates) { $0.browserOptions?.profileDisplayName ?? "" }
+      let qualifiers = duplicates.map { target -> String in
+        if let name = appNames[target.applicationID], name != label, byAppName[name]?.count == 1 {
+          return name
+        }
+        if let name = target.browserOptions?.profileDisplayName, !name.isEmpty,
+          name != label, byProfile[name]?.count == 1
+        {
+          return name
+        }
+        return ""
+      }
+      let useQualifiers = !qualifiers.contains("") && Set(qualifiers).count == duplicates.count
+      for (index, target) in duplicates.enumerated() {
+        let qualifier = useQualifiers ? qualifiers[index] : String(index + 1)
+        var candidate = L10n.tr("{0} ({1})", label, qualifier)
+        var number = index + 1
+        while !reserved.insert(candidate).inserted {
+          candidate = L10n.tr("{0} ({1})", label, String(number))
+          number += 1
+        }
+        labels[target.id] = candidate
+      }
+    }
+    return labels
   }
 
   public func target(for row: ChooserRow) -> RouteTarget? {
