@@ -36,7 +36,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$stage" "${output:h}"
-cp -R "$app" "$stage/PickVia.app"
+/usr/bin/ditto "$app" "$stage/PickVia.app"
 
 "$create_dmg" \
   --overwrite \
@@ -54,5 +54,5 @@ cp -R "$app" "$stage/PickVia.app"
   --applescript-sleep-duration 10 \
   "$output" "$stage"
 
-hdiutil verify "$output"
+/bin/zsh "$repo_root/scripts/verify-dmg.sh" "$app" "$output"
 print -r -- "$output"
