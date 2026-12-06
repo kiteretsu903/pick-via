@@ -32,7 +32,13 @@ cp "$repo_root/Support/Info.plist" "$contents/Info.plist"
 cp "$app_icon" "$resources/PickVia.icns"
 cp "$menu_icon" "$resources/PickViaMenuBarTemplate.png"
 python3 scripts/embed-app-localizations.py "$app" "$repo_root/.build/release/PickVia_PickViaCore.bundle"
+/bin/zsh scripts/build-app-intents.sh "$resources"
 chmod +x "$contents/MacOS/PickVia"
-/usr/bin/codesign --force --sign "$signing_identity" "$app"
+if [[ "$signing_identity" == - ]]; then
+  /usr/bin/codesign --force --entitlements "$repo_root/Support/PickVia.entitlements" --sign - "$app"
+else
+  /usr/bin/codesign --force --options runtime --timestamp --entitlements "$repo_root/Support/PickVia.entitlements" --sign "$signing_identity" "$app"
+fi
+/usr/bin/codesign --verify --strict "$app"
 
 print -r -- "$app"

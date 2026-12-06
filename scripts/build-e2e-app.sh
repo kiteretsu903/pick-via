@@ -8,8 +8,6 @@ output_candidate="$repo_root/build-e2e"
 scratch=""
 output_root=""
 output_identity=""
-scratch_identity=""
-scratch_executable_identity=""
 scratch_fd=""
 app_fd=""
 contents_fd=""
@@ -67,12 +65,6 @@ run_contract_hook() {
   "$hook" "$phase"
 }
 
-descriptor_identity() {
-  /usr/bin/python3 -c \
-    'import hashlib, os, sys; descriptor = int(sys.argv[1]); before = os.fstat(descriptor); os.lseek(descriptor, 0, os.SEEK_SET); digest = hashlib.sha256(); [digest.update(chunk) for chunk in iter(lambda: os.read(descriptor, 65536), b"")]; after = os.fstat(descriptor); fields = ("st_dev", "st_ino", "st_size", "st_mode", "st_mtime_ns", "st_ctime_ns"); assert all(getattr(before, field) == getattr(after, field) for field in fields); print(":".join([str(before.st_dev), str(before.st_ino), str(before.st_size), format(before.st_mode, "o"), str(before.st_mtime_ns), str(before.st_ctime_ns), digest.hexdigest()]))' \
-    "$1"
-}
-
 directory_descriptor_identity() {
   /usr/bin/python3 -c \
     'import os, stat, sys; value = os.fstat(int(sys.argv[1])); assert stat.S_ISDIR(value.st_mode); print(f"{value.st_dev}:{value.st_ino}:{value.st_mode:o}")' \
@@ -90,17 +82,6 @@ assert_directory_entries() {
   [[ "$actual" == "$expected" ]] || fail "Bundle contains unexpected entries"
 }
 
-path_content_identity() {
-  local source="$1"
-  local source_fd
-  local identity
-
-  exec {source_fd}<"$source" || return 1
-  identity="$(descriptor_identity "$source_fd")" || return 1
-  exec {source_fd}>&-
-  print -r -- "$identity"
-}
-
 path_directory_identity() {
   local source="$1"
   local source_fd
@@ -110,31 +91,6 @@ path_directory_identity() {
   identity="$(directory_descriptor_identity "$source_fd")" || return 1
   exec {source_fd}>&-
   print -r -- "$identity"
-}
-
-pin_scratch_executable() {
-  local executable="$scratch/release/PickVia"
-
-  scratch_identity="$(/usr/bin/stat -f '%d:%i' "$scratch")" || \
-    fail "Could not identify scratch root"
-  exec {scratch_fd}<"$executable" || fail "Could not pin E2E executable"
-  scratch_executable_identity="$(descriptor_identity "$scratch_fd")" || \
-    fail "Could not identify pinned E2E executable"
-  [[ "$(path_content_identity "$executable")" == \
-    "$scratch_executable_identity" ]] || fail "E2E executable changed while pinning"
-}
-
-assert_scratch_current() {
-  [[ -d "$scratch_candidate" && ! -L "$scratch_candidate" ]] || \
-    fail "Scratch root path changed"
-  [[ "$(cd "$scratch_candidate" && pwd -P)" == "$scratch" ]] || \
-    fail "Scratch root path changed"
-  [[ "$(/usr/bin/stat -f '%d:%i' "$scratch_candidate")" == "$scratch_identity" ]] || \
-    fail "Scratch root identity changed"
-  [[ "$(descriptor_identity "$scratch_fd")" == \
-    "$scratch_executable_identity" ]] || fail "Pinned E2E executable changed"
-  [[ "$(path_content_identity "$scratch/release/PickVia")" == \
-    "$scratch_executable_identity" ]] || fail "E2E executable path changed"
 }
 
 pin_output_root() {
@@ -167,6 +123,7 @@ output_root="$REPLY"
 test -s "$app_icon"
 test -s "$menu_icon"
 test -f "$bundle_helper"
+intent_directory=""
 
 cd "$repo_root"
 if [[ -n "${PICKVIA_BUILD_E2E_CONTRACT_HOOK:-}" ]]; then
@@ -176,6 +133,9 @@ else
     --scratch-path "$scratch" \
     -Xswiftc -DPICKVIA_E2E_AUTOMATION \
     -Xswiftc -warnings-as-errors
+  intent_directory="$(mktemp -d "${TMPDIR:-/tmp}/pickvia-e2e-intents.XXXXXX")"
+  trap 'if [[ -n "$intent_directory" ]]; then /bin/rm -f -- "$intent_directory/Metadata.appintents/extract.actionsdata" "$intent_directory/Metadata.appintents/version.json"; /bin/rmdir -- "$intent_directory/Metadata.appintents" "$intent_directory" 2>/dev/null || true; fi' EXIT
+  /bin/zsh "$repo_root/scripts/build-app-intents.sh" "$intent_directory"
 fi
 
 prepare_physical_repo_child "$scratch_candidate" ".build-e2e"
@@ -184,8 +144,7 @@ prepare_physical_repo_child "$output_candidate" "build-e2e"
 output_root="$REPLY"
 
 test -x "$scratch/release/PickVia"
-pin_scratch_executable
-assert_scratch_current
+exec {scratch_fd}<"$scratch/release/PickVia" || fail "Could not open E2E executable"
 
 pin_output_root
 assert_output_root_current
@@ -248,7 +207,7 @@ fi
   /usr/bin/python3 -I "$bundle_helper" \
   "$repo_root" "$output_root/$app" "$app_fd" "$contents_fd" \
   "$scratch/release/PickVia" "$scratch_fd" "$repo_root/Support/Info.plist" \
-  "$app_icon" "$menu_icon" "$app_existed" || fail "Pinned bundle construction failed"
+  "$app_icon" "$menu_icon" "$app_existed" "$intent_directory" || fail "Pinned bundle construction failed"
 [[ "$(directory_descriptor_identity "$app_fd")" == "$app_identity" ]] || \
   fail "Pinned app changed during signing"
 assert_directory_entries "$app_fd" "Contents"
