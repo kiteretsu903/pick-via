@@ -49,7 +49,6 @@ struct MailCatalogTests {
 
       let result = catalog.scanResult()
 
-      #expect(result.isAuthoritative)
       #expect(
         result.applications.map(\.bundleIdentifier) == ["com.example.alpha", "com.example.zulu"])
       #expect(result.applications.map(\.displayName) == ["alpha", "Zulu"])
@@ -58,13 +57,12 @@ struct MailCatalogTests {
     }
   }
 
-  @Test func scanFailureIsNonAuthoritativeAndDoesNotInferApplications() {
+  @Test func scanFailureReturnsEmptyWithoutInferringApplications() {
     let catalog = MailCatalog(
       applicationLocator: MailApplicationLocatorStub(error: StubError.failed))
 
     let result = catalog.scanResult()
 
-    #expect(!result.isAuthoritative)
     #expect(result.applications.isEmpty)
   }
 
@@ -109,7 +107,6 @@ struct MailCatalogTests {
       let scan = catalog.scanResult()
       let validated = try MailCatalog.reconcile(scan, with: .initial).validatedAndMigrated()
 
-      #expect(scan.isAuthoritative)
       #expect(
         validated.mailApplications.map(\.displayName) == [
           "Filename Fallback",
@@ -137,8 +134,7 @@ struct MailCatalogTests {
       applications: [
         discoveredMail("com.example.first", name: "First"),
         discoveredMail("com.example.second", name: "Second"),
-      ],
-      isAuthoritative: true
+      ]
     )
 
     let result = MailCatalog.reconcile(scan, with: config)
@@ -161,8 +157,7 @@ struct MailCatalogTests {
         discoveredMail("com.example.duplicate", name: "First"),
         discoveredMail("com.example.duplicate", name: "Second"),
         discoveredMail("com.example.other", name: "Other"),
-      ],
-      isAuthoritative: true
+      ]
     )
 
     let result = MailCatalog.reconcile(scan, with: .initial)
@@ -201,7 +196,7 @@ struct MailCatalogTests {
     )
 
     let result = MailCatalog.reconcile(
-      MailScanResult(applications: [discovered], isAuthoritative: true),
+      MailScanResult(applications: [discovered]),
       with: config
     )
 
@@ -248,7 +243,7 @@ struct MailCatalogTests {
     )
 
     let result = MailCatalog.reconcile(
-      MailScanResult(applications: [], isAuthoritative: true),
+      MailScanResult(applications: []),
       with: config
     )
 
@@ -285,14 +280,13 @@ struct MailCatalogTests {
       ]
     )
     let missing = MailCatalog.reconcile(
-      MailScanResult(applications: [], isAuthoritative: true),
+      MailScanResult(applications: []),
       with: configured
     )
 
     let restored = MailCatalog.reconcile(
       MailScanResult(
-        applications: [discoveredMail(original.bundleIdentifier, name: "Client Reinstalled")],
-        isAuthoritative: true
+        applications: [discoveredMail(original.bundleIdentifier, name: "Client Reinstalled")]
       ),
       with: missing
     )
@@ -319,7 +313,7 @@ struct MailCatalogTests {
     )
 
     let result = MailCatalog.reconcile(
-      MailScanResult(applications: [discovered], isAuthoritative: true),
+      MailScanResult(applications: [discovered]),
       with: existing
     )
 
@@ -372,7 +366,7 @@ struct MailCatalogTests {
     let scan = catalog.scanResult()
     let fallback = catalog.runtimeSanitizedFallback(config)
 
-    #expect(!scan.isAuthoritative)
+    #expect(scan.applications.isEmpty)
     #expect(
       fallback.applications[0].applicationURL == URL(fileURLWithPath: "/New/Google Chrome.app"))
     #expect(
