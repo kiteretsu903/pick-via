@@ -4,140 +4,91 @@
 [English](../../README.md) · **简体中文** · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md)
 <!-- End language navigation -->
 
-<p align="center">
-  <img src="../../Support/Icons/PickViaArtwork.png" alt="PickVia 应用图标" width="128">
-</p>
+<p align="center"><img src="../../Support/Icons/PickViaArtwork.png" alt="PickVia应用图标" width="128"></p>
 
-<p align="center"><strong>别再让链接打开在错误的浏览器或个人资料中。</strong></p>
+PickVia帮助你为网页链接、邮件链接和文件选择合适的App。
 
-macOS 可能会重复使用错误的浏览器窗口或个人资料，而所有 `mailto:` 链接
-都只会打开同一个默认邮件应用。PickVia 会询问每个链接的打开方式，让你
-选择真正需要的浏览器个人资料或已安装的邮件应用。
+**功能收敛后的下一版正在此分支开发。**公开下载仍是[v1.5.1](https://github.com/kiteretsu903/pick-via/releases/tag/v1.5.1)，尚未包含下文的全部改动。截图展示的是英文界面。
 
-**[访问 PickVia 网站](https://kiteretsu903.github.io/pick-via/)**，查看
-截图、版本亮点和[更新日志](https://kiteretsu903.github.io/pick-via/changelog.html)。
-
-<p align="center">
-  <img src="../../docs/screenshots/pickvia-browser-chooser-backdrop@2x.png" alt="采用 macOS 原生半透明材质的 PickVia 浏览器选择器" width="900">
-</p>
+[网站](https://kiteretsu903.github.io/pick-via/) · [公开发行版](https://github.com/kiteretsu903/pick-via/releases) · [发布准备](../../docs/releases/refocus-readiness.md)
 
 ## 语言
 
-PickVia v1.5.1 的应用和网站支持 80 种语言，包括语言选择器和从右到左的布局，
-并提供 12 种语言的 README。可在设置中选择应用语言，或跟随系统的首选语言。
-产品截图展示的是英文界面。
+现有应用和网站资源覆盖80种语言，包括从右到左的布局。本README提供12种语言。下一版会检查新增和保留页面的显示与操作。
 
 ## 下载
 
-**[下载适用于 macOS 的 PickVia v1.5.1](https://github.com/kiteretsu903/pick-via/releases/latest)**
+[下载当前公开发行版](https://github.com/kiteretsu903/pick-via/releases/latest)。
 
-PickVia 要求使用搭载 **Apple Silicon** 的 Mac，系统为 **macOS 14 Sonoma 或更新版本**，
-可处理 HTTP、HTTPS 和 `mailto:` 链接。
-
-## 功能
-
-- **为每个网页链接选择浏览器或个人资料。**
-- **为每个电子邮件链接选择已安装的邮件应用。**
-- **在本地处理链接，不保存已打开链接的历史记录。**
-
-## 邮件选择器
-
-
-## 一次设置即可
-
-在设置中启用、停用、重新排序和重新扫描浏览器目标及已注册的邮件应用。
-
-<p align="center">
-  <img src="../../docs/screenshots/pickvia-settings@2x.png" alt="包含示例浏览器个人资料的 PickVia 浏览器设置" width="900">
-</p>
+PickVia面向搭载Apple Silicon、运行macOS 14 Sonoma或更新系统的Mac。
 
 ## 安装
 
-1. 从 [GitHub 发行版](https://github.com/kiteretsu903/pick-via/releases/latest)
-   下载并打开 `PickVia-v1.5.1.dmg`。
-2. 将 **PickVia** 拖到安装窗口中显示的**应用程序**文件夹。
-3. 从“应用程序”打开 **PickVia**，然后按照欢迎向导操作。
-4. 选择**设为默认**。macOS 会分别询问是否允许处理 HTTP 和 HTTPS 链接。
-5. 你还可以查看已安装的邮件应用，并将 PickVia 设为 `mailto:` 链接的默认处理程序，
-   或选择**跳过邮件设置**。
+1. 打开下载的DMG，将**PickVia**拖入**应用程序**。
+2. 打开PickVia，按欢迎流程将其设为HTTP/HTTPS链接处理程序。
+3. 邮件设置可以跳过。
 
-### 首次启动与 Gatekeeper
+下一版还支持在Finder的**打开方式**菜单中为文件选择PickVia；当前公开下载的版本不包含这项新增功能。
 
-PickVia v1.5.1 使用 Apple Development 证书签名，未经公证。macOS 可能会阻止下载的应用首次启动。
-如果你从 GitHub 发行版下载该应用并决定信任它：
+当前v1.5.1下载使用Apple Development证书签名，未经公证。如果macOS阻止打开，请先查看发行版页面，仅在信任来源时使用系统的**隐私与安全性→仍要打开**控制。下一版尚未成为经过公证的公开发行版。
 
-1. 尝试打开 PickVia 一次，然后关闭警告。
-2. 打开**系统设置 → 隐私与安全性**，滚动到**安全性**。
-3. 点击**仍要打开**，然后点击**打开**确认。此按钮在启动被阻止后大约一小时内可用。
+## 网页链接与简单规则
 
-如果没有**仍要打开**选项，请确认 **PickVia.app** 位于“应用程序”文件夹中，
-尝试启动一次以触发阻止，然后运行：
+选择已启用的浏览器、已发现的个人资料或支持的Private模式。在浏览器设置中启用、隐藏、重命名和排序目标。需要个人资料时再授予访问权限，之后也可以撤销。
 
-```zsh
-xattr -dr com.apple.quarantine "/Applications/PickVia.app"
-```
+可以每次询问，也可以选择常用目标，并按域名、路径、来源App或修饰键添加有序例外。第一条匹配的例外生效。**试用链接**会在本地说明结果，不打开App，也不发起网络请求。
 
-Apple 在[安全地打开 Mac 上的 App](https://support.apple.com/en-asia/102445) 中
-介绍了这种绕过 Gatekeeper 的方法及其安全影响。
+支持鼠标、方向键、数字或指定的单键快捷键，以及Return和Escape。选择器打开时不预选键盘目标。你也可以复制原始网页链接。
+
+`pickvia://open?url=…`应用已保存的规则；`pickvia://choose?url=…`为本次请求显示选择器。请将目标URL百分号编码为一个查询值。剪贴板入口接受明确的HTTP/HTTPS链接。普通网页Handoff接入继续保留。
+
+<p align="center"><img src="../../docs/screenshots/pickvia-browser-chooser-backdrop@2x.png" alt="使用合成浏览器个人资料的PickVia浏览器选择器" width="900"></p>
 
 ## 浏览器支持
 
-| 浏览器 / 版本渠道 | 个人资料 | 普通窗口 | 隐私窗口 |
-|---|---:|---:|---:|
-| Safari | 实验性 | 是 | 否 |
-| Safari Technology Preview | 否 | 是 | 否 |
-| DuckDuckGo | 否 | 是 | 是* |
-| Chrome Stable / Beta / Dev / Canary、Chromium | 是 | 是 | 是 |
-| Edge Stable / Beta / Dev / Canary | 是 | 是 | 是 |
-| Brave Stable / Beta / Nightly | 是 | 是 | 是 |
-| Vivaldi Stable / Snapshot | 是 | 是 | 是 |
-| Firefox Stable / Developer Edition / Nightly | 是 | 是 | 是 |
-| Opera、Arc、Orion | 否 | 是 | 否 |
+下表说明保留范围。最终原生验证记录在[发布准备](../../docs/releases/refocus-readiness.md)中，并不表示每个浏览器版本和启动状态都已通过验证。
 
-\* DuckDuckGo 隐私模式在兼容的非沙盒版本中使用相互隔离、用后清理的状态数据，
-没有版本限制。不需要 DuckDuckGo 扩展或辅助功能权限。普通 DuckDuckGo 链接
-不要求特定版本或发布者签名。PickVia 运行期间，隐私浏览器进程退出后会清理其状态数据；
-否则会在后续启动或处理链接时清理。
+| 浏览器家族 | 普通打开 | 个人资料与Private |
+| --- | --- | --- |
+| Safari与Safari Technology Preview | 保留 | 仅普通链接 |
+| DuckDuckGo | 保留 | 兼容非沙盒版本上的受管Private环境 |
+| Chrome/Chromium、Edge、Brave与Vivaldi各版本渠道 | 保留 | 已发现的个人资料及支持的Private组合 |
+| Firefox各版本渠道 | 保留 | 已发现的个人资料及支持的Private组合 |
+| Opera、Arc与Orion | 保留 | 普通App级链接 |
 
-每个已安装的版本渠道都会显示为独立的浏览器，拥有自己的名称和图标。
-Firefox 个人资料如果关联到另一个已安装的版本渠道，就不会出现在当前浏览器的
-个人资料列表中。关联关系依据 Firefox 记录的应用路径确定；元数据缺失或无法识别的
-个人资料仍沿用现有的后备处理方式，可能会出现在多个版本渠道下。
+DuckDuckGo Private使用独立、用后清理的状态。PickVia将其与普通数据分开，在浏览器进程退出后清理属于自己的状态，并支持后续重启PickVia时恢复清理。Private启动失败时保留当前请求，不会静默打开普通窗口。
 
-浏览器级别的默认目标不需要个人资料访问权限；授予访问权限后，会添加发现的个人资料。
-隐私窗口是浏览器级别的选项：不支持同时选择指定个人资料和隐私模式。
-Opera、Arc 和 Orion 目前仅支持应用级别的普通链接打开方式。
+下一版将移除Safari个人资料／Private自动化和Safari Web Apps。现有Safari个人资料目标会显示为不可用，不会静默改为普通Safari目标。请明确选择其他目标。普通Safari打开继续保留。
 
-支持情况因浏览器版本和启动状态而异。
+## 邮件与Webmail
 
-## Safari 个人资料（实验性）
+在已安装的`mailto:`应用中选择目标。选择器默认隐藏收件人、主题和正文。邮件目标选择的是App，不是App内部的账号或身份。
 
-在浏览器设置中启用 Safari Stable 个人资料。此功能需要主动启用，并要求辅助功能
-（macOS 27 或更新版本中称为“设备控制与数据访问”）和自动化权限。
-每个链接都会在所选个人资料的新窗口中打开。Safari 个人资料链接打开功能仍处于实验阶段。
+下一版保留内置Gmail、工作或学校版Outlook、Outlook.com和Fastmail目标，可使用指定浏览器／个人资料打开。支持范围仅限各服务能正确填入草稿的字段；带Cc/Bcc的Outlook链接需要其他目标。发送前请检查草稿。草稿URL可能出现在接收浏览器的历史中。
 
-进行本地构建时，将 `PICKVIA_SIGNING_IDENTITY` 设置为代码签名证书的指纹，
-或将其保存到被 Git 忽略的 `.signing-identity` 文件中，然后运行
-`scripts/build-app.sh`。重新构建时请使用同一签名身份，以保持 macOS 权限所对应的
-应用身份不变。
+<p align="center"><img src="../../docs/screenshots/pickvia-mail-chooser-backdrop@2x.png" alt="使用合成邮件数据的PickVia邮件选择器" width="900"></p>
 
-## 邮件支持
+## 按文件格式选择App
 
-PickVia 仅处理 `mailto:` 链接，会发现 macOS 已注册为电子邮件链接处理程序的
-已安装应用，并提供应用级别的选择，不涉及账户、个人资料、身份或撰写模式。
-邮件设置可用于启用、停用、重新排序和重新扫描已注册的处理程序；首次设置时
-可以跳过邮件设置。
+在**文件**设置中添加扩展名或常见内容类型，并选择为其提供的App。设置顺序和单键快捷键，再选择每次询问或默认使用一个App。扩展名匹配优先于一般内容类型。
+
+在Finder中使用**打开方式→PickVia**。PickVia会将原始文件交给所选App。取消时不发送；文件或App不可用时，可以选择恢复或取消。保存的格式设置在重启后继续生效。
+
+保存这些设置不会更改Finder的默认关联。你可以通过Finder明确更改关联。文件夹、父文件夹操作、打印、可执行文件专属处理和复杂文件规则不在下一版范围内。
 
 ## 隐私
 
-- 已打开的 URL 均在本地处理；PickVia 从不发送、记录或持久保存这些 URL。
-- PickVia 不访问浏览历史、Cookie、会话、已保存的密码或网页内容。
-- 邮件选择器不会预览、记录或持久保存收件人、主题、邮件正文或原始 `mailto:` 请求。
+- 路由在本地完成。PickVia不保留已打开链接、邮件内容或文件的历史。
+- 设置和个人资料访问授权保留在这台Mac上。个人资料发现只读取识别个人资料所需的元数据，不读取浏览历史、Cookie、保存的密码或页面内容。
+- 所选链接和文件交给你选择的App。Webmail由接收浏览器和服务提供商处理。
+- 手动检查更新会联系GitHub。启动时不请求更新，也没有账号、广告或遥测。
 
-在**浏览器设置 → 个人资料访问 → 移除访问权限**中撤销个人资料访问授权。
+不再需要时，可在浏览器设置中撤销个人资料授权。请参阅[隐私政策](https://kiteretsu903.github.io/pick-via/privacy.html)，包括其中的下一版说明。
 
-请参阅完整的[隐私政策](https://kiteretsu903.github.io/pick-via/privacy.html)。
+## 本地构建
+
+为`scripts/build-app.sh`设置`PICKVIA_SIGNING_IDENTITY`，或使用已忽略的`.signing-identity`指纹文件。本地Apple Development或ad-hoc构建与经过公证的公开下载不同。剩余发布检查和外部签名要求记录在[发布准备](../../docs/releases/refocus-readiness.md)中。
 
 ## 许可证
 
-MIT。参阅 [LICENSE](../../LICENSE)。
+MIT。请参阅[LICENSE](../../LICENSE)。
