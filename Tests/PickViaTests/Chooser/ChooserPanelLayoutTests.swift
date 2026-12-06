@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 
 @testable import PickVia
+import PickViaCore
 
 final class ChooserPanelLayoutTests: XCTestCase {
   private let visible = CGRect(x: 0, y: 0, width: 1000, height: 800)
@@ -70,25 +71,37 @@ final class ChooserPanelLayoutTests: XCTestCase {
   }
 
   func testPointerOutsideEveryScreenChoosesCenteredFallback() {
-    let screens = [
-      CGRect(x: 0, y: 0, width: 1000, height: 800),
-      CGRect(x: 1000, y: -200, width: 1200, height: 900),
+    let screens: [ChooserPanelLayout.ScreenGeometry] = [
+      .init(displayID: 1, frame: visible),
+      .init(displayID: 2, frame: CGRect(x: 1000, y: -200, width: 1200, height: 900)),
     ]
 
     XCTAssertEqual(
       ChooserPanelLayout.placement(
-        pointer: CGPoint(x: -500, y: 2000),
-        screenFrames: screens
+        anchor: ChooserAnchor(point: CGPoint(x: -500, y: 2000)), screens: screens
       ),
       .centered
     )
     XCTAssertEqual(
       ChooserPanelLayout.placement(
-        pointer: CGPoint(x: 1500, y: 200),
-        screenFrames: screens
+        anchor: ChooserAnchor(point: CGPoint(x: 1500, y: 200)), screens: screens
       ),
-      .pointerAnchored(screenIndex: 1)
+      .pointerAnchored(screenIndex: 1, point: CGPoint(x: 1500, y: 200))
     )
+  }
+
+  func testRemovedDisplayCentersEvenWhenAnotherDisplayContainsTheOriginalPoint() {
+    let anchor = ChooserAnchor(point: CGPoint(x: 200, y: 100), displayID: 1)
+    let current = ChooserPanelLayout.ScreenGeometry(displayID: 2, frame: visible)
+    XCTAssertTrue(current.frame.contains(anchor.point))
+    XCTAssertEqual(ChooserPanelLayout.placement(anchor: anchor, screens: [current]), .centered)
+  }
+
+  func testSameDisplayRetainsRelativePointWhenItsOriginChanges() {
+    let anchor = ChooserAnchor(point: CGPoint(x: 1500, y: 100), displayID: 2, displayOrigin: CGPoint(x: 1000, y: -200))
+    let current = ChooserPanelLayout.ScreenGeometry(displayID: 2, frame: visible)
+    XCTAssertEqual(ChooserPanelLayout.placement(anchor: anchor, screens: [current]),
+      .pointerAnchored(screenIndex: 0, point: CGPoint(x: 500, y: 300)))
   }
 
   func testCenteredOriginUsesMainVisibleFrameAbsoluteCoordinates() {
@@ -104,7 +117,7 @@ final class ChooserPanelLayoutTests: XCTestCase {
   func testControllerFallbackUsesExplicitMainScreenOriginInsteadOfWindowCenter() throws {
     let source = try projectSource("Sources/PickVia/Chooser/ChooserPanelController.swift")
 
-    XCTAssertTrue(source.contains("let mainVisibleFrame = NSScreen.main?.visibleFrame"))
+    XCTAssertTrue(source.contains("case .centered: placementScreen = NSScreen.main"))
     XCTAssertTrue(source.contains("ChooserPanelLayout.centeredOrigin"))
     XCTAssertTrue(source.contains("panel.setFrameOrigin"))
     XCTAssertFalse(source.contains("panel.center()"))
@@ -112,6 +125,7 @@ final class ChooserPanelLayoutTests: XCTestCase {
 
   private func projectSource(_ relativePath: String) throws -> String {
     let repositoryRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
