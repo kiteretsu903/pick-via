@@ -163,30 +163,6 @@ public struct BrowserDescriptor: Equatable, Sendable {
     routeCapabilityPolicy.supportsRoute(hasProfile: hasProfile, mode: mode)
   }
 
-  public var hasCompatibleStrategies: Bool {
-    let profiles: Bool
-    switch (profileStrategy, launchStrategy) {
-    case (.none, _), (.chromium, .chromium), (.firefox, .firefox): profiles = true
-    default: profiles = false
-    }
-    let privateMode: Bool
-    switch privateStrategy {
-    case .unsupported: privateMode = true
-    case .argument:
-      switch launchStrategy {
-      case .chromium, .firefox: privateMode = true
-      case .workspace, .duckDuckGo: privateMode = false
-      }
-    case .duckDuckGoFire: privateMode = launchStrategy == .duckDuckGo
-    }
-    let profilePolicy = !(routeCapabilityPolicy.profile || routeCapabilityPolicy.profilePrivate)
-      || (profileStrategy != .none && profiles)
-    let privatePolicy = !(routeCapabilityPolicy.browserPrivate || routeCapabilityPolicy.profilePrivate)
-      || privateStrategy != .unsupported
-    let normalPolicy = routeCapabilityPolicy.normal != .executable || launchStrategy != .workspace
-    return profiles && privateMode && profilePolicy && privatePolicy && normalPolicy
-  }
-
   public func supportsNewWindow(hasProfile: Bool, mode: BrowserMode) -> Bool {
     guard supportsRoute(hasProfile: hasProfile, mode: mode) else { return false }
     switch launchStrategy {

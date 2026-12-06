@@ -27,27 +27,6 @@ struct ProfileParserTests {
     let directory = try #require(discovered.directoryURL)
     #expect(directory.path == profile.path)
     #expect(discovered.isDefault)
-    #expect(
-      FoundationBrowserProfileLaunchPathValidator().firefoxValidation(profile: directory) != nil
-    )
-
-    let alias = root.appending(path: "Alias", directoryHint: .isDirectory)
-    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: profile)
-    let aliased = try FirefoxProfileParser.parse(
-      text: """
-        [Profile0]
-        Name=Alias
-        IsRelative=1
-        Path=Alias
-        """,
-      baseDirectory: root
-    )
-    let aliasDirectory = try #require(aliased.first?.directoryURL)
-    #expect(aliasDirectory.path == alias.path)
-    #expect(
-      FoundationBrowserProfileLaunchPathValidator().firefoxValidation(profile: aliasDirectory)
-        == nil
-    )
   }
 
   @Test func chromiumParsesInfoCacheAndSkipsMalformedEntriesInStableOrder() throws {

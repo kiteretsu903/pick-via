@@ -5,7 +5,7 @@ public struct DiscoveredBrowser: Equatable, Sendable {
   public let application: RoutedApplication
   public let profiles: [DiscoveredProfile]
   public let metadataStatus: ProfileMetadataStatus
-  let profileMetadataUsesSavedGrant: Bool
+  let profileMetadataUsesRootOverride: Bool
   let profilesUsedByOtherEditions: [DiscoveredProfile]
   public let privateModeIsAvailable: Bool
   public let descriptor: BrowserDescriptor?
@@ -21,7 +21,7 @@ public struct DiscoveredBrowser: Equatable, Sendable {
       application: application,
       profiles: profiles,
       metadataStatus: metadataStatus,
-      profileMetadataUsesSavedGrant: false,
+      profileMetadataUsesRootOverride: false,
       privateModeIsAvailable: privateModeIsAvailable,
       descriptor: descriptor
     )
@@ -31,7 +31,7 @@ public struct DiscoveredBrowser: Equatable, Sendable {
     application: RoutedApplication,
     profiles: [DiscoveredProfile],
     metadataStatus: ProfileMetadataStatus,
-    profileMetadataUsesSavedGrant: Bool,
+    profileMetadataUsesRootOverride: Bool,
     profilesUsedByOtherEditions: [DiscoveredProfile] = [],
     privateModeIsAvailable: Bool,
     descriptor: BrowserDescriptor?
@@ -39,7 +39,7 @@ public struct DiscoveredBrowser: Equatable, Sendable {
     self.application = application
     self.profiles = profiles
     self.metadataStatus = metadataStatus
-    self.profileMetadataUsesSavedGrant = profileMetadataUsesSavedGrant
+    self.profileMetadataUsesRootOverride = profileMetadataUsesRootOverride
     self.profilesUsedByOtherEditions = profilesUsedByOtherEditions
     self.privateModeIsAvailable = privateModeIsAvailable
     self.descriptor =
@@ -52,30 +52,14 @@ public enum ProfileMetadataStatus: Equatable, Sendable {
   case notApplicable
   case metadataAbsent
   case loaded
-  case accessRequired
-  case accessRevoked
   case metadataDamaged
-}
-
-public enum BrowserProfileAccessIssue: Equatable, Sendable {
-  case accessRequired(bundleIdentifier: String)
-  case accessRevoked(bundleIdentifier: String)
-  case metadataDamaged(bundleIdentifier: String)
 }
 
 public struct BrowserScanResult: Equatable, Sendable {
   public let browsers: [DiscoveredBrowser]
-  public let profileAccessIssues: [BrowserProfileAccessIssue]
-  public let isAuthoritative: Bool
 
-  public init(
-    browsers: [DiscoveredBrowser],
-    profileAccessIssues: [BrowserProfileAccessIssue],
-    isAuthoritative: Bool = true
-  ) {
+  public init(browsers: [DiscoveredBrowser]) {
     self.browsers = browsers
-    self.profileAccessIssues = profileAccessIssues
-    self.isAuthoritative = isAuthoritative
   }
 }
 
@@ -116,7 +100,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
   private let descriptors: [BrowserDescriptor]
   private let applicationLocator: any ApplicationLocating
   private let fileSystem: any FileSystem
-  private let profileRootAccess: any ProfileRootAccessProviding
+  private let profileRootOverrides: [String: URL]
   private let duckDuckGoCompatibilityChecker: any DuckDuckGoBuildCompatibilityChecking
   private let preservesGrantedChromiumProfileRootPath: Bool
   private let homeDirectory: URL
@@ -125,7 +109,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     descriptors: [BrowserDescriptor] = BrowserDescriptor.supported,
     applicationLocator: any ApplicationLocating = WorkspaceApplicationLocator(),
     fileSystem: any FileSystem = FoundationFileSystem(),
-    profileRootAccess: any ProfileRootAccessProviding = MissingProfileAccessManager(),
+    profileRootOverrides: [String: URL] = [:],
     duckDuckGoCompatibilityChecker: any DuckDuckGoBuildCompatibilityChecking =
       DuckDuckGoBuildCompatibilityChecker(),
     preservesGrantedChromiumProfileRootPath: Bool = false,
@@ -134,24 +118,14 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     self.descriptors = descriptors
     self.applicationLocator = applicationLocator
     self.fileSystem = fileSystem
-    self.profileRootAccess = profileRootAccess
+    self.profileRootOverrides = profileRootOverrides
     self.duckDuckGoCompatibilityChecker = duckDuckGoCompatibilityChecker
     self.preservesGrantedChromiumProfileRootPath = preservesGrantedChromiumProfileRootPath
     self.homeDirectory = homeDirectory
   }
 
   public func scanResult() -> BrowserScanResult {
-    var issues: [BrowserProfileAccessIssue] = []
-    let browsers = descriptors.compactMap { descriptor -> DiscoveredBrowser? in
-      guard let result = discover(descriptor) else { return nil }
-      if let issue = result.issue { issues.append(issue) }
-      return result.browser
-    }
-    return BrowserScanResult(
-      browsers: browsers,
-      profileAccessIssues: issues,
-      isAuthoritative: true
-    )
+    BrowserScanResult(browsers: descriptors.compactMap { discover($0) })
   }
 
   public func scanResult(for bundleIdentifier: String) -> DiscoveredBrowser? {
@@ -162,7 +136,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     else {
       return nil
     }
-    return discover(descriptor)?.browser
+    return discover(descriptor)
   }
 
   public func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
@@ -245,8 +219,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
               sortOrder: nextSortOrder,
               origin: candidate.origin,
               availability: candidate.availability,
-              validationError: nil,
-              profileDirectoryBinding: candidate.profileDirectoryBinding
+              validationError: nil
             ))
           nextSortOrder += 1
         }
@@ -348,7 +321,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
 
   private func discover(
     _ descriptor: BrowserDescriptor
-  ) -> (browser: DiscoveredBrowser, issue: BrowserProfileAccessIssue?)? {
+  ) -> DiscoveredBrowser? {
     guard
       let locatedApplicationURL = applicationLocator.applicationURL(
         forBundleIdentifier: descriptor.bundleIdentifier
@@ -383,17 +356,14 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       }
     )
     let metadata = readProfiles(for: descriptor, applicationURL: applicationURL)
-    return (
-      DiscoveredBrowser(
-        application: application,
-        profiles: metadata.profiles,
-        metadataStatus: metadata.status,
-        profileMetadataUsesSavedGrant: metadata.usesSavedGrant,
-        profilesUsedByOtherEditions: metadata.excluded,
-        privateModeIsAvailable: privateModeIsAvailable,
-        descriptor: descriptor
-      ),
-      issue(for: metadata.status, bundleIdentifier: descriptor.bundleIdentifier)
+    return DiscoveredBrowser(
+      application: application,
+      profiles: metadata.profiles,
+      metadataStatus: metadata.status,
+      profileMetadataUsesRootOverride: metadata.usesRootOverride,
+      profilesUsedByOtherEditions: metadata.excluded,
+      privateModeIsAvailable: privateModeIsAvailable,
+      descriptor: descriptor
     )
   }
 
@@ -403,7 +373,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
   ) -> (
     profiles: [DiscoveredProfile],
     status: ProfileMetadataStatus,
-    usesSavedGrant: Bool,
+    usesRootOverride: Bool,
     excluded: [DiscoveredProfile]
   ) {
     let profileRoot: String
@@ -413,44 +383,28 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     case .chromium(let root), .firefox(let root):
       profileRoot = root
     }
-    let conventionalRoot = homeDirectory.appending(
+    let overrideRoot = profileRootOverrides[descriptor.bundleIdentifier]
+    let root = overrideRoot ?? homeDirectory.appending(
       path: profileRoot,
       directoryHint: .isDirectory
     )
-    let access = profileRootAccess.beginAccess(for: descriptor.bundleIdentifier)
-    switch access {
-    case .revoked:
-      return ([], .accessRevoked, false, [])
-    case .granted(let lease, _):
-      defer { lease.end() }
-      let metadata = readProfiles(
-        at: lease.root,
-        for: descriptor,
-        usesSavedGrant: true
-      )
-      let partition = partitionFirefoxProfiles(
-        metadata.profiles, descriptor: descriptor, applicationURL: applicationURL)
-      return (partition.included, metadata.status, true, partition.excluded)
-    case .missing:
-      let metadata = readProfiles(
-        at: conventionalRoot,
-        for: descriptor,
-        usesSavedGrant: false
-      )
-      let partition = partitionFirefoxProfiles(
-        metadata.profiles, descriptor: descriptor, applicationURL: applicationURL)
-      return (partition.included, metadata.status, false, partition.excluded)
-    }
+    let metadata = readProfiles(
+      at: root,
+      for: descriptor,
+      usesRootOverride: overrideRoot != nil
+    )
+    let partition = partitionFirefoxProfiles(
+      metadata.profiles, descriptor: descriptor, applicationURL: applicationURL)
+    return (partition.included, metadata.status, overrideRoot != nil, partition.excluded)
   }
 
-  // Associate initialized Gecko profiles using the app path Gecko recorded.
+  // Exclude only when compatibility.ini names a different installed Firefox-family browser.
   private func partitionFirefoxProfiles(
     _ profiles: [DiscoveredProfile],
     descriptor: BrowserDescriptor,
     applicationURL: URL
   ) -> (included: [DiscoveredProfile], excluded: [DiscoveredProfile]) {
     guard case .firefox = descriptor.profileStrategy else { return (profiles, []) }
-    let installedPath = applicationURL.resolvingSymlinksInPath().standardizedFileURL.path
     var included: [DiscoveredProfile] = []
     var excluded: [DiscoveredProfile] = []
     for profile in profiles {
@@ -463,7 +417,11 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         fileSystem.fileExists(at: marker)
         ? (try? fileSystem.read(from: marker)).flatMap(FirefoxProfileAssociation.applicationURL)
         : nil
-      if let owner, owner.resolvingSymlinksInPath().standardizedFileURL.path != installedPath {
+      if let owner,
+        let ownerBundleID = ownerBundleIdentifier(at: owner),
+        BrowserDescriptor.descriptor(forBundleIdentifier: ownerBundleID)?.family == .firefox,
+        ownerBundleID != descriptor.bundleIdentifier
+      {
         excluded.append(profile)
       } else {
         included.append(profile)
@@ -472,10 +430,21 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     return (included, excluded)
   }
 
+  private func ownerBundleIdentifier(at application: URL) -> String? {
+    let infoURL = application.appending(path: "Contents/Info.plist")
+    if let data = try? fileSystem.read(from: infoURL),
+      let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+      let bundleID = info["CFBundleIdentifier"] as? String
+    {
+      return bundleID
+    }
+    return installedBrowserBundleIdentifier(at: application)
+  }
+
   private func readProfiles(
     at root: URL,
     for descriptor: BrowserDescriptor,
-    usesSavedGrant: Bool
+    usesRootOverride: Bool
   ) -> (profiles: [DiscoveredProfile], status: ProfileMetadataStatus) {
     guard let marker = descriptor.requiredProfileMarker else {
       return ([], .notApplicable)
@@ -484,14 +453,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     do {
       data = try fileSystem.read(from: root.appending(path: marker))
     } catch {
-      switch ProfileMetadataReadError(error) {
-      case .absent:
-        return ([], usesSavedGrant ? .accessRevoked : .metadataAbsent)
-      case .accessDenied:
-        return ([], usesSavedGrant ? .accessRevoked : .accessRequired)
-      case .other:
-        return ([], .metadataDamaged)
-      }
+      return ([], Self.isFileAbsentError(error) ? .metadataAbsent : .metadataDamaged)
     }
 
     do {
@@ -500,7 +462,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         return ([], .notApplicable)
       case .chromium:
         let profiles = try ChromiumProfileParser.parse(data: data, baseDirectory: root)
-        guard usesSavedGrant, preservesGrantedChromiumProfileRootPath else {
+        guard usesRootOverride, preservesGrantedChromiumProfileRootPath else {
           return (profiles, .loaded)
         }
         return (
@@ -532,20 +494,22 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     }
   }
 
-  private func issue(
-    for status: ProfileMetadataStatus,
-    bundleIdentifier: String
-  ) -> BrowserProfileAccessIssue? {
-    switch status {
-    case .notApplicable, .metadataAbsent, .loaded:
-      nil
-    case .accessRequired:
-      .accessRequired(bundleIdentifier: bundleIdentifier)
-    case .accessRevoked:
-      .accessRevoked(bundleIdentifier: bundleIdentifier)
-    case .metadataDamaged:
-      .metadataDamaged(bundleIdentifier: bundleIdentifier)
+  private static func isFileAbsentError(_ error: any Error) -> Bool {
+    let nsError = error as NSError
+    if nsError.domain == NSCocoaErrorDomain {
+      switch CocoaError.Code(rawValue: nsError.code) {
+      case .fileNoSuchFile, .fileReadNoSuchFile: return true
+      default: break
+      }
     }
+    if nsError.domain == NSPOSIXErrorDomain,
+      POSIXErrorCode(rawValue: Int32(nsError.code)) == .ENOENT {
+      return true
+    }
+    if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? any Error {
+      return isFileAbsentError(underlying)
+    }
+    return false
   }
 
   private static func targetCandidates(for browser: DiscoveredBrowser) -> [RouteTarget] {
@@ -565,7 +529,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       let profiles = uniqueProfiles(browser.profiles)
       let markedDefaults = profiles.filter(\.isDefault)
       let preservesGrantedFirefoxDefault =
-        browser.profileMetadataUsesSavedGrant
+        browser.profileMetadataUsesRootOverride
         && {
           if case .firefox = descriptor.profileStrategy { return true }
           return false
@@ -574,7 +538,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         markedDefaults.count == 1 && !preservesGrantedFirefoxDefault
         ? markedDefaults[0].identifier : nil
       explicitProfiles = profiles.filter { $0.identifier != absorbedID }
-    case (true, .accessRequired), (true, .accessRevoked), (true, .metadataDamaged):
+    case (true, .metadataDamaged):
       explicitProfiles = []
     }
 
@@ -642,8 +606,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       isEnabled: profile == nil || mode == .normal,
       sortOrder: 0,
       origin: .detected,
-      availability: .available,
-      profileDirectoryBinding: profile?.directoryBinding
+      availability: .available
     )
   }
 
@@ -666,8 +629,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       availability: .available,
 
       validationError: nil,
-      opensInNewWindow: existing.opensInNewWindow,
-      profileDirectoryBinding: existing.profileDirectoryBinding
+      opensInNewWindow: existing.opensInNewWindow
     )
   }
 
@@ -695,7 +657,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         availability = capabilityIsAvailable ? .available : .unavailable
       } else {
         switch browser.metadataStatus {
-        case .metadataDamaged, .accessRequired, .accessRevoked:
+        case .metadataDamaged:
           return preservingWithoutAuthoritativeMetadata(
             target,
             descriptor: targetDescriptor,
@@ -757,8 +719,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       availability: availability,
 
       validationError: target.validationError,
-      opensInNewWindow: target.opensInNewWindow,
-      profileDirectoryBinding: target.profileDirectoryBinding
+      opensInNewWindow: target.opensInNewWindow
     )
   }
 
@@ -801,8 +762,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
           displayName: representative.displayName,
           directoryURL: representative.directoryURL,
           launchIdentifier: representative.launchIdentifier,
-          isDefault: true,
-          directoryBinding: representative.directoryBinding
+          isDefault: true
         )
       } else {
         indexByIdentifier[profile.identifier] = unique.count
@@ -828,8 +788,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       origin: target.origin,
       availability: wasProfiled ? .unavailable : target.availability,
       validationError: nil,
-      opensInNewWindow: target.opensInNewWindow,
-      profileDirectoryBinding: target.profileDirectoryBinding
+      opensInNewWindow: target.opensInNewWindow
     )
   }
 
@@ -854,8 +813,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       availability: availability,
 
       validationError: target.validationError,
-      opensInNewWindow: target.opensInNewWindow,
-      profileDirectoryBinding: target.profileDirectoryBinding
+      opensInNewWindow: target.opensInNewWindow
     )
   }
 

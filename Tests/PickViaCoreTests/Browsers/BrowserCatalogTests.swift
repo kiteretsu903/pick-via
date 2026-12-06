@@ -49,6 +49,10 @@ struct BrowserCatalogTests {
       let app = URL(
         fileURLWithPath: "/Applications/\(descriptor.displayName).app", isDirectory: true)
       apps[descriptor.bundleIdentifier] = app
+      files[app.appending(path: "Contents/Info.plist")] = try PropertyListSerialization.data(
+        fromPropertyList: ["CFBundleIdentifier": descriptor.bundleIdentifier],
+        format: .xml, options: 0
+      )
       // Deliberately identical, renamed profile labels: names cannot identify editions.
       ini += "[Profile\(index)]\nName=Work\nIsRelative=1\nPath=Profiles/p\(index)\n"
       files[root.appending(path: "Profiles/p\(index)/compatibility.ini")] = Data(
@@ -173,8 +177,18 @@ struct BrowserCatalogTests {
         """.utf8),
       URL(fileURLWithPath: "/home/Library/Application Support/Firefox/Profiles/work/compatibility.ini"):
         Data("[Compatibility]\nLastPlatformDir=/Applications/Firefox.app/Contents/Resources\n".utf8),
+      URL(fileURLWithPath: "/Applications/Firefox.app/Contents/Info.plist"):
+        try PropertyListSerialization.data(
+          fromPropertyList: ["CFBundleIdentifier": "org.mozilla.firefox"],
+          format: .xml, options: 0
+        ),
       URL(fileURLWithPath: "/elsewhere/zen-profile/compatibility.ini"):
         Data("[Compatibility]\nLastPlatformDir=/Applications/Zen.app/Contents/Resources\n".utf8),
+      URL(fileURLWithPath: "/Applications/Zen.app/Contents/Info.plist"):
+        try PropertyListSerialization.data(
+          fromPropertyList: ["CFBundleIdentifier": zenID],
+          format: .xml, options: 0
+        ),
     ]
     let catalog = BrowserCatalog(
       descriptors: [descriptor], applicationLocator: StubApplicationLocator(applications: [zenID: app]),
@@ -182,6 +196,29 @@ struct BrowserCatalogTests {
     let zen = try #require(catalog.scanResult().browsers.first)
     #expect(Set(zen.profiles.map(\.displayName)) == ["External Zen", "New Zen"])
     #expect(zen.profilesUsedByOtherEditions.map(\.displayName) == ["Former Firefox"])
+  }
+
+  @Test func firefoxKeepsProfileWhenCompatibilityPointsToRenamedOrMissingCopy() throws {
+    let firefoxID = "org.mozilla.firefox"
+    let descriptor = try #require(BrowserDescriptor.descriptor(forBundleIdentifier: firefoxID))
+    let app = URL(fileURLWithPath: "/Applications/Firefox Renamed.app", isDirectory: true)
+    let root = URL(fileURLWithPath: "/home/Library/Application Support/Firefox", isDirectory: true)
+    let files: [URL: Data] = [
+      root.appending(path: "profiles.ini"): Data("""
+        [Profile0]
+        Name=Work
+        IsRelative=1
+        Path=Profiles/work
+        """.utf8),
+      root.appending(path: "Profiles/work/compatibility.ini"):
+        Data("[Compatibility]\nLastPlatformDir=/Applications/Missing Old Firefox.app/Contents/Resources\n".utf8),
+    ]
+    let catalog = BrowserCatalog(
+      descriptors: [descriptor], applicationLocator: StubApplicationLocator(applications: [firefoxID: app]),
+      fileSystem: DiscoveryFileSystem(files: files), homeDirectory: URL(fileURLWithPath: "/home"))
+    let browser = try #require(catalog.scanResult().browsers.first)
+    #expect(browser.profiles.map(\.displayName) == ["Work"])
+    #expect(browser.profilesUsedByOtherEditions.isEmpty)
   }
 
   @Test func persistedChromiumProfileWithoutDiscoveryCannotFallBackToAnotherRoot() throws {
@@ -232,14 +269,12 @@ struct BrowserCatalogTests {
       isDirectory: true
     )
     let fileSystem = DiscoveryFileSystem(files: [:])
-    let profileAccess = StubProfileRootAccess()
     let catalog = BrowserCatalog(
       descriptors: [descriptor],
       applicationLocator: StubApplicationLocator(applications: [
         expectation.bundleIdentifier: applicationURL
       ]),
-      fileSystem: fileSystem,
-      profileRootAccess: profileAccess
+      fileSystem: fileSystem
     )
 
     let browser = try #require(catalog.scanResult().browsers.first)
@@ -251,7 +286,6 @@ struct BrowserCatalogTests {
     #expect(browser.profiles.isEmpty)
     #expect(!browser.privateModeIsAvailable)
     #expect(fileSystem.readURLs.isEmpty)
-    #expect(profileAccess.requestedBundleIdentifiers.isEmpty)
     #expect(reconciled.targets.count == 1)
     #expect(target.id == "\(expectation.bundleIdentifier)||normal")
     #expect(target.profileIdentifier == nil)
@@ -333,13 +367,11 @@ struct BrowserCatalogTests {
 
   @Test func fireCompatibleDuckDuckGoDiscoveryCreatesEnabledNormalAndFireTargets() throws {
     let applicationURL = URL(fileURLWithPath: "/Applications/DuckDuckGo.app", isDirectory: true)
-    let access = StubProfileRootAccess()
     let fileSystem = DiscoveryFileSystem(files: [:])
     let catalog = duckDuckGoCatalog(
       applicationURL: applicationURL,
       compatibility: .fire,
-      fileSystem: fileSystem,
-      profileRootAccess: access
+      fileSystem: fileSystem
     )
 
     let browser = try #require(catalog.scanResult().browsers.first)
@@ -348,7 +380,6 @@ struct BrowserCatalogTests {
     #expect(browser.metadataStatus == .notApplicable)
     #expect(browser.profiles.isEmpty)
     #expect(browser.privateModeIsAvailable)
-    #expect(access.requestedBundleIdentifiers.isEmpty)
     #expect(fileSystem.readURLs.isEmpty)
     #expect(reconciled.targets.map(\.label) == ["DuckDuckGo", "DuckDuckGo Private"])
     #expect(reconciled.targets.map(\.mode) == [.normal, .private])
@@ -836,7 +867,7 @@ struct BrowserCatalogTests {
     #expect(fileSystem.readURLs == [localStateURL, profilesURL])
   }
 
-  @Test func permissionDeniedConventionalRootRequiresAccessWithoutBlockingOtherBrowsers() throws {
+  @Test func unreadableConventionalRootIsDamagedWithoutBlockingOtherBrowsers() throws {
     let chromeURL = URL(fileURLWithPath: "/Applications/Google Chrome.app", isDirectory: true)
     let firefoxURL = URL(fileURLWithPath: "/Applications/Firefox.app", isDirectory: true)
     let localStateURL = URL(
@@ -859,14 +890,10 @@ struct BrowserCatalogTests {
 
     #expect(result.browsers.count == 2)
     #expect(result.browsers[0].profiles.count == 2)
-    #expect(result.browsers[1].metadataStatus == .accessRequired)
-    #expect(
-      result.profileAccessIssues == [
-        .accessRequired(bundleIdentifier: "org.mozilla.firefox")
-      ])
+    #expect(result.browsers[1].metadataStatus == .metadataDamaged)
   }
 
-  @Test func conventionalMarkerIOFailureIsDamagedAndNeverRequestsAccess() {
+  @Test func conventionalMarkerIOFailureIsDamaged() {
     let marker = URL(
       fileURLWithPath: "/home/Library/Application Support/Firefox/profiles.ini")
     let catalog = BrowserCatalog(
@@ -884,22 +911,11 @@ struct BrowserCatalogTests {
     let result = catalog.scanResult()
 
     #expect(result.browsers.first?.metadataStatus == .metadataDamaged)
-    #expect(
-      result.profileAccessIssues == [
-        .metadataDamaged(bundleIdentifier: "org.mozilla.firefox")
-      ])
-    #expect(
-      !result.profileAccessIssues.contains {
-        if case .accessRequired = $0 { return true }
-        if case .accessRevoked = $0 { return true }
-        return false
-      })
   }
 
-  @Test func grantedMarkerTypeFailureIsDamagedAndNeverRequestsReplacement() {
+  @Test func overrideMarkerTypeFailureIsDamaged() {
     let grantedRoot = URL(fileURLWithPath: "/Granted/Firefox", isDirectory: true)
     let marker = grantedRoot.appending(path: "profiles.ini")
-    let access = StubProfileRootAccess(grantedRoots: ["org.mozilla.firefox": grantedRoot])
     let catalog = BrowserCatalog(
       descriptors: [firefoxDescriptor],
       applicationLocator: StubApplicationLocator(applications: [
@@ -909,18 +925,13 @@ struct BrowserCatalogTests {
         files: [:],
         readErrors: [marker: CocoaError(.fileReadInapplicableStringEncoding)]
       ),
-      profileRootAccess: access,
+      profileRootOverrides: ["org.mozilla.firefox": grantedRoot],
       homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
     )
 
     let result = catalog.scanResult()
 
     #expect(result.browsers.first?.metadataStatus == .metadataDamaged)
-    #expect(
-      result.profileAccessIssues == [
-        .metadataDamaged(bundleIdentifier: "org.mozilla.firefox")
-      ])
-    #expect(access.endedBundleIdentifiers == ["org.mozilla.firefox"])
   }
 
   @Test func malformedFirefoxNumericProfileSectionIsMetadataDamaged() {
@@ -946,10 +957,6 @@ struct BrowserCatalogTests {
 
     #expect(result.browsers.first?.metadataStatus == .metadataDamaged)
     #expect(result.browsers.first?.profiles.isEmpty == true)
-    #expect(
-      result.profileAccessIssues == [
-        .metadataDamaged(bundleIdentifier: "org.mozilla.firefox")
-      ])
   }
 
   @Test func malformedChromiumMetadataDoesNotAbortFirefoxDiscovery() throws {
@@ -973,10 +980,6 @@ struct BrowserCatalogTests {
     #expect(result.browsers.count == 2)
     #expect(result.browsers[0].metadataStatus == .metadataDamaged)
     #expect(result.browsers[1].profiles.count == 2)
-    #expect(
-      result.profileAccessIssues == [
-        .metadataDamaged(bundleIdentifier: "com.google.Chrome")
-      ])
   }
 
   @Test func missingConventionalMarkerIsMetadataAbsent() {
@@ -1000,48 +1003,21 @@ struct BrowserCatalogTests {
     let result = catalog.scanResult()
 
     #expect(result.browsers.first?.metadataStatus == .metadataAbsent)
-    #expect(result.profileAccessIssues.isEmpty)
   }
 
-  @Test func revokedSavedGrantDoesNotRetryConventionalPath() {
-    let conventionalMarker = URL(
-      fileURLWithPath: "/home/Library/Application Support/Google/Chrome/Local State")
-    let fileSystem = DiscoveryFileSystem(files: [conventionalMarker: Data("{}".utf8)])
-    let access = StubProfileRootAccess(revoked: ["com.google.Chrome"])
-    let catalog = BrowserCatalog(
-      descriptors: [chromeDescriptor],
-      applicationLocator: StubApplicationLocator(applications: [
-        "com.google.Chrome": URL(fileURLWithPath: "/Applications/Google Chrome.app")
-      ]),
-      fileSystem: fileSystem,
-      profileRootAccess: access,
-      homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
-    )
-
-    let result = catalog.scanResult()
-
-    #expect(result.browsers.first?.metadataStatus == .accessRevoked)
-    #expect(
-      result.profileAccessIssues == [
-        .accessRevoked(bundleIdentifier: "com.google.Chrome")
-      ])
-    #expect(fileSystem.readURLs.isEmpty)
-  }
-
-  @Test func resolvedSavedGrantUsesGrantedRootAndEndsLease() throws {
+  @Test func profileRootOverrideUsesOverrideRoot() throws {
     let grantedRoot = URL(fileURLWithPath: "/Granted/Chrome", isDirectory: true)
     let marker = grantedRoot.appending(path: "Local State")
     let fileSystem = DiscoveryFileSystem(files: [
       marker: try fixtureData("chromium-local-state.json")
     ])
-    let access = StubProfileRootAccess(grantedRoots: ["com.google.Chrome": grantedRoot])
     let catalog = BrowserCatalog(
       descriptors: [chromeDescriptor],
       applicationLocator: StubApplicationLocator(applications: [
         "com.google.Chrome": URL(fileURLWithPath: "/Applications/Google Chrome.app")
       ]),
       fileSystem: fileSystem,
-      profileRootAccess: access,
+      profileRootOverrides: ["com.google.Chrome": grantedRoot],
       homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
     )
 
@@ -1061,10 +1037,9 @@ struct BrowserCatalogTests {
         == grantedRoot.appending(path: "Profile 1", directoryHint: .isDirectory).path
     )
     #expect(fileSystem.readURLs == [marker])
-    #expect(access.endedBundleIdentifiers == ["com.google.Chrome"])
   }
 
-  @Test func savedGrantPreservesSoleFirefoxDefaultAsPolicyGatedProfileRoute() throws {
+  @Test func rootOverridePreservesSoleFirefoxDefaultAsPolicyGatedProfileRoute() throws {
     let grantedRoot = URL(fileURLWithPath: "/Granted/Firefox", isDirectory: true)
     let conventionalRoot = URL(
       fileURLWithPath: "/home/Library/Application Support/Firefox",
@@ -1088,9 +1063,9 @@ struct BrowserCatalogTests {
         firefoxDescriptor.bundleIdentifier: applicationURL
       ]),
       fileSystem: DiscoveryFileSystem(files: [grantedMarker: metadata]),
-      profileRootAccess: StubProfileRootAccess(grantedRoots: [
+      profileRootOverrides: [
         firefoxDescriptor.bundleIdentifier: grantedRoot
-      ]),
+      ],
       homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
     )
 
@@ -1132,9 +1107,9 @@ struct BrowserCatalogTests {
         profileDisabled.bundleIdentifier: applicationURL
       ]),
       fileSystem: DiscoveryFileSystem(files: [grantedMarker: metadata]),
-      profileRootAccess: StubProfileRootAccess(grantedRoots: [
+      profileRootOverrides: [
         profileDisabled.bundleIdentifier: grantedRoot
-      ]),
+      ],
       homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
     )
     let disabled = disabledCatalog.reconcile(
@@ -1149,7 +1124,6 @@ struct BrowserCatalogTests {
         firefoxDescriptor.bundleIdentifier: applicationURL
       ]),
       fileSystem: DiscoveryFileSystem(files: [conventionalMarker: metadata]),
-      profileRootAccess: StubProfileRootAccess(),
       homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
     )
     let conventional = conventionalCatalog.reconcile(
@@ -1159,21 +1133,20 @@ struct BrowserCatalogTests {
     #expect(conventional.targets.allSatisfy { $0.profileIdentity == nil })
   }
 
-  @Test func grantedChromiumRootRejectsNestedIdentifierWithoutLaunchPath() {
+  @Test func overrideChromiumRootRejectsNestedIdentifierWithoutLaunchPath() {
     let grantedRoot = URL(fileURLWithPath: "/Granted/Chrome", isDirectory: true)
     let marker = grantedRoot.appending(path: "Local State")
     let fileSystem = DiscoveryFileSystem(files: [
       marker: Data(
         #"{"profile":{"info_cache":{"nested/profile":{"name":"PickVia E2E"}}}}"#.utf8)
     ])
-    let access = StubProfileRootAccess(grantedRoots: ["com.google.Chrome": grantedRoot])
     let catalog = BrowserCatalog(
       descriptors: [chromeDescriptor],
       applicationLocator: StubApplicationLocator(applications: [
         "com.google.Chrome": URL(fileURLWithPath: "/Applications/Google Chrome.app")
       ]),
       fileSystem: fileSystem,
-      profileRootAccess: access,
+      profileRootOverrides: ["com.google.Chrome": grantedRoot],
       homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
     )
 
@@ -1183,23 +1156,21 @@ struct BrowserCatalogTests {
     #expect(result.browsers.first?.profiles.isEmpty == true)
   }
 
-  @Test func grantedRootWithoutRequiredMarkerIsAccessRevoked() {
+  @Test func overrideRootWithoutRequiredMarkerIsMetadataAbsent() {
     let grantedRoot = URL(fileURLWithPath: "/Moved/Chrome", isDirectory: true)
-    let access = StubProfileRootAccess(grantedRoots: ["com.google.Chrome": grantedRoot])
     let catalog = BrowserCatalog(
       descriptors: [chromeDescriptor],
       applicationLocator: StubApplicationLocator(applications: [
         "com.google.Chrome": URL(fileURLWithPath: "/Applications/Google Chrome.app")
       ]),
       fileSystem: DiscoveryFileSystem(files: [:]),
-      profileRootAccess: access,
+      profileRootOverrides: ["com.google.Chrome": grantedRoot],
       homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
     )
 
     let result = catalog.scanResult()
 
-    #expect(result.browsers.first?.metadataStatus == .accessRevoked)
-    #expect(access.endedBundleIdentifiers == ["com.google.Chrome"])
+    #expect(result.browsers.first?.metadataStatus == .metadataAbsent)
   }
 
   @Test func targetedScanInspectsOnlyMatchingDescriptor() throws {
@@ -1215,12 +1186,10 @@ struct BrowserCatalogTests {
       chromeMarker: try fixtureData("chromium-local-state.json"),
       firefoxMarker: try fixtureData("firefox-profiles.ini"),
     ])
-    let access = StubProfileRootAccess()
     let catalog = BrowserCatalog(
       descriptors: [chromeDescriptor, firefoxDescriptor],
       applicationLocator: locator,
       fileSystem: fileSystem,
-      profileRootAccess: access,
       homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
     )
 
@@ -1228,7 +1197,6 @@ struct BrowserCatalogTests {
 
     #expect(result?.application.bundleIdentifier == "com.google.Chrome")
     #expect(locator.requestedBundleIdentifiers == ["com.google.Chrome"])
-    #expect(access.requestedBundleIdentifiers == ["com.google.Chrome"])
     #expect(fileSystem.readURLs == [chromeMarker])
   }
 
@@ -1439,81 +1407,73 @@ struct BrowserCatalogTests {
     #expect(!privateTarget.isEnabled)
   }
 
-  @Test func damagedOrInaccessibleMetadataStillCreatesBrowserDefaultPair() {
-    for status in [
-      ProfileMetadataStatus.metadataDamaged,
-      .accessRequired,
-      .accessRevoked,
-    ] {
-      let browser = chrome(profiles: [], metadataStatus: status)
-      let result = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-      #expect(result.targets.map(\.profileIdentifier) == [nil, nil])
-      #expect(result.targets.allSatisfy { $0.availability == .available })
-    }
+  @Test func damagedMetadataStillCreatesBrowserDefaultPair() {
+    let browser = chrome(profiles: [], metadataStatus: .metadataDamaged)
+    let result = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
+    #expect(result.targets.map(\.profileIdentifier) == [nil, nil])
+    #expect(result.targets.allSatisfy { $0.availability == .available })
   }
 
-  @Test func protectedMetadataAddsFallbackAndPreservesCustomizedProfileAsUnavailable() throws {
-    for status in [ProfileMetadataStatus.accessRequired, .accessRevoked] {
-      let existingTarget = target(
-        bundleID: "com.google.Chrome",
-        profileID: "Profile 1",
-        label: "Client Work",
-        enabled: false,
-        order: 7
-      )
-      let manual = unprofiledManualTarget(browserID: "com.google.Chrome")
-      let existing = PickViaConfig(
-        schemaVersion: PickViaConfig.currentSchemaVersion,
-        applications: [chrome(profileID: "Profile 1", profileName: "Work").application],
-        targets: [existingTarget, manual]
-      )
+  @Test func damagedMetadataAddsFallbackAndPreservesCustomizedProfileAsUnavailable() throws {
+    let existingTarget = target(
+      bundleID: "com.google.Chrome",
+      profileID: "Profile 1",
+      label: "Client Work",
+      enabled: false,
+      order: 7
+    )
+    let manual = unprofiledManualTarget(browserID: "com.google.Chrome")
+    let existing = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome(profileID: "Profile 1", profileName: "Work").application],
+      targets: [existingTarget, manual]
+    )
 
-      let result = BrowserCatalog.reconcile(
-        discovered: [
-          chrome(
-            profiles: [
-              DiscoveredProfile(
-                identifier: "stale-profile",
-                displayName: "Stale Profile",
-                directoryURL: nil
-              )
-            ],
-            metadataStatus: status
-          )
-        ],
-        with: existing
-      )
+    let result = BrowserCatalog.reconcile(
+      discovered: [
+        chrome(
+          profiles: [
+            DiscoveredProfile(
+              identifier: "stale-profile",
+              displayName: "Stale Profile",
+              directoryURL: nil
+            )
+          ],
+          metadataStatus: .metadataDamaged
+        )
+      ],
+      with: existing
+    )
 
-      let preserved = try #require(result.targets.first { $0.id == existingTarget.id })
-      #expect(preserved.label == "Client Work")
-      #expect(preserved.availability == .unavailable)
-      #expect(preserved.isEnabled == false)
-      #expect(preserved.sortOrder == 7)
-      #expect(result.targets.contains { $0.profileIdentity == nil && $0.mode == .normal })
-      #expect(result.targets.contains { $0.profileIdentity == nil && $0.mode == .private })
-      let manualDefault = try #require(result.targets.first { $0.id == manual.id })
-      #expect(manualDefault.label == manual.label)
-      #expect(manualDefault.profileIdentifier == nil)
-      #expect(manualDefault.profileDisplayName == nil)
-      #expect(manualDefault.profileIdentity == nil)
-      #expect(manualDefault.profileLaunchPath == nil)
-      #expect(manualDefault.availability == .available)
-    }
+    let preserved = try #require(result.targets.first { $0.id == existingTarget.id })
+    #expect(preserved.label == "Client Work")
+    #expect(preserved.availability == .unavailable)
+    #expect(preserved.isEnabled == false)
+    #expect(preserved.sortOrder == 7)
+    #expect(result.targets.contains { $0.profileIdentity == nil && $0.mode == .normal })
+    #expect(result.targets.contains { $0.profileIdentity == nil && $0.mode == .private })
+    let manualDefault = try #require(result.targets.first { $0.id == manual.id })
+    #expect(manualDefault.label == manual.label)
+    #expect(manualDefault.profileIdentifier == nil)
+    #expect(manualDefault.profileDisplayName == nil)
+    #expect(manualDefault.profileIdentity == nil)
+    #expect(manualDefault.profileLaunchPath == nil)
+    #expect(manualDefault.availability == .available)
   }
 
-  @Test func loadedScanRestoresStableProfileAfterAccessReturnsWithoutDuplicate() throws {
+  @Test func loadedScanRestoresStableProfileAfterDamagedMetadataWithoutDuplicate() throws {
     let original = BrowserCatalog.reconcile(
       discovered: [chrome(profileID: "Profile 1", profileName: "Work")],
       with: .initial
     )
-    let protected = BrowserCatalog.reconcile(
-      discovered: [chrome(profiles: [], metadataStatus: .accessRequired)],
+    let damaged = BrowserCatalog.reconcile(
+      discovered: [chrome(profiles: [], metadataStatus: .metadataDamaged)],
       with: original
     )
 
     let restored = BrowserCatalog.reconcile(
       discovered: [chrome(profileID: "Profile 1", profileName: "Renamed")],
-      with: protected
+      with: damaged
     )
 
     let profileTargets = restored.targets.filter { $0.profileIdentity == "Profile 1" }
@@ -1754,18 +1714,16 @@ struct BrowserCatalogTests {
       from: JSONEncoder().encode(persisted)
     )
 
-    for status in [ProfileMetadataStatus.metadataDamaged, .accessRequired, .accessRevoked] {
-      let unavailable = BrowserCatalog.reconcile(
-        discovered: [firefox(profiles: [], metadataStatus: status)],
-        with: decoded
-      )
-      let profiled = unavailable.targets.filter { $0.profileIdentity != nil }
+    let unavailable = BrowserCatalog.reconcile(
+      discovered: [firefox(profiles: [], metadataStatus: .metadataDamaged)],
+      with: decoded
+    )
+    let profiled = unavailable.targets.filter { $0.profileIdentity != nil }
 
-      #expect(profiled.count == 5)
-      #expect(profiled.allSatisfy { $0.availability == .unavailable })
-      #expect(profiled.allSatisfy { $0.profileLaunchPath == nil })
-      #expect(profiled.first { $0.id == manual.id }?.origin == .manual)
-    }
+    #expect(profiled.count == 5)
+    #expect(profiled.allSatisfy { $0.availability == .unavailable })
+    #expect(profiled.allSatisfy { $0.profileLaunchPath == nil })
+    #expect(profiled.first { $0.id == manual.id }?.origin == .manual)
   }
 
 
@@ -1784,11 +1742,11 @@ struct BrowserCatalogTests {
       profiles: [], metadataStatus: .loaded, privateModeIsAvailable: true).application
     let directory = URL(filePath: "/profiles/granted-default", directoryHint: .isDirectory)
     let identity = FirefoxProfileIdentity.identifier(for: directory)
-    func scan(binding: String?) -> DiscoveredBrowser {
+    func scan() -> DiscoveredBrowser {
       let profile = DiscoveredProfile(identifier: identity, displayName: "Granted", directoryURL: directory,
-        launchIdentifier: "Granted", isDefault: true, directoryBinding: binding)
+        launchIdentifier: "Granted", isDefault: true)
       return DiscoveredBrowser(application: application, profiles: [profile], metadataStatus: .loaded,
-        profileMetadataUsesSavedGrant: true, privateModeIsAvailable: true, descriptor: nil)
+        profileMetadataUsesRootOverride: true, privateModeIsAvailable: true, descriptor: nil)
     }
     let named = catalogTarget(browser: application, label: "Keep this profile",
       profileIdentifier: "Granted", profileIdentity: identity, mode: .private, isEnabled: true, sortOrder: 12)
@@ -1796,12 +1754,11 @@ struct BrowserCatalogTests {
       profileIdentifier: nil, mode: .private, isEnabled: false, sortOrder: 13)
     let current = PickViaConfig(schemaVersion: PickViaConfig.currentSchemaVersion,
       applications: [application], targets: [named, canonical])
-    let rescanned = BrowserCatalog.reconcile(discovered: [scan(binding: "restored-binding")], with: current)
+    let rescanned = BrowserCatalog.reconcile(discovered: [scan()], with: current)
     let preserved = try #require(rescanned.targets.first { $0.id == named.id })
     #expect(preserved.label == named.label)
     #expect(preserved.sortOrder == named.sortOrder)
     #expect(preserved.isEnabled)
-    #expect(preserved.profileDirectoryBinding == nil)
     #expect(rescanned.targets.first { $0.id == canonical.id } == canonical)
   }
 
@@ -1831,7 +1788,7 @@ struct BrowserCatalogTests {
 
   @Test func structuralBrowserLevelTargetRemainsAvailableAcrossMetadataStatuses() throws {
     let statuses: [ProfileMetadataStatus] = [
-      .metadataAbsent, .loaded, .accessRequired, .accessRevoked, .metadataDamaged,
+      .metadataAbsent, .loaded, .metadataDamaged,
     ]
     for family in [BrowserFamily.chromium, .firefox] {
       for status in statuses {
@@ -1853,7 +1810,7 @@ struct BrowserCatalogTests {
 
   @Test func profileDisplayNameOnlyIsNeverTreatedAsBrowserLevel() throws {
     let statuses: [ProfileMetadataStatus] = [
-      .metadataAbsent, .loaded, .accessRequired, .accessRevoked, .metadataDamaged,
+      .metadataAbsent, .loaded, .metadataDamaged,
     ]
     for family in [BrowserFamily.chromium, .firefox] {
       for status in statuses {
@@ -1885,7 +1842,7 @@ struct BrowserCatalogTests {
 
   @Test func profileLaunchPathOnlyIsNeverTreatedAsBrowserLevel() throws {
     let statuses: [ProfileMetadataStatus] = [
-      .metadataAbsent, .loaded, .accessRequired, .accessRevoked, .metadataDamaged,
+      .metadataAbsent, .loaded, .metadataDamaged,
     ]
     for family in [BrowserFamily.chromium, .firefox] {
       for status in statuses {
@@ -2100,8 +2057,6 @@ struct BrowserCatalogTests {
 
     for status in [
       ProfileMetadataStatus.metadataAbsent,
-      .accessRequired,
-      .accessRevoked,
       .metadataDamaged,
     ] {
       let browser = DiscoveredBrowser(
@@ -2487,8 +2442,7 @@ private func profilePrivateDescriptor(
 private func duckDuckGoCatalog(
   applicationURL: URL,
   compatibility: DuckDuckGoBuildCompatibility,
-  fileSystem: any FileSystem = DiscoveryFileSystem(files: [:]),
-  profileRootAccess: any ProfileRootAccessProviding = StubProfileRootAccess()
+  fileSystem: any FileSystem = DiscoveryFileSystem(files: [:])
 ) -> BrowserCatalog {
   BrowserCatalog(
     descriptors: [duckDuckGoDescriptor],
@@ -2496,7 +2450,6 @@ private func duckDuckGoCatalog(
       DuckDuckGoBuildCompatibilityChecker.bundleIdentifier: applicationURL
     ]),
     fileSystem: fileSystem,
-    profileRootAccess: profileRootAccess,
     duckDuckGoCompatibilityChecker: StubDuckDuckGoCompatibilityChecker(
       compatibility: compatibility
     )
@@ -2699,6 +2652,11 @@ private final class StubApplicationLocator: ApplicationLocating, @unchecked Send
     requestedBundleIdentifiers.append(bundleIdentifier)
     return applications[bundleIdentifier]
   }
+
+  func matchesBrowserInstallation(at application: URL, bundleIdentifier: String) -> Bool {
+    applications[bundleIdentifier]?.standardizedFileURL.resolvingSymlinksInPath().path
+      == application.standardizedFileURL.resolvingSymlinksInPath().path
+  }
 }
 
 private struct StubDuckDuckGoCompatibilityChecker: DuckDuckGoBuildCompatibilityChecking {
@@ -2706,37 +2664,6 @@ private struct StubDuckDuckGoCompatibilityChecker: DuckDuckGoBuildCompatibilityC
 
   func compatibility(of url: URL) -> DuckDuckGoBuildCompatibility {
     compatibility
-  }
-}
-
-private final class StubProfileRootAccess: ProfileRootAccessProviding, @unchecked Sendable {
-  private let revoked: Set<String>
-  private let grantedRoots: [String: URL]
-  private let provenances: [String: ProfileRootAccessProvenance]
-  private(set) var requestedBundleIdentifiers: [String] = []
-  private(set) var endedBundleIdentifiers: [String] = []
-
-  init(
-    revoked: Set<String> = [],
-    grantedRoots: [String: URL] = [:],
-    provenances: [String: ProfileRootAccessProvenance] = [:]
-  ) {
-    self.revoked = revoked
-    self.grantedRoots = grantedRoots
-    self.provenances = provenances
-  }
-
-  func beginAccess(for bundleIdentifier: String) -> ProfileRootAccess {
-    requestedBundleIdentifiers.append(bundleIdentifier)
-    if let root = grantedRoots[bundleIdentifier] {
-      return .granted(
-        ProfileRootLease(root: root) { [weak self] in
-          self?.endedBundleIdentifiers.append(bundleIdentifier)
-        },
-        provenance: provenances[bundleIdentifier] ?? .persistentBookmark
-      )
-    }
-    return revoked.contains(bundleIdentifier) ? .revoked : .missing
   }
 }
 
