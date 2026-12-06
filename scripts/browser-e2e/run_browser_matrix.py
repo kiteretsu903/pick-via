@@ -66,7 +66,7 @@ _REQUIRED_APPLICATIONS = {
         "workspace",
         True,
         True,
-        False,
+        True,
         False,
     ),
     "com.google.Chrome.beta": (
@@ -92,6 +92,16 @@ _REQUIRED_APPLICATIONS = {
     "com.google.Chrome.canary": (
         "/Applications/Google Chrome Canary.app",
         "Contents/MacOS/Google Chrome Canary",
+        "chromium",
+        "workspace",
+        True,
+        True,
+        False,
+        False,
+    ),
+    "net.imput.helium": (
+        "/Applications/Helium.app",
+        "Contents/MacOS/Helium",
         "chromium",
         "workspace",
         True,
@@ -146,7 +156,7 @@ _REQUIRED_APPLICATIONS = {
         "workspace",
         True,
         True,
-        False,
+        True,
         False,
     ),
     "com.brave.Browser.beta": (
@@ -162,6 +172,46 @@ _REQUIRED_APPLICATIONS = {
     "com.brave.Browser.nightly": (
         "/Applications/Brave Browser Nightly.app",
         "Contents/MacOS/Brave Browser Nightly",
+        "chromium",
+        "workspace",
+        True,
+        True,
+        False,
+        False,
+    ),
+    "com.brave.Browser.origin": (
+        "/Applications/Brave Origin.app",
+        "Contents/MacOS/Brave Origin",
+        "chromium",
+        "workspace",
+        True,
+        True,
+        False,
+        False,
+    ),
+    "com.brave.Browser.origin.beta": (
+        "/Applications/Brave Origin Beta.app",
+        "Contents/MacOS/Brave Origin Beta",
+        "chromium",
+        "workspace",
+        True,
+        True,
+        False,
+        False,
+    ),
+    "com.brave.Browser.origin.nightly": (
+        "/Applications/Brave Origin Nightly.app",
+        "Contents/MacOS/Brave Origin Nightly",
+        "chromium",
+        "workspace",
+        True,
+        True,
+        False,
+        False,
+    ),
+    "ai.perplexity.comet": (
+        "/Applications/Comet.app",
+        "Contents/MacOS/Comet",
         "chromium",
         "workspace",
         True,
@@ -196,7 +246,7 @@ _REQUIRED_APPLICATIONS = {
         "executable",
         True,
         True,
-        False,
+        True,
         False,
     ),
     "org.mozilla.firefoxdeveloperedition": (
@@ -206,12 +256,22 @@ _REQUIRED_APPLICATIONS = {
         "executable",
         True,
         True,
-        False,
+        True,
         False,
     ),
     "org.mozilla.nightly": (
         "/Applications/Firefox Nightly.app",
         "Contents/MacOS/firefox",
+        "firefox",
+        "executable",
+        True,
+        True,
+        False,
+        False,
+    ),
+    "app.zen-browser.zen": (
+        "/Applications/Zen.app",
+        "Contents/MacOS/zen",
         "firefox",
         "executable",
         True,
@@ -3027,6 +3087,8 @@ _HANDOFF_TRANSITIONS = frozenset(
         "baseline-empty",
         "child-owned",
         "browser-owned",
+        "profile-started",
+        "profile-settled",
         "cleanup-progress",
         "finalized",
     }
@@ -3216,6 +3278,8 @@ class _CleanupHandoff:
         root_record = None
         cleanup_started = False
         baseline_empty = False
+        profile_unsettled = False
+        profile_attempts = 0
         driver_identity = None
         for counter, line in enumerate(contents.splitlines(), 1):
             if len(line) + 1 > browser_driver.MAXIMUM_HANDOFF_RECORD_BYTES:
@@ -3335,6 +3399,21 @@ class _CleanupHandoff:
                     previous_browsers < browser_keys and previous_children == child_keys
                 ):
                     raise MatrixIdentityError("invalid browser ownership transition")
+            elif transition in {"profile-started", "profile-settled"}:
+                starting = transition == "profile-started"
+                if (
+                    cleanup_started or not baseline_empty or root_record is None
+                    or current_root != root_record
+                    or child_keys != previous_children or browser_keys != previous_browsers
+                    or starting == profile_unsettled or (starting and profile_attempts >= 3)
+                    or self.context.get("capability") != "profile"
+                    or self.context.get("profileStrategy") != "chromium"
+                    or self.context.get("createProfile") is not True
+                ):
+                    raise MatrixIdentityError("invalid profile routing transition")
+                profile_unsettled = starting
+                if starting:
+                    profile_attempts += 1
             elif transition == "cleanup-progress":
                 cleanup_started = True
                 if (
@@ -3351,6 +3430,7 @@ class _CleanupHandoff:
                     or current_root is not None
                     or children
                     or browsers
+                    or profile_unsettled
                     or not payload["taskRootFinalized"]
                 ):
                     raise MatrixIdentityError("invalid cleanup finalization")
@@ -3579,6 +3659,10 @@ def _recover_cleanup_handoff(
     records = handoff.records()
     if not records:
         return False
+    checkpoint = next((payload["transition"] for payload, _, _ in reversed(records)
+                       if payload["transition"] in {"profile-started", "profile-settled"}), None)
+    if checkpoint == "profile-started":
+        return False
     payload, children, browsers = records[-1]
     root_records = [
         record_payload["taskRoot"]
@@ -3681,6 +3765,8 @@ def _recover_cleanup_handoff(
         ):
             return False
     except browser_driver._IdentityInspectionError:
+        return False
+    if not browser_driver._proved_receivers_are_absent(identity_reader, browsers):
         return False
     root_path = pathlib.Path(root_record["path"])
     if finalized:
