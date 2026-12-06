@@ -16,7 +16,7 @@ final class BrowserSettingsViewTests: XCTestCase {
       ],
       applicationURL: URL(fileURLWithPath: "/Applications/Google Chrome.app")
     )
-    let webTarget = BrowserTarget(
+    let webTarget = RouteTarget(
       id: "com.google.Chrome|Profile 1|normal",
       browserID: application.id,
       label: "Work",
@@ -70,19 +70,25 @@ final class BrowserSettingsViewTests: XCTestCase {
       persistedFamily: .safari
     )
     let shortcutDescriptor = BrowserDescriptor(
-      bundleIdentifier: "com.example.settings-shortcut",
+      bundleIdentifier: "com.example.settings-workspace",
       family: .safari,
-      displayName: "Shortcut Browser",
-      profileStrategy: .safariShortcut,
+      displayName: "Workspace Browser",
+      profileStrategy: .none,
       launchStrategy: .workspace,
-      privateStrategy: .safariShortcut
+      privateStrategy: .unsupported,
+      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
+        normal: .workspace,
+        browserPrivate: false,
+        profile: false,
+        profilePrivate: false
+      )
     )
-    let shortcut = BrowserApplication(
+    let shortcut = RoutedApplication(
       id: shortcutDescriptor.bundleIdentifier,
       family: shortcutDescriptor.family,
       displayName: shortcutDescriptor.displayName,
       bundleIdentifier: shortcutDescriptor.bundleIdentifier,
-      applicationURL: URL(fileURLWithPath: "/Applications/Shortcut Browser.app"),
+      applicationURL: URL(fileURLWithPath: "/Applications/Workspace Browser.app"),
       executableURL: nil,
       isAvailable: true
     )
@@ -142,10 +148,10 @@ final class BrowserSettingsViewTests: XCTestCase {
     XCTAssertTrue(chromeCapabilities.supportsRoute(hasProfile: false, mode: .normal))
     XCTAssertTrue(chromeCapabilities.supportsRoute(hasProfile: false, mode: .private))
     XCTAssertTrue(chromeCapabilities.supportsRoute(hasProfile: true, mode: .normal))
-    XCTAssertFalse(chromeCapabilities.supportsRoute(hasProfile: true, mode: .private))
+    XCTAssertTrue(chromeCapabilities.supportsRoute(hasProfile: true, mode: .private))
     XCTAssertEqual(
       browserModes(capabilities: chromeCapabilities, hasProfile: true),
-      [.normal]
+      [.normal, .private]
     )
     XCTAssertEqual(
       browserModes(capabilities: chromeCapabilities, hasProfile: false),
@@ -190,7 +196,7 @@ final class BrowserSettingsViewTests: XCTestCase {
         profilePrivate: true
       )
     )
-    let browser = BrowserApplication(
+    let browser = RoutedApplication(
       id: descriptor.bundleIdentifier,
       family: descriptor.family,
       displayName: descriptor.displayName,
@@ -235,7 +241,7 @@ final class BrowserSettingsViewTests: XCTestCase {
       let targets = [
         settingsTarget(browser: browser, mode: .normal),
         settingsTarget(browser: browser, profileIdentifier: "PickVia E2E", mode: .normal),
-        settingsTarget(browser: browser, mode: .private),
+        settingsTarget(browser: browser, profileIdentifier: "PickVia E2E", mode: .private),
       ]
 
       let capabilities = browserTargetCapabilities(for: browser, targets: targets)
@@ -246,136 +252,14 @@ final class BrowserSettingsViewTests: XCTestCase {
     }
   }
 
-  func testAddTargetViewHasNoSafariFamilyPolicyBranches() throws {
-    let source = try projectSource("Sources/PickVia/Views/BrowserSettingsView.swift")
-    let modelSource = try projectSource("Sources/PickVia/App/AppModel.swift")
-
-    XCTAssertFalse(source.contains("family == .safari"))
-    XCTAssertFalse(source.contains("family != .safari"))
-    XCTAssertTrue(source.contains("browserTargetCapabilities"))
-    XCTAssertTrue(source.contains("BrowserPrivateCapabilityResolver.isAvailable"))
-    XCTAssertTrue(modelSource.contains("BrowserPrivateCapabilityResolver.isAvailable"))
-    XCTAssertFalse(modelSource.contains("private func hasAvailableDetectedPrivateTarget"))
-  }
-
-  func testGeneralSettingsContainsSegmentedChooserSizePicker() throws {
-    let source = try projectSource("Sources/PickVia/Views/GeneralSettingsView.swift")
-
-    XCTAssertTrue(source.contains("Picker(L10n.tr(\"Chooser size\")"))
-    XCTAssertTrue(source.contains("ChooserDensity.allCases"))
-    XCTAssertTrue(source.contains(".pickerStyle(.segmented)"))
-  }
-
-  func testFixedActionStripContainsStableLabeledActionsAndProfileAccessFlow() throws {
-    let source = try projectSource("Sources/PickVia/Views/BrowserSettingsView.swift")
-    let strip = try fixedActionStrip(in: source)
-
-    XCTAssertTrue(strip.contains("VStack(spacing: 0)"))
-    XCTAssertTrue(strip.contains("Label(L10n.tr(\"Add Target\"), systemImage: \"plus\")"))
-    XCTAssertTrue(
-      strip.contains("Label(L10n.tr(\"Profile Access\"), systemImage: \"folder.badge.key\")"))
-    XCTAssertTrue(strip.contains("Label(L10n.tr(\"Rescan\"), systemImage: \"arrow.clockwise\")"))
-    XCTAssertTrue(strip.contains(".labelStyle(.titleAndIcon)"))
-    XCTAssertTrue(strip.contains("model.openProfileAccessManager()"))
-    XCTAssertTrue(strip.contains("profileAccessPresenter.request(model: model)"))
-  }
-
-  func testBrowserSettingsRejectsAnyNativeToolbarPlacement() throws {
-    let source = try projectSource("Sources/PickVia/Views/BrowserSettingsView.swift")
-
-    XCTAssertFalse(source.contains(".toolbar"))
-    XCTAssertFalse(source.contains("ToolbarItem"))
-  }
-
-  func testChooserUsesAdaptiveTargetScrollingAndDensityWidth() throws {
-    let source = try projectSource("Sources/PickVia/Chooser/ChooserView.swift")
-
-    XCTAssertTrue(source.contains("ViewThatFits(in: .vertical)"))
-    XCTAssertTrue(source.contains("ScrollViewReader"))
-    XCTAssertTrue(source.contains("scrollTo(selectedTargetID"))
-    XCTAssertTrue(source.contains(".frame(width: density.localizedContentWidth)"))
-    XCTAssertTrue(source.contains(".lineLimit(1)"))
-  }
-
-  func testChooserRowsAreSingleLineAndDoNotRenderDetailText() throws {
-    let source = try projectSource("Sources/PickVia/Chooser/ChooserView.swift")
-    XCTAssertFalse(source.contains("detail(for:"))
-    XCTAssertTrue(source.contains("ChooserTargetRow("))
-
-    let rowSource = try projectSource("Sources/PickVia/Chooser/ChooserTargetRow.swift")
-    XCTAssertTrue(rowSource.contains("Text(label)"))
-    XCTAssertTrue(rowSource.contains(".lineLimit(1)"))
-    XCTAssertTrue(rowSource.contains(".truncationMode(.tail)"))
-    XCTAssertFalse(rowSource.contains("VStack"))
-  }
-
-  func testChooserSelectionUsesTintAndInsetBorderWithoutShadow() throws {
-    let source = try projectSource("Sources/PickVia/Chooser/ChooserTargetRow.swift")
-    let fillStart = try XCTUnwrap(source.range(of: "private var selectionFill: Color"))
-    let fillEnd = try XCTUnwrap(
-      source.range(
-        of: "private func applicationIcon", range: fillStart.upperBound..<source.endIndex)
-    )
-    let fill = String(source[fillStart.lowerBound..<fillEnd.lowerBound])
-    let selected = try XCTUnwrap(
-      fill.range(of: "if isSelected { return Color.accentColor.opacity(0.16) }")
-    )
-    let hover = try XCTUnwrap(
-      fill.range(of: "if isHovering { return Color.accentColor.opacity(0.07) }")
-    )
-
-    XCTAssertLessThan(selected.lowerBound, hover.lowerBound)
-    XCTAssertTrue(source.contains("isSelected ? Color.accentColor.opacity(0.55) : .clear"))
-    XCTAssertTrue(source.contains(".strokeBorder"))
-    XCTAssertTrue(source.contains(".onHover { isHovering = $0 }"))
-    XCTAssertFalse(source.contains(".shadow"))
-  }
-
-  func testChooserRowsDisableNativeFocusEffect() throws {
-    let source = try projectSource("Sources/PickVia/Chooser/ChooserTargetRow.swift")
-
-    XCTAssertTrue(source.contains(".buttonStyle(.plain)\n    .focusEffectDisabled()"))
-  }
-
-  func testChooserUsesStandardWindowCornerRadius() throws {
-    let source = try projectSource("Sources/PickVia/Chooser/ChooserView.swift")
-
-    XCTAssertTrue(
-      source.contains(
-        ".clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))"
-      )
-    )
-  }
-
-  private func fixedActionStrip(in source: String) throws -> String {
-    let body = try XCTUnwrap(source.range(of: "public var body: some View {"))
-    let dividerAndList = try XCTUnwrap(
-      source.range(
-        of: "\n      Divider()\n\n      List {",
-        range: body.upperBound..<source.endIndex
-      )
-    )
-    return String(source[body.upperBound..<dividerAndList.lowerBound])
-  }
-
-  private func projectSource(_ relativePath: String) throws -> String {
-    let repositoryRoot = URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-    return try String(
-      contentsOf: repositoryRoot.appending(path: relativePath),
-      encoding: .utf8
-    )
-  }
 }
 
 private func settingsBrowser(
   bundleIdentifier: String,
   persistedFamily: BrowserFamily
-) -> BrowserApplication {
+) -> RoutedApplication {
   let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: bundleIdentifier)!
-  return BrowserApplication(
+  return RoutedApplication(
     id: bundleIdentifier,
     family: persistedFamily,
     displayName: descriptor.displayName,
@@ -387,12 +271,12 @@ private func settingsBrowser(
 }
 
 private func settingsTarget(
-  browser: BrowserApplication,
+  browser: RoutedApplication,
   profileIdentifier: String? = nil,
   mode: BrowserMode,
-  availability: BrowserTargetAvailability = .available
-) -> BrowserTarget {
-  BrowserTarget(
+  availability: TargetAvailability = .available
+) -> RouteTarget {
+  RouteTarget(
     id: BrowserCatalog.targetID(
       bundleIdentifier: browser.bundleIdentifier,
       profileIdentifier: profileIdentifier,

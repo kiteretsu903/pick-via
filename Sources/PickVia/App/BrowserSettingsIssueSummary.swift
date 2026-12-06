@@ -66,7 +66,7 @@ func makeBrowserSettingsIssueSummary(
     uniqueKeysWithValues: config.browsers.map { ($0.id, $0) }
   )
   let targetedBundleIDs = Set(targetedDiscoveries.keys)
-  let targetedTargetsByID: [BrowserTarget.ID: BrowserTarget]
+  let targetedTargetsByID: [RouteTarget.ID: RouteTarget]
   if targetedDiscoveries.isEmpty {
     targetedTargetsByID = [:]
   } else {
@@ -89,7 +89,7 @@ func makeBrowserSettingsIssueSummary(
         let descriptor = BrowserDescriptor.descriptor(
           forBundleIdentifier: browser.bundleIdentifier
         ),
-        BrowserRoutingCapabilities(descriptor: descriptor).hasFileBackedProfiles,
+        descriptor.hasFileBackedProfiles,
         descriptor.profileRoot != nil,
         descriptor.requiredProfileMarker != nil
       else { return nil }

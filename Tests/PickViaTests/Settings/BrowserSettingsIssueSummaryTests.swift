@@ -20,7 +20,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: [chrome, firefox],
+      applications: [chrome, firefox],
       targets: [
         issueTarget(
           id: "chrome-work", browserID: chrome.id, profileIdentifier: "Work"),
@@ -86,7 +86,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: [chromeWithSafariFamily, operaWithChromiumFamily, duckDuckGo],
+      applications: [chromeWithSafariFamily, operaWithChromiumFamily, duckDuckGo],
       targets: []
     )
 
@@ -111,7 +111,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: [chrome, firefox],
+      applications: [chrome, firefox],
       targets: [
         issueTarget(
           id: "identifier", browserID: chrome.id, profileIdentifier: "Profile 1"),
@@ -151,7 +151,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: [chrome, firefox],
+      applications: [chrome, firefox],
       targets: [
         issueTarget(
           id: "chrome-work", browserID: chrome.id, profileIdentifier: "Work"),
@@ -199,7 +199,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: [unavailableChrome, unsupported, firefox],
+      applications: [unavailableChrome, unsupported, firefox],
       targets: [
         issueTarget(
           id: "unavailable-browser", browserID: unavailableChrome.id,
@@ -247,7 +247,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
       profileAccessIssues: [.accessRequired(bundleIdentifier: chrome.id)]
     )
     let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion, browsers: [chrome], targets: [])
+      schemaVersion: PickViaConfig.currentSchemaVersion, applications: [chrome], targets: [])
 
     XCTAssertEqual(
       makeBrowserSettingsIssueSummary(
@@ -275,7 +275,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: [chrome],
+      applications: [chrome],
       targets: [
         issueTarget(id: "work", browserID: chrome.id, profileIdentifier: "Profile 1"),
         issueTarget(id: "missing", browserID: chrome.id, profileIdentifier: "Profile 2"),
@@ -310,7 +310,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: [chrome],
+      applications: [chrome],
       targets: [issueTarget(id: "work", browserID: chrome.id, profileIdentifier: "Profile 1")]
     )
     let revoked = DiscoveredBrowser(
@@ -354,7 +354,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      browsers: [application],
+      applications: [application],
       targets: [mailTarget]
     )
 
@@ -396,8 +396,8 @@ private func issueBrowser(
   id: String,
   family: BrowserFamily,
   available: Bool
-) -> BrowserApplication {
-  BrowserApplication(
+) -> RoutedApplication {
+  RoutedApplication(
     id: id,
     family: family,
     displayName: id,
@@ -417,8 +417,8 @@ private func issueTarget(
   profileLaunchPath: String? = nil,
   enabled: Bool = true,
   available: Bool = false
-) -> BrowserTarget {
-  BrowserTarget(
+) -> RouteTarget {
+  RouteTarget(
     id: id,
     browserID: browserID,
     label: profileDisplayName ?? profileIdentifier ?? "Browser Default",
