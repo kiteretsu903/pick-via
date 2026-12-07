@@ -129,10 +129,13 @@ cd "$repo_root"
 if [[ -n "${PICKVIA_BUILD_E2E_CONTRACT_HOOK:-}" ]]; then
   run_contract_hook build
 else
+  sdk_version="$(/usr/bin/xcrun --show-sdk-version)"
+  [[ -n "$sdk_version" ]] || fail "Could not determine macOS SDK version"
   /usr/bin/swift build -c release \
     --scratch-path "$scratch" \
     -Xswiftc -DPICKVIA_E2E_AUTOMATION \
-    -Xswiftc -warnings-as-errors
+    -Xswiftc -warnings-as-errors \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$sdk_version"
   intent_directory="$(mktemp -d "${TMPDIR:-/tmp}/pickvia-e2e-intents.XXXXXX")"
   trap 'if [[ -n "$intent_directory" ]]; then /bin/rm -f -- "$intent_directory/Metadata.appintents/extract.actionsdata" "$intent_directory/Metadata.appintents/version.json"; /bin/rmdir -- "$intent_directory/Metadata.appintents" "$intent_directory" 2>/dev/null || true; fi' EXIT
   /bin/zsh "$repo_root/scripts/build-app-intents.sh" "$intent_directory"
