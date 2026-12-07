@@ -25,9 +25,13 @@
 "Allow PickVia in System Settings → Privacy & Security → Device Control and Data Access, then refresh Safari profiles." = "Allow PickVia in System Settings → Privacy & Security → Device Control and Data Access, then refresh Safari profiles.";
 "Allow PickVia in System Settings → Privacy & Security → Files & Folders to read profiles for {0}." = "Allow PickVia in System Settings → Privacy & Security → Files & Folders to read profiles for {0}.";
 "Allow PickVia to control DuckDuckGo in System Settings → Privacy & Security → Automation, then retry." = "Allow PickVia to control DuckDuckGo in System Settings → Privacy & Security → Automation, then retry.";
+"Allow Profile Access" = "Allow Profile Access";
 "Allow Profile Access…" = "Allow Profile Access…";
+"Allow {0}" = "Allow {0}";
+"Allowed" = "Allowed";
 "Another Safari profile operation is in progress. Please retry." = "Another Safari profile operation is in progress. Please retry.";
 "Another app" = "Another app";
+"Another browser scan is already in progress. Try again." = "Another browser scan is already in progress. Try again.";
 "Any listed domain can match. Other conditions must all match." = "Any listed domain can match. Other conditions must all match.";
 "Apps" = "Apps";
 "Ask every time" = "Ask every time";
@@ -40,6 +44,7 @@
 "Browser Chooser Preview" = "Browser Chooser Preview";
 "Browser Default" = "Browser Default";
 "Browser Profile Access" = "Browser Profile Access";
+"Browser Profiles" = "Browser Profiles";
 "Browser Routing" = "Browser Routing";
 "Browser discovery could not be completed. Existing targets were preserved." = "Browser discovery could not be completed. Existing targets were preserved.";
 "Browser discovery produced a configuration that could not be committed." = "Browser discovery produced a configuration that could not be committed.";
@@ -52,10 +57,12 @@
 "Browsers needing access: {0}" = "Browsers needing access: {0}";
 "Bundle Identifiers" = "Bundle Identifiers";
 "Cancel" = "Cancel";
+"Check Now" = "Check Now";
 "Check for Updates" = "Check for Updates";
 "Check for Updates…" = "Check for Updates…";
 "Check the Safari profile window for the link before opening it again." = "Check the Safari profile window for the link before opening it again.";
 "Checking for Updates…" = "Checking for Updates…";
+"Checking…" = "Checking…";
 "Choose Location…" = "Choose Location…";
 "Choose a Chromium profile whose folder and browser data folder have no trailing whitespace." = "Choose a Chromium profile whose folder and browser data folder have no trailing whitespace.";
 "Choose a browser or profile" = "Choose a browser or profile";
@@ -65,6 +72,7 @@
 "Choose which mail applications should appear when you open a mail link." = "Choose which mail applications should appear when you open a mail link.";
 "Choose which profiles and modes should appear when you open a link." = "Choose which profiles and modes should appear when you open a link.";
 "Chooser size" = "Chooser size";
+"Close" = "Close";
 "Command" = "Command";
 "Common file type" = "Common file type";
 "Compact" = "Compact";
@@ -111,6 +119,7 @@
 "Enter one letter from A to Z or digit from 0 to 9." = "Enter one letter from A to Z or digit from 0 to 9.";
 "Exception" = "Exception";
 "Exceptions" = "Exceptions";
+"Expand PickVia and turn on access for each listed browser." = "Expand PickVia and turn on access for each listed browser.";
 "Extension" = "Extension";
 "Extension rules take priority over common file types." = "Extension rules take priority over common file types.";
 "Extra Large" = "Extra Large";
@@ -119,9 +128,12 @@
 "File routing settings could not be saved." = "File routing settings could not be saved.";
 "File type" = "File type";
 "Files" = "Files";
+"Find PickVia in Privacy & Security → Files & Folders." = "Find PickVia in Privacy & Security → Files & Folders.";
+"Find PickVia in Privacy & Security → {0}." = "Find PickVia in Privacy & Security → {0}.";
 "Finish & Rescan" = "Finish & Rescan";
 "Finish setting up browser profiles in PickVia and try again." = "Finish setting up browser profiles in PickVia and try again.";
 "Finish the open request in PickVia, then try again." = "Finish the open request in PickVia, then try again.";
+"Follow these steps in System Settings" = "Follow these steps in System Settings";
 "General" = "General";
 "Grant Access" = "Grant Access";
 "Grant read-only access to each browser data folder so PickVia can find its profiles." = "Grant read-only access to each browser data folder so PickVia can find its profiles.";
@@ -131,6 +143,7 @@
 "Install a mail application, then rescan." = "Install a mail application, then rescan.";
 "Install a supported browser, then rescan." = "Install a supported browser, then rescan.";
 "Invalid folder" = "Invalid folder";
+"Keep this guide open. PickVia checks automatically." = "Keep this guide open. PickVia checks automatically.";
 "Label" = "Label";
 "Language" = "Language";
 "Language code {0}" = "Language code {0}";
@@ -179,6 +192,7 @@
 "Open Links from Clipboard" = "Open Links from Clipboard";
 "Open Login Items…" = "Open Login Items…";
 "Open PickVia from Finder to get back to Settings." = "Open PickVia from Finder to get back to Settings.";
+"Open Settings" = "Open Settings";
 "Open Settings…" = "Open Settings…";
 "Open URL in Browser" = "Open URL in Browser";
 "Open URL in Mail App" = "Open URL in Mail App";
@@ -200,6 +214,9 @@
 "Option" = "Option";
 "Original link" = "Original link";
 "Outlook for work or school" = "Outlook for work or school";
+"Permission granted and discovered 1 Safari profile." = "Permission granted and discovered 1 Safari profile.";
+"Permission granted and discovered {0} Safari profiles." = "Permission granted and discovered {0} Safari profiles.";
+"Permission granted. No Safari profiles were found." = "Permission granted. No Safari profiles were found.";
 "Pick a target to close the preview." = "Pick a target to close the preview.";
 "PickVia Destination" = "PickVia Destination";
 "PickVia Help" = "PickVia Help";
@@ -225,6 +242,7 @@
 "Private" = "Private";
 "Profile" = "Profile";
 "Profile Access" = "Profile Access";
+"Profile Access Allowed" = "Profile Access Allowed";
 "Profile access needed" = "Profile access needed";
 "Profile metadata unreadable" = "Profile metadata unreadable";
 "Profile missing" = "Profile missing";
@@ -255,6 +273,8 @@
 "Rescanning browsers…" = "Rescanning browsers…";
 "Rescanning mail apps…" = "Rescanning mail apps…";
 "Reset App Order" = "Reset App Order";
+"Restored profile access for {0}." = "Restored profile access for {0}.";
+"Return to PickVia" = "Return to PickVia";
 "Review browser targets" = "Review browser targets";
 "Review mail apps" = "Review mail apps";
 "Review this profile in Browser settings before opening it." = "Review this profile in Browser settings before opening it.";
@@ -265,6 +285,7 @@
 "Safari Private automation is no longer supported. Choose another browser target." = "Safari Private automation is no longer supported. Choose another browser target.";
 "Safari Private destinations are no longer supported. Choose Safari or another browser." = "Safari Private destinations are no longer supported. Choose Safari or another browser.";
 "Safari Profile and Private destinations are no longer supported. Choose Safari or another browser." = "Safari Profile and Private destinations are no longer supported. Choose Safari or another browser.";
+"Safari Profiles Ready" = "Safari Profiles Ready";
 "Safari profile and Private automation is no longer supported. Choose another browser target." = "Safari profile and Private automation is no longer supported. Choose another browser target.";
 "Safari profiles (experimental)" = "Safari profiles (experimental)";
 "Safari’s profile menu could not be identified uniquely. Refresh profiles in Browser settings. No link was opened." = "Safari’s profile menu could not be identified uniquely. Refresh profiles in Browser settings. No link was opened.";
@@ -329,11 +350,13 @@
 "This key is assigned to another target in this picker." = "This key is assigned to another target in this picker.";
 "This target needs an available browser or profile." = "This target needs an available browser or profile.";
 "Try a link" = "Try a link";
+"Turn on the switch next to PickVia." = "Turn on the switch next to PickVia.";
 "URL" = "URL";
 "URL path" = "URL path";
 "URL path pattern" = "URL path pattern";
 "Unavailable PickVia destination" = "Unavailable PickVia destination";
 "Unknown" = "Unknown";
+"Unreadable" = "Unreadable";
 "Update access for this browser in Profile Access before opening it." = "Update access for this browser in Profile Access before opening it.";
 "Updates" = "Updates";
 "Use * within one path segment and ** across segments. Match escaped paths as written." = "Use * within one path segment and ** across segments. Match escaped paths as written.";
@@ -347,6 +370,7 @@
 "Version {0} ({1})" = "Version {0} ({1})";
 "View Release" = "View Release";
 "Waiting for approval in macOS Login Items." = "Waiting for approval in macOS Login Items.";
+"Waiting…" = "Waiting…";
 "Web link" = "Web link";
 "Webmail" = "Webmail";
 "Webmail opens a draft in the selected profile. Recipients and message text may appear in the browser’s history." = "Webmail opens a draft in the selected profile. Recipients and message text may appear in the browser’s history.";
@@ -364,5 +388,6 @@
 "{0} (Unavailable)" = "{0} (Unavailable)";
 "{0} (unavailable)" = "{0} (unavailable)";
 "{0} ({1})" = "{0} ({1})";
+"{0} Needs Attention" = "{0} Needs Attention";
 "{0} Private" = "{0} Private";
 "{0} Settings" = "{0} Settings";
