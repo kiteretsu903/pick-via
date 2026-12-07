@@ -83,6 +83,7 @@ public struct WelcomeView: View {
         L10n.tr("Browsers"), value: String(model.browsers.filter(\.isAvailable).count)
       )
       .foregroundStyle(.secondary)
+      profileAccessGuidance
       PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         Button(L10n.tr("Scan Again")) { rescan() }
           .disabled(model.isRescanningBrowsers)
@@ -111,6 +112,7 @@ public struct WelcomeView: View {
           available: target.availability == .available && browser?.isAvailable(for: .web) == true)
       }
       .frame(minHeight: 150)
+      profileAccessGuidance
       if !model.canContinueOnboardingReview {
         Text(L10n.tr("Enable at least one available browser target to continue."))
           .foregroundStyle(.secondary)
@@ -233,6 +235,29 @@ public struct WelcomeView: View {
       model.mailErrorMessage ?? model.errorMessage
     case .discovery, .browserReview, .defaultBrowser, .none:
       model.errorMessage
+    }
+  }
+
+  @ViewBuilder
+  private var profileAccessGuidance: some View {
+    if !model.accessDeniedBrowsers.isEmpty {
+      let names = model.accessDeniedBrowsers.map(\.displayName).joined(separator: ", ")
+      VStack(alignment: .leading, spacing: 6) {
+        Label(
+          L10n.tr(
+            "Allow PickVia in System Settings → Privacy & Security → Files & Folders to read profiles for {0}.",
+            names
+          ),
+          systemImage: "lock.shield"
+        )
+        .font(.caption)
+        .foregroundStyle(.orange)
+        Button(L10n.tr("Open Files & Folders Settings")) {
+          model.openFilesAndFoldersSettings()
+        }
+        .buttonStyle(.borderless)
+        .font(.caption)
+      }
     }
   }
 

@@ -58,7 +58,7 @@ func makeBrowserSettingsIssueSummary(
       BrowserDescriptor.descriptor(
         forBundleIdentifier: browser.bundleIdentifier
       ) != nil,
-      statusByBundleID[browser.bundleIdentifier] != .metadataDamaged
+      statusByBundleID[browser.bundleIdentifier]?.preservesExistingTargets != true
     else { return false }
     return target.profileIdentifier != nil
       || target.profileDisplayName != nil

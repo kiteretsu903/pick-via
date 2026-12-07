@@ -52,7 +52,12 @@ public enum ProfileMetadataStatus: Equatable, Sendable {
   case notApplicable
   case metadataAbsent
   case loaded
+  case accessDenied
   case metadataDamaged
+
+  public var preservesExistingTargets: Bool {
+    self == .accessDenied || self == .metadataDamaged
+  }
 }
 
 public struct BrowserScanResult: Equatable, Sendable {
@@ -278,12 +283,12 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     authoritativeScan: BrowserScanResult,
     preservingBrowserIDs: Set<RoutedApplication.ID> = []
   ) -> BrowserPruneResult {
-    let damagedBrowserIDs = Set(
+    let protectedMetadataBrowserIDs = Set(
       authoritativeScan.browsers
-        .filter { $0.metadataStatus == .metadataDamaged }
+        .filter { $0.metadataStatus.preservesExistingTargets }
         .map(\.application.id)
     )
-    let protectedBrowserIDs = preservingBrowserIDs.union(damagedBrowserIDs)
+    let protectedBrowserIDs = preservingBrowserIDs.union(protectedMetadataBrowserIDs)
     let browserByID = Dictionary(uniqueKeysWithValues: config.browsers.map { ($0.id, $0) })
 
     var removedTargetIDs = Set<RouteTarget.ID>()
@@ -540,7 +545,13 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     do {
       data = try fileSystem.read(from: root.appending(path: marker))
     } catch {
-      return ([], Self.isFileAbsentError(error) ? .metadataAbsent : .metadataDamaged)
+      if Self.isFileAbsentError(error) {
+        return ([], .metadataAbsent)
+      }
+      if Self.isPermissionDeniedError(error) {
+        return ([], .accessDenied)
+      }
+      return ([], .metadataDamaged)
     }
 
     do {
@@ -599,6 +610,25 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     return false
   }
 
+  private static func isPermissionDeniedError(_ error: any Error) -> Bool {
+    let nsError = error as NSError
+    if nsError.domain == NSCocoaErrorDomain,
+      CocoaError.Code(rawValue: nsError.code) == .fileReadNoPermission
+    {
+      return true
+    }
+    if nsError.domain == NSPOSIXErrorDomain,
+      let posix = POSIXErrorCode(rawValue: Int32(nsError.code)),
+      posix == .EPERM || posix == .EACCES
+    {
+      return true
+    }
+    if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? any Error {
+      return isPermissionDeniedError(underlying)
+    }
+    return false
+  }
+
   private static func targetCandidates(for browser: DiscoveredBrowser) -> [RouteTarget] {
     guard let descriptor = descriptor(for: browser) else { return [] }
     var defaults: [RouteTarget] = []
@@ -625,7 +655,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         markedDefaults.count == 1 && !preservesGrantedFirefoxDefault
         ? markedDefaults[0].identifier : nil
       explicitProfiles = profiles.filter { $0.identifier != absorbedID }
-    case (true, .metadataDamaged):
+    case (true, .accessDenied), (true, .metadataDamaged):
       explicitProfiles = []
     }
 
@@ -744,7 +774,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         availability = capabilityIsAvailable ? .available : .unavailable
       } else {
         switch browser.metadataStatus {
-        case .metadataDamaged:
+        case .accessDenied, .metadataDamaged:
           return preservingWithoutAuthoritativeMetadata(
             target,
             descriptor: targetDescriptor,

@@ -48,6 +48,14 @@ public struct StatusMenuView: View {
       }
     #endif
 
+    if model.needsProfileAccessPermission {
+      Button(L10n.tr("Allow Profile Access…")) {
+        settingsNavigationAction.open(.browsers)
+      }
+      .disabled(!settingsNavigationAction.isEnabled)
+      Divider()
+    }
+
     Button(L10n.tr("Open Settings…")) {
       settingsNavigationAction.open(.general)
     }

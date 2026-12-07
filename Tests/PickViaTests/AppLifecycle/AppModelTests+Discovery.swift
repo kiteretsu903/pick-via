@@ -649,6 +649,146 @@ extension AppModelTests {
     XCTAssertTrue(model.targets.contains { $0.id == missingChromeTarget.id })
   }
 
+  func testAccessDeniedBrowserStateAndActivationRecheckRespectsAutoClean() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let workTarget = RouteTarget(
+      id: BrowserCatalog.targetID(bundleIdentifier: chrome.id, profileIdentifier: "Profile 1", mode: .normal),
+      browserID: chrome.id, label: "Work",
+      profileIdentifier: "Profile 1", profileDisplayName: "Work", profileIdentity: "Profile 1",
+      mode: .normal, isEnabled: true, sortOrder: 0, origin: .detected, availability: .available
+    )
+    let missingTarget = RouteTarget(
+      id: BrowserCatalog.targetID(bundleIdentifier: chrome.id, profileIdentifier: "Profile 2", mode: .normal),
+      browserID: chrome.id, label: "Old Profile",
+      profileIdentifier: "Profile 2", profileDisplayName: "Old Profile", profileIdentity: "Profile 2",
+      mode: .normal, isEnabled: true, sortOrder: 1, origin: .detected, availability: .available
+    )
+    let initialConfig = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome],
+      targets: [workTarget, missingTarget]
+    )
+
+    var status: ProfileMetadataStatus = .accessDenied
+    var profiles: [DiscoveredProfile] = []
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: [],
+      reconciler: { config in
+        let scan = BrowserScanResult(browsers: [
+          DiscoveredBrowser(application: chrome, profiles: profiles, metadataStatus: status)
+        ])
+        return BrowserCatalog.reconcile(discovered: scan.browsers, with: config)
+      }
+    )
+    func updateScan() {
+      catalog.setScanResult(BrowserScanResult(browsers: [
+        DiscoveredBrowser(application: chrome, profiles: profiles, metadataStatus: status)
+      ]))
+    }
+    updateScan()
+
+    let model = makeModel(store: AppModelTestConfigStoreStub(config: initialConfig), catalog: catalog)
+    try model.load()
+
+    XCTAssertEqual(model.accessDeniedBrowsers.map(\.id), [chrome.id])
+    XCTAssertTrue(model.damagedMetadataBrowsers.isEmpty)
+    XCTAssertEqual(model.metadataStatus(for: chrome.id), .accessDenied)
+    XCTAssertTrue(model.hasBrowserScanIssues)
+    XCTAssertTrue(model.needsProfileAccessPermission)
+    XCTAssertNil(model.errorMessage)
+    XCTAssertTrue(model.targets.contains { $0.id == missingTarget.id && $0.availability == .unavailable })
+
+    // When autoRescanAndClean is OFF, activation recheck updates availability without deleting missingTarget.
+    model.autoRescanAndClean = false
+    status = .loaded
+    profiles = [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)]
+    updateScan()
+
+    model.recheckBlockedPermissionsOnActivation()
+    XCTAssertTrue(model.accessDeniedBrowsers.isEmpty)
+    XCTAssertTrue(model.targets.contains { $0.id == missingTarget.id && $0.availability == .unavailable })
+
+    // Re-block, re-enable autoRescanAndClean, then grant permission: missingTarget is pruned on activation.
+    status = .accessDenied
+    profiles = []
+    updateScan()
+    try model.rescan()
+    model.autoRescanAndClean = true
+    status = .loaded
+    profiles = [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)]
+    updateScan()
+
+    model.recheckBlockedPermissionsOnActivation()
+
+    XCTAssertTrue(model.accessDeniedBrowsers.isEmpty)
+    XCTAssertFalse(model.hasBrowserScanIssues)
+    XCTAssertFalse(model.needsProfileAccessPermission)
+    XCTAssertTrue(model.targets.contains { $0.id == workTarget.id && $0.availability == .available })
+    XCTAssertFalse(model.targets.contains { $0.id == missingTarget.id })
+    XCTAssertEqual(model.browserRescanSummary?.removedCount, 1)
+
+    // Subsequent activation with no blocked permissions does not scan again.
+    catalog.resetScanCalls()
+    model.recheckBlockedPermissionsOnActivation()
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+  }
+
+  func testActivationRecheckRefreshesSafariOnlyWhenAccessibilityBecomesTrusted() async throws {
+    let suiteName = "pick-via-safari-activate-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    final class TrustBox: @unchecked Sendable {
+      var trusted = false
+    }
+    let trustBox = TrustBox()
+    let safariPrefs = SafariProfilePreferences(
+      defaults: defaults,
+      isAccessibilityTrusted: { trustBox.trusted }
+    )
+    safariPrefs.setEnabled(true)
+    let workItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
+    let safariApp = RoutedApplication(
+      id: "com.apple.Safari", family: .safari, displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"), executableURL: nil, isAvailable: true
+    )
+    let router = AppModelTestSafariRouterStub(result: .success([workItem]))
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: [],
+      reconciler: {
+        BrowserCatalog.reconcile(
+          discovered: [DiscoveredBrowser(application: safariApp, profiles: safariPrefs.discoveredProfiles, privateModeIsAvailable: false)],
+          with: $0
+        )
+      }
+    )
+    catalog.setScanResult(BrowserScanResult(browsers: [
+      DiscoveredBrowser(application: safariApp, profiles: safariPrefs.discoveredProfiles, privateModeIsAvailable: false)
+    ]))
+
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.safariConfig),
+      catalog: catalog,
+      safariProfilePreferences: safariPrefs,
+      safariProfileRouter: router
+    )
+    try model.load()
+
+    XCTAssertTrue(model.needsProfileAccessPermission)
+    // While still untrusted, activation recheck must not invoke Safari refresh.
+    model.recheckBlockedPermissionsOnActivation()
+    XCTAssertEqual(router.refreshCallCount, 0)
+
+    // Once trusted, activation recovery refreshes Safari and updates targets.
+    trustBox.trusted = true
+    await model.recoverBlockedPermissionsOnActivation(refreshSafari: true)
+    XCTAssertEqual(router.refreshCallCount, 1)
+    XCTAssertFalse(model.needsProfileAccessPermission)
+    XCTAssertTrue(model.targets.contains { $0.profileIdentifier == workItem.identifier && $0.availability == .available })
+  }
+
 }
 
 @MainActor
