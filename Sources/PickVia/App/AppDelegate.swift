@@ -285,6 +285,9 @@ extension AppModel {
     #endif
     activity.model = model
     try? model.load()
+    #if !PICKVIA_E2E_AUTOMATION
+      model.startAutoRescanSchedule()
+    #endif
     activity.observeAppearanceChanges()
     #if PICKVIA_E2E_AUTOMATION
       if setupFixture, let onboarding = E2ECoreOnboarding(directory: directory,

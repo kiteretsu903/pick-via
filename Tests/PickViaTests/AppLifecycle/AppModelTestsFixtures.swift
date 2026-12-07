@@ -230,7 +230,7 @@ enum AppModelTestFixtures {
       RouteTarget(
         id: "work-private", browserID: chrome.id, label: "Work Private",
         profileIdentifier: "Profile 1", profileDisplayName: "Work", mode: .private,
-        isEnabled: false, sortOrder: 20, origin: .detected, availability: .unavailable),
+        isEnabled: false, sortOrder: 20, origin: .detected, availability: .available),
     ]
   )
 

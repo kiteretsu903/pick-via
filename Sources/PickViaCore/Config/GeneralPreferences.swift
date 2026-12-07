@@ -17,15 +17,18 @@ public struct GeneralPreferences: Equatable, Sendable {
   public var reducesPickerMotion: Bool
   public var usesLiquidGlass: Bool
   public var language: String
+  public var autoRescanAndClean: Bool
 
   public init(showsURLInChooser: Bool = true, chooserDensity: Density = .compact,
-    reducesPickerMotion: Bool = false, usesLiquidGlass: Bool = true, language: String = L10n.system
+    reducesPickerMotion: Bool = false, usesLiquidGlass: Bool = true, language: String = L10n.system,
+    autoRescanAndClean: Bool = true
   ) {
     self.showsURLInChooser = showsURLInChooser
     self.chooserDensity = chooserDensity
     self.reducesPickerMotion = reducesPickerMotion
     self.usesLiquidGlass = usesLiquidGlass
     self.language = language
+    self.autoRescanAndClean = autoRescanAndClean
   }
 
   public static func isLanguageIdentifier(_ value: String) -> Bool {
