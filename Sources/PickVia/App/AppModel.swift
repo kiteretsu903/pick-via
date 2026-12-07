@@ -181,13 +181,19 @@ public final class AppModel {
     !accessDeniedBrowsers.isEmpty || (safariProfilesEnabled && !safariProfilePreferences.hasAccessibilityAccess)
   }
 
-  public func openFilesAndFoldersSettings() {
-    guard
-      let url = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
-      )
-    else { return }
-    NSWorkspace.shared.open(url)
+  public func openFilesAndFoldersSettings(prioritizingBrowserID: RoutedApplication.ID? = nil) {
+    permissionGuide.presentFilesAndFolders(
+      browsers: accessDeniedBrowsers,
+      prioritizingBrowserID: prioritizingBrowserID
+    )
+  }
+
+  public func openSafariPermissionSettings() {
+    let alreadyGranted = safariProfilePreferences.hasAccessibilityAccess
+    if !alreadyGranted {
+      safariAwaitingAccessibilityGrant = true
+    }
+    permissionGuide.presentSafariAccessibility(isAlreadyGranted: alreadyGranted)
   }
 
   public var isOnboardingComplete: Bool {
@@ -231,6 +237,7 @@ public final class AppModel {
   private var lastAutoRescanDate: Date?
   private var autoRescanScheduleActive = false
   private var safariAwaitingAccessibilityGrant = false
+  public let permissionGuide: PermissionGuideCoordinator
   private let autoRescanScheduler = AutoRescanScheduler()
   private(set) var isContextualChooserSettingsSessionActive = false
 
@@ -246,7 +253,14 @@ public final class AppModel {
     routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(),
     safariProfilePreferences: SafariProfilePreferences = SafariProfilePreferences(),
     safariProfileRouter: any SafariProfileRouting = SafariProfileRouter.shared,
-    now: @escaping () -> Date = Date.init
+    now: @escaping () -> Date = Date.init,
+    permissionGuidePresenter: any PermissionGuidePresenting = NoopPermissionGuidePresenter(),
+    openSystemSettingsURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) },
+    onReturnFromPermissionGuide: @escaping @MainActor () -> Void = {},
+    permissionGuidePollInterval: Duration = .seconds(1),
+    permissionGuideSleep: @escaping @Sendable (Duration) async throws -> Void = {
+      try await Task.sleep(for: $0)
+    }
   ) {
     self.configStore = configStore
     self.browserCatalog = browserCatalog
@@ -260,8 +274,16 @@ public final class AppModel {
     self.safariProfilePreferences = safariProfilePreferences
     self.safariProfileRouter = safariProfileRouter
     self.now = now
+    self.permissionGuide = PermissionGuideCoordinator(
+      presenter: permissionGuidePresenter,
+      openURL: openSystemSettingsURL,
+      pollInterval: permissionGuidePollInterval,
+      sleep: permissionGuideSleep,
+      onReturnToPickVia: onReturnFromPermissionGuide
+    )
     safariProfilesEnabled = safariProfilePreferences.isEnabled
     onboardingStep = 1
+    configurePermissionGuide()
   }
 
   public func load() throws {
@@ -480,6 +502,13 @@ public final class AppModel {
     )
     let summary = RescanSummary(removedCount: pruneResult.removedItemCount)
     browserRescanSummary = summary
+    syncPermissionGuideFilesAndFolders(removedCount: pruneResult.removedItemCount)
+    if safariProfilesEnabled {
+      permissionGuide.syncExternalSafariState(
+        hasAccessibility: safariProfilePreferences.hasAccessibilityAccess,
+        foundProfileCount: safariFoundProfileCount
+      )
+    }
     return summary
   }
 
@@ -601,8 +630,11 @@ public final class AppModel {
       if let pruneResult = try? performBrowserScan(
         pruneUnavailable: autoRescanAndClean,
         preservingBrowserIDs: preserving
-      ), pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
-        browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
+      ) {
+        if pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
+          browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
+        }
+        syncPermissionGuideFilesAndFolders(removedCount: pruneResult.removedItemCount)
       }
     }
   }
@@ -620,6 +652,10 @@ public final class AppModel {
         safariFoundProfileCount = items.count
         safariRefreshErrorMessage = nil
         safariAwaitingAccessibilityGrant = false
+        permissionGuide.syncExternalSafariState(
+          hasAccessibility: true,
+          foundProfileCount: items.count
+        )
       } catch is CancellationError {
         return
       } catch {
@@ -636,8 +672,11 @@ public final class AppModel {
     if let pruneResult = try? performBrowserScan(
       pruneUnavailable: autoRescanAndClean,
       preservingBrowserIDs: preservingBrowserIDs
-    ), pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
-      browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
+    ) {
+      if pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
+        browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
+      }
+      syncPermissionGuideFilesAndFolders(removedCount: pruneResult.removedItemCount)
     }
   }
 
@@ -1007,6 +1046,9 @@ public final class AppModel {
       safariFoundProfileCount = nil
       safariRefreshErrorMessage = nil
       safariAwaitingAccessibilityGrant = false
+      if permissionGuide.session?.kind == .safariAccessibility {
+        permissionGuide.dismiss()
+      }
     } else {
       safariAwaitingAccessibilityGrant = !safariProfilePreferences.hasAccessibilityAccess
     }
@@ -1026,6 +1068,10 @@ public final class AppModel {
       safariRefreshErrorMessage = nil
       safariAwaitingAccessibilityGrant = false
       _ = try performBrowserScan(pruneUnavailable: false)
+      permissionGuide.syncExternalSafariState(
+        hasAccessibility: safariProfilePreferences.hasAccessibilityAccess,
+        foundProfileCount: items.count
+      )
       return items
     } catch {
       safariFoundProfileCount = nil
@@ -1034,6 +1080,107 @@ public final class AppModel {
         safariProfilesEnabled && !safariProfilePreferences.hasAccessibilityAccess
       throw error
     }
+  }
+
+  private func configurePermissionGuide() {
+    let catalog = browserCatalog
+    permissionGuide.probeBrowserAccess = { bundleIDs in
+      await Task.detached {
+        var statuses: [String: ProfileMetadataStatus] = [:]
+        for bundleID in bundleIDs {
+          statuses[bundleID] = catalog.scanResult(for: bundleID)?.metadataStatus ?? .notApplicable
+        }
+        return statuses
+      }.value
+    }
+    permissionGuide.recoverFilesAndFolders = { [weak self] in
+      self?.recoverFilesAndFoldersForPermissionGuide()
+    }
+    permissionGuide.hasSafariAccessibility = { [weak self] in
+      self?.safariProfilePreferences.hasAccessibilityAccess ?? false
+    }
+    permissionGuide.recoverSafariProfiles = { [weak self] in
+      guard let self else { return .stillDenied }
+      return await self.recoverSafariProfilesForPermissionGuide()
+    }
+  }
+
+  private func recoverFilesAndFoldersForPermissionGuide() -> FilesAndFoldersRecoveryResult? {
+    guard isLoaded, configurationRecovery != .loadFailed, !isRescanningBrowsers else { return nil }
+    let preserving: Set<RoutedApplication.ID> =
+      shouldPreserveSafariProfilesWithoutLiveRefresh ? ["com.apple.Safari"] : []
+    guard
+      let pruneResult = try? performBrowserScan(
+        pruneUnavailable: autoRescanAndClean,
+        preservingBrowserIDs: preserving
+      )
+    else {
+      return nil
+    }
+    if pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
+      browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
+    }
+    return FilesAndFoldersRecoveryResult(
+      accessDeniedIDs: Set(accessDeniedBrowsers.map(\.id)),
+      damagedMetadataIDs: Set(damagedMetadataBrowsers.map(\.id)),
+      removedCount: pruneResult.removedItemCount,
+      autoCleanEnabled: autoRescanAndClean
+    )
+  }
+
+  private func recoverSafariProfilesForPermissionGuide() async -> SafariPermissionRecoveryResult {
+    guard safariProfilePreferences.hasAccessibilityAccess else {
+      safariAwaitingAccessibilityGrant = safariProfilesEnabled
+      return .stillDenied
+    }
+    guard !isRescanningBrowsers else {
+      return .failed("Another browser scan is already in progress. Try again.")
+    }
+    isRescanningBrowsers = true
+    defer { isRescanningBrowsers = false }
+
+    let items: [SafariProfileMenuItem]
+    do {
+      items = try await safariProfileRouter.refresh()
+    } catch is CancellationError {
+      return .stillDenied
+    } catch {
+      safariFoundProfileCount = nil
+      safariRefreshErrorMessage = error.localizedDescription
+      if !safariProfilePreferences.hasAccessibilityAccess {
+        safariAwaitingAccessibilityGrant = safariProfilesEnabled
+        return .stillDenied
+      }
+      safariAwaitingAccessibilityGrant = false
+      return .failed(error.localizedDescription)
+    }
+
+    safariProfilePreferences.save(items)
+    safariFoundProfileCount = items.count
+    safariRefreshErrorMessage = nil
+    safariAwaitingAccessibilityGrant = false
+
+    do {
+      let pruneResult = try performBrowserScan(
+        pruneUnavailable: autoRescanAndClean,
+        preservingBrowserIDs: []
+      )
+      if pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
+        browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
+      }
+      return .succeeded(foundProfileCount: items.count)
+    } catch {
+      return .failed(errorMessage ?? error.localizedDescription)
+    }
+  }
+
+  private func syncPermissionGuideFilesAndFolders(removedCount: Int) {
+    permissionGuide.syncExternalFilesAndFoldersState(
+      accessDeniedIDs: Set(accessDeniedBrowsers.map(\.id)),
+      damagedMetadataIDs: Set(damagedMetadataBrowsers.map(\.id)),
+      removedCount: removedCount,
+      autoCleanEnabled: autoRescanAndClean
+    )
   }
 
   func setTargetOpensInNewWindow(id: RouteTarget.ID, enabled: Bool) throws {

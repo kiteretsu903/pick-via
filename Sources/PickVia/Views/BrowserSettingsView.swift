@@ -99,7 +99,7 @@ public struct BrowserSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.orange)
                 Button(L10n.tr("Open Files & Folders Settings")) {
-                  model.openFilesAndFoldersSettings()
+                  model.openFilesAndFoldersSettings(prioritizingBrowserID: browser.id)
                 }
                 .buttonStyle(.borderless)
                 .font(.caption)
@@ -568,12 +568,7 @@ private struct SafariProfileSettings: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         Button(L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name))) {
-          if let url = URL(
-            string:
-              "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-          {
-            NSWorkspace.shared.open(url)
-          }
+          model.openSafariPermissionSettings()
         }
         .buttonStyle(.borderless)
         if let foundProfileCount = model.safariFoundProfileCount {
