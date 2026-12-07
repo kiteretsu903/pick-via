@@ -29,6 +29,16 @@ public enum SettingsDestination: String, CaseIterable, Identifiable {
     case .about: "info.circle"
     }
   }
+
+  var badgeColor: Color {
+    switch self {
+    case .general: .gray
+    case .browsers: .blue
+    case .mail: .cyan
+    case .files: .orange
+    case .about: .indigo
+    }
+  }
 }
 
 public struct SettingsRootView: View {
@@ -36,26 +46,26 @@ public struct SettingsRootView: View {
   @Environment(AppModel.self) private var model
   @Environment(SettingsNavigation.self) private var navigation
   @Environment(\.layoutDirection) private var layoutDirection
-  @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
 
   public init() {}
 
   public var body: some View {
     let _ = localizationSelection
     @Bindable var navigation = navigation
-    NavigationSplitView(columnVisibility: $columnVisibility) {
+    NavigationSplitView {
       List(SettingsDestination.allCases,
         selection: $navigation.destination) { destination in
-        Label {
+        HStack(spacing: 10) {
+          PickViaSettingsIconBadge(systemImage: destination.systemImage, color: destination.badgeColor)
           Text(destination.title)
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-          Image(systemName: destination.systemImage)
         }
+        .padding(.vertical, 2)
         .tag(destination)
       }
-      .navigationSplitViewColumnWidth(min: 150, ideal: 180)
+      .navigationSplitViewColumnWidth(min: 185, ideal: 200, max: 220)
+      .toolbar(removing: .sidebarToggle)
     } detail: {
       switch navigation.destination {
       case .general: GeneralSettingsView()
@@ -65,11 +75,12 @@ public struct SettingsRootView: View {
       case .about: AboutView()
       }
     }
+    .navigationSplitViewStyle(.balanced)
     // The native split view places its sidebar when it is created. Recreate
     // only the split view when the reading direction changes.
     .id(layoutDirection)
     .environment(model)
-    .frame(minWidth: LocalizationLayout.settingsWidth, minHeight: 480)
+    .frame(minWidth: LocalizationLayout.settingsWidth, minHeight: 520)
     .background {
       SettingsWindowCloseObserver(onWindowChange: { navigation.settingsWindow = $0 }) {
         model.settingsDidClose()

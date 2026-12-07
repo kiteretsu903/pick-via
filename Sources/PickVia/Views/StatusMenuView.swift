@@ -49,36 +49,50 @@ public struct StatusMenuView: View {
     #endif
 
     if model.needsProfileAccessPermission {
-      Button(L10n.tr("Allow Profile Access…")) {
+      Button {
         settingsNavigationAction.open(.browsers)
+      } label: {
+        Label(L10n.tr("Allow Profile Access…"), systemImage: "lock.shield")
       }
       .disabled(!settingsNavigationAction.isEnabled)
       Divider()
     }
 
-    Button(L10n.tr("Open Settings…")) {
+    Button {
       settingsNavigationAction.open(.general)
+    } label: {
+      Label(L10n.tr("Open Settings…"), systemImage: "gearshape")
     }
     .keyboardShortcut(",", modifiers: .command)
     .disabled(!settingsNavigationAction.isEnabled)
 
-    Button(L10n.tr("Open Links from Clipboard")) { openClipboardLinks() }
-
-    Button(L10n.tr("Test Browser Chooser…")) {
-      model.previewChooser(kind: .web)
+    Button(action: openClipboardLinks) {
+      Label(L10n.tr("Open Links from Clipboard"), systemImage: "doc.on.clipboard")
     }
 
-    Button(L10n.tr("Rescan Browsers")) {
+    Button {
+      model.previewChooser(kind: .web)
+    } label: {
+      Label(L10n.tr("Test Browser Chooser…"), systemImage: "globe")
+    }
+
+    Button {
       Task { _ = try? await model.userRequestedRescan() }
+    } label: {
+      Label(L10n.tr("Rescan Browsers"), systemImage: "arrow.clockwise")
     }
     .disabled(model.isRescanningBrowsers)
 
-    Button(L10n.tr("Test Mail Chooser…")) {
+    Button {
       model.previewChooser(kind: .mail)
+    } label: {
+      Label(L10n.tr("Test Mail Chooser…"), systemImage: "envelope")
     }
 
-    Button(L10n.tr("Rescan Mail Apps")) {
+    Button {
       _ = try? model.userRequestedMailRescan()
+    } label: {
+      Label(L10n.tr("Rescan Mail Apps"), systemImage: "arrow.clockwise")
     }
     .disabled(model.isRescanningMail)
 
@@ -89,8 +103,10 @@ public struct StatusMenuView: View {
 
     Divider()
 
-    Button(L10n.tr("Quit PickVia")) {
+    Button {
       NSApp.terminate(nil)
+    } label: {
+      Label(L10n.tr("Quit PickVia"), systemImage: "power")
     }
     .keyboardShortcut("q", modifiers: .command)
   }
@@ -102,7 +118,9 @@ struct StatusAboutMenuItem: View {
 
   var body: some View {
     let about = L10n.tr("About PickVia")
-    Button(version.map { "\(about) (\($0))" } ?? about) { aboutAction.show() }
-      .disabled(!aboutAction.isEnabled)
+    Button { aboutAction.show() } label: {
+      Label(version.map { "\(about) (\($0))" } ?? about, systemImage: "info.circle")
+    }
+    .disabled(!aboutAction.isEnabled)
   }
 }
