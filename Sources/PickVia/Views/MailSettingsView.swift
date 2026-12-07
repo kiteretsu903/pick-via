@@ -44,18 +44,30 @@ public struct MailSettingsView: View {
       Section {
         RoutingPolicySummary(kind: .mail)
 
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 12) {
-            MailDefaultStatusBadge(status: model.defaultStatus.mailto)
-            Spacer(minLength: 12)
-            mailDefaultButtons
-          }
-          VStack(alignment: .leading, spacing: 10) {
-            MailDefaultStatusBadge(status: model.defaultStatus.mailto)
-            mailDefaultButtons
-          }
+        LabeledContent("MAILTO") {
+          MailDefaultStatusLabel(status: model.defaultStatus.mailto)
         }
-        .padding(.vertical, 2)
+
+        HStack(spacing: 10) {
+          if model.defaultStatus.mailto == .isDefault {
+            Button(L10n.tr("Make PickVia Default")) {
+              Task { await model.requestDefaultMail() }
+            }
+            .buttonStyle(.bordered)
+            .disabled(model.isRequestingDefault || !model.canContinueMailReview)
+          } else {
+            Button(L10n.tr("Make PickVia Default")) {
+              Task { await model.requestDefaultMail() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(model.isRequestingDefault || !model.canContinueMailReview)
+          }
+          Button(L10n.tr("Refresh Status")) {
+            model.refreshDefaultStatus()
+          }
+          .buttonStyle(.bordered)
+          Spacer(minLength: 0)
+        }
 
         if model.isRescanningMail {
           HStack(spacing: 8) {
@@ -106,9 +118,17 @@ public struct MailSettingsView: View {
     .pickViaSoftScrollEdge()
     .pickViaSettingsAppearance()
     .toolbar {
-      ToolbarItemGroup {
-        Button(L10n.tr("Add Webmail…"), systemImage: "plus") { showingWebmailEditor = true }
-          .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button {
+          showingWebmailEditor = true
+        } label: {
+          HStack(spacing: 5) {
+            Image(systemName: "plus")
+            Text(L10n.tr("Add Webmail…"))
+          }
+        }
+        .accessibilityLabel(L10n.tr("Add Webmail…"))
+
         Button(action: rescan) {
           if model.isRescanningMail {
             HStack(spacing: 6) {
@@ -116,37 +136,19 @@ public struct MailSettingsView: View {
               Text(L10n.tr("Rescan"))
             }
           } else {
-            Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
+            HStack(spacing: 5) {
+              Image(systemName: "arrow.clockwise")
+              Text(L10n.tr("Rescan"))
+            }
           }
         }
         .disabled(model.isRescanningMail)
+        .accessibilityLabel(L10n.tr("Rescan"))
         .accessibilityIdentifier("mail-rescan")
-        .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
       }
     }
     .navigationTitle(L10n.tr("Mail"))
     .sheet(isPresented: $showingWebmailEditor) { WebmailTargetEditor() }
-  }
-
-  private var mailDefaultButtons: some View {
-    PickViaGlassButtonGroup(glass: model.usesLiquidGlass, spacing: 8, reducesMotion: model.reducesPickerMotion) {
-      if model.defaultStatus.mailto == .isDefault {
-        Button(L10n.tr("Make PickVia Default")) {
-          Task { await model.requestDefaultMail() }
-        }
-        .disabled(model.isRequestingDefault || !model.canContinueMailReview)
-      } else {
-        Button(L10n.tr("Make PickVia Default")) {
-          Task { await model.requestDefaultMail() }
-        }
-        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
-        .disabled(model.isRequestingDefault || !model.canContinueMailReview)
-      }
-      Button(L10n.tr("Refresh Status")) {
-        model.refreshDefaultStatus()
-      }
-    }
-    .controlSize(.small)
   }
 
   private var rows: [MailSettingsRow] {
@@ -158,18 +160,18 @@ public struct MailSettingsView: View {
   }
 }
 
-private struct MailDefaultStatusBadge: View {
+private struct MailDefaultStatusLabel: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   let status: SchemeStatus
 
   var body: some View {
     let _ = localizationSelection
-    PickViaStatusBadge(
-      text: statusText,
-      prefix: "MAILTO",
-      systemImage: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle",
-      tone: status == .isDefault ? .positive : .neutral
-    )
+    HStack(spacing: 5) {
+      Image(systemName: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle")
+        .foregroundStyle(status == .isDefault ? .green : .secondary)
+      Text(statusText)
+        .foregroundStyle(status == .isDefault ? .primary : .secondary)
+    }
   }
 
   private var statusText: String {
@@ -212,7 +214,9 @@ private struct MailTargetSettingsRow: View {
       .accessibilityLabel(L10n.tr("Label"))
       Spacer(minLength: 8)
       if !row.isAvailable {
-        PickViaStatusBadge(text: L10n.tr("Missing"), tone: .danger)
+        Text(L10n.tr("Missing"))
+          .font(.callout)
+          .foregroundStyle(.red)
       }
       TargetPresentationButton(target: row.target)
     }

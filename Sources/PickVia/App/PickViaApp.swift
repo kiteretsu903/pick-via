@@ -34,6 +34,7 @@ struct PickViaApp: App {
         .environment(delegate.model)
         .environment(delegate.navigation)
     }
+    .windowToolbarStyle(.unified)
     .commands {
       CommandGroup(replacing: .appSettings) {
         Button(L10n.tr("Settings…")) {

@@ -58,12 +58,16 @@ public struct SettingsRootView: View {
         HStack(spacing: 10) {
           PickViaSettingsIconBadge(systemImage: destination.systemImage, color: destination.badgeColor)
           Text(destination.title)
-            .lineLimit(nil)
-            .fixedSize(horizontal: false, vertical: true)
+            .lineLimit(1)
+            .truncationMode(.tail)
+          Spacer(minLength: 0)
         }
-        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
         .tag(destination)
       }
+      .listStyle(.sidebar)
       .navigationSplitViewColumnWidth(min: 185, ideal: 200, max: 220)
       .toolbar(removing: .sidebarToggle)
     } detail: {
@@ -82,7 +86,10 @@ public struct SettingsRootView: View {
     .environment(model)
     .frame(minWidth: LocalizationLayout.settingsWidth, minHeight: 520)
     .background {
-      SettingsWindowCloseObserver(onWindowChange: { navigation.settingsWindow = $0 }) {
+      SettingsWindowCloseObserver(
+        destination: navigation.destination,
+        onWindowChange: { navigation.settingsWindow = $0 }
+      ) {
         model.settingsDidClose()
       }
     }
@@ -91,8 +98,10 @@ public struct SettingsRootView: View {
 
 /// SwiftUI retains the Settings scene after the native window closes. Observe
 /// its AppKit window so a chooser put aside during Settings can be presented
-/// again after the window leaves the screen.
+/// again after the window leaves the screen, and keep unified toolbar chrome
+/// consistent across tabs.
 private struct SettingsWindowCloseObserver: NSViewRepresentable {
+  let destination: SettingsDestination
   let onWindowChange: @MainActor (NSWindow?) -> Void
   let onClose: @MainActor () -> Void
 
@@ -106,6 +115,10 @@ private struct SettingsWindowCloseObserver: NSViewRepresentable {
   func updateNSView(_ view: ObserverView, context: Context) {
     view.onWindowChange = onWindowChange
     view.onClose = onClose
+    view.ensureUnifiedToolbar()
+    DispatchQueue.main.async { [weak view] in
+      view?.ensureUnifiedToolbar()
+    }
   }
 
   final class ObserverView: NSView {
@@ -118,10 +131,22 @@ private struct SettingsWindowCloseObserver: NSViewRepresentable {
         self, name: NSWindow.willCloseNotification, object: nil)
       onWindowChange?(window)
       guard let window else { return }
+      ensureUnifiedToolbar()
       NotificationCenter.default.addObserver(
         self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification,
         object: window
       )
+    }
+
+    func ensureUnifiedToolbar() {
+      guard let window else { return }
+      if window.toolbar == nil {
+        let toolbar = NSToolbar(identifier: "PickViaSettingsToolbar")
+        toolbar.showsBaselineSeparator = false
+        window.toolbar = toolbar
+      }
+      window.toolbarStyle = .unified
+      window.titleVisibility = .visible
     }
 
     @objc private func windowWillClose(_ notification: Notification) {
