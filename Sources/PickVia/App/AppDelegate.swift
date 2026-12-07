@@ -205,6 +205,16 @@ extension AppModel {
       clipboard = SystemClipboardWriter()
     #endif
     let activity = ChooserPresentationActivity()
+    let permissionGuide = PermissionGuidePanelController(
+      usesLiquidGlassProvider: { preferences.bool(forKey: PreferenceKey.usesLiquidGlass) ?? true },
+      reducesMotionProvider: { preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false }
+    )
+    activity.permissionGuide = permissionGuide
+    let onReturnFromPermissionGuide = AppComposition.makePermissionGuideReturnHandler(
+      activity: activity,
+      navigation: navigation,
+      openSettings: openSettings
+    )
     let ordinary = ChooserPanelController(
       showsURLProvider: { preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true },
       densityProvider: { ChooserDensity.fromPersistedValue(preferences.integer(forKey: PreferenceKey.chooserDensity)) },
@@ -278,11 +288,15 @@ extension AppModel {
         preferences: preferences, defaultBrowser: defaults, loginItem: login, chooser: chooser, launcher: launcher,
         routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil,
         safariProfilePreferences: safariProfilesFixture?.preferences ?? SafariProfilePreferences(),
-        safariProfileRouter: safariProfilesFixture?.router)
+        safariProfileRouter: safariProfilesFixture?.router,
+        permissionGuidePresenter: permissionGuide,
+        onReturnFromPermissionGuide: onReturnFromPermissionGuide)
     #else
       let model = AppComposition.makeModel(configStore: JSONConfigStore(directory: directory), browserCatalog: catalog, mailCatalog: mail,
         preferences: preferences, defaultBrowser: defaults, loginItem: login, chooser: chooser, launcher: launcher,
-        routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil)
+        routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil,
+        permissionGuidePresenter: permissionGuide,
+        onReturnFromPermissionGuide: onReturnFromPermissionGuide)
     #endif
     activity.model = model
     try? model.load()
@@ -326,17 +340,20 @@ extension AppModel {
 @MainActor
 final class ChooserPresentationActivity {
   weak var chooser: ChooserPanelController?
+  weak var permissionGuide: PermissionGuidePanelController?
   weak var model: AppModel?
 
   func observeAppearanceChanges() {
     guard let model else { return }
     withObservationTracking {
       _ = model.usesLiquidGlass
+      _ = model.reducesPickerMotion
     } onChange: { [weak self] in
       // Observation fires before the setter finishes persisting the new choice.
       Task { @MainActor [weak self] in
         self?.observeAppearanceChanges()
         self?.chooser?.refreshAppearance()
+        self?.permissionGuide?.refreshAppearance()
       }
     }
   }
@@ -379,7 +396,9 @@ enum AppComposition {
     chooser: any ChooserPresenting, launcher: any RouteLaunching,
     routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(), routingPolicyEnabled: Bool = true,
     safariProfilePreferences: SafariProfilePreferences = SafariProfilePreferences(),
-    safariProfileRouter: (any SafariProfileRouting)? = nil
+    safariProfileRouter: (any SafariProfileRouting)? = nil,
+    permissionGuidePresenter: any PermissionGuidePresenting = NoopPermissionGuidePresenter(),
+    onReturnFromPermissionGuide: @escaping @MainActor () -> Void = {}
   ) -> AppModel {
     let provider = MutableTargetSnapshot(webmailDestinations: routingPolicySettings.policies.webmailDestinations ?? [],
       allowsWebmail: routingPolicyEnabled)
@@ -393,7 +412,9 @@ enum AppComposition {
       targetSnapshot: provider,
       routingPolicySettings: routingPolicySettings,
       safariProfilePreferences: safariProfilePreferences,
-      safariProfileRouter: safariProfileRouter ?? SafariProfileRouter.shared)
+      safariProfileRouter: safariProfileRouter ?? SafariProfileRouter.shared,
+      permissionGuidePresenter: permissionGuidePresenter,
+      onReturnFromPermissionGuide: onReturnFromPermissionGuide)
   }
   static func makeChooserSettingsHandler(
     navigation: SettingsNavigation,
@@ -411,6 +432,28 @@ enum AppComposition {
         navigation.destination = .files
       }
       openSettings()
+    }
+  }
+  static func makePermissionGuideReturnHandler(
+    activity: ChooserPresentationActivity,
+    navigation: SettingsNavigation,
+    openSettings: @escaping @MainActor () -> Void,
+    focusWelcome: @escaping @MainActor () -> Void = {
+      NSApp.activate(ignoringOtherApps: true)
+      if let welcomeWindow = NSApp.windows.first(where: {
+        $0.identifier?.rawValue == "welcome" && $0.isVisible
+      }) {
+        welcomeWindow.makeKeyAndOrderFront(nil)
+      }
+    }
+  ) -> @MainActor () -> Void {
+    { [activity] in
+      if activity.model?.isOnboardingComplete == true {
+        navigation.destination = .browsers
+        openSettings()
+      } else {
+        focusWelcome()
+      }
     }
   }
 }
