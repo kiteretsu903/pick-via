@@ -51,6 +51,7 @@ public final class AppModel {
   public private(set) var mailErrorMessage: String?
   public private(set) var configurationRecovery: ConfigurationRecoveryState = .none
   public private(set) var safariProfilesEnabled: Bool
+  public private(set) var hasSafariAccessibilityAccess: Bool
   public private(set) var isRescanningBrowsers = false
   public private(set) var isRescanningMail = false
   public private(set) var browserRescanSummary: RescanSummary?
@@ -189,7 +190,8 @@ public final class AppModel {
   }
 
   public func openSafariPermissionSettings() {
-    let alreadyGranted = safariProfilePreferences.hasAccessibilityAccess
+    refreshSafariAccessibilityAccess()
+    let alreadyGranted = hasSafariAccessibilityAccess
     if !alreadyGranted {
       safariAwaitingAccessibilityGrant = true
     }
@@ -282,6 +284,7 @@ public final class AppModel {
       onReturnToPickVia: onReturnFromPermissionGuide
     )
     safariProfilesEnabled = safariProfilePreferences.isEnabled
+    hasSafariAccessibilityAccess = safariProfilePreferences.hasAccessibilityAccess
     onboardingStep = 1
     configurePermissionGuide()
   }
@@ -289,6 +292,7 @@ public final class AppModel {
   public func load() throws {
     guard !isLoaded else { return }
     loadGeneralPreferences()
+    refreshSafariAccessibilityAccess()
 
     let loadOutcome = configStore.loadOutcome()
     let loadedConfig: PickViaConfig
@@ -502,10 +506,11 @@ public final class AppModel {
     )
     let summary = RescanSummary(removedCount: pruneResult.removedItemCount)
     browserRescanSummary = summary
+    refreshSafariAccessibilityAccess()
     syncPermissionGuideFilesAndFolders(removedCount: pruneResult.removedItemCount)
     if safariProfilesEnabled {
       permissionGuide.syncExternalSafariState(
-        hasAccessibility: safariProfilePreferences.hasAccessibilityAccess,
+        hasAccessibility: hasSafariAccessibilityAccess,
         foundProfileCount: safariFoundProfileCount
       )
     }
@@ -612,12 +617,13 @@ public final class AppModel {
   }
 
   public func recheckBlockedPermissionsOnActivation() {
+    refreshSafariAccessibilityAccess()
     guard isLoaded, configurationRecovery != .loadFailed, !isRescanningBrowsers else { return }
     let hasBlockedBrowsers = !accessDeniedBrowsers.isEmpty
     let safariReadyToRecover =
       safariAwaitingAccessibilityGrant
       && safariProfilesEnabled
-      && safariProfilePreferences.hasAccessibilityAccess
+      && hasSafariAccessibilityAccess
     guard hasBlockedBrowsers || safariReadyToRecover else { return }
 
     if safariReadyToRecover {
@@ -640,6 +646,7 @@ public final class AppModel {
   }
 
   public func recoverBlockedPermissionsOnActivation(refreshSafari: Bool) async {
+    refreshSafariAccessibilityAccess()
     guard isLoaded, configurationRecovery != .loadFailed, !isRescanningBrowsers else { return }
     isRescanningBrowsers = true
     defer { isRescanningBrowsers = false }
@@ -1042,6 +1049,7 @@ public final class AppModel {
   public func setSafariProfilesEnabled(_ enabled: Bool) {
     safariProfilePreferences.setEnabled(enabled)
     safariProfilesEnabled = safariProfilePreferences.isEnabled
+    refreshSafariAccessibilityAccess()
     if !safariProfilesEnabled {
       safariFoundProfileCount = nil
       safariRefreshErrorMessage = nil
@@ -1050,7 +1058,7 @@ public final class AppModel {
         permissionGuide.dismiss()
       }
     } else {
-      safariAwaitingAccessibilityGrant = !safariProfilePreferences.hasAccessibilityAccess
+      safariAwaitingAccessibilityGrant = !hasSafariAccessibilityAccess
     }
     _ = try? performBrowserScan(pruneUnavailable: false)
   }
@@ -1067,17 +1075,19 @@ public final class AppModel {
       safariFoundProfileCount = items.count
       safariRefreshErrorMessage = nil
       safariAwaitingAccessibilityGrant = false
+      refreshSafariAccessibilityAccess()
       _ = try performBrowserScan(pruneUnavailable: false)
       permissionGuide.syncExternalSafariState(
-        hasAccessibility: safariProfilePreferences.hasAccessibilityAccess,
+        hasAccessibility: hasSafariAccessibilityAccess,
         foundProfileCount: items.count
       )
       return items
     } catch {
+      refreshSafariAccessibilityAccess()
       safariFoundProfileCount = nil
       safariRefreshErrorMessage = error.localizedDescription
       safariAwaitingAccessibilityGrant =
-        safariProfilesEnabled && !safariProfilePreferences.hasAccessibilityAccess
+        safariProfilesEnabled && !hasSafariAccessibilityAccess
       throw error
     }
   }
@@ -1097,12 +1107,18 @@ public final class AppModel {
       self?.recoverFilesAndFoldersForPermissionGuide()
     }
     permissionGuide.hasSafariAccessibility = { [weak self] in
-      self?.safariProfilePreferences.hasAccessibilityAccess ?? false
+      guard let self else { return false }
+      self.refreshSafariAccessibilityAccess()
+      return self.hasSafariAccessibilityAccess
     }
     permissionGuide.recoverSafariProfiles = { [weak self] in
       guard let self else { return .stillDenied }
       return await self.recoverSafariProfilesForPermissionGuide()
     }
+  }
+
+  private func refreshSafariAccessibilityAccess() {
+    hasSafariAccessibilityAccess = safariProfilePreferences.hasAccessibilityAccess
   }
 
   private func recoverFilesAndFoldersForPermissionGuide() -> FilesAndFoldersRecoveryResult? {
@@ -1129,7 +1145,8 @@ public final class AppModel {
   }
 
   private func recoverSafariProfilesForPermissionGuide() async -> SafariPermissionRecoveryResult {
-    guard safariProfilePreferences.hasAccessibilityAccess else {
+    refreshSafariAccessibilityAccess()
+    guard hasSafariAccessibilityAccess else {
       safariAwaitingAccessibilityGrant = safariProfilesEnabled
       return .stillDenied
     }
@@ -1145,9 +1162,10 @@ public final class AppModel {
     } catch is CancellationError {
       return .stillDenied
     } catch {
+      refreshSafariAccessibilityAccess()
       safariFoundProfileCount = nil
       safariRefreshErrorMessage = error.localizedDescription
-      if !safariProfilePreferences.hasAccessibilityAccess {
+      if !hasSafariAccessibilityAccess {
         safariAwaitingAccessibilityGrant = safariProfilesEnabled
         return .stillDenied
       }

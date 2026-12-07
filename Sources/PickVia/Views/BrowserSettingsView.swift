@@ -12,30 +12,30 @@ public struct BrowserSettingsView: View {
   public var body: some View {
     let _ = localizationSelection
     VStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: 10) {
         RoutingPolicySummary(kind: .web)
         if !model.browserSettingsIssueSummary.segments.isEmpty {
           Text(model.browserSettingsIssueSummary.segments.map(\.text).joined(separator: " · "))
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.subheadline).foregroundStyle(.secondary)
         }
         if model.isRescanningBrowsers {
           HStack(spacing: 6) {
             ProgressView().controlSize(.small)
             Text(L10n.tr("Rescanning browsers…"))
           }
-          .font(.caption)
+          .font(.callout)
           .foregroundStyle(.secondary)
         } else if let summary = model.browserRescanSummary,
           summary.removedCount > 0 || !model.hasBrowserScanIssues
         {
           Text(summary.browserText)
-            .font(.caption)
+            .font(.callout)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("browsers-rescan-summary")
         }
         if !model.accessDeniedBrowsers.isEmpty {
           let names = model.accessDeniedBrowsers.map(\.displayName).joined(separator: ", ")
-          VStack(alignment: .leading, spacing: 6) {
+          VStack(alignment: .leading, spacing: 8) {
             Label(
               L10n.tr(
                 "Allow PickVia in System Settings → Privacy & Security → Files & Folders to read profiles for {0}.",
@@ -43,13 +43,15 @@ public struct BrowserSettingsView: View {
               ),
               systemImage: "lock.shield"
             )
-            .font(.caption)
+            .font(.callout)
             .foregroundStyle(.orange)
-            Button(L10n.tr("Open Files & Folders Settings")) {
+            Button {
               model.openFilesAndFoldersSettings()
+            } label: {
+              Label(L10n.tr("Open Files & Folders Settings"), systemImage: "lock.shield")
             }
-            .buttonStyle(.borderless)
-            .font(.caption)
+            .labelStyle(.titleAndIcon)
+            .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
             .accessibilityIdentifier("open-files-and-folders-settings")
           }
           .accessibilityIdentifier("browsers-access-denied-guidance")
@@ -60,7 +62,7 @@ public struct BrowserSettingsView: View {
             L10n.tr("Could not read profile metadata for {0}. Existing targets were preserved.", names),
             systemImage: "exclamationmark.triangle.fill"
           )
-          .font(.caption)
+          .font(.callout)
           .foregroundStyle(.red)
           .accessibilityIdentifier("browsers-damaged-metadata-message")
         }
@@ -69,7 +71,7 @@ public struct BrowserSettingsView: View {
             || errorMessage != "Some browser profile metadata could not be read. Existing targets were preserved."
         {
           Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
-            .font(.caption)
+            .font(.callout)
             .foregroundStyle(.red)
             .accessibilityIdentifier("browsers-error-message")
         }
@@ -89,22 +91,24 @@ public struct BrowserSettingsView: View {
           Section(browser.displayName) {
             let metadataStatus = model.metadataStatus(for: browser.id)
             if metadataStatus == .accessDenied {
-              VStack(alignment: .leading, spacing: 4) {
+              VStack(alignment: .leading, spacing: 8) {
                 Text(
                   L10n.tr(
                     "Allow PickVia in Files & Folders to read and clean up profiles for {0}.",
                     browser.displayName
                   )
                 )
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.orange)
-                Button(L10n.tr("Open Files & Folders Settings")) {
+                Button {
                   model.openFilesAndFoldersSettings(prioritizingBrowserID: browser.id)
+                } label: {
+                  Label(L10n.tr("Open Files & Folders Settings"), systemImage: "lock.shield")
                 }
-                .buttonStyle(.borderless)
-                .font(.caption)
+                .labelStyle(.titleAndIcon)
+                .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
               }
-              .padding(.vertical, 2)
+              .padding(.vertical, 4)
             }
             let targets = browserSettingsTargets(browserID: browser.id, targets: model.targets)
             if targets.isEmpty {
@@ -287,20 +291,20 @@ private struct TargetSettingsRow: View {
       }
       if retiredSafariTarget {
         Text(L10n.tr("Safari Private automation is no longer supported. Choose another browser target."))
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.subheadline).foregroundStyle(.secondary)
       } else if !browser.isAvailable {
         Text(L10n.tr("Browser missing"))
-          .font(.caption).foregroundStyle(.red)
+          .font(.subheadline).foregroundStyle(.red)
       } else if target.availability == .unavailable {
         if hasProfile && metadataStatus == .accessDenied {
           Text(L10n.tr("Profile access needed"))
-            .font(.caption).foregroundStyle(.orange)
+            .font(.subheadline).foregroundStyle(.orange)
         } else if hasProfile && metadataStatus == .metadataDamaged {
           Text(L10n.tr("Profile metadata unreadable"))
-            .font(.caption).foregroundStyle(.red)
+            .font(.subheadline).foregroundStyle(.red)
         } else {
           Text(L10n.tr("Profile missing"))
-            .font(.caption).foregroundStyle(.red)
+            .font(.subheadline).foregroundStyle(.red)
         }
       }
       if BrowserDescriptor.descriptor(forBundleIdentifier: browser.bundleIdentifier)?
@@ -313,7 +317,7 @@ private struct TargetSettingsRow: View {
           .toggleStyle(.checkbox)
           .accessibilityLabel(L10n.tr("Open links in a new window for {0}", target.label))
       }
-      if let errorMessage { Text(L10n.tr(errorMessage)).font(.caption).foregroundStyle(.red) }
+      if let errorMessage { Text(L10n.tr(errorMessage)).font(.subheadline).foregroundStyle(.red) }
     }.padding(.vertical, 4)
   }
 }
@@ -565,23 +569,54 @@ private struct SafariProfileSettings: View {
             "Uses {0} permission. Each link opens in a new window in the selected profile.",
             L10n.tr(MacOSControlPermission.name))
         )
-        .font(.caption)
+        .font(.callout)
         .foregroundStyle(.secondary)
-        Button(L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name))) {
-          model.openSafariPermissionSettings()
+        HStack(spacing: 12) {
+          if model.hasSafariAccessibilityAccess {
+            Label(L10n.tr("Allowed"), systemImage: "checkmark.circle.fill")
+              .font(.subheadline.weight(.medium))
+              .foregroundStyle(.green)
+              .accessibilityIdentifier("safari-permission-status")
+            Button {
+              model.openSafariPermissionSettings()
+            } label: {
+              Label(
+                L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name)),
+                systemImage: "gearshape"
+              )
+            }
+            .labelStyle(.titleAndIcon)
+            .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+            .accessibilityIdentifier("safari-permission-settings")
+          } else {
+            Label(L10n.tr("Permission needed"), systemImage: "exclamationmark.circle.fill")
+              .font(.subheadline.weight(.medium))
+              .foregroundStyle(.orange)
+              .accessibilityIdentifier("safari-permission-status")
+            Button {
+              model.openSafariPermissionSettings()
+            } label: {
+              Label(
+                L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name)),
+                systemImage: "lock.shield"
+              )
+            }
+            .labelStyle(.titleAndIcon)
+            .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+            .accessibilityIdentifier("safari-permission-settings")
+          }
         }
-        .buttonStyle(.borderless)
         if let foundProfileCount = model.safariFoundProfileCount {
           LabeledContent(
             L10n.tr("Safari profiles (experimental)"),
             value: String(foundProfileCount)
           )
-          .font(.caption)
+          .font(.callout)
           .accessibilityIdentifier("safari-profiles-count")
         }
         if let message = model.safariRefreshErrorMessage {
           Text(L10n.tr(message))
-            .font(.caption)
+            .font(.callout)
             .foregroundStyle(.red)
             .textSelection(.enabled)
             .accessibilityIdentifier("safari-profiles-message")

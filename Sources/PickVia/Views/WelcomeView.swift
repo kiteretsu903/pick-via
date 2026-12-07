@@ -242,7 +242,7 @@ public struct WelcomeView: View {
   private var profileAccessGuidance: some View {
     if !model.accessDeniedBrowsers.isEmpty {
       let names = model.accessDeniedBrowsers.map(\.displayName).joined(separator: ", ")
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 8) {
         Label(
           L10n.tr(
             "Allow PickVia in System Settings → Privacy & Security → Files & Folders to read profiles for {0}.",
@@ -250,13 +250,15 @@ public struct WelcomeView: View {
           ),
           systemImage: "lock.shield"
         )
-        .font(.caption)
+        .font(.callout)
         .foregroundStyle(.orange)
-        Button(L10n.tr("Open Files & Folders Settings")) {
+        Button {
           model.openFilesAndFoldersSettings()
+        } label: {
+          Label(L10n.tr("Open Files & Folders Settings"), systemImage: "lock.shield")
         }
-        .buttonStyle(.borderless)
-        .font(.caption)
+        .labelStyle(.titleAndIcon)
+        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
       }
     }
   }

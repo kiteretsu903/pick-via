@@ -28,11 +28,18 @@ public enum PermissionGuideItemStatus: Equatable, Sendable {
 public struct PermissionGuideItem: Identifiable, Equatable, Sendable {
   public let id: String
   public let title: String
+  public let applicationURL: URL?
   public var status: PermissionGuideItemStatus
 
-  public init(id: String, title: String, status: PermissionGuideItemStatus) {
+  public init(
+    id: String,
+    title: String,
+    applicationURL: URL? = nil,
+    status: PermissionGuideItemStatus
+  ) {
     self.id = id
     self.title = title
+    self.applicationURL = applicationURL
     self.status = status
   }
 }
@@ -187,7 +194,12 @@ public final class PermissionGuideCoordinator {
     startSession(
       kind: .filesAndFolders,
       items: ordered.map {
-        PermissionGuideItem(id: $0.id, title: $0.displayName, status: .waiting)
+        PermissionGuideItem(
+          id: $0.id,
+          title: $0.displayName,
+          applicationURL: $0.applicationURL,
+          status: .waiting
+        )
       }
     )
   }
