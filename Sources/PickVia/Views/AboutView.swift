@@ -75,6 +75,7 @@ public struct AboutView: View {
     .formStyle(.grouped)
     .pickViaSoftScrollEdge()
     .pickViaSettingsAppearance()
+    .pickViaUnifiedToolbarPlaceholder()
     .disabled(!navigation.canShowReleaseControls(model: model))
     .navigationTitle(L10n.tr("About"))
   }
