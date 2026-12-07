@@ -45,6 +45,25 @@ extension View {
   func pickViaReducedMotion(_ reducesMotion: Bool) -> some View {
     transaction { if reducesMotion { $0.disablesAnimations = true } }
   }
+
+  func pickViaUnifiedToolbarPlaceholder() -> some View {
+    toolbar {
+      if #available(macOS 26.0, *) {
+        ToolbarItem(placement: .primaryAction) {
+          Color.clear
+            .frame(width: 1, height: 1)
+            .accessibilityHidden(true)
+        }
+        .sharedBackgroundVisibility(.hidden)
+      } else {
+        ToolbarItem(placement: .automatic) {
+          Color.clear
+            .frame(width: 1, height: 1)
+            .accessibilityHidden(true)
+        }
+      }
+    }
+  }
 }
 
 private struct PickViaButtonStyle: PrimitiveButtonStyle {

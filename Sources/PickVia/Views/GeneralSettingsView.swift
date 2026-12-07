@@ -143,6 +143,7 @@ public struct GeneralSettingsView: View {
     .formStyle(.grouped)
     .pickViaSoftScrollEdge()
     .pickViaSettingsAppearance()
+    .pickViaUnifiedToolbarPlaceholder()
     .onAppear { model.refreshLoginItemStatus() }
     .navigationTitle(L10n.tr("General"))
   }

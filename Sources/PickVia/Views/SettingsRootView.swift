@@ -140,11 +140,6 @@ private struct SettingsWindowCloseObserver: NSViewRepresentable {
 
     func ensureUnifiedToolbar() {
       guard let window else { return }
-      if window.toolbar == nil {
-        let toolbar = NSToolbar(identifier: "PickViaSettingsToolbar")
-        toolbar.showsBaselineSeparator = false
-        window.toolbar = toolbar
-      }
       window.toolbarStyle = .unified
       window.titleVisibility = .visible
     }
