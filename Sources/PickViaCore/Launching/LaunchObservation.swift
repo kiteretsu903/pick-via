@@ -5,6 +5,7 @@
     case process
     case workspace
     case duckDuckGo
+    case safariAccessibility
   }
 
   public struct BrowserLaunchObservation: Equatable, Sendable {

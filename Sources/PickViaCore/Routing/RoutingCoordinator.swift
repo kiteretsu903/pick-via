@@ -453,6 +453,7 @@ public final class RoutingCoordinator {
     case let failure as DuckDuckGoRoutingError: LaunchFailure(message: failure.userMessage)
     case let failure as BrowserProfileError: LaunchFailure(message: failure.userMessage)
     case let failure as ChromiumProfileReceiverError: LaunchFailure(message: failure.userMessage)
+    case let failure as SafariProfileError: LaunchFailure(message: failure.userMessage)
     default: Self.failure(for: kind)
     }
   }
