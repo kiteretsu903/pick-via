@@ -33,6 +33,7 @@
 "Another app" = "Another app";
 "Another browser scan is already in progress. Try again." = "Another browser scan is already in progress. Try again.";
 "Any listed domain can match. Other conditions must all match." = "Any listed domain can match. Other conditions must all match.";
+"Appearance & Chooser" = "Appearance & Chooser";
 "Apps" = "Apps";
 "Ask every time" = "Ask every time";
 "Automatically rescan and clean up missing profiles" = "Automatically rescan and clean up missing profiles";
@@ -158,6 +159,7 @@
 "Mail URL" = "Mail URL";
 "Mail application discovery could not be completed. Existing choices were preserved." = "Mail application discovery could not be completed. Existing choices were preserved.";
 "Mail application discovery produced a configuration that could not be committed." = "Mail application discovery produced a configuration that could not be committed.";
+"Maintenance" = "Maintenance";
 "Make PickVia Default" = "Make PickVia Default";
 "Make PickVia Default Again" = "Make PickVia Default Again";
 "Make PickVia your default browser" = "Make PickVia your default browser";
