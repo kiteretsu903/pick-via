@@ -152,6 +152,7 @@
       case .process: "process"
       case .workspace: "workspace"
       case .duckDuckGo: "duckduckgo"
+      case .safariAccessibility: "safari-accessibility"
       }
     }
   }
