@@ -11,7 +11,6 @@ struct BrowserDescriptorTests {
 
   @Test func workspaceOnlyFamiliesExposeOnlyOrdinaryNormalRoutes() throws {
     let workspaceIDs = [
-      "com.apple.Safari",
       "com.apple.SafariTechnologyPreview",
       "com.operasoftware.Opera",
       "company.thebrowser.Browser",
@@ -27,6 +26,21 @@ struct BrowserDescriptorTests {
       #expect(!descriptor.supportsPrivateMode)
       #expect(!descriptor.supportsNewWindow(hasProfile: false, mode: .normal))
     }
+  }
+
+  @Test func safariSupportsAccessibilityProfilesWithoutFileBackedRootsOrPrivateMode() throws {
+    let descriptor = try #require(BrowserDescriptor.descriptor(forBundleIdentifier: "com.apple.Safari"))
+    #expect(descriptor.launchStrategy == .workspace)
+    #expect(descriptor.profileStrategy == .safariAccessibility)
+    #expect(descriptor.privateStrategy == .unsupported)
+    #expect(descriptor.supportsRoute(hasProfile: false, mode: .normal))
+    #expect(descriptor.supportsRoute(hasProfile: true, mode: .normal))
+    #expect(descriptor.supportsProfiles)
+    #expect(!descriptor.hasFileBackedProfiles)
+    #expect(!descriptor.supportsPrivateMode)
+    #expect(!descriptor.supportsRoute(hasProfile: true, mode: .private))
+    #expect(!descriptor.supportsNewWindow(hasProfile: false, mode: .normal))
+    #expect(!descriptor.supportsNewWindow(hasProfile: true, mode: .normal))
   }
 
   @Test func duckDuckGoSupportsExecutableNormalAndFirePrivateWithoutProfiles() {

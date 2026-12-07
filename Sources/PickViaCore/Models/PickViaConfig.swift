@@ -190,7 +190,7 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
                   profileLaunchPath: options.profileLaunchPath,
                   mode: options.mode,
                   validationError: descriptor.family == .safari
-                    ? "Safari Profile and Private destinations are no longer supported. Choose Safari or another browser."
+                    ? "Safari Private destinations are no longer supported. Choose Safari or another browser."
                     : options.validationError,
                   opensInNewWindow: options.opensInNewWindow
                 )
@@ -229,16 +229,14 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
     {
       return false
     }
-    // Published Safari Profile targets keep their identity for an explicit upgrade notice.
-    return !options.hasProfile || Self.hasFileBackedProfiles(descriptor) || descriptor.family == .safari
-  }
-
-  private static func hasFileBackedProfiles(_ descriptor: BrowserDescriptor) -> Bool {
     switch descriptor.profileStrategy {
     case .chromium, .firefox:
-      true
+      return true
+    case .safariAccessibility:
+      return !options.hasProfile
+        || options.profileIdentifier.flatMap(SafariProfileMenuItem.init(identifier:)) != nil
     case .none:
-      false
+      return !options.hasProfile
     }
   }
 }

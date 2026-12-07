@@ -4,10 +4,11 @@ public enum BrowserProfileStrategy: Equatable, Sendable {
   case none
   case chromium(root: String)
   case firefox(root: String)
+  case safariAccessibility
 
   var requiredProfileMarker: String? {
     switch self {
-    case .none:
+    case .none, .safariAccessibility:
       nil
     case .chromium:
       "Local State"
@@ -122,7 +123,7 @@ public struct BrowserDescriptor: Equatable, Sendable {
 
   public var profileRoot: String? {
     switch profileStrategy {
-    case .none:
+    case .none, .safariAccessibility:
       nil
     case .chromium(let root), .firefox(let root):
       root
@@ -155,7 +156,7 @@ public struct BrowserDescriptor: Equatable, Sendable {
     guard supportsProfiles else { return false }
     switch profileStrategy {
     case .chromium, .firefox: return true
-    case .none: return false
+    case .none, .safariAccessibility: return false
     }
   }
 
@@ -176,13 +177,13 @@ public struct BrowserDescriptor: Equatable, Sendable {
       bundleIdentifier: "com.apple.Safari",
       family: .safari,
       displayName: "Safari",
-      profileStrategy: .none,
+      profileStrategy: .safariAccessibility,
       launchStrategy: .workspace,
       privateStrategy: .unsupported,
       routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
         normal: .workspace,
         browserPrivate: false,
-        profile: false,
+        profile: true,
         profilePrivate: false
       )
     ),

@@ -4,25 +4,37 @@ import XCTest
 @testable import PickViaCore
 
 final class ConfigStoreTests: XCTestCase {
-  func testPublishedSafariProfileRemainsVisibleButCannotBecomeTheDefaultSafariTarget() throws {
+  func testPublishedSafariProfileLoadsIntactWhileSafariPrivateRemainsUnavailable() throws {
     let identifier = "NewWorkWindow?isDefaultProfile=false"
     let profile = RouteTarget(id: "com.apple.Safari|\(identifier)|normal", browserID: validSafari.id,
       label: "Work Safari", profileIdentifier: identifier, profileDisplayName: "Work",
       profileIdentity: identifier, mode: .normal, isEnabled: true, sortOrder: 4,
       origin: .detected, availability: .available)
+    let privateTarget = RouteTarget(id: "com.apple.Safari||private", browserID: validSafari.id,
+      label: "Safari Private", profileIdentifier: nil, profileDisplayName: nil,
+      profileIdentity: nil, mode: .private, isEnabled: true, sortOrder: 5,
+      origin: .detected, availability: .available)
     let directory = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
-    let original = PickViaConfig(schemaVersion: 3, applications: [validSafari], targets: [profile])
+    let original = PickViaConfig(
+      schemaVersion: 3,
+      applications: [validSafari],
+      targets: [profile, privateTarget]
+    )
     try JSONEncoder().encode(original).write(to: directory.appending(path: "PickViaConfig.json"))
     let loaded = try JSONConfigStore(directory: directory).load()
-    let retained = try XCTUnwrap(loaded.targets.first)
-    XCTAssertEqual(retained.id, profile.id)
-    XCTAssertEqual(retained.label, profile.label)
-    XCTAssertEqual(retained.profileIdentifier, identifier)
-    XCTAssertEqual(retained.sortOrder, profile.sortOrder)
-    XCTAssertFalse(retained.isEnabled)
-    XCTAssertEqual(retained.availability, .unavailable)
-    XCTAssertNotNil(retained.validationError)
+    let retainedProfile = try XCTUnwrap(loaded.targets.first { $0.id == profile.id })
+    XCTAssertEqual(retainedProfile.label, profile.label)
+    XCTAssertEqual(retainedProfile.profileIdentifier, identifier)
+    XCTAssertEqual(retainedProfile.sortOrder, profile.sortOrder)
+    XCTAssertTrue(retainedProfile.isEnabled)
+    XCTAssertEqual(retainedProfile.availability, .available)
+    XCTAssertNil(retainedProfile.validationError)
+
+    let retainedPrivate = try XCTUnwrap(loaded.targets.first { $0.id == privateTarget.id })
+    XCTAssertFalse(retainedPrivate.isEnabled)
+    XCTAssertEqual(retainedPrivate.availability, .unavailable)
+    XCTAssertNotNil(retainedPrivate.validationError)
   }
 
   func testLoadOutcomeDistinguishesMissingLoadedAndRecoveredCorruption() throws {
