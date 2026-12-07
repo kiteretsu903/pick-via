@@ -85,6 +85,7 @@ public struct WelcomeView: View {
       .foregroundStyle(.secondary)
       PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         Button(L10n.tr("Scan Again")) { rescan() }
+          .disabled(model.isRescanningBrowsers)
         Spacer()
         Button(L10n.tr("Continue")) { model.advanceOnboarding() }
           .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
@@ -120,6 +121,7 @@ public struct WelcomeView: View {
       PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
         backButton
         Button(L10n.tr("Rescan")) { rescan() }
+          .disabled(model.isRescanningBrowsers)
         Spacer()
         Button(L10n.tr("Continue")) {
           model.advanceOnboarding()
@@ -172,7 +174,8 @@ public struct WelcomeView: View {
         .disabled(!model.canContinueMailReview)
         .accessibilityIdentifier("welcome-mail-preview")
       PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
-        Button(L10n.tr("Rescan")) { try? model.rescanMailApplications() }
+        Button(L10n.tr("Rescan")) { _ = try? model.userRequestedMailRescan() }
+          .disabled(model.isRescanningMail)
         Spacer()
         Button(L10n.tr("Skip Mail Setup")) { model.skipMailSetup() }
           .disabled(model.isRequestingDefault)
@@ -260,7 +263,7 @@ public struct WelcomeView: View {
   }
 
   private func rescan() {
-    try? model.userRequestedRescan()
+    Task { _ = try? await model.userRequestedRescan() }
   }
 }
 

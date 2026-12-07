@@ -61,16 +61,18 @@ public struct StatusMenuView: View {
     }
 
     Button(L10n.tr("Rescan Browsers")) {
-      try? model.userRequestedRescan()
+      Task { _ = try? await model.userRequestedRescan() }
     }
+    .disabled(model.isRescanningBrowsers)
 
     Button(L10n.tr("Test Mail Chooser…")) {
       model.previewChooser(kind: .mail)
     }
 
     Button(L10n.tr("Rescan Mail Apps")) {
-      try? model.rescanMailApplications()
+      _ = try? model.userRequestedMailRescan()
     }
+    .disabled(model.isRescanningMail)
 
     Divider()
 

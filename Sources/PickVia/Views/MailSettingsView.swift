@@ -58,6 +58,19 @@ public struct MailSettingsView: View {
         .controlSize(.regular)
 
         MailDefaultStatusRow(status: model.defaultStatus.mailto)
+        if model.isRescanningMail {
+          HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text(L10n.tr("Rescanning mail apps…"))
+          }
+          .font(.caption)
+          .foregroundStyle(.secondary)
+        } else if let summary = model.mailRescanSummary {
+          Text(summary.mailText)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("mail-rescan-summary")
+        }
       }
       .padding(16)
       .pickViaSurfaceCard(glass: model.usesLiquidGlass)
@@ -93,8 +106,20 @@ public struct MailSettingsView: View {
       ToolbarItemGroup {
         Group {
           Button(L10n.tr("Add Webmail…"), systemImage: "plus") { showingWebmailEditor = true }
-          Button(L10n.tr("Rescan"), systemImage: "arrow.clockwise", action: rescan)
+          Button(action: rescan) {
+            if model.isRescanningMail {
+              HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(L10n.tr("Rescan"))
+              }
+            } else {
+              Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
+            }
+          }
+          .disabled(model.isRescanningMail)
+          .accessibilityIdentifier("mail-rescan")
         }
+        .labelStyle(.titleAndIcon)
         .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
       }
     }
@@ -107,7 +132,7 @@ public struct MailSettingsView: View {
   }
 
   private func rescan() {
-    try? model.rescanMailApplications()
+    _ = try? model.userRequestedMailRescan()
   }
 }
 
