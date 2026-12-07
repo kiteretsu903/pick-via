@@ -18,6 +18,10 @@ public struct BrowserSettingsView: View {
           Text(model.browserSettingsIssueSummary.segments.map(\.text).joined(separator: " · "))
             .font(.caption).foregroundStyle(.secondary)
         }
+        if model.browsers.contains(where: { $0.bundleIdentifier == "com.apple.Safari" }) {
+          Divider()
+          SafariProfileSettings()
+        }
       }
       .padding(16)
       .pickViaSurfaceCard(glass: model.usesLiquidGlass)
@@ -89,7 +93,23 @@ private struct TargetSettingsRow: View {
       || target.profileLaunchPath != nil
   }
 
-  private var retiredSafariTarget: Bool { browser.browserFamily == .safari && (hasProfile || target.mode == .private) }
+  private var retiredSafariTarget: Bool {
+    browser.browserFamily == .safari
+      && !(BrowserDescriptor.descriptor(forBundleIdentifier: browser.bundleIdentifier)?
+        .supportsRoute(hasProfile: hasProfile, mode: target.mode) ?? false)
+  }
+
+  private var capabilities: BrowserTargetCapabilities {
+    browserTargetCapabilities(for: browser, targets: model.targets)
+  }
+
+  private var profileChoices: [BrowserProfileChoice] {
+    availableProfileChoices(browserID: browser.id, targets: model.targets)
+  }
+
+  private var availableModes: [BrowserMode] {
+    browserModes(capabilities: capabilities, hasProfile: hasProfile)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -100,8 +120,77 @@ private struct TargetSettingsRow: View {
         TextField(L10n.tr("Label"), text: Binding(
           get: { target.label }, set: { try? model.renameTarget(id: target.id, label: $0) }))
         TargetPresentationButton(target: target)
-        Text(target.profileDisplayName ?? L10n.tr("Default")).foregroundStyle(.secondary)
-        Text(L10n.tr(target.mode == .private ? "Private" : "Normal")).foregroundStyle(.secondary)
+        if target.origin == .manual,
+          shouldShowBrowserProfilePicker(
+            capabilities: capabilities,
+            hasProfile: hasProfile,
+            mode: target.mode,
+            profileCount: profileChoices.count
+          )
+        {
+          Picker(
+            L10n.tr("Profile"),
+            selection: Binding(
+              get: { target.profileIdentity ?? target.profileIdentifier ?? "" },
+              set: { newValue in
+                do {
+                  try model.setTargetProfile(
+                    id: target.id,
+                    profileIdentifier: newValue.isEmpty ? nil : newValue
+                  )
+                  errorMessage = nil
+                } catch {
+                  errorMessage = "Could not save the browser target setting."
+                }
+              }
+            )
+          ) {
+            if capabilities.supportsRoute(hasProfile: false, mode: target.mode) {
+              Text(L10n.tr("Browser Default")).tag("")
+            }
+            if capabilities.supportsRoute(hasProfile: true, mode: target.mode) {
+              ForEach(profileChoices) { profile in
+                Text(profile.displayName).tag(profile.identifier)
+              }
+            }
+          }
+          .labelsHidden()
+          .frame(minWidth: 140)
+          .accessibilityIdentifier("manual-target-profile-\(target.id)")
+        } else {
+          Text(target.profileDisplayName ?? L10n.tr("Default")).foregroundStyle(.secondary)
+        }
+        if target.origin == .manual,
+          shouldShowBrowserModePicker(
+            capabilities: capabilities,
+            hasProfile: hasProfile,
+            currentMode: target.mode
+          )
+        {
+          Picker(
+            L10n.tr("Mode"),
+            selection: Binding(
+              get: { target.mode },
+              set: { newValue in
+                do {
+                  try model.setTargetMode(id: target.id, mode: newValue)
+                  errorMessage = nil
+                } catch {
+                  errorMessage = "Could not save the browser target setting."
+                }
+              }
+            )
+          ) {
+            ForEach(availableModes, id: \.rawValue) { mode in
+              Text(L10n.tr(mode == .private ? "Private" : "Normal")).tag(mode)
+            }
+          }
+          .labelsHidden()
+          .frame(minWidth: 100)
+          .accessibilityIdentifier("manual-target-mode-\(target.id)")
+        } else {
+          Text(L10n.tr(target.mode == .private ? "Private" : "Normal")).foregroundStyle(.secondary)
+        }
         if target.origin == .manual {
           Button(L10n.tr("Remove"), systemImage: "trash", role: .destructive) {
             try? model.removeManualTarget(id: target.id)
@@ -109,7 +198,7 @@ private struct TargetSettingsRow: View {
         }
       }
       if retiredSafariTarget {
-        Text(L10n.tr("Safari profile and Private automation is no longer supported. Choose another browser target."))
+        Text(L10n.tr("Safari Private automation is no longer supported. Choose another browser target."))
           .font(.caption).foregroundStyle(.secondary)
       } else if !browser.isAvailable || target.availability == .unavailable {
         Text(L10n.tr(browser.isAvailable ? "Profile missing" : "Browser missing"))
@@ -158,7 +247,9 @@ private struct AddTargetView: View {
           if capabilities.supportsRoute(hasProfile: false, mode: mode) {
             Text(L10n.tr("Browser Default")).tag("")
           }
-          ForEach(profiles) { Text($0.displayName).tag($0.identifier) }
+          if capabilities.supportsRoute(hasProfile: true, mode: mode) {
+            ForEach(profiles) { Text($0.displayName).tag($0.identifier) }
+          }
         }
         TextField(L10n.tr("Label"), text: $label)
         Picker(L10n.tr("Mode"), selection: $mode) {
@@ -303,6 +394,9 @@ func browserTargetCapabilities(
   return BrowserTargetCapabilities(
     descriptor: descriptor,
     hasDetectedProfiles: detectedAvailableTargets.contains {
+      if descriptor.profileStrategy == .safariAccessibility {
+        return SafariProfileMenuItem(identifier: $0.profileIdentifier ?? "") != nil
+      }
       return $0.profileIdentity != nil || $0.profileIdentifier != nil
     },
     browserPrivateModeIsAvailable: BrowserPrivateCapabilityResolver.isAvailable(
@@ -343,5 +437,89 @@ func browserSettingsTargets(
   }.sorted {
     if $0.sortOrder != $1.sortOrder { return $0.sortOrder < $1.sortOrder }
     return $0.id < $1.id
+  }
+}
+
+private struct SafariProfileSettings: View {
+  @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
+  @Environment(AppModel.self) private var model
+  @State private var busy = false
+  @State private var message: String?
+  @State private var foundProfileCount: Int?
+
+  var body: some View {
+    let _ = localizationSelection
+    VStack(alignment: .leading, spacing: 8) {
+      Toggle(
+        L10n.tr("Safari profiles (experimental)"),
+        isOn: Binding(
+          get: { model.safariProfilesEnabled },
+          set: { enabled in
+            model.setSafariProfilesEnabled(enabled)
+            if enabled {
+              refresh()
+            } else {
+              foundProfileCount = nil
+              message = nil
+            }
+          }
+        )
+      )
+      .accessibilityIdentifier("safari-profiles-toggle")
+      if model.safariProfilesEnabled {
+        Text(
+          L10n.tr(
+            "Uses {0} permission. Each link opens in a new window in the selected profile.",
+            L10n.tr(MacOSControlPermission.name))
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+          Button(L10n.tr("Refresh Safari Profiles"), action: refresh)
+            .disabled(busy)
+            .accessibilityIdentifier("safari-profiles-refresh")
+          Button(L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name))) {
+            if let url = URL(
+              string:
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            {
+              NSWorkspace.shared.open(url)
+            }
+          }
+          if busy { ProgressView().controlSize(.small) }
+        }
+        .buttonStyle(.borderless)
+        if let foundProfileCount {
+          LabeledContent(
+            L10n.tr("Safari profiles (experimental)"),
+            value: String(foundProfileCount)
+          )
+          .font(.caption)
+          .accessibilityIdentifier("safari-profiles-count")
+        }
+        if let message {
+          Text(L10n.tr(message))
+            .font(.caption)
+            .textSelection(.enabled)
+            .accessibilityIdentifier("safari-profiles-message")
+        }
+      }
+    }
+  }
+
+  private func refresh() {
+    guard !busy else { return }
+    busy = true
+    Task { @MainActor in
+      defer { busy = false }
+      do {
+        let profiles = try await model.refreshSafariProfiles()
+        foundProfileCount = profiles.count
+        message = nil
+      } catch {
+        foundProfileCount = nil
+        message = error.localizedDescription
+      }
+    }
   }
 }

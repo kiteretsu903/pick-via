@@ -230,26 +230,42 @@ final class BrowserSettingsViewTests: XCTestCase {
     )
   }
 
-  func testSafariEditionsDoNotExposeUnverifiedEnhancedTargetControls() throws {
-    for bundleIdentifier in [
-      "com.apple.Safari", "com.apple.SafariTechnologyPreview",
-    ] {
-      let browser = settingsBrowser(
-        bundleIdentifier: bundleIdentifier,
-        persistedFamily: .safari
-      )
-      let targets = [
-        settingsTarget(browser: browser, mode: .normal),
-        settingsTarget(browser: browser, profileIdentifier: "PickVia E2E", mode: .normal),
-        settingsTarget(browser: browser, profileIdentifier: "PickVia E2E", mode: .private),
-      ]
+  func testSafariEditionsExposeOnlyVerifiedProfileControlsAndRejectPrivateMode() throws {
+    let safari = settingsBrowser(bundleIdentifier: "com.apple.Safari", persistedFamily: .safari)
+    let invalidProfileTargets = [
+      settingsTarget(browser: safari, mode: .normal),
+      settingsTarget(browser: safari, profileIdentifier: "PickVia E2E", mode: .normal),
+      settingsTarget(browser: safari, profileIdentifier: "PickVia E2E", mode: .private),
+    ]
+    let invalidCapabilities = browserTargetCapabilities(for: safari, targets: invalidProfileTargets)
+    XCTAssertTrue(invalidCapabilities.supportsRoute(hasProfile: false, mode: .normal))
+    XCTAssertFalse(invalidCapabilities.supportsRoute(hasProfile: true, mode: .normal))
+    XCTAssertFalse(invalidCapabilities.supportsRoute(hasProfile: false, mode: .private))
+    XCTAssertFalse(invalidCapabilities.supportsRoute(hasProfile: true, mode: .private))
 
-      let capabilities = browserTargetCapabilities(for: browser, targets: targets)
-      XCTAssertTrue(capabilities.supportsRoute(hasProfile: false, mode: .normal))
-      XCTAssertFalse(capabilities.supportsRoute(hasProfile: true, mode: .normal))
-      XCTAssertFalse(capabilities.supportsRoute(hasProfile: false, mode: .private))
-      XCTAssertFalse(capabilities.supportsRoute(hasProfile: true, mode: .private))
-    }
+    let validProfileTargets = [
+      settingsTarget(browser: safari, mode: .normal),
+      settingsTarget(browser: safari, profileIdentifier: "NewWorkWindow?isDefaultProfile=false", mode: .normal),
+    ]
+    let validCapabilities = browserTargetCapabilities(for: safari, targets: validProfileTargets)
+    XCTAssertTrue(validCapabilities.supportsRoute(hasProfile: false, mode: .normal))
+    XCTAssertTrue(validCapabilities.supportsRoute(hasProfile: true, mode: .normal))
+    XCTAssertFalse(validCapabilities.supportsRoute(hasProfile: false, mode: .private))
+    XCTAssertFalse(validCapabilities.supportsRoute(hasProfile: true, mode: .private))
+
+    let preview = settingsBrowser(
+      bundleIdentifier: "com.apple.SafariTechnologyPreview",
+      persistedFamily: .safari
+    )
+    let previewTargets = [
+      settingsTarget(browser: preview, mode: .normal),
+      settingsTarget(browser: preview, profileIdentifier: "NewWorkWindow?isDefaultProfile=false", mode: .normal),
+    ]
+    let previewCapabilities = browserTargetCapabilities(for: preview, targets: previewTargets)
+    XCTAssertTrue(previewCapabilities.supportsRoute(hasProfile: false, mode: .normal))
+    XCTAssertFalse(previewCapabilities.supportsRoute(hasProfile: true, mode: .normal))
+    XCTAssertFalse(previewCapabilities.supportsRoute(hasProfile: false, mode: .private))
+    XCTAssertFalse(previewCapabilities.supportsRoute(hasProfile: true, mode: .private))
   }
 
 }
