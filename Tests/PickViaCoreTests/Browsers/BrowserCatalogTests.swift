@@ -890,7 +890,7 @@ struct BrowserCatalogTests {
 
     #expect(result.browsers.count == 2)
     #expect(result.browsers[0].profiles.count == 2)
-    #expect(result.browsers[1].metadataStatus == .metadataDamaged)
+    #expect(result.browsers[1].metadataStatus == .accessDenied)
   }
 
   @Test func conventionalMarkerIOFailureIsDamaged() {
@@ -2390,6 +2390,53 @@ struct BrowserCatalogTests {
     #expect(pruned.removedBrowserIDs.isEmpty)
     #expect(pruned.removedItemCount == 0)
     #expect(pruned.config == config)
+  }
+
+  @Test func permissionDeniedErrorsClassifyAsAccessDeniedAndPreserveTargets() throws {
+    let localStateURL = URL(
+      fileURLWithPath: "/home/Library/Application Support/Google/Chrome/Local State")
+    let nestedPermError = NSError(
+      domain: NSCocoaErrorDomain,
+      code: CocoaError.fileReadUnknown.rawValue,
+      userInfo: [NSUnderlyingErrorKey: POSIXError(.EPERM)]
+    )
+    for error in [POSIXError(.EPERM) as any Error, POSIXError(.EACCES), nestedPermError] {
+      let catalog = BrowserCatalog(
+        descriptors: [chromeDescriptor],
+        applicationLocator: StubApplicationLocator(applications: [
+          "com.google.Chrome": URL(fileURLWithPath: "/Applications/Google Chrome.app")
+        ]),
+        fileSystem: DiscoveryFileSystem(files: [:], readErrors: [localStateURL: error]),
+        homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
+      )
+      let scan = catalog.scanResult()
+      #expect(scan.browsers.first?.metadataStatus == .accessDenied)
+
+      let existingTarget = RouteTarget(
+        id: "chrome-work",
+        browserID: "com.google.Chrome",
+        label: "Work",
+        profileIdentifier: "Profile 1",
+        profileDisplayName: "Work",
+        profileIdentity: "Profile 1",
+        mode: .normal,
+        isEnabled: true,
+        sortOrder: 0,
+        origin: .detected,
+        availability: .available
+      )
+      let existingConfig = PickViaConfig(
+        schemaVersion: PickViaConfig.currentSchemaVersion,
+        applications: [chrome(profileID: "Profile 1", profileName: "Work").application],
+        targets: [existingTarget]
+      )
+      let reconciled = BrowserCatalog.reconcile(discovered: scan.browsers, with: existingConfig)
+      #expect(reconciled.targets.first { $0.id == existingTarget.id }?.availability == .unavailable)
+
+      let pruned = BrowserCatalog.pruneUnavailable(from: reconciled, authoritativeScan: scan)
+      #expect(pruned.removedTargetIDs.isEmpty)
+      #expect(pruned.config.targets.contains { $0.id == existingTarget.id })
+    }
   }
 
 }

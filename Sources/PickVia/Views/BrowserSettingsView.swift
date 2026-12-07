@@ -25,13 +25,49 @@ public struct BrowserSettingsView: View {
           }
           .font(.caption)
           .foregroundStyle(.secondary)
-        } else if let summary = model.browserRescanSummary {
+        } else if let summary = model.browserRescanSummary,
+          summary.removedCount > 0 || !model.hasBrowserScanIssues
+        {
           Text(summary.browserText)
             .font(.caption)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("browsers-rescan-summary")
         }
-        if let errorMessage = model.errorMessage {
+        if !model.accessDeniedBrowsers.isEmpty {
+          let names = model.accessDeniedBrowsers.map(\.displayName).joined(separator: ", ")
+          VStack(alignment: .leading, spacing: 6) {
+            Label(
+              L10n.tr(
+                "Allow PickVia in System Settings → Privacy & Security → Files & Folders to read profiles for {0}.",
+                names
+              ),
+              systemImage: "lock.shield"
+            )
+            .font(.caption)
+            .foregroundStyle(.orange)
+            Button(L10n.tr("Open Files & Folders Settings")) {
+              model.openFilesAndFoldersSettings()
+            }
+            .buttonStyle(.borderless)
+            .font(.caption)
+            .accessibilityIdentifier("open-files-and-folders-settings")
+          }
+          .accessibilityIdentifier("browsers-access-denied-guidance")
+        }
+        if !model.damagedMetadataBrowsers.isEmpty {
+          let names = model.damagedMetadataBrowsers.map(\.displayName).joined(separator: ", ")
+          Label(
+            L10n.tr("Could not read profile metadata for {0}. Existing targets were preserved.", names),
+            systemImage: "exclamationmark.triangle.fill"
+          )
+          .font(.caption)
+          .foregroundStyle(.red)
+          .accessibilityIdentifier("browsers-damaged-metadata-message")
+        }
+        if let errorMessage = model.errorMessage,
+          model.damagedMetadataBrowsers.isEmpty
+            || errorMessage != "Some browser profile metadata could not be read. Existing targets were preserved."
+        {
           Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
             .font(.caption)
             .foregroundStyle(.red)
@@ -51,13 +87,32 @@ public struct BrowserSettingsView: View {
         }
         ForEach(model.browsers) { browser in
           Section(browser.displayName) {
+            let metadataStatus = model.metadataStatus(for: browser.id)
+            if metadataStatus == .accessDenied {
+              VStack(alignment: .leading, spacing: 4) {
+                Text(
+                  L10n.tr(
+                    "Allow PickVia in Files & Folders to read and clean up profiles for {0}.",
+                    browser.displayName
+                  )
+                )
+                .font(.caption)
+                .foregroundStyle(.orange)
+                Button(L10n.tr("Open Files & Folders Settings")) {
+                  model.openFilesAndFoldersSettings()
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+              }
+              .padding(.vertical, 2)
+            }
             let targets = browserSettingsTargets(browserID: browser.id, targets: model.targets)
             if targets.isEmpty {
               Text(L10n.tr(browser.isAvailable ? "No profiles discovered" : "Browser is missing"))
                 .foregroundStyle(.secondary)
             }
             ForEach(targets) { target in
-              TargetSettingsRow(target: target, browser: browser)
+              TargetSettingsRow(target: target, browser: browser, metadataStatus: metadataStatus)
             }
             .onMove { offsets, destination in move(targets, offsets, destination) }
           }
@@ -118,6 +173,7 @@ private struct TargetSettingsRow: View {
   @Environment(AppModel.self) private var model
   let target: RouteTarget
   let browser: RoutedApplication
+  let metadataStatus: ProfileMetadataStatus?
   @State private var errorMessage: String?
 
   private var hasProfile: Bool {
@@ -232,9 +288,20 @@ private struct TargetSettingsRow: View {
       if retiredSafariTarget {
         Text(L10n.tr("Safari Private automation is no longer supported. Choose another browser target."))
           .font(.caption).foregroundStyle(.secondary)
-      } else if !browser.isAvailable || target.availability == .unavailable {
-        Text(L10n.tr(browser.isAvailable ? "Profile missing" : "Browser missing"))
+      } else if !browser.isAvailable {
+        Text(L10n.tr("Browser missing"))
           .font(.caption).foregroundStyle(.red)
+      } else if target.availability == .unavailable {
+        if hasProfile && metadataStatus == .accessDenied {
+          Text(L10n.tr("Profile access needed"))
+            .font(.caption).foregroundStyle(.orange)
+        } else if hasProfile && metadataStatus == .metadataDamaged {
+          Text(L10n.tr("Profile metadata unreadable"))
+            .font(.caption).foregroundStyle(.red)
+        } else {
+          Text(L10n.tr("Profile missing"))
+            .font(.caption).foregroundStyle(.red)
+        }
       }
       if BrowserDescriptor.descriptor(forBundleIdentifier: browser.bundleIdentifier)?
         .supportsNewWindow(hasProfile: hasProfile, mode: target.mode) == true {

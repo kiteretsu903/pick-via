@@ -142,6 +142,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   public func applicationWillBecomeActive(_ notification: Notification) { windowSpaceCoordinator.prepareVisibleWindowsForActivation() }
   public func applicationDidBecomeActive(_ notification: Notification) {
     model.refreshDefaultStatus()
+    model.recheckBlockedPermissionsOnActivation()
   }
   public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     model.refreshLoginItemStatus()

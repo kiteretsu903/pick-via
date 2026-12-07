@@ -117,6 +117,27 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     XCTAssertEqual(summary.missingEnabledProfileCount, 0)
   }
 
+  func testAccessDeniedDoesNotCountUnavailableProfilesAsMissing() {
+    let edge = issueBrowser(id: "com.microsoft.edgemac", family: .chromium, available: true)
+    let scan = BrowserScanResult(
+      browsers: [
+        DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied)
+      ]
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [edge],
+      targets: [issueTarget(id: "edge-work", browserID: edge.id, profileIdentifier: "Profile 1")]
+    )
+
+    let summary = makeBrowserSettingsIssueSummary(
+      authoritativeScan: scan,
+      config: config
+    )
+
+    XCTAssertEqual(summary.missingEnabledProfileCount, 0)
+  }
+
   func testMissingProfileSummaryIgnoresMailTargetForDualCapabilityApplication() {
     let application = RoutedApplication(
       id: "com.google.Chrome",
