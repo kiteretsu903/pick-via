@@ -47,7 +47,7 @@
           switch fixture.descriptor.profileStrategy {
           case .chromium: "Default"
           case .firefox: "synthetic0.default"
-          case .none: "unsupported"
+          case .none, .safariAccessibility: "unsupported"
           }
         XCTAssertEqual(
           validatedGrant?.profileIdentifier,

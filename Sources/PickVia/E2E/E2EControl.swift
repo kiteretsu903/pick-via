@@ -232,7 +232,7 @@
       else { return false }
 
       switch descriptor.profileStrategy {
-      case .none:
+      case .none, .safariAccessibility:
         return false
       case .chromium:
         guard identifier == identity else { return false }

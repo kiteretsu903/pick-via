@@ -174,7 +174,7 @@
         "chromium"
       case .firefox:
         "firefox"
-      case .none:
+      case .none, .safariAccessibility:
         nil
       }
     }
@@ -227,7 +227,7 @@
           }
           profiles = try FirefoxProfileParser.parse(text: text, baseDirectory: rootURL)
           rawFirefoxProfilePath = try exactFirefoxProfilePath(text)
-        case .none:
+        case .none, .safariAccessibility:
           throw E2EProfileGrantError.descriptorMismatch
         }
       } catch let error as E2EProfileGrantError {
@@ -271,7 +271,7 @@
           rootURL.appending(path: childName, directoryHint: .isDirectory).standardizedFileURL
             == directoryURL.standardizedFileURL
         else { throw E2EProfileGrantError.invalidProfiles }
-      case .none:
+      case .none, .safariAccessibility:
         throw E2EProfileGrantError.descriptorMismatch
       }
       return try validateProfileDirectory(
