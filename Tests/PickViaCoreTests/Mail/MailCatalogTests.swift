@@ -378,6 +378,54 @@ struct MailCatalogTests {
     #expect(fallback.applications[1].capabilities == [.mail(isAvailable: false)])
     #expect(fallback.targets == config.targets)
   }
+
+  @Test func pruneUnavailableRemovesMissingMailAppsAndStripsOnlyMailCapabilityFromDualApp() throws {
+    let activeMail = mailApplication("com.apple.mail", available: true)
+    let uninstalledMail = mailApplication("com.microsoft.Outlook", available: false)
+    let dualApp = RoutedApplication(
+      id: "com.google.Chrome",
+      displayName: "Google Chrome",
+      bundleIdentifier: "com.google.Chrome",
+      capabilities: [
+        .browser(family: .chromium, isAvailable: true),
+        .mail(isAvailable: false),
+      ],
+      applicationURL: URL(fileURLWithPath: "/Applications/Google Chrome.app"),
+      browserExecutableURL: URL(
+        fileURLWithPath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    )
+    let activeMailTarget = mailTarget(
+      bundleIdentifier: activeMail.bundleIdentifier,
+      label: "Mail",
+      enabled: true,
+      order: 0,
+      availability: .available
+    )
+    let missingMailTarget = mailTarget(
+      bundleIdentifier: uninstalledMail.bundleIdentifier,
+      label: "Outlook",
+      enabled: true,
+      order: 1,
+      availability: .unavailable
+    )
+    let browserTarget = browserTarget(bundleIdentifier: dualApp.bundleIdentifier, order: 0)
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [activeMail, uninstalledMail, dualApp],
+      targets: [browserTarget, activeMailTarget, missingMailTarget]
+    )
+
+    let pruned = MailCatalog.pruneUnavailable(from: config)
+
+    #expect(pruned.removedTargetIDs == [missingMailTarget.id])
+    #expect(pruned.removedApplicationIDs == [uninstalledMail.id, dualApp.id])
+    #expect(pruned.removedItemCount == 2)
+    #expect(pruned.config.targets.map(\.id) == [browserTarget.id, activeMailTarget.id])
+    #expect(pruned.config.mailApplications.map(\.id) == [activeMail.id])
+    let preservedDual = try #require(pruned.config.applications.first { $0.id == dualApp.id })
+    #expect(preservedDual.capabilities == [.browser(family: .chromium, isAvailable: true)])
+    #expect(preservedDual.browserExecutableURL != nil)
+  }
 }
 
 private let chromeOnlyConfig = PickViaConfig(

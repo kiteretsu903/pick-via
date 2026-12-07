@@ -63,6 +63,25 @@ public struct BrowserScanResult: Equatable, Sendable {
   }
 }
 
+public struct BrowserPruneResult: Equatable, Sendable {
+  public let config: PickViaConfig
+  public let removedTargetIDs: Set<RouteTarget.ID>
+  public let removedBrowserIDs: Set<RoutedApplication.ID>
+  public let removedItemCount: Int
+
+  public init(
+    config: PickViaConfig,
+    removedTargetIDs: Set<RouteTarget.ID>,
+    removedBrowserIDs: Set<RoutedApplication.ID>,
+    removedItemCount: Int
+  ) {
+    self.config = config
+    self.removedTargetIDs = removedTargetIDs
+    self.removedBrowserIDs = removedBrowserIDs
+    self.removedItemCount = removedItemCount
+  }
+}
+
 public protocol ApplicationLocating: Sendable {
   func applicationURL(forBundleIdentifier bundleIdentifier: String) -> URL?
   func matchesBrowserInstallation(at application: URL, bundleIdentifier: String) -> Bool
@@ -251,6 +270,67 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       schemaVersion: config.schemaVersion,
       applications: applications,
       targets: reconciled + mailTargets
+    )
+  }
+
+  public static func pruneUnavailable(
+    from config: PickViaConfig,
+    authoritativeScan: BrowserScanResult,
+    preservingBrowserIDs: Set<RoutedApplication.ID> = []
+  ) -> BrowserPruneResult {
+    let damagedBrowserIDs = Set(
+      authoritativeScan.browsers
+        .filter { $0.metadataStatus == .metadataDamaged }
+        .map(\.application.id)
+    )
+    let protectedBrowserIDs = preservingBrowserIDs.union(damagedBrowserIDs)
+    let browserByID = Dictionary(uniqueKeysWithValues: config.browsers.map { ($0.id, $0) })
+
+    var removedTargetIDs = Set<RouteTarget.ID>()
+    var removedTargetBrowserIDs = Set<RoutedApplication.ID>()
+    let keptTargets = config.targets.filter { target in
+      guard target.routeKind == .web else { return true }
+      let keep = protectedBrowserIDs.contains(target.applicationID)
+        || (target.availability == .available
+          && browserByID[target.applicationID]?.isAvailable(for: .web) == true)
+      if !keep {
+        removedTargetIDs.insert(target.id)
+        removedTargetBrowserIDs.insert(target.applicationID)
+      }
+      return keep
+    }
+
+    var removedBrowserIDs = Set<RoutedApplication.ID>()
+    let keptApplications = config.applications.compactMap { application -> RoutedApplication? in
+      guard application.supports(.web),
+        !protectedBrowserIDs.contains(application.id),
+        !application.isAvailable(for: .web)
+      else { return application }
+
+      removedBrowserIDs.insert(application.id)
+      let remaining = application.capabilities.filter { $0.routeKind != .web }
+      guard !remaining.isEmpty else { return nil }
+      return RoutedApplication(
+        id: application.id,
+        displayName: application.displayName,
+        bundleIdentifier: application.bundleIdentifier,
+        capabilities: remaining,
+        applicationURL: application.applicationURL,
+        browserExecutableURL: nil
+      )
+    }
+
+    let removedBrowsersWithoutTargets = removedBrowserIDs.subtracting(removedTargetBrowserIDs).count
+    let prunedConfig = PickViaConfig(
+      schemaVersion: config.schemaVersion,
+      applications: keptApplications,
+      targets: keptTargets
+    )
+    return BrowserPruneResult(
+      config: prunedConfig,
+      removedTargetIDs: removedTargetIDs,
+      removedBrowserIDs: removedBrowserIDs,
+      removedItemCount: removedTargetIDs.count + removedBrowsersWithoutTargets
     )
   }
 

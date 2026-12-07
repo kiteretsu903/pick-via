@@ -143,7 +143,7 @@
 
         try await E2ENativeAccessibility.press("safari-profiles-toggle", stillActive: activeCheck)
         _ = try await E2ENativeAccessibility.wait("Safari profiles discovered", stillActive: activeCheck) { () -> Bool? in
-          guard E2ENativeAccessibility.element("safari-profiles-refresh") != nil,
+          guard E2ENativeAccessibility.element("browsers-rescan") != nil,
             model.safariProfilesEnabled
           else { return nil }
           let hasWork = model.targets.contains { $0.profileIdentifier == workID && $0.availability == .available }
@@ -151,7 +151,7 @@
           return hasWork && hasPersonal ? true : nil
         }
 
-        try model.userRequestedRescan()
+        try await model.userRequestedRescan()
         let persistedAfterRescan = try store.load()
         guard persistedAfterRescan.targets.contains(where: { $0.profileIdentifier == workID && $0.availability == .available }),
           persistedAfterRescan.targets.contains(where: { $0.profileIdentifier == personalID && $0.availability == .available })
@@ -229,6 +229,22 @@
             $0.id == "com.apple.Safari||normal" && $0.availability == .available
           }
           return workDisabled && defaultAvailable ? true : nil
+        }
+
+        // Pressing Rescan while Safari profiles are disabled prunes the unavailable Safari profile targets.
+        try await E2ENativeAccessibility.press("browsers-rescan", stillActive: activeCheck)
+        _ = try await E2ENativeAccessibility.wait("unavailable Safari profiles pruned", stillActive: activeCheck) { () -> Bool? in
+          guard !model.isRescanningBrowsers,
+            !model.targets.contains(where: { $0.profileIdentifier == workID || $0.profileIdentifier == personalID }),
+            model.targets.contains(where: { $0.id == "com.apple.Safari||normal" && $0.availability == .available })
+          else { return nil }
+          return true
+        }
+        let persistedAfterDisabledRescan = try store.load()
+        guard !persistedAfterDisabledRescan.targets.contains(where: {
+          $0.profileIdentifier == workID || $0.profileIdentifier == personalID
+        }) else {
+          throw E2ENativeAccessibility.DriverError("unavailable Safari profiles remained after rescan")
         }
 
         try writeReport(

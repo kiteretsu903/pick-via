@@ -2227,6 +2227,171 @@ struct BrowserCatalogTests {
     #expect(reconciled.label == manual.label)
   }
 
+  @Test func pruneUnavailableRemovesMissingProfilesManualTargetsAndUninstalledBrowsers() throws {
+    let installedChrome = chrome(profileID: "Profile 1", profileName: "Work")
+    let uninstalledEdge = RoutedApplication(
+      id: "com.microsoft.edgemac",
+      family: .chromium,
+      displayName: "Microsoft Edge",
+      bundleIdentifier: "com.microsoft.edgemac",
+      applicationURL: URL(fileURLWithPath: "/Applications/Microsoft Edge.app"),
+      executableURL: nil,
+      isAvailable: false
+    )
+    let dualApp = RoutedApplication(
+      id: "org.mozilla.firefox",
+      displayName: "Firefox",
+      bundleIdentifier: "org.mozilla.firefox",
+      capabilities: [.browser(family: .firefox, isAvailable: false), .mail(isAvailable: true)],
+      applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
+      browserExecutableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox")
+    )
+    let availableChromeTarget = RouteTarget(
+      id: BrowserCatalog.targetID(
+        bundleIdentifier: installedChrome.application.id,
+        profileIdentifier: "Profile 1",
+        mode: .normal
+      ),
+      browserID: installedChrome.application.id,
+      label: "Work",
+      profileIdentifier: "Profile 1",
+      profileDisplayName: "Work",
+      profileIdentity: "Profile 1",
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let missingDetectedProfile = RouteTarget(
+      id: BrowserCatalog.targetID(
+        bundleIdentifier: installedChrome.application.id,
+        profileIdentifier: "Profile 2",
+        mode: .normal
+      ),
+      browserID: installedChrome.application.id,
+      label: "Missing Detected",
+      profileIdentifier: "Profile 2",
+      profileDisplayName: "Missing Detected",
+      profileIdentity: "Profile 2",
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 1,
+      origin: .detected,
+      availability: .unavailable
+    )
+    let missingManual = manualTarget(profileID: "Profile 9", availability: .unavailable)
+    let edgeTarget = RouteTarget(
+      id: BrowserCatalog.targetID(
+        bundleIdentifier: uninstalledEdge.id,
+        profileIdentifier: nil,
+        mode: .normal
+      ),
+      browserID: uninstalledEdge.id,
+      label: "Microsoft Edge",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 3,
+      origin: .detected,
+      availability: .unavailable
+    )
+    let mailTarget = RouteTarget(
+      id: RouteTarget.mailID(bundleIdentifier: dualApp.bundleIdentifier),
+      applicationID: dualApp.id,
+      label: "Firefox Mail",
+      isEnabled: true,
+      sortOrder: 4,
+      origin: .detected,
+      availability: .available,
+      capability: .mail
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [installedChrome.application, uninstalledEdge, dualApp],
+      targets: [
+        availableChromeTarget,
+        missingDetectedProfile,
+        missingManual,
+        edgeTarget,
+        mailTarget,
+      ]
+    )
+
+    let pruned = BrowserCatalog.pruneUnavailable(
+      from: config,
+      authoritativeScan: BrowserScanResult(browsers: [installedChrome])
+    )
+
+    #expect(pruned.removedTargetIDs == [missingDetectedProfile.id, missingManual.id, edgeTarget.id])
+    #expect(pruned.removedBrowserIDs == [uninstalledEdge.id, dualApp.id])
+    // 3 removed targets + dualApp (which had 0 web targets removed); uninstalledEdge had edgeTarget counted.
+    #expect(pruned.removedItemCount == 4)
+    #expect(pruned.config.targets.map(\.id) == [availableChromeTarget.id, mailTarget.id])
+    #expect(pruned.config.browsers.map(\.id) == [installedChrome.application.id])
+    let preservedDual = try #require(pruned.config.applications.first { $0.id == dualApp.id })
+    #expect(preservedDual.capabilities == [.mail(isAvailable: true)])
+    #expect(preservedDual.browserExecutableURL == nil)
+  }
+
+  @Test func pruneUnavailableProtectsDamagedMetadataAndPreservedBrowsers() throws {
+    let damagedChrome = DiscoveredBrowser(
+      application: chrome(profileID: "Profile 1", profileName: "Work").application,
+      profiles: [],
+      metadataStatus: .metadataDamaged
+    )
+    let safari = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let damagedChromeTarget = RouteTarget(
+      id: "chrome-missing",
+      browserID: damagedChrome.application.id,
+      label: "Damaged",
+      profileIdentifier: "Profile 1",
+      profileDisplayName: "Work",
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .unavailable
+    )
+    let safariTarget = RouteTarget(
+      id: "safari-missing",
+      browserID: safari.id,
+      label: "Safari Work",
+      profileIdentifier: "NewWorkWindow?isDefaultProfile=false",
+      profileDisplayName: "Work",
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 1,
+      origin: .detected,
+      availability: .unavailable
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [damagedChrome.application, safari],
+      targets: [damagedChromeTarget, safariTarget]
+    )
+
+    let pruned = BrowserCatalog.pruneUnavailable(
+      from: config,
+      authoritativeScan: BrowserScanResult(browsers: [damagedChrome]),
+      preservingBrowserIDs: [safari.id]
+    )
+
+    #expect(pruned.removedTargetIDs.isEmpty)
+    #expect(pruned.removedBrowserIDs.isEmpty)
+    #expect(pruned.removedItemCount == 0)
+    #expect(pruned.config == config)
+  }
+
 }
 
 private struct UnusedCatalogDuckDuckGoRouter: DuckDuckGoRouting {
