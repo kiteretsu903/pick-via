@@ -114,7 +114,7 @@ struct WebmailTargetEditor: View {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(L10n.tr("Add"), action: add)
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction)
           .disabled(!choices.contains { $0.id == browserTargetID })
       }

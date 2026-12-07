@@ -70,13 +70,11 @@ public struct WelcomeView: View {
           }
         }
         .padding(20)
-        .pickViaSurfaceCard(glass: model.usesLiquidGlass, cornerRadius: 18)
+        .pickViaSurfaceCard(glass: false, cornerRadius: 18)
         .overlay {
-          if !LiquidGlassAppearance.isActive(preference: model.usesLiquidGlass) {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-              .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5)
-              .allowsHitTesting(false)
-          }
+          RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5)
+            .allowsHitTesting(false)
         }
       }
 
@@ -111,12 +109,12 @@ public struct WelcomeView: View {
       )
       .foregroundStyle(.secondary)
       profileAccessGuidance
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      HStack(spacing: 8) {
         Button(L10n.tr("Scan Again")) { rescan() }
           .disabled(model.isRescanningBrowsers)
         Spacer()
         Button(L10n.tr("Continue")) { model.advanceOnboarding() }
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .buttonStyle(.borderedProminent)
           .accessibilityIdentifier("welcome-discover-continue")
       }
     }
@@ -152,7 +150,7 @@ public struct WelcomeView: View {
       Button(L10n.tr("Preview Browser Chooser…")) { model.previewChooser(kind: .web) }
         .disabled(!model.canContinueOnboardingReview)
         .accessibilityIdentifier("welcome-browser-preview")
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      HStack(spacing: 8) {
         backButton
         Button(L10n.tr("Rescan")) { rescan() }
           .disabled(model.isRescanningBrowsers)
@@ -160,7 +158,7 @@ public struct WelcomeView: View {
         Button(L10n.tr("Continue")) {
           model.advanceOnboarding()
         }
-        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        .buttonStyle(.borderedProminent)
         .disabled(!model.canContinueOnboardingReview)
         .accessibilityIdentifier("welcome-browser-continue")
       }
@@ -177,7 +175,7 @@ public struct WelcomeView: View {
           .foregroundStyle(.secondary)
       }
       BrowserDefaultStatusRows(status: model.defaultStatus)
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      HStack(spacing: 8) {
         backButton
         Spacer()
         Button(L10n.tr(ownsDefault ? "Continue" : "Set as Default")) {
@@ -187,7 +185,7 @@ public struct WelcomeView: View {
             Task { await model.requestDefaultBrowser() }
           }
         }
-        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        .buttonStyle(.borderedProminent)
         .disabled(model.isRequestingDefault || !model.canRequestDefaultBrowser)
         .accessibilityIdentifier("welcome-web-default")
       }
@@ -212,7 +210,7 @@ public struct WelcomeView: View {
       Button(L10n.tr("Preview Mail Chooser…")) { model.previewChooser(kind: .mail) }
         .disabled(!model.canContinueMailReview)
         .accessibilityIdentifier("welcome-mail-preview")
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      HStack(spacing: 8) {
         Button(L10n.tr("Rescan")) { _ = try? model.userRequestedMailRescan() }
           .disabled(model.isRescanningMail)
         Spacer()
@@ -220,7 +218,7 @@ public struct WelcomeView: View {
           .disabled(model.isRequestingDefault)
           .accessibilityIdentifier("welcome-skip-mail")
         Button(L10n.tr("Continue")) { model.continueMailReview() }
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .buttonStyle(.borderedProminent)
           .disabled(!model.canContinueMailReview)
           .accessibilityIdentifier("welcome-mail-continue")
       }
@@ -239,7 +237,7 @@ public struct WelcomeView: View {
       Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
         DefaultStatusRow(scheme: "MAILTO", status: model.defaultStatus.mailto)
       }
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      HStack(spacing: 8) {
         backButton
         Spacer()
         Button(L10n.tr("Skip Mail Setup")) { model.skipMailSetup() }
@@ -252,7 +250,7 @@ public struct WelcomeView: View {
             Task { await model.requestDefaultMail() }
           }
         }
-        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        .buttonStyle(.borderedProminent)
         .disabled(model.isRequestingDefault || !model.canContinueMailReview)
         .accessibilityIdentifier("welcome-mail-default")
       }
@@ -295,7 +293,7 @@ public struct WelcomeView: View {
           Label(L10n.tr("Open Files & Folders Settings"), systemImage: "lock.shield")
         }
         .labelStyle(.titleAndIcon)
-        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        .buttonStyle(.borderedProminent)
       }
     }
   }
@@ -429,7 +427,7 @@ struct BrowserDefaultStatusRows: View {
 
   var body: some View {
     let _ = localizationSelection
-    HStack(spacing: 10) {
+    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
       DefaultStatusRow(scheme: "HTTP", status: status.http)
       DefaultStatusRow(scheme: "HTTPS", status: status.https)
     }
@@ -443,12 +441,15 @@ struct DefaultStatusRow: View {
 
   var body: some View {
     let _ = localizationSelection
-    PickViaStatusBadge(
-      text: statusDescription,
-      prefix: scheme,
-      systemImage: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle",
-      tone: status == .isDefault ? .positive : .neutral
-    )
+    GridRow {
+      Text(scheme).fontWeight(.medium)
+      HStack(spacing: 5) {
+        Image(systemName: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle")
+          .foregroundStyle(status == .isDefault ? .green : .secondary)
+        Text(statusDescription)
+          .foregroundStyle(status == .isDefault ? .primary : .secondary)
+      }
+    }
   }
 
   private var statusDescription: String {

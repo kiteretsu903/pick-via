@@ -55,7 +55,7 @@ public struct BrowserSettingsView: View {
               Label(L10n.tr("Open Files & Folders Settings"), systemImage: "lock.shield")
             }
             .labelStyle(.titleAndIcon)
-            .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+            .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("open-files-and-folders-settings")
           }
           .padding(.vertical, 2)
@@ -126,7 +126,7 @@ public struct BrowserSettingsView: View {
                   Label(L10n.tr("Open Files & Folders Settings"), systemImage: "lock.shield")
                 }
                 .labelStyle(.titleAndIcon)
-                .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+                .buttonStyle(.bordered)
               }
               .padding(.vertical, 2)
             }
@@ -146,7 +146,9 @@ public struct BrowserSettingsView: View {
                 .frame(width: 18, height: 18)
               Text(browser.displayName)
               if !browser.isAvailable {
-                PickViaStatusBadge(text: L10n.tr("Browser is missing"), tone: .danger)
+                Text(L10n.tr("Browser is missing"))
+                  .font(.caption)
+                  .foregroundStyle(.red)
               }
             }
           }
@@ -157,11 +159,19 @@ public struct BrowserSettingsView: View {
     .pickViaSoftScrollEdge()
     .pickViaSettingsAppearance()
     .toolbar {
-      ToolbarItemGroup {
-        Button(L10n.tr("Add"), systemImage: "plus") { showsAddTarget = true }
-          .disabled(availableBrowsers.isEmpty)
-          .accessibilityIdentifier("browsers-add-target")
-          .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button {
+          showsAddTarget = true
+        } label: {
+          HStack(spacing: 5) {
+            Image(systemName: "plus")
+            Text(L10n.tr("Add"))
+          }
+        }
+        .disabled(availableBrowsers.isEmpty)
+        .accessibilityLabel(L10n.tr("Add"))
+        .accessibilityIdentifier("browsers-add-target")
+
         Button(action: rescan) {
           if model.isRescanningBrowsers {
             HStack(spacing: 6) {
@@ -169,12 +179,15 @@ public struct BrowserSettingsView: View {
               Text(L10n.tr("Rescan"))
             }
           } else {
-            Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
+            HStack(spacing: 5) {
+              Image(systemName: "arrow.clockwise")
+              Text(L10n.tr("Rescan"))
+            }
           }
         }
         .disabled(model.isRescanningBrowsers)
+        .accessibilityLabel(L10n.tr("Rescan"))
         .accessibilityIdentifier("browsers-rescan")
-        .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
       }
     }
     .navigationTitle(L10n.tr("Browsers"))
@@ -274,19 +287,27 @@ private struct TargetSettingsRow: View {
           if let profileName = target.profileDisplayName,
             profileName.caseInsensitiveCompare(target.label) != .orderedSame
           {
-            PickViaStatusBadge(text: profileName, tone: .neutral)
+            Text(profileName)
+              .font(.callout)
+              .foregroundStyle(.secondary)
           }
           if target.mode == .private {
-            PickViaStatusBadge(text: L10n.tr("Private"), systemImage: "eye.slash", tone: .accent)
+            Label(L10n.tr("Private"), systemImage: "eye.slash")
+              .font(.callout)
+              .foregroundStyle(.secondary)
           }
         } else {
           if !showsProfilePicker, let profileName = target.profileDisplayName,
             profileName.caseInsensitiveCompare(target.label) != .orderedSame
           {
-            PickViaStatusBadge(text: profileName, tone: .neutral)
+            Text(profileName)
+              .font(.callout)
+              .foregroundStyle(.secondary)
           }
           if !showsModePicker, target.mode == .private {
-            PickViaStatusBadge(text: L10n.tr("Private"), systemImage: "eye.slash", tone: .accent)
+            Label(L10n.tr("Private"), systemImage: "eye.slash")
+              .font(.callout)
+              .foregroundStyle(.secondary)
           }
         }
 
@@ -464,7 +485,7 @@ private struct AddTargetView: View {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(L10n.tr("Add"), action: add)
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction)
           .disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || browser == nil || modes.isEmpty)
       }
@@ -675,11 +696,13 @@ private struct SafariProfileSettings: View {
 
       HStack(spacing: 12) {
         if model.hasSafariAccessibilityAccess {
-          PickViaStatusBadge(
-            text: L10n.tr("Allowed"),
-            systemImage: "checkmark.circle.fill",
-            tone: .positive
-          )
+          HStack(spacing: 5) {
+            Image(systemName: "checkmark.circle.fill")
+              .foregroundStyle(.green)
+            Text(L10n.tr("Allowed"))
+              .font(.callout)
+              .foregroundStyle(.primary)
+          }
           .accessibilityIdentifier("safari-permission-status")
           Spacer()
           Button {
@@ -691,15 +714,16 @@ private struct SafariProfileSettings: View {
             )
           }
           .labelStyle(.titleAndIcon)
-          .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
-          .controlSize(.small)
+          .buttonStyle(.bordered)
           .accessibilityIdentifier("safari-permission-settings")
         } else {
-          PickViaStatusBadge(
-            text: L10n.tr("Permission needed"),
-            systemImage: "exclamationmark.circle.fill",
-            tone: .warning
-          )
+          HStack(spacing: 5) {
+            Image(systemName: "exclamationmark.circle.fill")
+              .foregroundStyle(.orange)
+            Text(L10n.tr("Permission needed"))
+              .font(.callout)
+              .foregroundStyle(.orange)
+          }
           .accessibilityIdentifier("safari-permission-status")
           Spacer()
           Button {
@@ -711,8 +735,7 @@ private struct SafariProfileSettings: View {
             )
           }
           .labelStyle(.titleAndIcon)
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
-          .controlSize(.small)
+          .buttonStyle(.borderedProminent)
           .accessibilityIdentifier("safari-permission-settings")
         }
       }

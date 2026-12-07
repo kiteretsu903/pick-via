@@ -63,7 +63,7 @@ private struct TargetPresentationEditor: View {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(L10n.tr("Save")) { save() }
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction)
           .accessibilityIdentifier("save-picker-customization")
       }

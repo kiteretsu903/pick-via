@@ -21,25 +21,39 @@ public struct GeneralSettingsView: View {
               .font(.subheadline.weight(.medium))
             Spacer()
             Button(L10n.tr("Continue Setup…")) { openWindow(id: "welcome") }
-              .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+              .buttonStyle(.borderedProminent)
               .accessibilityIdentifier("continue-setup")
           }
         }
       }
 
       Section(L10n.tr("Default browser")) {
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 12) {
-            defaultBrowserBadges
-            Spacer(minLength: 12)
-            defaultBrowserButtons
-          }
-          VStack(alignment: .leading, spacing: 10) {
-            defaultBrowserBadges
-            defaultBrowserButtons
-          }
+        LabeledContent("HTTP") {
+          schemeStatusLabel(model.defaultStatus.http)
         }
-        .padding(.vertical, 2)
+        LabeledContent("HTTPS") {
+          schemeStatusLabel(model.defaultStatus.https)
+        }
+        HStack(spacing: 10) {
+          if model.defaultStatus.isDefaultBrowser {
+            Button(L10n.tr("Make PickVia Default Again")) {
+              Task { await model.requestDefaultBrowser() }
+            }
+            .buttonStyle(.bordered)
+            .disabled(model.isRequestingDefault || !model.canRequestDefaultBrowser)
+          } else {
+            Button(L10n.tr("Make PickVia Default Again")) {
+              Task { await model.requestDefaultBrowser() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(model.isRequestingDefault || !model.canRequestDefaultBrowser)
+          }
+          Button(L10n.tr("Refresh Status")) {
+            model.refreshDefaultStatus()
+          }
+          .buttonStyle(.bordered)
+          Spacer(minLength: 0)
+        }
       }
 
       Section {
@@ -71,6 +85,7 @@ public struct GeneralSettingsView: View {
               .accessibilityIdentifier("login-item-pending")
             Spacer()
             Button(L10n.tr("Open Login Items…")) { model.openLoginItems() }
+              .buttonStyle(.bordered)
               .accessibilityIdentifier("login-item-system-settings")
           }
         } else if model.loginItemStatus == .unavailable {
@@ -132,41 +147,13 @@ public struct GeneralSettingsView: View {
     .navigationTitle(L10n.tr("General"))
   }
 
-  private var defaultBrowserBadges: some View {
-    HStack(spacing: 8) {
-      schemeBadge(scheme: "HTTP", status: model.defaultStatus.http)
-      schemeBadge(scheme: "HTTPS", status: model.defaultStatus.https)
+  private func schemeStatusLabel(_ status: SchemeStatus) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle")
+        .foregroundStyle(status == .isDefault ? .green : .secondary)
+      Text(statusDescription(status))
+        .foregroundStyle(status == .isDefault ? .primary : .secondary)
     }
-  }
-
-  private var defaultBrowserButtons: some View {
-    PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
-      if model.defaultStatus.isDefaultBrowser {
-        Button(L10n.tr("Make PickVia Default Again")) {
-          Task { await model.requestDefaultBrowser() }
-        }
-        .disabled(model.isRequestingDefault || !model.canRequestDefaultBrowser)
-      } else {
-        Button(L10n.tr("Make PickVia Default Again")) {
-          Task { await model.requestDefaultBrowser() }
-        }
-        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
-        .disabled(model.isRequestingDefault || !model.canRequestDefaultBrowser)
-      }
-      Button(L10n.tr("Refresh Status")) {
-        model.refreshDefaultStatus()
-      }
-    }
-    .controlSize(.small)
-  }
-
-  private func schemeBadge(scheme: String, status: SchemeStatus) -> some View {
-    PickViaStatusBadge(
-      text: statusDescription(status),
-      prefix: scheme,
-      systemImage: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle",
-      tone: status == .isDefault ? .positive : .neutral
-    )
   }
 
   private func statusDescription(_ status: SchemeStatus) -> String {

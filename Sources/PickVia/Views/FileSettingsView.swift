@@ -10,82 +10,76 @@ struct FileSettingsView: View {
 
   private var settings: RoutingPolicySettings { model.routingPolicySettings }
 
-  private var navigationPath: Binding<[FileHandler.ID]> {
-    Binding(
-      get: {
-        guard let selected = navigation.selectedFileHandler,
-          settings.fileHandlers.contains(where: { $0.id == selected })
-        else { return [] }
-        return [selected]
-      },
-      set: { path in
-        navigation.selectedFileHandler = path.last
-      }
-    )
-  }
-
   var body: some View {
-    NavigationStack(path: navigationPath) {
-      Form {
-        if settings.fileHandlers.isEmpty {
-          Section {
-            ContentUnavailableView(L10n.tr("Choose a file type"), systemImage: "doc.on.doc")
-              .frame(maxWidth: .infinity)
-              .padding(.vertical, 20)
+    @Bindable var navigation = navigation
+    HStack(spacing: 0) {
+      List(settings.fileHandlers, selection: $navigation.selectedFileHandler) { handler in
+        HStack(spacing: 10) {
+          Image(systemName: iconName(for: handler))
+            .font(.title3)
+            .foregroundStyle(.secondary)
+            .frame(width: 22)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(handler.name)
+              .fontWeight(.medium)
+              .lineLimit(1)
+            Text(handler.matches.map(\.title).joined(separator: " · "))
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+            Text(summaryAction(for: handler))
+              .font(.caption2)
+              .foregroundStyle(.tertiary)
+              .lineLimit(1)
           }
-        } else {
-          Section {
-            ForEach(settings.fileHandlers) { handler in
-              NavigationLink(value: handler.id) {
-                HStack(spacing: 12) {
-                  PickViaSettingsIconBadge(
-                    systemImage: iconName(for: handler),
-                    color: .orange,
-                    size: 26
-                  )
-                  VStack(alignment: .leading, spacing: 2) {
-                    Text(handler.name)
-                      .fontWeight(.medium)
-                    Text(handler.matches.map(\.title).joined(separator: " · "))
-                      .font(.caption)
-                      .foregroundStyle(.secondary)
-                  }
-                  Spacer()
-                  Text(summaryAction(for: handler))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                }
-                .padding(.vertical, 3)
-              }
-            }
-          }
+          Spacer(minLength: 0)
         }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+        .tag(handler.id)
       }
-      .formStyle(.grouped)
       .pickViaSoftScrollEdge()
-      .navigationTitle(L10n.tr("Files"))
-      .toolbar {
-        ToolbarItem {
-          Button(L10n.tr("Add File Type…"), systemImage: "plus") { addingType = true }
-            .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
-        }
-      }
-      .navigationDestination(for: FileHandler.ID.self) { id in
-        if let handler = settings.fileHandlers.first(where: { $0.id == id }) {
-          FileHandlerSettings(handler: handler) {
-            navigation.selectedFileHandler = nil
-          }
-          .id(handler.id)
-        } else {
-          ContentUnavailableView(L10n.tr("Choose a file type"), systemImage: "doc.on.doc")
-        }
+      .frame(width: 200)
+
+      Divider()
+
+      if let handler = settings.fileHandlers.first(where: { $0.id == navigation.selectedFileHandler }) {
+        FileHandlerSettings(handler: handler).id(handler.id)
+      } else {
+        ContentUnavailableView(L10n.tr("Choose a file type"), systemImage: "doc.on.doc")
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
     .pickViaSettingsAppearance()
+    .onAppear { selectFirstHandlerIfNeeded() }
+    .onChange(of: settings.fileHandlers.map(\.id)) { _, _ in selectFirstHandlerIfNeeded() }
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Button {
+          addingType = true
+        } label: {
+          HStack(spacing: 5) {
+            Image(systemName: "plus")
+            Text(L10n.tr("Add File Type…"))
+          }
+        }
+        .accessibilityLabel(L10n.tr("Add File Type…"))
+      }
+    }
+    .navigationTitle(L10n.tr("Files"))
     .sheet(isPresented: $addingType) {
       AddFileTypeView { navigation.selectedFileHandler = $0 }
     }
+  }
+
+  private func selectFirstHandlerIfNeeded() {
+    let handlers = settings.fileHandlers
+    if let selected = navigation.selectedFileHandler,
+      handlers.contains(where: { $0.id == selected })
+    {
+      return
+    }
+    navigation.selectedFileHandler = handlers.first?.id
   }
 
   private func iconName(for handler: FileHandler) -> String {
@@ -169,7 +163,7 @@ private struct AddFileTypeView: View {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(L10n.tr("Add")) { add() }
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction)
           .disabled(match == nil)
       }
@@ -192,7 +186,6 @@ private struct AddFileTypeView: View {
 private struct FileHandlerSettings: View {
   @Environment(AppModel.self) private var model
   let handler: FileHandler
-  let onRemoved: () -> Void
   @State private var pickingApp = false
   @State private var replacingAppID: String?
   @State private var confirmingRemoval = false
@@ -311,7 +304,6 @@ private struct FileHandlerSettings: View {
     }
     .formStyle(.grouped)
     .pickViaSoftScrollEdge()
-    .navigationTitle(handler.name)
     .fileImporter(isPresented: $pickingApp, allowedContentTypes: [.applicationBundle]) { result in
       guard case .success(let url) = result else { return }
       guard let app = settings.fileCatalog.application(at: url), replacingAppID == nil || replacingAppID == app.id else {
@@ -325,10 +317,8 @@ private struct FileHandlerSettings: View {
     }
     .confirmationDialog(L10n.tr("Remove this file type?"), isPresented: $confirmingRemoval) {
       Button(L10n.tr("Remove"), role: .destructive) {
-        do {
-          try settings.saveFileHandlers(settings.fileHandlers.filter { $0.id != handler.id })
-          onRemoved()
-        } catch { saveFailed = true }
+        do { try settings.saveFileHandlers(settings.fileHandlers.filter { $0.id != handler.id }) }
+        catch { saveFailed = true }
       }
     }
   }

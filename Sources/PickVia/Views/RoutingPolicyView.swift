@@ -147,7 +147,7 @@ struct RoutingPolicyEditor: View {
           .keyboardShortcut(.cancelAction)
           .accessibilityIdentifier("cancel-routing-policy")
         Button(L10n.tr("Save"), action: save)
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction)
           .accessibilityIdentifier("save-routing-policy")
       }
@@ -317,7 +317,7 @@ private struct RoutingRuleEditor: View {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(L10n.tr("Done"), action: save)
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction)
       }
     }
