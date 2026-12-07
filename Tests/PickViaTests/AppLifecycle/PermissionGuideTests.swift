@@ -1,0 +1,950 @@
+import AppKit
+import Foundation
+import XCTest
+
+@testable import PickVia
+@testable import PickViaCore
+
+@MainActor
+final class PermissionGuideTests: XCTestCase {
+  func testFilesAndFoldersOpensSettingsAndPrioritizesRequestedBrowser() throws {
+    let chrome = AppModelTestFixtures.chrome
+    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
+        DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied),
+      ]
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome, edge],
+      targets: [
+        profileTarget(id: "chrome-work", browser: chrome, profileID: "Profile 1"),
+        profileTarget(id: "edge-work", browser: edge, profileID: "Profile 1"),
+      ]
+    )
+    let presenter = PermissionGuidePresenterSpy()
+    var openedURLs: [URL] = []
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(
+      config: config,
+      catalog: catalog,
+      presenter: presenter,
+      openedURLs: { openedURLs.append($0) },
+      gate: gate
+    )
+    try model.load()
+
+    model.openFilesAndFoldersSettings(prioritizingBrowserID: edge.id)
+    defer { model.permissionGuide.dismiss() }
+
+    XCTAssertEqual(
+      openedURLs,
+      [URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!]
+    )
+    XCTAssertEqual(presenter.showCount, 1)
+    let session = try XCTUnwrap(model.permissionGuide.session)
+    XCTAssertEqual(session.kind, .filesAndFolders)
+    XCTAssertEqual(session.phase, .waiting)
+    XCTAssertEqual(session.items.map(\.id), [edge.id, chrome.id])
+    XCTAssertEqual(session.items.map(\.status), [.waiting, .waiting])
+  }
+
+  func testFilesAndFoldersEmptyDeniedBrowsersOpensSettingsWithoutHUD() throws {
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [AppModelTestFixtures.discoveredChrome]
+    )
+    let presenter = PermissionGuidePresenterSpy()
+    var openedURLs: [URL] = []
+    let model = makeGuideModel(
+      config: AppModelTestFixtures.editableConfig,
+      catalog: catalog,
+      presenter: presenter,
+      openedURLs: { openedURLs.append($0) }
+    )
+    try model.load()
+
+    model.openFilesAndFoldersSettings()
+
+    XCTAssertEqual(
+      openedURLs,
+      [URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!]
+    )
+    XCTAssertEqual(presenter.showCount, 0)
+    XCTAssertNil(model.permissionGuide.session)
+  }
+
+  func testFilesAndFoldersPollingProbesOnlyWaitingAndAccumulatesPartialRecovery() async throws {
+    try await runFilesAndFoldersPollingTest(autoClean: true)
+    try await runFilesAndFoldersPollingTest(autoClean: false)
+  }
+
+  private func runFilesAndFoldersPollingTest(autoClean: Bool) async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
+    let initialChromeWork = profileTarget(id: "chrome-work", browser: chrome, profileID: "Profile 1")
+    let missingChromeOld = profileTarget(id: "chrome-old", browser: chrome, profileID: "Profile 9")
+    let initialEdgeWork = profileTarget(id: "edge-work", browser: edge, profileID: "Profile 1")
+    let missingEdgeOld = profileTarget(id: "edge-old", browser: edge, profileID: "Profile 9")
+
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome, edge],
+      targets: [initialChromeWork, missingChromeOld, initialEdgeWork, missingEdgeOld]
+    )
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
+        DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied),
+      ]
+    )
+    let store = AppModelTestConfigStoreStub(config: config)
+    let prefs = AppModelTestPreferencesStub()
+    prefs.set(autoClean, forKey: PreferenceKey.autoRescanAndClean)
+    let presenter = PermissionGuidePresenterSpy()
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(
+      store: store,
+      catalog: catalog,
+      preferences: prefs,
+      presenter: presenter,
+      gate: gate
+    )
+    try model.load()
+
+    model.openFilesAndFoldersSettings()
+    defer { model.permissionGuide.dismiss() }
+
+    await gate.waitForWaiters(count: 1)
+    store.resetSaved()
+    let saveAttemptsBeforeDeniedTick = store.saveAttemptCount
+    catalog.resetScanCounts()
+
+    // Tick 1: both still denied -> only targeted probes run; full scan and config writes must not happen.
+    await gate.advanceNext()
+    await gate.waitForWaiters(count: 2)
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertEqual(Set(catalog.targetedScanBundleIdentifiers), [chrome.id, edge.id])
+    XCTAssertEqual(store.saveAttemptCount, saveAttemptsBeforeDeniedTick)
+
+    // Tick 2: Chrome becomes readable with Profile 1 present and Profile 9 missing; Edge still denied.
+    catalog.resetScanCounts()
+    catalog.discovered = [
+      DiscoveredBrowser(
+        application: chrome,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      ),
+      DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied),
+    ]
+    await gate.advanceNext()
+    await gate.waitForWaiters(count: 3)
+
+    let midSession = try XCTUnwrap(model.permissionGuide.session)
+    XCTAssertEqual(midSession.phase, .waiting)
+    XCTAssertEqual(midSession.items.first(where: { $0.id == chrome.id })?.status, .granted)
+    XCTAssertEqual(midSession.items.first(where: { $0.id == edge.id })?.status, .waiting)
+    XCTAssertEqual(midSession.accumulatedRemovedCount, autoClean ? 1 : 0)
+
+    // Tick 3: probe must now touch ONLY remaining waiting Edge, then complete when Edge grants access.
+    catalog.resetScanCounts()
+    catalog.discovered = [
+      DiscoveredBrowser(
+        application: chrome,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      ),
+      DiscoveredBrowser(
+        application: edge,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      ),
+    ]
+    await gate.advanceNext()
+    try await waitUntil { model.permissionGuide.session?.phase == .completed }
+
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [edge.id])
+    let finalSession = try XCTUnwrap(model.permissionGuide.session)
+    XCTAssertEqual(finalSession.items.map(\.status), [.granted, .granted])
+    XCTAssertEqual(
+      finalSession.completionSummary,
+      .filesAndFolders(
+        recoveredBrowserNames: ["Google Chrome", "Microsoft Edge"],
+        removedCount: autoClean ? 2 : 0,
+        unreadableBrowserNames: [],
+        autoCleanEnabled: autoClean
+      )
+    )
+    if autoClean {
+      XCTAssertFalse(model.targets.contains { $0.id == missingChromeOld.id || $0.id == missingEdgeOld.id })
+    } else {
+      XCTAssertTrue(model.targets.contains { $0.id == missingChromeOld.id })
+      XCTAssertTrue(model.targets.contains { $0.id == missingEdgeOld.id })
+    }
+  }
+
+  func testFilesAndFoldersTransitionToMetadataDamagedMarksUnreadableAndStopsPolling() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied)
+      ]
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome],
+      targets: [profileTarget(id: "chrome-work", browser: chrome, profileID: "Profile 1")]
+    )
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(config: config, catalog: catalog, gate: gate)
+    try model.load()
+
+    model.openFilesAndFoldersSettings()
+    defer { model.permissionGuide.dismiss() }
+    await gate.waitForWaiters(count: 1)
+
+    catalog.discovered = [
+      DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .metadataDamaged)
+    ]
+    await gate.advanceNext()
+    try await waitUntil { model.permissionGuide.session?.phase == .completed }
+
+    let session = try XCTUnwrap(model.permissionGuide.session)
+    XCTAssertEqual(session.items.map(\.status), [.metadataUnreadable])
+    XCTAssertEqual(
+      session.completionSummary,
+      .filesAndFolders(
+        recoveredBrowserNames: [],
+        removedCount: 0,
+        unreadableBrowserNames: ["Google Chrome"],
+        autoCleanEnabled: true
+      )
+    )
+    // Polling has stopped: no additional waiter is created.
+    let callsAfterCompletion = await gate.sleepCallCount()
+    try await Task.sleep(for: .milliseconds(30))
+    let callsLater = await gate.sleepCallCount()
+    XCTAssertEqual(callsLater, callsAfterCompletion)
+  }
+
+  func testSafariAlreadyGrantedOpensSettingsWithoutHUDAndDeniedPollsOnce() async throws {
+    let suiteName = "pick-via-guide-safari-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    final class TrustBox: @unchecked Sendable { var trusted = true }
+    let trustBox = TrustBox()
+    let safariPrefs = SafariProfilePreferences(
+      defaults: defaults,
+      isAccessibilityTrusted: { trustBox.trusted }
+    )
+    safariPrefs.setEnabled(true)
+    let workItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
+    let safariApp = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let router = SafariRouterSpy(results: [.success([workItem])])
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false)]
+    )
+    let presenter = PermissionGuidePresenterSpy()
+    var openedURLs: [URL] = []
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(
+      config: AppModelTestFixtures.safariConfig,
+      catalog: catalog,
+      safariProfilePreferences: safariPrefs,
+      safariProfileRouter: router,
+      presenter: presenter,
+      openedURLs: { openedURLs.append($0) },
+      gate: gate
+    )
+    try model.load()
+
+    // Already granted: opens Accessibility settings directly, no HUD.
+    model.openSafariPermissionSettings()
+    XCTAssertEqual(
+      openedURLs.last,
+      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+    )
+    XCTAssertEqual(presenter.showCount, 0)
+    XCTAssertNil(model.permissionGuide.session)
+
+    // Denied: opens HUD, polls until trusted, stops polling immediately, refreshes Safari once.
+    trustBox.trusted = false
+    model.openSafariPermissionSettings()
+    defer { model.permissionGuide.dismiss() }
+    XCTAssertEqual(presenter.showCount, 1)
+    XCTAssertEqual(model.permissionGuide.session?.kind, .safariAccessibility)
+
+    await gate.waitForWaiters(count: 1)
+    await gate.advanceNext()
+    await gate.waitForWaiters(count: 2)
+    XCTAssertEqual(router.refreshCallCount, 0)
+
+    trustBox.trusted = true
+    await gate.advanceNext()
+    try await waitUntil { model.permissionGuide.session?.phase == .completed }
+
+    XCTAssertEqual(router.refreshCallCount, 1)
+    XCTAssertEqual(
+      model.permissionGuide.session?.completionSummary,
+      .safariAccessibility(foundProfileCount: 1)
+    )
+  }
+
+  func testSafariRefreshFailureEntersFailedStateAndCheckNowRetries() async throws {
+    let suiteName = "pick-via-guide-safari-fail-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    final class TrustBox: @unchecked Sendable { var trusted = false }
+    let trustBox = TrustBox()
+    let safariPrefs = SafariProfilePreferences(
+      defaults: defaults,
+      isAccessibilityTrusted: { trustBox.trusted }
+    )
+    safariPrefs.setEnabled(true)
+    let workItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
+    let router = SafariRouterSpy(results: [
+      .failure(SafariProfileError.windowNotVerified),
+      .success([workItem]),
+    ])
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(
+      config: AppModelTestFixtures.safariConfig,
+      catalog: MutableBrowserCatalogStub(discovered: []),
+      safariProfilePreferences: safariPrefs,
+      safariProfileRouter: router,
+      gate: gate
+    )
+    try model.load()
+
+    model.openSafariPermissionSettings()
+    defer { model.permissionGuide.dismiss() }
+    await gate.waitForWaiters(count: 1)
+
+    trustBox.trusted = true
+    await gate.advanceNext()
+    try await waitUntil {
+      if case .failed = model.permissionGuide.session?.phase { return true }
+      return false
+    }
+
+    if case .failed(let message) = model.permissionGuide.session?.phase {
+      XCTAssertEqual(message, SafariProfileError.windowNotVerified.userMessage)
+    } else {
+      XCTFail("Expected failed phase")
+    }
+    XCTAssertEqual(router.refreshCallCount, 1)
+
+    await model.permissionGuide.checkNowAsync()
+    XCTAssertEqual(router.refreshCallCount, 2)
+    XCTAssertEqual(model.permissionGuide.session?.phase, .completed)
+    XCTAssertEqual(
+      model.permissionGuide.session?.completionSummary,
+      .safariAccessibility(foundProfileCount: 1)
+    )
+  }
+
+  func testPermissionsRemainStrictlyIndependentWhenBothMissing() async throws {
+    let suiteName = "pick-via-guide-independent-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let chrome = AppModelTestFixtures.chrome
+    let safariApp = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let safariPrefs = SafariProfilePreferences(
+      defaults: defaults,
+      isAccessibilityTrusted: { false }
+    )
+    safariPrefs.setEnabled(true)
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
+        DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false),
+      ]
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome, safariApp],
+      targets: [profileTarget(id: "chrome-work", browser: chrome, profileID: "Profile 1")]
+    )
+    var openedURLs: [URL] = []
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(
+      config: config,
+      catalog: catalog,
+      safariProfilePreferences: safariPrefs,
+      openedURLs: { openedURLs.append($0) },
+      gate: gate
+    )
+    try model.load()
+
+    model.openFilesAndFoldersSettings()
+    defer { model.permissionGuide.dismiss() }
+    await gate.waitForWaiters(count: 1)
+
+    catalog.discovered = [
+      DiscoveredBrowser(
+        application: chrome,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      ),
+      DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false),
+    ]
+    await gate.advanceNext()
+    try await waitUntil { model.permissionGuide.session?.phase == .completed }
+
+    XCTAssertEqual(openedURLs.count, 1)
+    XCTAssertEqual(model.permissionGuide.session?.kind, .filesAndFolders)
+    XCTAssertEqual(model.permissionGuide.session?.phase, .completed)
+  }
+
+  func testDismissReturnAndExternalRescanSyncLifecycle() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied)]
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome],
+      targets: [profileTarget(id: "chrome-work", browser: chrome, profileID: "Profile 1")]
+    )
+    let presenter = PermissionGuidePresenterSpy()
+    var returnCount = 0
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(
+      config: config,
+      catalog: catalog,
+      presenter: presenter,
+      onReturn: { returnCount += 1 },
+      gate: gate
+    )
+    try model.load()
+
+    // Dismiss cancels polling cleanly and drops stale ticks.
+    model.openFilesAndFoldersSettings()
+    await gate.waitForWaiters(count: 1)
+    model.permissionGuide.dismiss()
+    XCTAssertNil(model.permissionGuide.session)
+    XCTAssertEqual(presenter.dismissCount, 1)
+
+    // External rescan syncs open HUD to completed; returnToPickVia dismisses and triggers callback.
+    model.openFilesAndFoldersSettings()
+    await gate.waitForWaiters(count: 2)
+    catalog.discovered = [
+      DiscoveredBrowser(
+        application: chrome,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      )
+    ]
+    _ = try await model.userRequestedRescan()
+    XCTAssertEqual(model.permissionGuide.session?.phase, .completed)
+
+    model.permissionGuide.returnToPickVia()
+    XCTAssertNil(model.permissionGuide.session)
+    XCTAssertEqual(returnCount, 1)
+  }
+
+  func testPanelControllerPlacementNonActivatingFlagsAndTopEdgePreservation() throws {
+    let visibleFrame = NSRect(x: 100, y: 80, width: 1200, height: 800)
+    var orderedPanels: [NSPanel] = []
+    let controller = PermissionGuidePanelController(
+      usesLiquidGlassProvider: { false },
+      reducesMotionProvider: { true },
+      screenVisibleFrameProvider: { visibleFrame },
+      orderPanelFront: { panel in
+        orderedPanels.append(panel)
+        panel.orderFrontRegardless()
+      }
+    )
+    let coordinator = PermissionGuideCoordinator(presenter: controller)
+    let chrome = AppModelTestFixtures.chrome
+    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
+
+    coordinator.presentFilesAndFolders(browsers: [chrome, edge])
+    defer { coordinator.dismiss() }
+
+    XCTAssertTrue(controller.isPanelVisibleForTesting)
+    XCTAssertEqual(orderedPanels.count, 1)
+    let panel = try XCTUnwrap(orderedPanels.first)
+    XCTAssertEqual(panel.level, .floating)
+    XCTAssertFalse(panel.hidesOnDeactivate)
+    XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+    XCTAssertTrue(panel.collectionBehavior.contains(.canJoinAllSpaces))
+    XCTAssertTrue(panel.collectionBehavior.contains(.fullScreenAuxiliary))
+
+    let initialFrame = controller.panelFrameForTesting
+    XCTAssertEqual(initialFrame.maxX, visibleFrame.maxX - 24, accuracy: 2)
+    XCTAssertEqual(initialFrame.maxY, visibleFrame.maxY - 24, accuracy: 2)
+
+    // Updating from waiting (with schematic & steps) to completed shrinks height while preserving top edge.
+    coordinator.syncExternalFilesAndFoldersState(
+      accessDeniedIDs: [],
+      damagedMetadataIDs: [],
+      removedCount: 1,
+      autoCleanEnabled: true
+    )
+    let completedFrame = controller.panelFrameForTesting
+    XCTAssertEqual(completedFrame.minX, initialFrame.minX, accuracy: 1)
+    XCTAssertEqual(completedFrame.maxY, initialFrame.maxY, accuracy: 1)
+    XCTAssertTrue(visibleFrame.contains(completedFrame))
+
+    coordinator.dismiss()
+    XCTAssertFalse(controller.isPanelVisibleForTesting)
+  }
+
+  func testPreviouslyGrantedBrowserRevertsToWaitingIfRevokedBeforeCompletion() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome, edge],
+      targets: [
+        profileTarget(id: "chrome-work", browser: chrome, profileID: "Profile 1"),
+        profileTarget(id: "edge-work", browser: edge, profileID: "Profile 1"),
+      ]
+    )
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
+        DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied),
+      ]
+    )
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(config: config, catalog: catalog, gate: gate)
+    try model.load()
+
+    model.openFilesAndFoldersSettings()
+    defer { model.permissionGuide.dismiss() }
+    await gate.waitForWaiters(count: 1)
+
+    // Chrome grants first; Edge still waiting.
+    catalog.discovered = [
+      DiscoveredBrowser(
+        application: chrome,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      ),
+      DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied),
+    ]
+    await gate.advanceNext()
+    await gate.waitForWaiters(count: 2)
+    XCTAssertEqual(model.permissionGuide.session?.items.map(\.status), [.granted, .waiting])
+
+    // Chrome is revoked before Edge is granted -> must revert Chrome back to .waiting and stay incomplete.
+    catalog.discovered = [
+      DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
+      DiscoveredBrowser(
+        application: edge,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      ),
+    ]
+    await gate.advanceNext()
+    await gate.waitForWaiters(count: 3)
+    XCTAssertEqual(model.permissionGuide.session?.phase, .waiting)
+    XCTAssertEqual(model.permissionGuide.session?.items.map(\.status), [.waiting, .granted])
+
+    // Chrome grants again -> now completes with both allowed.
+    catalog.discovered = [
+      DiscoveredBrowser(
+        application: chrome,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      ),
+      DiscoveredBrowser(
+        application: edge,
+        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+        metadataStatus: .loaded
+      ),
+    ]
+    await gate.advanceNext()
+    try await waitUntil { model.permissionGuide.session?.phase == .completed }
+    XCTAssertEqual(model.permissionGuide.session?.items.map(\.status), [.granted, .granted])
+  }
+
+  func testSafariRecoveryFailsWhenConfigSaveThrowsInsteadOfReportingSuccess() async throws {
+    let suiteName = "pick-via-guide-safari-save-fail-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    final class TrustBox: @unchecked Sendable { var trusted = false }
+    let trustBox = TrustBox()
+    let safariPrefs = SafariProfilePreferences(
+      defaults: defaults,
+      isAccessibilityTrusted: { trustBox.trusted }
+    )
+    safariPrefs.setEnabled(true)
+    let workItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
+    let safariApp = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let router = SafariRouterSpy(results: [.success([workItem])])
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false)]
+    )
+    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.safariConfig)
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(
+      store: store,
+      catalog: catalog,
+      safariProfilePreferences: safariPrefs,
+      safariProfileRouter: router,
+      gate: gate
+    )
+    try model.load()
+
+    model.openSafariPermissionSettings()
+    defer { model.permissionGuide.dismiss() }
+    await gate.waitForWaiters(count: 1)
+
+    store.saveError = AppModelTestTestError.denied
+    trustBox.trusted = true
+    await gate.advanceNext()
+    try await waitUntil {
+      if case .failed = model.permissionGuide.session?.phase { return true }
+      return false
+    }
+    if case .failed(let message) = model.permissionGuide.session?.phase {
+      XCTAssertEqual(message, "Browser discovery produced a configuration that could not be committed.")
+    } else {
+      XCTFail("Expected failed phase when config commit failed")
+    }
+
+    store.saveError = nil
+    await model.permissionGuide.checkNowAsync()
+    XCTAssertEqual(model.permissionGuide.session?.phase, .completed)
+  }
+
+  func testSafariCancellationPreservesAwaitingStateWithoutErrorPollutingModel() async throws {
+    let suiteName = "pick-via-guide-safari-cancel-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    final class TrustBox: @unchecked Sendable { var trusted = false }
+    let trustBox = TrustBox()
+    let safariPrefs = SafariProfilePreferences(
+      defaults: defaults,
+      isAccessibilityTrusted: { trustBox.trusted }
+    )
+    safariPrefs.setEnabled(true)
+    let safariApp = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    var startedRefresh = false
+    let router = SafariRouterSpy(
+      results: [],
+      onRefresh: {
+        startedRefresh = true
+        try await Task.sleep(for: .seconds(10))
+        return []
+      }
+    )
+    let catalog = MutableBrowserCatalogStub(
+      discovered: [DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false)]
+    )
+    let gate = ControlledPollGate()
+    let model = makeGuideModel(
+      config: AppModelTestFixtures.safariConfig,
+      catalog: catalog,
+      safariProfilePreferences: safariPrefs,
+      safariProfileRouter: router,
+      gate: gate
+    )
+    try model.load()
+
+    model.openSafariPermissionSettings()
+    await gate.waitForWaiters(count: 1)
+    trustBox.trusted = true
+    await gate.advanceNext()
+    try await waitUntil { startedRefresh }
+
+    // Dismissing mid-refresh cancels polling task; cancellation must not clobber model state or awaiting flag.
+    model.permissionGuide.dismiss()
+    try await waitUntil { !model.isRescanningBrowsers }
+    XCTAssertNil(model.safariRefreshErrorMessage)
+
+    // Subsequent activation check still remembers Safari was awaiting recovery.
+    let recoveryItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewRecoveredWindow?isDefaultProfile=false"))
+    router.onRefresh = { [recoveryItem] }
+    model.recheckBlockedPermissionsOnActivation()
+    try await waitUntil { model.safariFoundProfileCount == 1 }
+    XCTAssertNil(model.safariRefreshErrorMessage)
+  }
+
+  func testPanelControllerBoundsOversizedChecklistWithinShortVisibleFrame() {
+    let shortFrame = NSRect(x: 50, y: 40, width: 1024, height: 420)
+    let controller = PermissionGuidePanelController(
+      usesLiquidGlassProvider: { false },
+      reducesMotionProvider: { true },
+      screenVisibleFrameProvider: { shortFrame },
+      orderPanelFront: { $0.orderFrontRegardless() }
+    )
+    let coordinator = PermissionGuideCoordinator(presenter: controller)
+    let manyBrowsers = (1...16).map { index in
+      browserApplication(id: "com.example.browser.\(index)", name: "Browser \(index)")
+    }
+
+    coordinator.presentFilesAndFolders(browsers: manyBrowsers)
+    defer { coordinator.dismiss() }
+
+    XCTAssertTrue(controller.isPanelVisibleForTesting)
+    let panelFrame = controller.panelFrameForTesting
+    XCTAssertLessThanOrEqual(panelFrame.height, shortFrame.height - 40)
+    XCTAssertTrue(shortFrame.contains(panelFrame))
+  }
+
+  func testPermissionGuideReturnHandlerRetainsActivityAndNavigatesWhenComplete() throws {
+    let navigation = SettingsNavigation()
+    navigation.destination = .general
+    var settingsOpenedCount = 0
+    let catalog = MutableBrowserCatalogStub(discovered: [AppModelTestFixtures.discoveredChrome])
+    let prefs = AppModelTestPreferencesStub()
+    prefs.set(Onboarding.completedStep, forKey: PreferenceKey.onboardingStep)
+    prefs.set(Onboarding.currentVersion, forKey: PreferenceKey.onboardingVersion)
+
+    let model: AppModel = {
+      let activity = ChooserPresentationActivity()
+      let handler = AppComposition.makePermissionGuideReturnHandler(
+        activity: activity,
+        navigation: navigation,
+        openSettings: { settingsOpenedCount += 1 },
+        focusWelcome: { XCTFail("Completed onboarding must open Settings -> Browsers, not Welcome") }
+      )
+      let instance = makeGuideModel(
+        config: AppModelTestFixtures.editableConfig,
+        catalog: catalog,
+        preferences: prefs,
+        onReturn: handler
+      )
+      activity.model = instance
+      return instance
+    }()
+    try model.load()
+    XCTAssertTrue(model.isOnboardingComplete)
+
+    model.permissionGuide.returnToPickVia()
+
+    XCTAssertEqual(navigation.destination, .browsers)
+    XCTAssertEqual(settingsOpenedCount, 1)
+  }
+
+  private func makeGuideModel(
+    config: PickViaConfig = AppModelTestFixtures.editableConfig,
+    store: AppModelTestConfigStoreStub? = nil,
+    catalog: MutableBrowserCatalogStub,
+    preferences: AppModelTestPreferencesStub = AppModelTestPreferencesStub(),
+    safariProfilePreferences: SafariProfilePreferences = SafariProfilePreferences(),
+    safariProfileRouter: any SafariProfileRouting = SafariRouterSpy(results: [.success([])]),
+    presenter: any PermissionGuidePresenting = NoopPermissionGuidePresenter(),
+    openedURLs: @escaping @MainActor (URL) -> Void = { _ in },
+    onReturn: @escaping @MainActor () -> Void = {},
+    gate: ControlledPollGate? = nil
+  ) -> AppModel {
+    let configStore = store ?? AppModelTestConfigStoreStub(config: config)
+    let snapshot = MutableTargetSnapshot()
+    let settings = RoutingPolicySettings()
+    return AppModel(
+      configStore: configStore,
+      browserCatalog: catalog,
+      mailCatalog: MissingMailCatalog(),
+      preferences: preferences,
+      defaultBrowser: AppModelTestDefaultBrowserSpy(),
+      loginItem: AppModelTestLoginItemStub(),
+      routing: AppModelTestRoutingSpy(),
+      targetSnapshot: snapshot,
+      routingPolicySettings: settings,
+      safariProfilePreferences: safariProfilePreferences,
+      safariProfileRouter: safariProfileRouter,
+      permissionGuidePresenter: presenter,
+      openSystemSettingsURL: openedURLs,
+      onReturnFromPermissionGuide: onReturn,
+      permissionGuidePollInterval: .milliseconds(1),
+      permissionGuideSleep: { duration in
+        if let gate {
+          try await gate.sleep(duration)
+        } else {
+          try await Task.sleep(for: .seconds(86400))
+        }
+      }
+    )
+  }
+
+  private func browserApplication(
+    id: String,
+    name: String,
+    family: BrowserFamily = .chromium
+  ) -> RoutedApplication {
+    RoutedApplication(
+      id: id,
+      family: family,
+      displayName: name,
+      bundleIdentifier: id,
+      applicationURL: URL(fileURLWithPath: "/Applications/\(name).app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+  }
+
+  private func profileTarget(
+    id: String,
+    browser: RoutedApplication,
+    profileID: String
+  ) -> RouteTarget {
+    RouteTarget(
+      id: id,
+      browserID: browser.id,
+      label: profileID,
+      profileIdentifier: profileID,
+      profileDisplayName: profileID,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+  }
+
+  private func waitUntil(
+    timeout: Duration = .seconds(2),
+    condition: @escaping @MainActor () -> Bool
+  ) async throws {
+    let deadline = ContinuousClock.now + timeout
+    while !condition() {
+      if ContinuousClock.now >= deadline {
+        XCTFail("Timed out waiting for condition")
+        return
+      }
+      await Task.yield()
+      try await Task.sleep(for: .milliseconds(5))
+    }
+  }
+}
+
+@MainActor
+private final class PermissionGuidePresenterSpy: PermissionGuidePresenting {
+  private(set) var showCount = 0
+  private(set) var updateCount = 0
+  private(set) var dismissCount = 0
+
+  func show(coordinator: PermissionGuideCoordinator) { showCount += 1 }
+  func update(coordinator: PermissionGuideCoordinator) { updateCount += 1 }
+  func dismiss() { dismissCount += 1 }
+}
+
+private final class MutableBrowserCatalogStub: BrowserDiscovering, @unchecked Sendable {
+  private let lock = NSLock()
+  private var _discovered: [DiscoveredBrowser]
+  private var _scanResultCallCount = 0
+  private var _targetedScanBundleIdentifiers: [String] = []
+
+  var discovered: [DiscoveredBrowser] {
+    get { lock.withLock { _discovered } }
+    set { lock.withLock { _discovered = newValue } }
+  }
+
+  var scanResultCallCount: Int {
+    lock.withLock { _scanResultCallCount }
+  }
+
+  var targetedScanBundleIdentifiers: [String] {
+    lock.withLock { _targetedScanBundleIdentifiers }
+  }
+
+  init(discovered: [DiscoveredBrowser]) {
+    _discovered = discovered
+  }
+
+  func resetScanCounts() {
+    lock.withLock {
+      _scanResultCallCount = 0
+      _targetedScanBundleIdentifiers.removeAll()
+    }
+  }
+
+  func scanResult() -> BrowserScanResult {
+    lock.withLock {
+      _scanResultCallCount += 1
+      return BrowserScanResult(browsers: _discovered)
+    }
+  }
+
+  func scanResult(for bundleIdentifier: String) -> DiscoveredBrowser? {
+    lock.withLock {
+      _targetedScanBundleIdentifiers.append(bundleIdentifier)
+      return _discovered.first { $0.application.bundleIdentifier == bundleIdentifier }
+    }
+  }
+
+  func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
+    BrowserCatalog.reconcile(discovered: discovered, with: config)
+  }
+}
+
+@MainActor
+private final class SafariRouterSpy: SafariProfileRouting, @unchecked Sendable {
+  private var results: [Result<[SafariProfileMenuItem], Error>]
+  var onRefresh: (@MainActor () async throws -> [SafariProfileMenuItem])?
+  private(set) var refreshCallCount = 0
+
+  init(
+    results: [Result<[SafariProfileMenuItem], Error>],
+    onRefresh: (@MainActor () async throws -> [SafariProfileMenuItem])? = nil
+  ) {
+    self.results = results
+    self.onRefresh = onRefresh
+  }
+
+  func refresh() async throws -> [SafariProfileMenuItem] {
+    refreshCallCount += 1
+    if let onRefresh {
+      return try await onRefresh()
+    }
+    let index = min(refreshCallCount - 1, results.count - 1)
+    return try results[index].get()
+  }
+
+  func refreshIfRunning() async throws -> [SafariProfileMenuItem]? { nil }
+  func open(url: URL, applicationURL: URL, menuIdentifier: String) async throws -> Int32 { 1 }
+}
+
+private actor ControlledPollGate {
+  private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+  private var calls = 0
+
+  func sleep(_ duration: Duration) async throws {
+    let waiterID = UUID()
+    calls += 1
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        waiters.append((waiterID, continuation))
+      }
+    } onCancel: {
+      Task { await self.cancelWaiter(id: waiterID) }
+    }
+  }
+
+  func sleepCallCount() -> Int { calls }
+
+  func waitForWaiters(count: Int) async {
+    while calls < count || waiters.isEmpty {
+      await Task.yield()
+      try? await Task.sleep(for: .milliseconds(2))
+    }
+  }
+
+  func advanceNext() {
+    guard !waiters.isEmpty else { return }
+    let entry = waiters.removeFirst()
+    entry.continuation.resume()
+  }
+
+  private func cancelWaiter(id: UUID) {
+    guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+    let entry = waiters.remove(at: index)
+    entry.continuation.resume(throwing: CancellationError())
+  }
+}
