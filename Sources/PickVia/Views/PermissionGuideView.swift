@@ -46,7 +46,7 @@ public struct PermissionGuideView: View {
   }
 
   private func cardContent(for session: PermissionGuideSession) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
     return VStack(alignment: .leading, spacing: 14) {
       header(for: session)
 
@@ -75,10 +75,12 @@ public struct PermissionGuideView: View {
     }
     .padding(18)
     .frame(width: Self.cardWidth, alignment: .leading)
-    .pickViaSurfaceCard(glass: usesLiquidGlass, cornerRadius: 18)
-    .overlay(
-      shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-    )
+    .pickViaSurfaceCard(glass: usesLiquidGlass, cornerRadius: 22)
+    .overlay {
+      if !LiquidGlassAppearance.isActive(preference: usesLiquidGlass) {
+        shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+      }
+    }
     .accessibilityIdentifier("permission-guide-card")
   }
 
@@ -136,7 +138,7 @@ public struct PermissionGuideView: View {
   }
 
   private func systemSettingsMockupCard(for session: PermissionGuideSession) -> some View {
-    let containerShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    let containerShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
     return VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 6) {
         Image(systemName: "lock.shield.fill")
@@ -161,7 +163,7 @@ public struct PermissionGuideView: View {
               .font(.caption.weight(.bold))
               .foregroundStyle(.secondary)
               .frame(width: 12)
-            PickViaAppIconView(size: 20)
+            PickViaAppIconImage(size: 20)
             Text("PickVia")
               .font(.body.weight(.semibold))
             Spacer(minLength: 8)
@@ -177,7 +179,7 @@ public struct PermissionGuideView: View {
         case .safariAccessibility:
           if let safariItem = session.items.first {
             HStack(spacing: 10) {
-              PickViaAppIconView(size: 22)
+              PickViaAppIconImage(size: 22)
               Text("PickVia")
                 .font(.body.weight(.semibold))
               Spacer(minLength: 8)
@@ -191,10 +193,10 @@ public struct PermissionGuideView: View {
         }
       }
       .background(
-        containerShape.fill(Color(nsColor: .controlBackgroundColor).opacity(0.9))
+        containerShape.fill(Color(nsColor: .controlBackgroundColor).opacity(0.82))
       )
       .overlay(
-        containerShape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+        containerShape.strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
       )
       .clipShape(containerShape)
       .accessibilityIdentifier("permission-guide-status")
@@ -230,6 +232,7 @@ public struct PermissionGuideView: View {
       ScrollView(.vertical) {
         stack
       }
+      .pickViaSoftScrollEdge()
       .frame(height: maxChecklistHeight)
     } else {
       stack
@@ -330,11 +333,11 @@ public struct PermissionGuideView: View {
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
         .fill(Color.green.opacity(0.14))
     )
     .overlay(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(Color.green.opacity(0.28), lineWidth: 1)
     )
     .accessibilityIdentifier("permission-guide-completion")
@@ -477,28 +480,6 @@ public struct PermissionGuideView: View {
   }
 }
 
-private struct PickViaAppIconView: View {
-  let size: CGFloat
-
-  var body: some View {
-    Group {
-      if let app = NSApp, let icon = app.applicationIconImage {
-        Image(nsImage: icon)
-          .resizable()
-          .scaledToFit()
-      } else {
-        Image(systemName: "app.badge.checkmark.fill")
-          .resizable()
-          .scaledToFit()
-          .symbolRenderingMode(.hierarchical)
-          .foregroundStyle(Color.accentColor)
-      }
-    }
-    .frame(width: size, height: size)
-    .accessibilityHidden(true)
-  }
-}
-
 private enum SystemToggleState: Equatable {
   case animatedWaiting(animate: Bool)
   case on
@@ -559,14 +540,13 @@ private struct SystemToggleMockup: View {
   }
 }
 
-/// High-contrast button styling that does not dim when the panel is non-activating.
+/// High-contrast capsule button styling that does not dim when the panel is non-activating.
 private struct PermissionGuideActionButtonStyle: ButtonStyle {
   @Environment(\.isEnabled) private var isEnabled
   let prominent: Bool
   @State private var isHovered = false
 
   func makeBody(configuration: Configuration) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
     let backgroundColor: Color =
       if prominent {
         Color.accentColor.opacity(configuration.isPressed ? 0.8 : (isHovered ? 0.92 : 1))
@@ -579,14 +559,14 @@ private struct PermissionGuideActionButtonStyle: ButtonStyle {
       .foregroundStyle(prominent ? Color.white : Color.primary)
       .padding(.horizontal, 14)
       .padding(.vertical, 7)
-      .background(shape.fill(backgroundColor))
+      .background(Capsule().fill(backgroundColor))
       .overlay(
-        shape.strokeBorder(
-          prominent ? Color.clear : Color.primary.opacity(0.22),
-          lineWidth: 1
+        Capsule().strokeBorder(
+          prominent ? Color.clear : Color.primary.opacity(0.18),
+          lineWidth: 0.5
         )
       )
-      .contentShape(shape)
+      .contentShape(Capsule())
       .opacity(isEnabled ? 1 : 0.55)
       .onHover { hovering in
         isHovered = hovering
