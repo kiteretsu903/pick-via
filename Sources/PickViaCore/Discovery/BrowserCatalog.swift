@@ -104,6 +104,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
   private let duckDuckGoCompatibilityChecker: any DuckDuckGoBuildCompatibilityChecking
   private let preservesGrantedChromiumProfileRootPath: Bool
   private let homeDirectory: URL
+  private let safariProfiles: @Sendable () -> [DiscoveredProfile]
 
   public init(
     descriptors: [BrowserDescriptor] = BrowserDescriptor.supported,
@@ -113,7 +114,10 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     duckDuckGoCompatibilityChecker: any DuckDuckGoBuildCompatibilityChecking =
       DuckDuckGoBuildCompatibilityChecker(),
     preservesGrantedChromiumProfileRootPath: Bool = false,
-    homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+    safariProfiles: @escaping @Sendable () -> [DiscoveredProfile] = {
+      SafariProfilePreferences().discoveredProfiles
+    }
   ) {
     self.descriptors = descriptors
     self.applicationLocator = applicationLocator
@@ -122,6 +126,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     self.duckDuckGoCompatibilityChecker = duckDuckGoCompatibilityChecker
     self.preservesGrantedChromiumProfileRootPath = preservesGrantedChromiumProfileRootPath
     self.homeDirectory = homeDirectory
+    self.safariProfiles = safariProfiles
   }
 
   public func scanResult() -> BrowserScanResult {
@@ -380,6 +385,8 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     switch descriptor.profileStrategy {
     case .none:
       return ([], .notApplicable, false, [])
+    case .safariAccessibility:
+      return (safariProfiles(), .loaded, false, [])
     case .chromium(let root), .firefox(let root):
       profileRoot = root
     }
@@ -458,7 +465,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
 
     do {
       switch descriptor.profileStrategy {
-      case .none:
+      case .none, .safariAccessibility:
         return ([], .notApplicable)
       case .chromium:
         let profiles = try ChromiumProfileParser.parse(data: data, baseDirectory: root)
