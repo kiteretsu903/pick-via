@@ -37,7 +37,7 @@ extension BrowserLauncherTests {
     BrowserLauncherTesttarget(family: .safari, profile: "Personal"),
     BrowserLauncherTesttarget(family: .safari, profile: nil, mode: .private),
   ])
-  func safariRejectsUnverifiedProfileAndDetectedTargetIdentity(safariTarget: RouteTarget) {
+  func safariRejectsUnverifiedProfileAndPrivateRoutes(safariTarget: RouteTarget) {
     let launcher = BrowserLauncherTesttestLauncher()
 
     #expect(throws: LaunchFailure.self) {
@@ -46,6 +46,53 @@ extension BrowserLauncherTests {
         application: BrowserLauncherTestapplication(family: .safari, executable: nil),
         target: safariTarget
       )
+    }
+  }
+
+  @Test func safariValidMenuIdentifierBuildsProfilePlanAndDispatchesThroughRouter() async throws {
+    let menuIdentifier = "NewWorkWindow?isDefaultProfile=false"
+    let router = RecordingSafariProfileRouter(resultPID: 9_102)
+    let launcher = BrowserLauncher(
+      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
+        "com.apple.Safari": applicationURL
+      ]),
+      processRunner: BrowserLauncherTestRecordingProcessRunner(),
+      workspace: BrowserLauncherTestRecordingWorkspace(),
+      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
+      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(),
+      safariProfileRouter: router
+    )
+    let safari = BrowserLauncherTestapplication(family: .safari, executable: nil)
+    let target = BrowserLauncherTesttarget(
+      id: "com.apple.Safari|\(menuIdentifier)|normal",
+      family: .safari,
+      profile: menuIdentifier,
+      mode: .normal
+    )
+
+    let plan = try launcher.makePlan(url: url, application: safari, target: target)
+    #expect(plan.action == .safariProfile(application: applicationURL, url: url, menuIdentifier: menuIdentifier))
+
+    try await launcher.launch(url: url, application: safari, target: target)
+    let opened = await router.opened
+    #expect(opened.count == 1)
+    #expect(opened.first?.url == url)
+    #expect(opened.first?.applicationURL == applicationURL)
+    #expect(opened.first?.menuIdentifier == menuIdentifier)
+
+    let failingRouter = RecordingSafariProfileRouter(error: SafariProfileError.deliveryUnconfirmed)
+    let failingLauncher = BrowserLauncher(
+      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
+        "com.apple.Safari": applicationURL
+      ]),
+      processRunner: BrowserLauncherTestRecordingProcessRunner(),
+      workspace: BrowserLauncherTestRecordingWorkspace(),
+      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
+      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(),
+      safariProfileRouter: failingRouter
+    )
+    await #expect(throws: SafariProfileError.deliveryUnconfirmed) {
+      try await failingLauncher.launch(url: url, application: safari, target: target)
     }
   }
 
@@ -100,4 +147,29 @@ extension BrowserLauncherTests {
     #expect(arguments[3] == unicodeURL.absoluteString)
   }
 
+}
+
+private actor RecordingSafariProfileRouter: SafariProfileRouting {
+  struct Opened: Equatable, Sendable {
+    let url: URL
+    let applicationURL: URL
+    let menuIdentifier: String
+  }
+
+  private(set) var opened: [Opened] = []
+  private let resultPID: Int32
+  private let error: SafariProfileError?
+
+  init(resultPID: Int32 = 1, error: SafariProfileError? = nil) {
+    self.resultPID = resultPID
+    self.error = error
+  }
+
+  func refresh() async throws -> [SafariProfileMenuItem] { [] }
+
+  func open(url: URL, applicationURL: URL, menuIdentifier: String) async throws -> Int32 {
+    opened.append(Opened(url: url, applicationURL: applicationURL, menuIdentifier: menuIdentifier))
+    if let error { throw error }
+    return resultPID
+  }
 }

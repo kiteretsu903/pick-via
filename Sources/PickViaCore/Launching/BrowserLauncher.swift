@@ -38,6 +38,7 @@ public struct PlannedBrowserLaunch: Equatable, Sendable {
 
 public enum LaunchPlan: Equatable, Sendable {
   case executable(application: URL, arguments: [String])
+  case safariProfile(application: URL, url: URL, menuIdentifier: String)
   case workspace(application: URL, url: URL)
   case duckDuckGo(application: URL, url: URL, mode: BrowserMode)
 }
@@ -286,6 +287,7 @@ public struct BrowserLauncher: Sendable {
   private let executableValidator: any ExecutableValidating
   private let trustedApplicationResolver: any ApplicationLocating
   private let duckDuckGoRouter: any DuckDuckGoRouting
+  private let safariProfileRouter: (any SafariProfileRouting)?
   private let allowsChromiumPrivateBrowsing: @Sendable (String) -> Bool
   private let descriptors: [BrowserDescriptor]
 
@@ -317,16 +319,19 @@ public struct BrowserLauncher: Sendable {
       duckDuckGoStateDirectory: URL,
       fixturePrivateBrowsingBlockedFor: String? = nil,
       processRunner: any ProcessRunning = SystemProcessRunner(),
-      trustedApplicationResolver: any ApplicationLocating = WorkspaceApplicationLocator()
+      workspace: any WorkspaceOpening = SystemWorkspace(),
+      trustedApplicationResolver: any ApplicationLocating = WorkspaceApplicationLocator(),
+      safariProfileRouter: (any SafariProfileRouting)? = nil
     ) {
       self.init(
         trustedApplicationResolver: trustedApplicationResolver,
         processRunner: processRunner,
-        workspace: SystemWorkspace(),
+        workspace: workspace,
         executableValidator: FoundationExecutableValidator(),
         duckDuckGoRouter: DuckDuckGoProcessCoordinator(
           stateStore: DuckDuckGoManagedStateStore(rootDirectory: duckDuckGoStateDirectory),
           startsStartupCleanup: true, observesProcessExits: true),
+        safariProfileRouter: safariProfileRouter,
         allowsChromiumPrivateBrowsing: { bundleIdentifier in
           bundleIdentifier != fixturePrivateBrowsingBlockedFor
             && ChromiumProfileReceiver.allowsManagedPrivateBrowsing(bundleIdentifier: bundleIdentifier)
@@ -343,6 +348,7 @@ public struct BrowserLauncher: Sendable {
     workspace: any WorkspaceOpening,
     executableValidator: any ExecutableValidating,
     duckDuckGoRouter: any DuckDuckGoRouting,
+    safariProfileRouter: (any SafariProfileRouting)? = nil,
     allowsChromiumPrivateBrowsing: @escaping @Sendable (String) -> Bool =
       ChromiumProfileReceiver.allowsManagedPrivateBrowsing,
     descriptors: [BrowserDescriptor] = BrowserDescriptor.supported
@@ -352,6 +358,7 @@ public struct BrowserLauncher: Sendable {
     self.workspace = workspace
     self.executableValidator = executableValidator
     self.duckDuckGoRouter = duckDuckGoRouter
+    self.safariProfileRouter = safariProfileRouter
     self.allowsChromiumPrivateBrowsing = allowsChromiumPrivateBrowsing
     self.descriptors = descriptors
     #if PICKVIA_E2E_AUTOMATION
@@ -370,6 +377,7 @@ public struct BrowserLauncher: Sendable {
       workspace: any WorkspaceOpening,
       executableValidator: any ExecutableValidating,
       duckDuckGoRouter: any DuckDuckGoRouting,
+      safariProfileRouter: (any SafariProfileRouting)? = nil,
       currentChromiumReceiver: @escaping @Sendable (URL, URL) -> ChromiumProfileReceiver.State? =
         ChromiumProfileReceiver.current,
       descriptors: [BrowserDescriptor] = BrowserDescriptor.supported
@@ -380,6 +388,7 @@ public struct BrowserLauncher: Sendable {
         workspace: workspace,
         executableValidator: executableValidator,
         duckDuckGoRouter: duckDuckGoRouter,
+        safariProfileRouter: safariProfileRouter,
         descriptors: descriptors
       )
       self.currentChromiumReceiver = currentChromiumReceiver
@@ -472,7 +481,15 @@ public struct BrowserLauncher: Sendable {
 
     switch descriptor.launchStrategy {
     case .workspace:
-      throw Self.launchFailure
+      guard descriptor.profileStrategy == .safariAccessibility,
+        hasProfileEvidence,
+        options.mode == .normal,
+        let menuIdentifier = options.profileIdentifier,
+        SafariProfileMenuItem(identifier: menuIdentifier) != nil
+      else { throw Self.launchFailure }
+      return (
+        .safariProfile(application: trustedApplicationURL, url: url, menuIdentifier: menuIdentifier),
+        nil, nil)
 
     case .duckDuckGo:
       return (.duckDuckGo(application: trustedApplicationURL, url: url, mode: options.mode), nil, nil)
@@ -625,6 +642,7 @@ public struct BrowserLauncher: Sendable {
     case let error as BrowserProfileError: error
     case let error as LaunchFailure where error == Self.selectedInstallationChanged || error == Self.unverifiedDelivery: error
     case let error as ChromiumProfileReceiverError: error
+    case let error as SafariProfileError: error
     default: Self.launchFailure
     }
   }
@@ -759,6 +777,7 @@ public struct BrowserLauncher: Sendable {
     private static func mechanism(for plan: LaunchPlan) -> BrowserLaunchMechanism {
       switch plan {
       case .executable: .process
+      case .safariProfile: .safariAccessibility
       case .workspace: .workspace
       case .duckDuckGo: .duckDuckGo
       }
@@ -794,6 +813,15 @@ public struct BrowserLauncher: Sendable {
             arguments: arguments
           )
           mechanism = .process
+        case .safariProfile(let application, let url, let menuIdentifier):
+          let router: any SafariProfileRouting = if let safariProfileRouter {
+            safariProfileRouter
+          } else {
+            await SafariProfileRouter.shared
+          }
+          processIdentifier = try await router.open(
+            url: url, applicationURL: application, menuIdentifier: menuIdentifier)
+          mechanism = .safariAccessibility
         case .workspace(let application, let url):
           processIdentifier = try await workspace.open(url, withApplicationAt: application)
           mechanism = .workspace
@@ -841,6 +869,14 @@ public struct BrowserLauncher: Sendable {
             executable: application,
             arguments: arguments
           )
+        case .safariProfile(let application, let url, let menuIdentifier):
+          let router: any SafariProfileRouting = if let safariProfileRouter {
+            safariProfileRouter
+          } else {
+            await SafariProfileRouter.shared
+          }
+          processIdentifier = try await router.open(
+            url: url, applicationURL: application, menuIdentifier: menuIdentifier)
         case .workspace(let application, let url):
           processIdentifier = try await workspace.open(url, withApplicationAt: application)
         case .duckDuckGo(let application, let url, let mode):
