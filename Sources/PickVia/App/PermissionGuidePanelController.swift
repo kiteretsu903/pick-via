@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 public final class PermissionGuidePanelController: NSObject, PermissionGuidePresenting, NSWindowDelegate {
   private static let screenInset: CGFloat = 24
-  private static let contentWidth: CGFloat = 336
+  private static let contentWidth: CGFloat = 392
 
   private let usesLiquidGlassProvider: @MainActor () -> Bool
   private let reducesMotionProvider: @MainActor () -> Bool
@@ -101,7 +101,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
     let usesLiquidGlass = LiquidGlassAppearance.isActive(preference: usesLiquidGlassProvider())
     let reducesMotion = reducesMotionProvider()
     let availableCardHeight = max(240, visibleFrame.height - Self.screenInset * 2)
-    let maxChecklistHeight = max(72, min(220, availableCardHeight - 290))
+    let maxChecklistHeight = max(84, min(240, availableCardHeight - 280))
     let rootView = PermissionGuideView(
       coordinator: coordinator,
       usesLiquidGlass: usesLiquidGlass,

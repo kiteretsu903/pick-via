@@ -48,6 +48,7 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(session.kind, .filesAndFolders)
     XCTAssertEqual(session.phase, .waiting)
     XCTAssertEqual(session.items.map(\.id), [edge.id, chrome.id])
+    XCTAssertEqual(session.items.map(\.applicationURL), [edge.applicationURL, chrome.applicationURL])
     XCTAssertEqual(session.items.map(\.status), [.waiting, .waiting])
   }
 
@@ -270,10 +271,13 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(presenter.showCount, 0)
     XCTAssertNil(model.permissionGuide.session)
 
+    XCTAssertTrue(model.hasSafariAccessibilityAccess)
+
     // Denied: opens HUD, polls until trusted, stops polling immediately, refreshes Safari once.
     trustBox.trusted = false
     model.openSafariPermissionSettings()
     defer { model.permissionGuide.dismiss() }
+    XCTAssertFalse(model.hasSafariAccessibilityAccess)
     XCTAssertEqual(presenter.showCount, 1)
     XCTAssertEqual(model.permissionGuide.session?.kind, .safariAccessibility)
 
@@ -286,6 +290,7 @@ final class PermissionGuideTests: XCTestCase {
     await gate.advanceNext()
     try await waitUntil { model.permissionGuide.session?.phase == .completed }
 
+    XCTAssertTrue(model.hasSafariAccessibilityAccess)
     XCTAssertEqual(router.refreshCallCount, 1)
     XCTAssertEqual(
       model.permissionGuide.session?.completionSummary,
@@ -479,6 +484,8 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertTrue(panel.collectionBehavior.contains(.fullScreenAuxiliary))
 
     let initialFrame = controller.panelFrameForTesting
+    XCTAssertEqual(initialFrame.width, 392, accuracy: 1)
+    XCTAssertLessThan(initialFrame.height, 420)
     XCTAssertEqual(initialFrame.maxX, visibleFrame.maxX - 24, accuracy: 2)
     XCTAssertEqual(initialFrame.maxY, visibleFrame.maxY - 24, accuracy: 2)
 

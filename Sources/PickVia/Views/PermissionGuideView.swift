@@ -1,21 +1,25 @@
+import AppKit
 import PickViaCore
 import SwiftUI
 
-/// Floating companion HUD that guides the user while granting macOS permissions in System Settings.
+/// Floating companion HUD mirroring System Settings to guide users through macOS permission grants.
 public struct PermissionGuideView: View {
+  private static let cardWidth: CGFloat = 392
+  private static let estimatedRowHeight: CGFloat = 44
+
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
   let coordinator: PermissionGuideCoordinator
   var usesLiquidGlass: Bool = true
   var reducesMotion: Bool = false
-  var maxChecklistHeight: CGFloat = 200
+  var maxChecklistHeight: CGFloat = 220
 
   public init(
     coordinator: PermissionGuideCoordinator,
     usesLiquidGlass: Bool = true,
     reducesMotion: Bool = false,
-    maxChecklistHeight: CGFloat = 200
+    maxChecklistHeight: CGFloat = 220
   ) {
     self.coordinator = coordinator
     self.usesLiquidGlass = usesLiquidGlass
@@ -25,6 +29,10 @@ public struct PermissionGuideView: View {
 
   private var motionDisabled: Bool {
     reducesMotion || accessibilityReduceMotion
+  }
+
+  private var maxVisibleRows: Int {
+    max(2, Int(maxChecklistHeight / Self.estimatedRowHeight))
   }
 
   public var body: some View {
@@ -43,15 +51,10 @@ public struct PermissionGuideView: View {
       header(for: session)
 
       if session.phase == .waiting {
-        PermissionToggleSchematicView(
-          kind: session.kind,
-          primaryItemTitle: session.items.first(where: { $0.status == .waiting })?.title
-            ?? session.items.first?.title
-        )
         stepsList(for: session.kind)
       }
 
-      itemsChecklist(for: session.items)
+      systemSettingsMockupCard(for: session)
 
       switch session.phase {
       case .waiting:
@@ -62,7 +65,7 @@ public struct PermissionGuideView: View {
         }
       case .failed(let message):
         Label(L10n.tr(message), systemImage: "exclamationmark.triangle.fill")
-          .font(.caption)
+          .font(.callout)
           .foregroundStyle(.red)
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("permission-guide-error")
@@ -70,11 +73,11 @@ public struct PermissionGuideView: View {
 
       footerButtons(for: session)
     }
-    .padding(16)
-    .frame(width: 336, alignment: .leading)
+    .padding(18)
+    .frame(width: Self.cardWidth, alignment: .leading)
     .pickViaSurfaceCard(glass: usesLiquidGlass, cornerRadius: 18)
     .overlay(
-      shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
+      shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
     )
     .accessibilityIdentifier("permission-guide-card")
   }
@@ -82,17 +85,17 @@ public struct PermissionGuideView: View {
   private func header(for session: PermissionGuideSession) -> some View {
     HStack(alignment: .top, spacing: 10) {
       Image(systemName: headerIconName(for: session.phase))
-        .font(.title3.weight(.semibold))
+        .font(.title2.weight(.semibold))
         .foregroundStyle(headerIconColor(for: session.phase))
         .accessibilityHidden(true)
 
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: 3) {
         Text(headerTitle(for: session))
-          .font(.headline)
+          .font(.title3.weight(.semibold))
           .fixedSize(horizontal: false, vertical: true)
         if session.phase == .waiting {
           Text(L10n.tr("Follow these steps in System Settings"))
-            .font(.caption)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
         }
       }
@@ -103,7 +106,7 @@ public struct PermissionGuideView: View {
         coordinator.dismiss()
       } label: {
         Image(systemName: "xmark.circle.fill")
-          .font(.title3)
+          .font(.title2)
           .foregroundStyle(.secondary)
       }
       .buttonStyle(.plain)
@@ -115,16 +118,16 @@ public struct PermissionGuideView: View {
   }
 
   private func stepsList(for kind: PermissionGuideKind) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 8) {
       ForEach(Array(stepStrings(for: kind).enumerated()), id: \.offset) { index, text in
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
           Text("\(index + 1)")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .frame(width: 16, height: 16)
-            .background(Circle().fill(Color.primary.opacity(0.08)))
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.white)
+            .frame(width: 20, height: 20)
+            .background(Circle().fill(Color.accentColor))
           Text(text)
-            .font(.caption)
+            .font(.callout)
             .foregroundStyle(.primary)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -132,37 +135,151 @@ public struct PermissionGuideView: View {
     }
   }
 
-  private func itemsChecklist(for items: [PermissionGuideItem]) -> some View {
-    let stack = VStack(alignment: .leading, spacing: 6) {
-      ForEach(items) { item in
-        HStack(spacing: 8) {
-          itemStatusIcon(for: item.status)
+  private func systemSettingsMockupCard(for session: PermissionGuideSession) -> some View {
+    let containerShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 6) {
+        Image(systemName: "lock.shield.fill")
+          .font(.subheadline)
+          .foregroundStyle(Color.accentColor)
+        Text(L10n.tr("Privacy & Security"))
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(.secondary)
+        Image(systemName: "chevron.right")
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(.tertiary)
+        Text(systemSettingsPaneName(for: session.kind))
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.primary)
+      }
+
+      VStack(spacing: 0) {
+        switch session.kind {
+        case .filesAndFolders:
+          HStack(spacing: 10) {
+            Image(systemName: "chevron.down")
+              .font(.caption.weight(.bold))
+              .foregroundStyle(.secondary)
+              .frame(width: 12)
+            PickViaAppIconView(size: 20)
+            Text("PickVia")
+              .font(.body.weight(.semibold))
+            Spacer(minLength: 8)
+          }
+          .padding(.horizontal, 12)
+          .padding(.vertical, 10)
+
+          Divider()
+            .padding(.leading, 12)
+
+          browserRows(for: session.items)
+
+        case .safariAccessibility:
+          if let safariItem = session.items.first {
+            HStack(spacing: 10) {
+              PickViaAppIconView(size: 22)
+              Text("PickVia")
+                .font(.body.weight(.semibold))
+              Spacer(minLength: 8)
+              itemControlColumn(for: safariItem)
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .accessibilityIdentifier("permission-guide-item-\(safariItem.id)")
+          }
+        }
+      }
+      .background(
+        containerShape.fill(Color(nsColor: .controlBackgroundColor).opacity(0.9))
+      )
+      .overlay(
+        containerShape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+      )
+      .clipShape(containerShape)
+      .accessibilityIdentifier("permission-guide-status")
+    }
+  }
+
+  @ViewBuilder
+  private func browserRows(for items: [PermissionGuideItem]) -> some View {
+    let stack = VStack(spacing: 0) {
+      ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+        HStack(spacing: 10) {
+          browserIcon(for: item)
           Text(item.title)
-            .font(.subheadline.weight(.medium))
+            .font(.body.weight(.medium))
             .lineLimit(1)
           Spacer(minLength: 8)
-          Text(itemStatusLabel(for: item.status))
-            .font(.caption)
-            .foregroundStyle(itemStatusColor(for: item.status))
+          itemControlColumn(for: item)
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 8)
-        .background(
-          RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(Color.primary.opacity(0.04))
-        )
+        .frame(minHeight: 42)
+        .padding(.leading, 30)
+        .padding(.trailing, 12)
+        .padding(.vertical, 6)
         .accessibilityIdentifier("permission-guide-item-\(item.id)")
+
+        if index < items.count - 1 {
+          Divider()
+            .padding(.leading, 30)
+        }
       }
     }
-    return ViewThatFits(in: .vertical) {
-      stack.fixedSize(horizontal: false, vertical: true)
+
+    if items.count > maxVisibleRows {
       ScrollView(.vertical) {
         stack
       }
       .frame(height: maxChecklistHeight)
+    } else {
+      stack
     }
-    .frame(maxHeight: maxChecklistHeight)
-    .accessibilityIdentifier("permission-guide-status")
+  }
+
+  @ViewBuilder
+  private func browserIcon(for item: PermissionGuideItem) -> some View {
+    if let applicationURL = item.applicationURL {
+      PickerTargetIcon(applicationURL: applicationURL, size: 20)
+    } else {
+      Image(systemName: "globe")
+        .font(.body)
+        .foregroundStyle(.secondary)
+        .frame(width: 20, height: 20)
+        .accessibilityHidden(true)
+    }
+  }
+
+  @ViewBuilder
+  private func itemControlColumn(for item: PermissionGuideItem) -> some View {
+    HStack(spacing: 8) {
+      switch item.status {
+      case .waiting:
+        Text(L10n.tr("Turn on"))
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(.orange)
+        SystemToggleMockup(
+          state: .animatedWaiting(animate: !motionDisabled),
+          reducesMotion: motionDisabled
+        )
+      case .granted:
+        HStack(spacing: 4) {
+          Image(systemName: "checkmark.circle.fill")
+            .font(.subheadline)
+          Text(L10n.tr("Allowed"))
+            .font(.subheadline.weight(.semibold))
+        }
+        .foregroundStyle(.green)
+        SystemToggleMockup(state: .on, reducesMotion: motionDisabled)
+      case .metadataUnreadable:
+        HStack(spacing: 4) {
+          Image(systemName: "exclamationmark.triangle.fill")
+            .font(.subheadline)
+          Text(L10n.tr("Unreadable"))
+            .font(.subheadline.weight(.medium))
+        }
+        .foregroundStyle(.orange)
+      }
+    }
   }
 
   @ViewBuilder
@@ -182,16 +299,16 @@ public struct PermissionGuideView: View {
               recoveredBrowserNames.joined(separator: ", ")
             )
           )
-          .font(.caption)
+          .font(.callout.weight(.medium))
           .foregroundStyle(.primary)
         }
         if removedCount > 0 {
           Text(RescanSummary(removedCount: removedCount).browserText)
-            .font(.caption)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
         } else if !recoveredBrowserNames.isEmpty && autoCleanEnabled {
           Text(L10n.tr("All browser profiles are up to date."))
-            .font(.caption)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
         }
         if !unreadableBrowserNames.isEmpty {
@@ -201,35 +318,41 @@ public struct PermissionGuideView: View {
               unreadableBrowserNames.joined(separator: ", ")
             )
           )
-          .font(.caption)
+          .font(.subheadline)
           .foregroundStyle(.orange)
         }
       case .safariAccessibility(let foundProfileCount):
         Text(safariCompletionText(foundProfileCount: foundProfileCount))
-          .font(.caption)
+          .font(.callout.weight(.medium))
           .foregroundStyle(.primary)
       }
     }
-    .padding(10)
+    .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(
       RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(Color.green.opacity(0.12))
+        .fill(Color.green.opacity(0.14))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .strokeBorder(Color.green.opacity(0.28), lineWidth: 1)
     )
     .accessibilityIdentifier("permission-guide-completion")
   }
 
   private func footerButtons(for session: PermissionGuideSession) -> some View {
-    PickViaGlassButtonGroup(glass: usesLiquidGlass, reducesMotion: motionDisabled) {
+    HStack(spacing: 10) {
       switch session.phase {
       case .waiting:
-        Button(L10n.tr("Open Settings")) {
+        Button {
           coordinator.reopenSystemSettings()
+        } label: {
+          Label(L10n.tr("Open Settings"), systemImage: "gearshape")
         }
-        .pickViaSecondaryButtonStyle(glass: usesLiquidGlass)
+        .buttonStyle(PermissionGuideActionButtonStyle(prominent: false))
         .accessibilityIdentifier("permission-guide-open-settings")
 
-        Spacer(minLength: 4)
+        Spacer(minLength: 8)
 
         Button {
           coordinator.checkNow()
@@ -240,10 +363,10 @@ public struct PermissionGuideView: View {
               Text(L10n.tr("Checking…"))
             }
           } else {
-            Text(L10n.tr("Check Now"))
+            Label(L10n.tr("Check Now"), systemImage: "arrow.clockwise")
           }
         }
-        .pickViaProminentButtonStyle(glass: usesLiquidGlass)
+        .buttonStyle(PermissionGuideActionButtonStyle(prominent: true))
         .disabled(session.isChecking)
         .accessibilityIdentifier("permission-guide-check-now")
 
@@ -257,27 +380,31 @@ public struct PermissionGuideView: View {
               Text(L10n.tr("Checking…"))
             }
           } else {
-            Text(L10n.tr("Check Now"))
+            Label(L10n.tr("Check Now"), systemImage: "arrow.clockwise")
           }
         }
-        .pickViaSecondaryButtonStyle(glass: usesLiquidGlass)
+        .buttonStyle(PermissionGuideActionButtonStyle(prominent: false))
         .disabled(session.isChecking)
         .accessibilityIdentifier("permission-guide-check-now")
 
-        Spacer(minLength: 4)
+        Spacer(minLength: 8)
 
-        Button(L10n.tr("Return to PickVia")) {
+        Button {
           coordinator.returnToPickVia()
+        } label: {
+          Text(L10n.tr("Return to PickVia"))
         }
-        .pickViaProminentButtonStyle(glass: usesLiquidGlass)
+        .buttonStyle(PermissionGuideActionButtonStyle(prominent: true))
         .accessibilityIdentifier("permission-guide-return")
 
       case .completed:
         Spacer()
-        Button(L10n.tr("Return to PickVia")) {
+        Button {
           coordinator.returnToPickVia()
+        } label: {
+          Text(L10n.tr("Return to PickVia"))
         }
-        .pickViaProminentButtonStyle(glass: usesLiquidGlass)
+        .buttonStyle(PermissionGuideActionButtonStyle(prominent: true))
         .accessibilityIdentifier("permission-guide-return")
       }
     }
@@ -285,7 +412,7 @@ public struct PermissionGuideView: View {
 
   private func headerIconName(for phase: PermissionGuidePhase) -> String {
     switch phase {
-    case .waiting: "lock.shield"
+    case .waiting: "lock.shield.fill"
     case .completed: "checkmark.circle.fill"
     case .failed: "exclamationmark.triangle.fill"
     }
@@ -314,57 +441,27 @@ public struct PermissionGuideView: View {
     }
   }
 
+  private func systemSettingsPaneName(for kind: PermissionGuideKind) -> String {
+    switch kind {
+    case .filesAndFolders:
+      L10n.tr("Files & Folders")
+    case .safariAccessibility:
+      L10n.tr(MacOSControlPermission.name)
+    }
+  }
+
   private func stepStrings(for kind: PermissionGuideKind) -> [String] {
     switch kind {
     case .filesAndFolders:
       return [
-        L10n.tr("Find PickVia in Privacy & Security → Files & Folders."),
-        L10n.tr("Expand PickVia and turn on access for each listed browser."),
-        L10n.tr("Keep this guide open. PickVia checks automatically."),
+        L10n.tr("In System Settings, expand PickVia and turn on each browser below."),
+        L10n.tr("Keep this guide open. PickVia updates automatically."),
       ]
     case .safariAccessibility:
       return [
-        L10n.tr(
-          "Find PickVia in Privacy & Security → {0}.",
-          L10n.tr(MacOSControlPermission.name)
-        ),
-        L10n.tr("Turn on the switch next to PickVia."),
-        L10n.tr("Keep this guide open. PickVia checks automatically."),
+        L10n.tr("In System Settings, turn on the switch next to PickVia."),
+        L10n.tr("Keep this guide open. PickVia refreshes Safari automatically."),
       ]
-    }
-  }
-
-  @ViewBuilder
-  private func itemStatusIcon(for status: PermissionGuideItemStatus) -> some View {
-    switch status {
-    case .waiting:
-      Image(systemName: "clock.fill")
-        .font(.caption)
-        .foregroundStyle(.orange)
-    case .granted:
-      Image(systemName: "checkmark.circle.fill")
-        .font(.caption)
-        .foregroundStyle(.green)
-    case .metadataUnreadable:
-      Image(systemName: "exclamationmark.triangle.fill")
-        .font(.caption)
-        .foregroundStyle(.orange)
-    }
-  }
-
-  private func itemStatusLabel(for status: PermissionGuideItemStatus) -> String {
-    switch status {
-    case .waiting: L10n.tr("Waiting…")
-    case .granted: L10n.tr("Allowed")
-    case .metadataUnreadable: L10n.tr("Unreadable")
-    }
-  }
-
-  private func itemStatusColor(for status: PermissionGuideItemStatus) -> Color {
-    switch status {
-    case .waiting: .orange
-    case .granted: .green
-    case .metadataUnreadable: .orange
     }
   }
 
@@ -380,68 +477,119 @@ public struct PermissionGuideView: View {
   }
 }
 
-/// Compact vector schematic illustrating the macOS System Settings switch layout.
-private struct PermissionToggleSchematicView: View {
-  let kind: PermissionGuideKind
-  let primaryItemTitle: String?
+private struct PickViaAppIconView: View {
+  let size: CGFloat
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 8) {
-        if kind == .filesAndFolders {
-          Image(systemName: "chevron.down")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-        }
-        Image(systemName: "app.dashed")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-        Text("PickVia")
-          .font(.caption.weight(.semibold))
-        Spacer()
-        if kind == .safariAccessibility {
-          VectorTogglePill()
-        }
-      }
-
-      if kind == .filesAndFolders {
-        HStack(spacing: 8) {
-          Image(systemName: "folder.fill")
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .padding(.leading, 16)
-          Text(primaryItemTitle ?? L10n.tr("Browser Profiles"))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-          Spacer()
-          VectorTogglePill()
-        }
+    Group {
+      if let app = NSApp, let icon = app.applicationIconImage {
+        Image(nsImage: icon)
+          .resizable()
+          .scaledToFit()
+      } else {
+        Image(systemName: "app.badge.checkmark.fill")
+          .resizable()
+          .scaledToFit()
+          .symbolRenderingMode(.hierarchical)
+          .foregroundStyle(Color.accentColor)
       }
     }
-    .padding(10)
-    .background(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(Color.primary.opacity(0.05))
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-    )
+    .frame(width: size, height: size)
     .accessibilityHidden(true)
   }
 }
 
-private struct VectorTogglePill: View {
+private enum SystemToggleState: Equatable {
+  case animatedWaiting(animate: Bool)
+  case on
+}
+
+private struct SystemToggleMockup: View {
+  let state: SystemToggleState
+  let reducesMotion: Bool
+  @State private var pulseOn = false
+
+  private var isOn: Bool {
+    switch state {
+    case .on:
+      true
+    case .animatedWaiting(let animate):
+      animate ? pulseOn : true
+    }
+  }
+
   var body: some View {
-    ZStack(alignment: .trailing) {
+    ZStack(alignment: isOn ? .trailing : .leading) {
       Capsule()
-        .fill(Color.green)
-        .frame(width: 28, height: 16)
+        .fill(isOn ? Color.accentColor : Color.secondary.opacity(0.28))
+        .frame(width: 34, height: 20)
       Circle()
         .fill(Color.white)
-        .frame(width: 12, height: 12)
-        .padding(.trailing, 2)
+        .shadow(color: .black.opacity(0.18), radius: 1.5, y: 1)
+        .frame(width: 16, height: 16)
+        .padding(.horizontal, 2)
     }
+    .overlay(
+      Capsule()
+        .strokeBorder(
+          state == .on ? Color.clear : Color.accentColor.opacity(0.45),
+          lineWidth: state == .on ? 0 : 1
+        )
+    )
+    .task(id: state) {
+      guard case .animatedWaiting(let animate) = state, animate, !reducesMotion else {
+        pulseOn = true
+        return
+      }
+      pulseOn = false
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(650))
+        guard !Task.isCancelled else { break }
+        withAnimation(.easeInOut(duration: 0.35)) {
+          pulseOn = true
+        }
+        try? await Task.sleep(for: .milliseconds(1200))
+        guard !Task.isCancelled else { break }
+        withAnimation(.easeInOut(duration: 0.35)) {
+          pulseOn = false
+        }
+      }
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+/// High-contrast button styling that does not dim when the panel is non-activating.
+private struct PermissionGuideActionButtonStyle: ButtonStyle {
+  @Environment(\.isEnabled) private var isEnabled
+  let prominent: Bool
+  @State private var isHovered = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+    let backgroundColor: Color =
+      if prominent {
+        Color.accentColor.opacity(configuration.isPressed ? 0.8 : (isHovered ? 0.92 : 1))
+      } else {
+        Color.primary.opacity(configuration.isPressed ? 0.16 : (isHovered ? 0.12 : 0.08))
+      }
+
+    configuration.label
+      .font(.callout.weight(prominent ? .semibold : .medium))
+      .foregroundStyle(prominent ? Color.white : Color.primary)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 7)
+      .background(shape.fill(backgroundColor))
+      .overlay(
+        shape.strokeBorder(
+          prominent ? Color.clear : Color.primary.opacity(0.22),
+          lineWidth: 1
+        )
+      )
+      .contentShape(shape)
+      .opacity(isEnabled ? 1 : 0.55)
+      .onHover { hovering in
+        isHovered = hovering
+      }
   }
 }
