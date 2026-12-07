@@ -9,30 +9,35 @@ struct WebmailSettingsSection: View {
     Section(L10n.tr("Webmail")) {
       let availableIDs = Set(model.routingSnapshot(for: .mail).targets.map(\.id))
       ForEach(model.webmailDestinations) { destination in
-        HStack(alignment: .top, spacing: 10) {
+        HStack(spacing: 10) {
           Toggle(isOn: Binding(
             get: { destination.isEnabled },
             set: { enabled in
               save { try model.setWebmailTargetEnabled(id: destination.id, enabled: enabled) }
             }
           )) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
               Text(L10n.tr(destination.provider.name))
+                .fontWeight(.medium)
               Text(model.webmailBrowserLabel(for: destination.browserTargetID) ?? L10n.tr("Browser or profile unavailable"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
               if destination.isEnabled && !availableIDs.contains(destination.id) {
                 Text(L10n.tr("This target needs an available browser or profile."))
-                  .font(.caption).foregroundStyle(.secondary)
+                  .font(.caption)
+                  .foregroundStyle(.orange)
               }
             }
           }
           Spacer()
-          Button(L10n.tr("Remove"), role: .destructive) {
+          Button(L10n.tr("Remove"), systemImage: "trash", role: .destructive) {
             save { try model.removeWebmailTarget(id: destination.id) }
           }
+          .labelStyle(.iconOnly)
           .buttonStyle(.borderless)
           .accessibilityLabel(L10n.tr("Remove {0}", L10n.tr(destination.provider.name)))
         }
+        .padding(.vertical, 2)
       }
       if couldNotSave {
         Text(L10n.tr("Webmail settings could not be saved.")).foregroundStyle(.red)
@@ -59,9 +64,10 @@ struct WebmailTargetEditor: View {
 
   var body: some View {
     let choices = browserChoices
-    VStack(alignment: .leading, spacing: 0) {
+    VStack(spacing: 0) {
+      PickViaSheetHeader(title: L10n.tr("Open email links in webmail"))
       Form {
-        Section(L10n.tr("Open email links in webmail")) {
+        Section {
           Picker(L10n.tr("Provider"), selection: $provider) {
             ForEach(WebmailProvider.allCases) { provider in
               Text(L10n.tr(provider.name)).tag(provider)
@@ -80,8 +86,12 @@ struct WebmailTargetEditor: View {
         }
         Section {
           Text(L10n.tr("Webmail opens a draft in the selected profile. Recipients and message text may appear in the browser’s history."))
+            .font(.callout)
+            .foregroundStyle(.secondary)
           if !provider.supportsCopies {
             Text(L10n.tr("Email links with Cc or Bcc need another mail target."))
+              .font(.callout)
+              .foregroundStyle(.secondary)
           }
           DisclosureGroup(L10n.tr("Preview a sample draft URL")) {
             if let url = sampleURL {
@@ -92,12 +102,15 @@ struct WebmailTargetEditor: View {
           }
         }
         if couldNotSave {
-          Text(L10n.tr("Webmail settings could not be saved.")).foregroundStyle(.red)
+          Section {
+            Text(L10n.tr("Webmail settings could not be saved.")).foregroundStyle(.red)
+          }
         }
       }
       .formStyle(.grouped)
-      Divider()
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      .pickViaSoftScrollEdge()
+
+      PickViaSheetFooter {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(L10n.tr("Add"), action: add)
@@ -105,10 +118,9 @@ struct WebmailTargetEditor: View {
           .keyboardShortcut(.defaultAction)
           .disabled(!choices.contains { $0.id == browserTargetID })
       }
-      .padding(14)
     }
     .pickViaSettingsAppearance()
-    .frame(width: 530, height: 365)
+    .frame(width: 530, height: 400)
     .onChange(of: provider) { browserTargetID = nil }
   }
 

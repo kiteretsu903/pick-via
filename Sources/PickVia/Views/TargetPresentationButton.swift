@@ -29,29 +29,47 @@ private struct TargetPresentationEditor: View {
   @State private var hasConflict = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Text(target.label).font(.headline)
-      if target.routeKind == .file {
-        TextField(L10n.tr("Picker name"), text: $name, prompt: Text(L10n.tr("Use app name")))
-          .accessibilityIdentifier("picker-name")
+    VStack(spacing: 0) {
+      PickViaSheetHeader(title: target.label)
+      Form {
+        Section {
+          if target.routeKind == .file {
+            TextField(L10n.tr("Picker name"), text: $name, prompt: Text(L10n.tr("Use app name")))
+              .accessibilityIdentifier("picker-name")
+          }
+          TextField(L10n.tr("Picker key"), text: $key, prompt: Text("A–Z, 0–9"))
+            .accessibilityIdentifier("picker-key")
+        } footer: {
+          Text(L10n.tr("Leave blank to use the automatic key."))
+        }
+
+        if message != nil || hasConflict {
+          Section {
+            if let message {
+              Text(L10n.tr(message))
+                .foregroundStyle(.red)
+            }
+            if hasConflict {
+              Button(L10n.tr("Reassign Key")) { save(replacing: true) }
+                .accessibilityIdentifier("reassign-picker-key")
+            }
+          }
+        }
       }
-      TextField(L10n.tr("Picker key"), text: $key, prompt: Text("A–Z, 0–9"))
-        .accessibilityIdentifier("picker-key")
-      Text(L10n.tr("Leave blank to use the automatic key.")).font(.caption).foregroundStyle(.secondary)
-      if let message { Text(L10n.tr(message)).foregroundStyle(.red) }
-      if hasConflict {
-        Button(L10n.tr("Reassign Key")) { save(replacing: true) }.accessibilityIdentifier("reassign-picker-key")
-      }
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      .formStyle(.grouped)
+      .pickViaSoftScrollEdge()
+
+      PickViaSheetFooter {
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(L10n.tr("Save")) { save() }.pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        Button(L10n.tr("Save")) { save() }
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .keyboardShortcut(.defaultAction)
           .accessibilityIdentifier("save-picker-customization")
       }
     }
     .pickViaSettingsAppearance()
-    .padding(24).frame(width: 380)
+    .frame(width: 400, height: target.routeKind == .file ? 280 : 240)
     .onChange(of: key) { message = nil; hasConflict = false }
   }
 

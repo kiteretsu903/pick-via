@@ -40,56 +40,54 @@ public struct MailSettingsView: View {
 
   public var body: some View {
     let _ = localizationSelection
-    VStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 8) {
+    Form {
+      Section {
         RoutingPolicySummary(kind: .mail)
-        PickViaGlassButtonGroup(glass: model.usesLiquidGlass, spacing: 10, reducesMotion: model.reducesPickerMotion) {
-          Button(L10n.tr("Make PickVia Default")) {
-            Task { await model.requestDefaultMail() }
-          }
-          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
-          .disabled(model.isRequestingDefault || !model.canContinueMailReview)
-          Button(L10n.tr("Refresh Status")) {
-            model.refreshDefaultStatus()
-          }
-          Spacer()
-        }
-        .labelStyle(.titleAndIcon)
-        .controlSize(.regular)
 
-        MailDefaultStatusRow(status: model.defaultStatus.mailto)
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 12) {
+            MailDefaultStatusBadge(status: model.defaultStatus.mailto)
+            Spacer(minLength: 12)
+            mailDefaultButtons
+          }
+          VStack(alignment: .leading, spacing: 10) {
+            MailDefaultStatusBadge(status: model.defaultStatus.mailto)
+            mailDefaultButtons
+          }
+        }
+        .padding(.vertical, 2)
+
         if model.isRescanningMail {
-          HStack(spacing: 6) {
+          HStack(spacing: 8) {
             ProgressView().controlSize(.small)
             Text(L10n.tr("Rescanning mail apps…"))
           }
-          .font(.caption)
+          .font(.callout)
           .foregroundStyle(.secondary)
         } else if let summary = model.mailRescanSummary {
           Text(summary.mailText)
-            .font(.caption)
+            .font(.callout)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("mail-rescan-summary")
         }
       }
-      .padding(16)
-      .pickViaSurfaceCard(glass: model.usesLiquidGlass)
-      .padding(12)
 
-      List {
-        if let errorMessage = model.mailErrorMessage {
-          Section {
-            Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
-              .foregroundStyle(.red)
-          }
+      if let errorMessage = model.mailErrorMessage {
+        Section {
+          Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
+            .foregroundStyle(.red)
         }
+      }
 
-
+      Section {
         if model.mailApplications.isEmpty {
           ContentUnavailableView(
             L10n.tr("No Mail Applications"),
             systemImage: "envelope.badge",
-            description: Text(L10n.tr("Install a mail application, then rescan.")))
+            description: Text(L10n.tr("Install a mail application, then rescan."))
+          )
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 16)
         } else {
           ForEach(rows) { row in
             MailTargetSettingsRow(row: row)
@@ -98,33 +96,57 @@ public struct MailSettingsView: View {
             try? model.moveMailTargets(fromOffsets: offsets, toOffset: destination)
           }
         }
-        if !model.webmailDestinations.isEmpty { WebmailSettingsSection() }
+      }
+
+      if !model.webmailDestinations.isEmpty {
+        WebmailSettingsSection()
       }
     }
+    .formStyle(.grouped)
+    .pickViaSoftScrollEdge()
     .pickViaSettingsAppearance()
     .toolbar {
       ToolbarItemGroup {
-        Group {
-          Button(L10n.tr("Add Webmail…"), systemImage: "plus") { showingWebmailEditor = true }
-          Button(action: rescan) {
-            if model.isRescanningMail {
-              HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text(L10n.tr("Rescan"))
-              }
-            } else {
-              Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
+        Button(L10n.tr("Add Webmail…"), systemImage: "plus") { showingWebmailEditor = true }
+          .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
+        Button(action: rescan) {
+          if model.isRescanningMail {
+            HStack(spacing: 6) {
+              ProgressView().controlSize(.small)
+              Text(L10n.tr("Rescan"))
             }
+          } else {
+            Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
           }
-          .disabled(model.isRescanningMail)
-          .accessibilityIdentifier("mail-rescan")
         }
-        .labelStyle(.titleAndIcon)
-        .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+        .disabled(model.isRescanningMail)
+        .accessibilityIdentifier("mail-rescan")
+        .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
       }
     }
     .navigationTitle(L10n.tr("Mail"))
     .sheet(isPresented: $showingWebmailEditor) { WebmailTargetEditor() }
+  }
+
+  private var mailDefaultButtons: some View {
+    PickViaGlassButtonGroup(glass: model.usesLiquidGlass, spacing: 8, reducesMotion: model.reducesPickerMotion) {
+      if model.defaultStatus.mailto == .isDefault {
+        Button(L10n.tr("Make PickVia Default")) {
+          Task { await model.requestDefaultMail() }
+        }
+        .disabled(model.isRequestingDefault || !model.canContinueMailReview)
+      } else {
+        Button(L10n.tr("Make PickVia Default")) {
+          Task { await model.requestDefaultMail() }
+        }
+        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        .disabled(model.isRequestingDefault || !model.canContinueMailReview)
+      }
+      Button(L10n.tr("Refresh Status")) {
+        model.refreshDefaultStatus()
+      }
+    }
+    .controlSize(.small)
   }
 
   private var rows: [MailSettingsRow] {
@@ -136,22 +158,18 @@ public struct MailSettingsView: View {
   }
 }
 
-private struct MailDefaultStatusRow: View {
+private struct MailDefaultStatusBadge: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   let status: SchemeStatus
 
   var body: some View {
     let _ = localizationSelection
-    HStack(spacing: 16) {
-      Text("MAILTO").fontWeight(.medium)
-      Label(
-        statusText,
-        systemImage: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle"
-      )
-      .foregroundStyle(status == .isDefault ? .green : .secondary)
-      Spacer()
-    }
-    .font(.caption)
+    PickViaStatusBadge(
+      text: statusText,
+      prefix: "MAILTO",
+      systemImage: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle",
+      tone: status == .isDefault ? .positive : .neutral
+    )
   }
 
   private var statusText: String {
@@ -188,17 +206,21 @@ private struct MailTargetSettingsRow: View {
           set: { try? model.renameTarget(id: row.targetID, label: $0) }
         )
       )
-      TargetPresentationButton(target: row.target)
+      .labelsHidden()
+      .textFieldStyle(.plain)
+      .fontWeight(.medium)
+      .accessibilityLabel(L10n.tr("Label"))
+      Spacer(minLength: 8)
       if !row.isAvailable {
-        Text(L10n.tr("Missing"))
-          .foregroundStyle(.red)
+        PickViaStatusBadge(text: L10n.tr("Missing"), tone: .danger)
       }
+      TargetPresentationButton(target: row.target)
     }
-    .padding(.vertical, 4)
+    .padding(.vertical, 2)
   }
 
   private var applicationIcon: some View {
     Image(nsImage: NSWorkspace.shared.icon(forFile: row.application.applicationURL.path)).resizable()
-    .frame(width: 22, height: 22)
+      .frame(width: 22, height: 22)
   }
 }

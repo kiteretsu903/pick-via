@@ -11,15 +11,18 @@ public struct BrowserSettingsView: View {
 
   public var body: some View {
     let _ = localizationSelection
-    VStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 10) {
+    Form {
+      Section {
         RoutingPolicySummary(kind: .web)
+
         if !model.browserSettingsIssueSummary.segments.isEmpty {
           Text(model.browserSettingsIssueSummary.segments.map(\.text).joined(separator: " · "))
-            .font(.subheadline).foregroundStyle(.secondary)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
+
         if model.isRescanningBrowsers {
-          HStack(spacing: 6) {
+          HStack(spacing: 8) {
             ProgressView().controlSize(.small)
             Text(L10n.tr("Rescanning browsers…"))
           }
@@ -33,6 +36,7 @@ public struct BrowserSettingsView: View {
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("browsers-rescan-summary")
         }
+
         if !model.accessDeniedBrowsers.isEmpty {
           let names = model.accessDeniedBrowsers.map(\.displayName).joined(separator: ", ")
           VStack(alignment: .leading, spacing: 8) {
@@ -54,8 +58,10 @@ public struct BrowserSettingsView: View {
             .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
             .accessibilityIdentifier("open-files-and-folders-settings")
           }
+          .padding(.vertical, 2)
           .accessibilityIdentifier("browsers-access-denied-guidance")
         }
+
         if !model.damagedMetadataBrowsers.isEmpty {
           let names = model.damagedMetadataBrowsers.map(\.displayName).joined(separator: ", ")
           Label(
@@ -66,6 +72,7 @@ public struct BrowserSettingsView: View {
           .foregroundStyle(.red)
           .accessibilityIdentifier("browsers-damaged-metadata-message")
         }
+
         if let errorMessage = model.errorMessage,
           model.damagedMetadataBrowsers.isEmpty
             || errorMessage != "Some browser profile metadata could not be read. Existing targets were preserved."
@@ -75,20 +82,33 @@ public struct BrowserSettingsView: View {
             .foregroundStyle(.red)
             .accessibilityIdentifier("browsers-error-message")
         }
-        if model.browsers.contains(where: { $0.bundleIdentifier == "com.apple.Safari" }) {
-          Divider()
+
+        if let message = model.configurationRecoveryMessage {
+          Label(L10n.tr(message), systemImage: "exclamationmark.triangle.fill")
+            .font(.callout)
+            .foregroundStyle(.red)
+        }
+      }
+
+      if model.browsers.contains(where: { $0.bundleIdentifier == "com.apple.Safari" }) {
+        Section {
           SafariProfileSettings()
         }
       }
-      .padding(16)
-      .pickViaSurfaceCard(glass: model.usesLiquidGlass)
-      .padding(12)
-      List {
-        if let message = model.configurationRecoveryMessage {
-          Label(L10n.tr(message), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+
+      if model.browsers.isEmpty {
+        Section {
+          ContentUnavailableView(
+            L10n.tr("No Supported Browsers"),
+            systemImage: "globe",
+            description: Text(L10n.tr("Install a supported browser, then rescan."))
+          )
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 16)
         }
+      } else {
         ForEach(model.browsers) { browser in
-          Section(browser.displayName) {
+          Section {
             let metadataStatus = model.metadataStatus(for: browser.id)
             if metadataStatus == .accessDenied {
               VStack(alignment: .leading, spacing: 8) {
@@ -108,7 +128,7 @@ public struct BrowserSettingsView: View {
                 .labelStyle(.titleAndIcon)
                 .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
               }
-              .padding(.vertical, 4)
+              .padding(.vertical, 2)
             }
             let targets = browserSettingsTargets(browserID: browser.id, targets: model.targets)
             if targets.isEmpty {
@@ -119,36 +139,42 @@ public struct BrowserSettingsView: View {
               TargetSettingsRow(target: target, browser: browser, metadataStatus: metadataStatus)
             }
             .onMove { offsets, destination in move(targets, offsets, destination) }
+          } header: {
+            HStack(spacing: 8) {
+              Image(nsImage: NSWorkspace.shared.icon(forFile: browser.applicationURL.path))
+                .resizable()
+                .frame(width: 18, height: 18)
+              Text(browser.displayName)
+              if !browser.isAvailable {
+                PickViaStatusBadge(text: L10n.tr("Browser is missing"), tone: .danger)
+              }
+            }
           }
-        }
-        if model.browsers.isEmpty {
-          ContentUnavailableView(L10n.tr("No Supported Browsers"), systemImage: "globe",
-            description: Text(L10n.tr("Install a supported browser, then rescan.")))
         }
       }
     }
+    .formStyle(.grouped)
+    .pickViaSoftScrollEdge()
     .pickViaSettingsAppearance()
     .toolbar {
       ToolbarItemGroup {
-        Group {
-          Button(L10n.tr("Add"), systemImage: "plus") { showsAddTarget = true }
-            .disabled(availableBrowsers.isEmpty)
-            .accessibilityIdentifier("browsers-add-target")
-          Button(action: rescan) {
-            if model.isRescanningBrowsers {
-              HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text(L10n.tr("Rescan"))
-              }
-            } else {
-              Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
+        Button(L10n.tr("Add"), systemImage: "plus") { showsAddTarget = true }
+          .disabled(availableBrowsers.isEmpty)
+          .accessibilityIdentifier("browsers-add-target")
+          .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
+        Button(action: rescan) {
+          if model.isRescanningBrowsers {
+            HStack(spacing: 6) {
+              ProgressView().controlSize(.small)
+              Text(L10n.tr("Rescan"))
             }
+          } else {
+            Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
           }
-          .disabled(model.isRescanningBrowsers)
-          .accessibilityIdentifier("browsers-rescan")
         }
-        .labelStyle(.titleAndIcon)
-        .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+        .disabled(model.isRescanningBrowsers)
+        .accessibilityIdentifier("browsers-rescan")
+        .pickViaToolbarButtonStyle(glass: model.usesLiquidGlass)
       }
     }
     .navigationTitle(L10n.tr("Browsers"))
@@ -203,122 +229,187 @@ private struct TargetSettingsRow: View {
     browserModes(capabilities: capabilities, hasProfile: hasProfile)
   }
 
+  private var showsNewWindowToggle: Bool {
+    BrowserDescriptor.descriptor(forBundleIdentifier: browser.bundleIdentifier)?
+      .supportsNewWindow(hasProfile: hasProfile, mode: target.mode) == true
+  }
+
+  private var showsProfilePicker: Bool {
+    target.origin == .manual
+      && shouldShowBrowserProfilePicker(
+        capabilities: capabilities,
+        hasProfile: hasProfile,
+        mode: target.mode,
+        profileCount: profileChoices.count
+      )
+  }
+
+  private var showsModePicker: Bool {
+    target.origin == .manual
+      && shouldShowBrowserModePicker(
+        capabilities: capabilities,
+        hasProfile: hasProfile,
+        currentMode: target.mode
+      )
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 10) {
         Toggle(L10n.tr("Show {0} in the chooser", target.label), isOn: Binding(
           get: { target.isEnabled }, set: { try? model.setTargetEnabled(id: target.id, isEnabled: $0) }))
-          .labelsHidden().disabled(retiredSafariTarget)
+          .labelsHidden()
+          .disabled(retiredSafariTarget)
+
         TextField(L10n.tr("Label"), text: Binding(
           get: { target.label }, set: { try? model.renameTarget(id: target.id, label: $0) }))
+          .labelsHidden()
+          .textFieldStyle(.plain)
+          .fontWeight(.medium)
+          .accessibilityLabel(L10n.tr("Label"))
+
+        Spacer(minLength: 8)
+
+        if target.origin != .manual {
+          if let profileName = target.profileDisplayName,
+            profileName.caseInsensitiveCompare(target.label) != .orderedSame
+          {
+            PickViaStatusBadge(text: profileName, tone: .neutral)
+          }
+          if target.mode == .private {
+            PickViaStatusBadge(text: L10n.tr("Private"), systemImage: "eye.slash", tone: .accent)
+          }
+        } else {
+          if !showsProfilePicker, let profileName = target.profileDisplayName,
+            profileName.caseInsensitiveCompare(target.label) != .orderedSame
+          {
+            PickViaStatusBadge(text: profileName, tone: .neutral)
+          }
+          if !showsModePicker, target.mode == .private {
+            PickViaStatusBadge(text: L10n.tr("Private"), systemImage: "eye.slash", tone: .accent)
+          }
+        }
+
         TargetPresentationButton(target: target)
-        if target.origin == .manual,
-          shouldShowBrowserProfilePicker(
-            capabilities: capabilities,
-            hasProfile: hasProfile,
-            mode: target.mode,
-            profileCount: profileChoices.count
-          )
-        {
-          Picker(
-            L10n.tr("Profile"),
-            selection: Binding(
-              get: { target.profileIdentity ?? target.profileIdentifier ?? "" },
-              set: { newValue in
-                do {
-                  try model.setTargetProfile(
-                    id: target.id,
-                    profileIdentifier: newValue.isEmpty ? nil : newValue
-                  )
-                  errorMessage = nil
-                } catch {
-                  errorMessage = "Could not save the browser target setting."
-                }
-              }
-            )
-          ) {
-            if capabilities.supportsRoute(hasProfile: false, mode: target.mode) {
-              Text(L10n.tr("Browser Default")).tag("")
-            }
-            if capabilities.supportsRoute(hasProfile: true, mode: target.mode) {
-              ForEach(profileChoices) { profile in
-                Text(profile.displayName).tag(profile.identifier)
-              }
-            }
-          }
-          .labelsHidden()
-          .frame(minWidth: 140)
-          .accessibilityIdentifier("manual-target-profile-\(target.id)")
-        } else {
-          Text(target.profileDisplayName ?? L10n.tr("Default")).foregroundStyle(.secondary)
-        }
-        if target.origin == .manual,
-          shouldShowBrowserModePicker(
-            capabilities: capabilities,
-            hasProfile: hasProfile,
-            currentMode: target.mode
-          )
-        {
-          Picker(
-            L10n.tr("Mode"),
-            selection: Binding(
-              get: { target.mode },
-              set: { newValue in
-                do {
-                  try model.setTargetMode(id: target.id, mode: newValue)
-                  errorMessage = nil
-                } catch {
-                  errorMessage = "Could not save the browser target setting."
-                }
-              }
-            )
-          ) {
-            ForEach(availableModes, id: \.rawValue) { mode in
-              Text(L10n.tr(mode == .private ? "Private" : "Normal")).tag(mode)
-            }
-          }
-          .labelsHidden()
-          .frame(minWidth: 100)
-          .accessibilityIdentifier("manual-target-mode-\(target.id)")
-        } else {
-          Text(L10n.tr(target.mode == .private ? "Private" : "Normal")).foregroundStyle(.secondary)
-        }
+
         if target.origin == .manual {
           Button(L10n.tr("Remove"), systemImage: "trash", role: .destructive) {
             try? model.removeManualTarget(id: target.id)
-          }.labelStyle(.iconOnly)
+          }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.borderless)
         }
       }
+
+      if showsProfilePicker || showsModePicker {
+        HStack(spacing: 12) {
+          if showsProfilePicker {
+            Picker(
+              L10n.tr("Profile"),
+              selection: Binding(
+                get: { target.profileIdentity ?? target.profileIdentifier ?? "" },
+                set: { newValue in
+                  do {
+                    try model.setTargetProfile(
+                      id: target.id,
+                      profileIdentifier: newValue.isEmpty ? nil : newValue
+                    )
+                    errorMessage = nil
+                  } catch {
+                    errorMessage = "Could not save the browser target setting."
+                  }
+                }
+              )
+            ) {
+              if capabilities.supportsRoute(hasProfile: false, mode: target.mode) {
+                Text(L10n.tr("Browser Default")).tag("")
+              }
+              if capabilities.supportsRoute(hasProfile: true, mode: target.mode) {
+                ForEach(profileChoices) { profile in
+                  Text(profile.displayName).tag(profile.identifier)
+                }
+              }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 200)
+            .accessibilityIdentifier("manual-target-profile-\(target.id)")
+          }
+
+          if showsModePicker {
+            Picker(
+              L10n.tr("Mode"),
+              selection: Binding(
+                get: { target.mode },
+                set: { newValue in
+                  do {
+                    try model.setTargetMode(id: target.id, mode: newValue)
+                    errorMessage = nil
+                  } catch {
+                    errorMessage = "Could not save the browser target setting."
+                  }
+                }
+              )
+            ) {
+              ForEach(availableModes, id: \.rawValue) { mode in
+                Text(L10n.tr(mode == .private ? "Private" : "Normal")).tag(mode)
+              }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 130)
+            .accessibilityIdentifier("manual-target-mode-\(target.id)")
+          }
+
+          Spacer()
+        }
+        .controlSize(.small)
+        .padding(.leading, 48)
+      }
+
       if retiredSafariTarget {
         Text(L10n.tr("Safari Private automation is no longer supported. Choose another browser target."))
-          .font(.subheadline).foregroundStyle(.secondary)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .padding(.leading, 48)
       } else if !browser.isAvailable {
         Text(L10n.tr("Browser missing"))
-          .font(.subheadline).foregroundStyle(.red)
+          .font(.subheadline)
+          .foregroundStyle(.red)
+          .padding(.leading, 48)
       } else if target.availability == .unavailable {
-        if hasProfile && metadataStatus == .accessDenied {
-          Text(L10n.tr("Profile access needed"))
-            .font(.subheadline).foregroundStyle(.orange)
-        } else if hasProfile && metadataStatus == .metadataDamaged {
-          Text(L10n.tr("Profile metadata unreadable"))
-            .font(.subheadline).foregroundStyle(.red)
-        } else {
-          Text(L10n.tr("Profile missing"))
-            .font(.subheadline).foregroundStyle(.red)
+        Group {
+          if hasProfile && metadataStatus == .accessDenied {
+            Text(L10n.tr("Profile access needed")).foregroundStyle(.orange)
+          } else if hasProfile && metadataStatus == .metadataDamaged {
+            Text(L10n.tr("Profile metadata unreadable")).foregroundStyle(.red)
+          } else {
+            Text(L10n.tr("Profile missing")).foregroundStyle(.red)
+          }
         }
+        .font(.subheadline)
+        .padding(.leading, 48)
       }
-      if BrowserDescriptor.descriptor(forBundleIdentifier: browser.bundleIdentifier)?
-        .supportsNewWindow(hasProfile: hasProfile, mode: target.mode) == true {
+
+      if showsNewWindowToggle {
         Toggle(L10n.tr("Open links in a new window"), isOn: Binding(
           get: { target.opensInNewWindow }, set: { value in
             do { try model.setTargetOpensInNewWindow(id: target.id, enabled: value) }
             catch { errorMessage = "Could not save the browser target setting." }
           }))
           .toggleStyle(.checkbox)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .padding(.leading, 48)
           .accessibilityLabel(L10n.tr("Open links in a new window for {0}", target.label))
       }
-      if let errorMessage { Text(L10n.tr(errorMessage)).font(.subheadline).foregroundStyle(.red) }
-    }.padding(.vertical, 4)
+
+      if let errorMessage {
+        Text(L10n.tr(errorMessage))
+          .font(.subheadline)
+          .foregroundStyle(.red)
+          .padding(.leading, 48)
+      }
+    }
+    .padding(.vertical, 2)
   }
 }
 
@@ -340,36 +431,46 @@ private struct AddTargetView: View {
   private var modes: [BrowserMode] { browserModes(capabilities: capabilities, hasProfile: !profileIdentifier.isEmpty) }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Text(L10n.tr("Add Browser Target")).font(.title2.bold())
+    VStack(spacing: 0) {
+      PickViaSheetHeader(title: L10n.tr("Add Browser Target"))
       Form {
-        Picker(L10n.tr("Browser"), selection: $browserID) {
-          ForEach(browsers) { Text($0.displayName).tag($0.id) }
-        }
-        Picker(L10n.tr("Profile"), selection: $profileIdentifier) {
-          if capabilities.supportsRoute(hasProfile: false, mode: mode) {
-            Text(L10n.tr("Browser Default")).tag("")
+        Section {
+          Picker(L10n.tr("Browser"), selection: $browserID) {
+            ForEach(browsers) { Text($0.displayName).tag($0.id) }
           }
-          if capabilities.supportsRoute(hasProfile: true, mode: mode) {
-            ForEach(profiles) { Text($0.displayName).tag($0.identifier) }
+          Picker(L10n.tr("Profile"), selection: $profileIdentifier) {
+            if capabilities.supportsRoute(hasProfile: false, mode: mode) {
+              Text(L10n.tr("Browser Default")).tag("")
+            }
+            if capabilities.supportsRoute(hasProfile: true, mode: mode) {
+              ForEach(profiles) { Text($0.displayName).tag($0.identifier) }
+            }
           }
-        }
-        TextField(L10n.tr("Label"), text: $label)
-        Picker(L10n.tr("Mode"), selection: $mode) {
-          ForEach(modes, id: \.rawValue) { Text(L10n.tr($0 == .private ? "Private" : "Normal")).tag($0) }
+          TextField(L10n.tr("Label"), text: $label)
+          Picker(L10n.tr("Mode"), selection: $mode) {
+            ForEach(modes, id: \.rawValue) { Text(L10n.tr($0 == .private ? "Private" : "Normal")).tag($0) }
+          }
         }
       }
-      if let errorMessage { Text(L10n.tr(errorMessage)).foregroundStyle(.red) }
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      .formStyle(.grouped)
+      .pickViaSoftScrollEdge()
+
+      PickViaSheetFooter {
+        if let errorMessage {
+          Text(L10n.tr(errorMessage))
+            .font(.callout)
+            .foregroundStyle(.red)
+        }
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(L10n.tr("Add"), action: add).pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        Button(L10n.tr("Add"), action: add)
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .keyboardShortcut(.defaultAction)
           .disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || browser == nil || modes.isEmpty)
       }
     }
     .pickViaSettingsAppearance()
-    .padding(24).frame(width: 440)
+    .frame(width: 440, height: 320)
     .onAppear { browserID = browsers.first?.id ?? ""; selectProfile() }
     .onChange(of: browserID) { selectProfile() }
     .onChange(of: profileIdentifier) { if !modes.contains(mode), let first = modes.first { mode = first } }
@@ -549,78 +650,88 @@ private struct SafariProfileSettings: View {
 
   var body: some View {
     let _ = localizationSelection
-    VStack(alignment: .leading, spacing: 8) {
-      Toggle(
-        L10n.tr("Safari profiles (experimental)"),
-        isOn: Binding(
-          get: { model.safariProfilesEnabled },
-          set: { enabled in
-            model.setSafariProfilesEnabled(enabled)
-            if enabled {
-              Task { _ = try? await model.refreshSafariProfiles() }
-            }
+    Toggle(
+      L10n.tr("Safari profiles (experimental)"),
+      isOn: Binding(
+        get: { model.safariProfilesEnabled },
+        set: { enabled in
+          model.setSafariProfilesEnabled(enabled)
+          if enabled {
+            Task { _ = try? await model.refreshSafariProfiles() }
           }
-        )
+        }
       )
-      .accessibilityIdentifier("safari-profiles-toggle")
-      if model.safariProfilesEnabled {
-        Text(
-          L10n.tr(
-            "Uses {0} permission. Each link opens in a new window in the selected profile.",
-            L10n.tr(MacOSControlPermission.name))
+    )
+    .accessibilityIdentifier("safari-profiles-toggle")
+
+    if model.safariProfilesEnabled {
+      Text(
+        L10n.tr(
+          "Uses {0} permission. Each link opens in a new window in the selected profile.",
+          L10n.tr(MacOSControlPermission.name))
+      )
+      .font(.callout)
+      .foregroundStyle(.secondary)
+
+      HStack(spacing: 12) {
+        if model.hasSafariAccessibilityAccess {
+          PickViaStatusBadge(
+            text: L10n.tr("Allowed"),
+            systemImage: "checkmark.circle.fill",
+            tone: .positive
+          )
+          .accessibilityIdentifier("safari-permission-status")
+          Spacer()
+          Button {
+            model.openSafariPermissionSettings()
+          } label: {
+            Label(
+              L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name)),
+              systemImage: "gearshape"
+            )
+          }
+          .labelStyle(.titleAndIcon)
+          .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+          .controlSize(.small)
+          .accessibilityIdentifier("safari-permission-settings")
+        } else {
+          PickViaStatusBadge(
+            text: L10n.tr("Permission needed"),
+            systemImage: "exclamationmark.circle.fill",
+            tone: .warning
+          )
+          .accessibilityIdentifier("safari-permission-status")
+          Spacer()
+          Button {
+            model.openSafariPermissionSettings()
+          } label: {
+            Label(
+              L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name)),
+              systemImage: "lock.shield"
+            )
+          }
+          .labelStyle(.titleAndIcon)
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+          .controlSize(.small)
+          .accessibilityIdentifier("safari-permission-settings")
+        }
+      }
+
+      if let foundProfileCount = model.safariFoundProfileCount {
+        LabeledContent(
+          L10n.tr("Safari profiles (experimental)"),
+          value: String(foundProfileCount)
         )
         .font(.callout)
-        .foregroundStyle(.secondary)
-        HStack(spacing: 12) {
-          if model.hasSafariAccessibilityAccess {
-            Label(L10n.tr("Allowed"), systemImage: "checkmark.circle.fill")
-              .font(.subheadline.weight(.medium))
-              .foregroundStyle(.green)
-              .accessibilityIdentifier("safari-permission-status")
-            Button {
-              model.openSafariPermissionSettings()
-            } label: {
-              Label(
-                L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name)),
-                systemImage: "gearshape"
-              )
-            }
-            .labelStyle(.titleAndIcon)
-            .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
-            .accessibilityIdentifier("safari-permission-settings")
-          } else {
-            Label(L10n.tr("Permission needed"), systemImage: "exclamationmark.circle.fill")
-              .font(.subheadline.weight(.medium))
-              .foregroundStyle(.orange)
-              .accessibilityIdentifier("safari-permission-status")
-            Button {
-              model.openSafariPermissionSettings()
-            } label: {
-              Label(
-                L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name)),
-                systemImage: "lock.shield"
-              )
-            }
-            .labelStyle(.titleAndIcon)
-            .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
-            .accessibilityIdentifier("safari-permission-settings")
-          }
-        }
-        if let foundProfileCount = model.safariFoundProfileCount {
-          LabeledContent(
-            L10n.tr("Safari profiles (experimental)"),
-            value: String(foundProfileCount)
-          )
+        .accessibilityIdentifier("safari-profiles-count")
+      }
+
+      if let message = model.safariRefreshErrorMessage {
+        Text(L10n.tr(message))
           .font(.callout)
-          .accessibilityIdentifier("safari-profiles-count")
-        }
-        if let message = model.safariRefreshErrorMessage {
-          Text(L10n.tr(message))
-            .font(.callout)
-            .foregroundStyle(.red)
-            .textSelection(.enabled)
-            .accessibilityIdentifier("safari-profiles-message")
-        }
+          .foregroundStyle(.red)
+          .textSelection(.enabled)
+          .accessibilityIdentifier("safari-profiles-message")
       }
     }
   }
