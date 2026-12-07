@@ -58,32 +58,63 @@ public struct ChooserView: View {
     self.onToggleDetails = onToggleDetails
   }
 
+  private var showsInlineURLPill: Bool {
+    !presentation.request.isPreview
+      && !showsDetails
+      && presentation.kind == .web
+      && showsURL
+      && presentation.displayURL != nil
+  }
+
   public var body: some View {
     let _ = localizationSelection
     VStack(alignment: .leading, spacing: metrics.mainSpacing) {
       Text(presentation.heading)
-        .font(.title2.weight(.semibold))
+        .font(.title3.weight(.semibold))
         .accessibilityIdentifier("chooser-heading")
 
       if presentation.request.isPreview {
         Text(L10n.tr("Pick a target to close the preview."))
+          .font(.subheadline)
           .foregroundStyle(.secondary)
-      } else if !showsDetails, presentation.kind == .web, showsURL,
-        let displayURL = presentation.displayURL
-      {
-        Text(displayURL)
-          .font(.caption.monospaced())
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .truncationMode(.middle)
-          .textSelection(.enabled)
-          .environment(\.layoutDirection, .leftToRight)
+      } else if showsInlineURLPill, let displayURL = presentation.displayURL {
+        HStack(spacing: 6) {
+          Text(displayURL)
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .textSelection(.enabled)
+            .environment(\.layoutDirection, .leftToRight)
+          Spacer(minLength: 4)
+          if presentation.showsPayloadActions(showingDetails: showsDetails) {
+            control(.copy) {
+              Button(action: onCopyURL) {
+                Image(systemName: "doc.on.doc")
+                  .font(.caption.weight(.medium))
+              }
+              .buttonStyle(.borderless)
+              .help(copyHelp)
+              .accessibilityLabel(L10n.tr("Copy"))
+              .accessibilityHint(copyDescription)
+            }
+            .accessibilityIdentifier("chooser-copy")
+          }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+          RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+        )
       }
 
       if presentation.kind == .file {
         Text((try? presentation.request.url.resourceValues(forKeys: [.localizedTypeDescriptionKey]))?
           .localizedTypeDescription ?? presentation.request.url.pathExtension.uppercased())
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.caption)
+          .foregroundStyle(.secondary)
       }
 
       if let errorMessage = presentation.errorMessage {
@@ -92,11 +123,13 @@ public struct ChooserView: View {
           .foregroundStyle(.red)
           .fixedSize(horizontal: false, vertical: true)
       }
+
       if showsDetails {
         details
       } else if presentation.rows.isEmpty {
         if presentation.kind != .file || presentation.errorMessage == nil {
           Text(presentation.emptyStateMessage)
+            .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -107,6 +140,7 @@ public struct ChooserView: View {
             ScrollView(.vertical) {
               groupStack
             }
+            .pickViaSoftScrollEdge()
             .task(id: selectedTargetID) {
               if let selectedTargetID {
                 withAnimation(reducesMotion ? nil : .easeOut(duration: 0.13)) {
@@ -118,56 +152,57 @@ public struct ChooserView: View {
         }
       }
 
-      Divider()
-
-      VStack(alignment: .leading, spacing: 6) {
-        PickViaGlassButtonGroup(glass: usesLiquidGlass, reducesMotion: reducesMotion) {
-          if presentation.allowsDetails {
-            control(.details) {
-              Button(
-                L10n.tr(
-                  showsDetails
-                    ? "Back to Apps" : presentation.kind == .mail ? "Show Email Link" : "Details"),
-                systemImage: showsDetails ? "chevron.backward" : "info.circle",
-                action: onToggleDetails
-              )
-              .keyboardShortcut("i", modifiers: .command)
-            }
-          }
-          if presentation.showsPayloadActions(showingDetails: showsDetails) {
-            control(.copy) {
-              Button(L10n.tr("Copy"), systemImage: "doc.on.doc", action: onCopyURL)
-                .help(copyHelp)
-                .accessibilityHint(copyDescription)
-            }
-            .accessibilityIdentifier("chooser-copy")
-
+      PickViaGlassButtonGroup(glass: usesLiquidGlass, spacing: 6, reducesMotion: reducesMotion) {
+        if presentation.allowsDetails {
+          control(.details) {
+            Button(
+              L10n.tr(
+                showsDetails
+                  ? "Back to Apps" : presentation.kind == .mail ? "Show Email Link" : "Details"),
+              systemImage: showsDetails ? "chevron.backward" : "info.circle",
+              action: onToggleDetails
+            )
+            .keyboardShortcut("i", modifiers: .command)
           }
         }
-        PickViaGlassButtonGroup(glass: usesLiquidGlass, reducesMotion: reducesMotion) {
-          if !presentation.request.isPreview {
-            control(.settings) {
-              Button(L10n.tr("Settings"), systemImage: "gearshape") {
-                onOpenSettings(presentation.kind)
-              }
+        if presentation.showsPayloadActions(showingDetails: showsDetails) && !showsInlineURLPill {
+          control(.copy) {
+            Button(L10n.tr("Copy"), systemImage: "doc.on.doc", action: onCopyURL)
+              .help(copyHelp)
+              .accessibilityHint(copyDescription)
+          }
+          .accessibilityIdentifier("chooser-copy")
+        }
+        if !presentation.request.isPreview {
+          control(.settings) {
+            Button(L10n.tr("Settings"), systemImage: "gearshape") {
+              onOpenSettings(presentation.kind)
             }
           }
-          Spacer()
-          control(.cancel) {
-            Button(L10n.tr("Cancel"), action: onCancel)
-              .keyboardShortcut(.cancelAction)
-          }
+        }
+        Spacer(minLength: 4)
+        control(.cancel) {
+          Button(L10n.tr("Cancel"), action: onCancel)
+            .keyboardShortcut(.cancelAction)
         }
       }
       .pickViaSecondaryButtonStyle(glass: usesLiquidGlass)
       .controlSize(.small)
+      .padding(.top, 2)
     }
     .padding(metrics.outerPadding)
     .frame(width: density.localizedContentWidth)
     .frame(maxHeight: maximumContentHeight)
     .transaction { if reducesMotion { $0.disablesAnimations = true } }
     .pickViaLocalization()
-    .pickViaSurfaceCard(glass: usesLiquidGlass, cornerRadius: 20)
+    .pickViaSurfaceCard(glass: usesLiquidGlass, cornerRadius: 22)
+    .overlay {
+      if !LiquidGlassAppearance.isActive(preference: usesLiquidGlass) {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+          .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5)
+          .allowsHitTesting(false)
+      }
+    }
     .onChange(of: highlightedItem, initial: true) {
       if let highlightedItem {
         keyboardFocus = highlightedItem
@@ -194,10 +229,10 @@ public struct ChooserView: View {
           }
         }
         detailURL(presentation.request.url, title: L10n.tr(presentation.kind == .file ? "File Path" : "Original link"))
-
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
+    .pickViaSoftScrollEdge()
     .frame(height: max(44, min(150, (maximumContentHeight ?? 400) - 175)))
   }
 
@@ -207,7 +242,7 @@ public struct ChooserView: View {
     content()
       .overlay {
         if highlightedControl == control {
-          RoundedRectangle(cornerRadius: 5)
+          RoundedRectangle(cornerRadius: 6, style: .continuous)
             .strokeBorder(Color.accentColor, lineWidth: 2)
             .padding(-2)
             .allowsHitTesting(false)
@@ -262,7 +297,8 @@ public struct ChooserView: View {
           PickerTargetIcon(
             applicationURL: application.applicationURL, size: iconSize.points)
           Text(application.displayName)
-            .font(.headline)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
           Spacer()
         }
         .padding(.horizontal, metrics.headerHorizontalPadding)
@@ -317,5 +353,4 @@ public struct ChooserView: View {
         .accessibilityFocused(accessibility, equals: item)
     }
   }
-
 }
