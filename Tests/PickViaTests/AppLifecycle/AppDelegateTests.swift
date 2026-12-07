@@ -3,6 +3,7 @@ import CoreServices
 import Foundation
 import PickViaCore
 import SwiftUI
+import UniformTypeIdentifiers
 import XCTest
 
 @testable import PickVia
@@ -212,6 +213,48 @@ final class AppDelegateTests: XCTestCase {
   func testInfoPlistRegistersExactlySupportedSchemes() throws {
     let schemes = try infoPlistURLSchemes()
     XCTAssertEqual(schemes.sorted(), ["http", "https", "mailto", "pickvia"].sorted())
+  }
+
+  func testInfoPlistDeclaresNonWildcardDocumentTypesForOpenWith() throws {
+    let documentTypes = try XCTUnwrap(infoPlist()["CFBundleDocumentTypes"] as? [[String: Any]])
+    XCTAssertFalse(documentTypes.isEmpty)
+
+    let forbiddenNonWildcardUTIs: Set<String> = [
+      "public.item", "public.content", "public.folder",
+      "com.apple.package", "public.executable", "public.composite-content",
+    ]
+    var nonWildcardUTIs: [UTType] = []
+    var sawIsolatedPublicData = false
+
+    for entry in documentTypes {
+      XCTAssertEqual(entry["CFBundleTypeRole"] as? String, "Viewer")
+      XCTAssertEqual(entry["LSHandlerRank"] as? String, "Alternate")
+      let contentTypes = try XCTUnwrap(entry["LSItemContentTypes"] as? [String])
+      XCTAssertFalse(contentTypes.isEmpty)
+      if contentTypes.contains("public.data") {
+        XCTAssertEqual(contentTypes, ["public.data"])
+        sawIsolatedPublicData = true
+      } else {
+        for identifier in contentTypes {
+          XCTAssertFalse(forbiddenNonWildcardUTIs.contains(identifier), "Unexpected broad/package UTI: \(identifier)")
+          nonWildcardUTIs.append(try XCTUnwrap(UTType(identifier), "Unknown UTI: \(identifier)"))
+        }
+      }
+    }
+
+    XCTAssertTrue(sawIsolatedPublicData)
+    var expectedTypes: [UTType] = [
+      .pdf, .plainText, .rtf, .json, .html, .png, .jpeg, .mp3, .mpeg4Movie, .zip, .epub,
+    ]
+    for ext in ["md", "docx", "doc", "xlsx", "pptx", "odt", "pages", "eml"] {
+      expectedTypes.append(try XCTUnwrap(UTType(filenameExtension: ext), "Missing UTType for .\(ext)"))
+    }
+    for type in expectedTypes {
+      XCTAssertTrue(
+        nonWildcardUTIs.contains(where: { type.conforms(to: $0) }),
+        "\(type.identifier) is not covered by any non-wildcard CFBundleDocumentTypes entry"
+      )
+    }
   }
 
   func testOpenURLInvocationReachesRoutingWithExactDestinationAndIntent() throws {

@@ -231,6 +231,40 @@ struct FileRoutingTests {
     #expect(fallbackSorted.applications.map { Self.physicalPath($0.applicationURL) } == [Self.physicalPath(first)])
   }
 
+  @Test func isListedBySystemRequiresPickViaBundleForEveryMatch() throws {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let pickViaID = "dev.bozhenpeng.PickVia.fixture"
+    let pickViaApp = try makeApplication(in: root, name: "PickVia", id: pickViaID)
+    let otherApp = try makeApplication(in: root, name: "Preview", id: "com.apple.Preview")
+
+    let alwaysListed = FileCatalog(
+      pickViaBundleIdentifier: pickViaID,
+      lookupType: { _ in [otherApp, pickViaApp] }
+    )
+    #expect(alwaysListed.isListedBySystem(matches: [.fileExtension("pdf")]))
+    #expect(alwaysListed.isListedBySystem(matches: [.contentType(UTType.pdf.identifier)]))
+    #expect(!alwaysListed.isListedBySystem(matches: []))
+
+    let onlyOtherListed = FileCatalog(
+      pickViaBundleIdentifier: pickViaID,
+      lookupType: { _ in [otherApp] }
+    )
+    #expect(!onlyOtherListed.isListedBySystem(matches: [.fileExtension("pdf")]))
+
+    let emptyLookup = FileCatalog(
+      pickViaBundleIdentifier: pickViaID,
+      lookupType: { _ in [] }
+    )
+    #expect(!emptyLookup.isListedBySystem(matches: [.fileExtension("pdf")]))
+
+    let partialLookup = FileCatalog(
+      pickViaBundleIdentifier: pickViaID,
+      lookupType: { type in type == .pdf ? [pickViaApp] : [otherApp] }
+    )
+    #expect(!partialLookup.isListedBySystem(matches: [.fileExtension("pdf"), .fileExtension("customunknownext")]))
+  }
+
   private static func physicalPath(_ url: URL) -> String {
     url.resolvingSymlinksInPath().standardizedFileURL.path
   }

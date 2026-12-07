@@ -8,6 +8,7 @@ public struct FileCatalog: Sendable {
   private let applicationURL: @Sendable (String) -> URL?
   private let allowedPaths: Set<String>?
   private let ownBundleIDs: Set<String>
+  private let routerBundleIDs: Set<String>
   private let allowsInput: @Sendable (URL) -> Bool
 
   public init(pickViaBundleIdentifier: String = Bundle.main.bundleIdentifier ?? "",
@@ -20,6 +21,7 @@ public struct FileCatalog: Sendable {
     self.applicationURL = applicationURL
     self.allowedPaths = allowedPaths.map { Set($0.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }) }
     self.allowsInput = allowsInput
+    self.routerBundleIDs = pickViaBundleIdentifier.isEmpty ? ["dev.bozhenpeng.PickVia"] : [pickViaBundleIdentifier]
     #if PICKVIA_E2E_AUTOMATION
       let routers: Set<String> = [pickViaBundleIdentifier, "dev.bozhenpeng.PickVia", "dev.bozhenpeng.PickVia.E2E"]
       ownBundleIDs = allowedPaths == nil
@@ -32,32 +34,50 @@ public struct FileCatalog: Sendable {
 
   public func acceptsInput(_ url: URL) -> Bool { allowsInput(url) }
 
-  public func application(at location: URL) -> RoutedApplication? {
+  /// Returns `true` when Launch Services lists this PickVia bundle identifier for every match in `matches`.
+  public func isListedBySystem(matches: [FileMatch]) -> Bool {
+    guard !matches.isEmpty else { return false }
+    return matches.allSatisfy { match in
+      guard let type = Self.utType(for: match) else { return false }
+      return lookupType(type).contains { url in
+        guard let bundle = Self.bundleInfo(at: url) else { return false }
+        return routerBundleIDs.contains(bundle.identifier)
+      }
+    }
+  }
+
+  private static func utType(for match: FileMatch) -> UTType? {
+    switch match {
+    case .fileExtension(let suffix): UTType(filenameExtension: suffix)
+    case .contentType(let identifier): UTType(identifier)
+    }
+  }
+
+  private static func bundleInfo(at location: URL) -> (url: URL, identifier: String, info: [String: Any])? {
     let url = location.resolvingSymlinksInPath().standardizedFileURL
-    guard RoutedFile.isLocalURL(url), url.pathExtension.lowercased() == "app", allowedPaths?.contains(url.path) != false,
+    guard RoutedFile.isLocalURL(url), url.pathExtension.lowercased() == "app",
       let bytes = try? Data(contentsOf: url.appending(path: "Contents/Info.plist")),
       let info = try? PropertyListSerialization.propertyList(from: bytes, options: [], format: nil) as? [String: Any],
-      let identifier = info["CFBundleIdentifier"] as? String, !identifier.isEmpty,
-      !ownBundleIDs.contains(identifier), let executable = info["CFBundleExecutable"] as? String,
-      !executable.isEmpty, executable != ".", executable != "..", !executable.contains("/"),
-      FileManager.default.isExecutableFile(atPath: url.appending(path: "Contents/MacOS/" + executable).path)
+      let identifier = info["CFBundleIdentifier"] as? String, !identifier.isEmpty
     else { return nil }
-    let name = info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String
-      ?? url.deletingPathExtension().lastPathComponent
-    return RoutedApplication(id: identifier, displayName: name, bundleIdentifier: identifier,
-      capabilities: [.file(isAvailable: true)], applicationURL: url)
+    return (url, identifier, info)
+  }
+
+  public func application(at location: URL) -> RoutedApplication? {
+    guard let bundle = Self.bundleInfo(at: location), allowedPaths?.contains(bundle.url.path) != false,
+      !ownBundleIDs.contains(bundle.identifier), let executable = bundle.info["CFBundleExecutable"] as? String,
+      !executable.isEmpty, executable != ".", executable != "..", !executable.contains("/"),
+      FileManager.default.isExecutableFile(atPath: bundle.url.appending(path: "Contents/MacOS/" + executable).path)
+    else { return nil }
+    let name = bundle.info["CFBundleDisplayName"] as? String ?? bundle.info["CFBundleName"] as? String
+      ?? bundle.url.deletingPathExtension().lastPathComponent
+    return RoutedApplication(id: bundle.identifier, displayName: name, bundleIdentifier: bundle.identifier,
+      capabilities: [.file(isAvailable: true)], applicationURL: bundle.url)
   }
 
   public func applications(matches: [FileMatch], sample: RoutedFile?, choices: [FileApplicationChoice],
     pickerOrder: [RoutedApplication.ID]? = nil) -> [RoutedApplication] {
-    var locations = matches.flatMap { match -> [URL] in
-      let type: UTType?
-      switch match {
-      case .fileExtension(let suffix): type = UTType(filenameExtension: suffix)
-      case .contentType(let identifier): type = UTType(identifier)
-      }
-      return type.map(lookupType) ?? []
-    }
+    var locations = matches.flatMap { Self.utType(for: $0).map(lookupType) ?? [] }
     if let sample {
       guard acceptsInput(sample.url) else { return [] }
       locations += lookup(sample.url)
