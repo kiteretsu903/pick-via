@@ -25,6 +25,7 @@ public final class AppModel {
   private(set) var isRequestingDefault = false
   public private(set) var mailErrorMessage: String?
   public private(set) var configurationRecovery: ConfigurationRecoveryState = .none
+  public private(set) var safariProfilesEnabled: Bool
   public let routingPolicySettings: RoutingPolicySettings
 
   public var configurationRecoveryMessage: String? {
@@ -148,6 +149,8 @@ public final class AppModel {
   private let loginItem: any LoginItemServicing
   private let routing: any AppRouting
   private let targetSnapshot: MutableTargetSnapshot?
+  private let safariProfilePreferences: SafariProfilePreferences
+  private let safariProfileRouter: any SafariProfileRouting
   private var isLoaded = false
   private var latestAuthoritativeBrowserScan: BrowserScanResult?
   private(set) var isContextualChooserSettingsSessionActive = false
@@ -161,7 +164,9 @@ public final class AppModel {
     loginItem: any LoginItemServicing,
     routing: any AppRouting,
     targetSnapshot: MutableTargetSnapshot? = nil,
-    routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings()
+    routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(),
+    safariProfilePreferences: SafariProfilePreferences = SafariProfilePreferences(),
+    safariProfileRouter: any SafariProfileRouting = SafariProfileRouter.shared
   ) {
     self.configStore = configStore
     self.browserCatalog = browserCatalog
@@ -172,6 +177,9 @@ public final class AppModel {
     self.routing = routing
     self.targetSnapshot = targetSnapshot
     self.routingPolicySettings = routingPolicySettings
+    self.safariProfilePreferences = safariProfilePreferences
+    self.safariProfileRouter = safariProfileRouter
+    safariProfilesEnabled = safariProfilePreferences.isEnabled
     onboardingStep = 1
   }
 
@@ -672,6 +680,20 @@ public final class AppModel {
     ])
   }
 
+  public func setSafariProfilesEnabled(_ enabled: Bool) {
+    safariProfilePreferences.setEnabled(enabled)
+    safariProfilesEnabled = safariProfilePreferences.isEnabled
+    try? userRequestedRescan()
+  }
+
+  @discardableResult
+  public func refreshSafariProfiles() async throws -> [SafariProfileMenuItem] {
+    let items = try await safariProfileRouter.refresh()
+    safariProfilePreferences.save(items)
+    try userRequestedRescan()
+    return items
+  }
+
   func setTargetOpensInNewWindow(id: RouteTarget.ID, enabled: Bool) throws {
     guard let target = config.targets.first(where: { $0.id == id }) else {
       throw TargetEditingError.targetNotFound
@@ -953,7 +975,7 @@ public final class AppModel {
     var label = target.label
     var isEnabled = target.isEnabled
     var sortOrder = target.sortOrder
-    let availability = target.availability
+    var availability = target.availability
     var capability = target.capability
 
     switch edit {
@@ -967,6 +989,11 @@ public final class AppModel {
       guard case .browser(let options) = capability else {
         throw TargetEditingError.routeKindMismatch
       }
+      let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: target.applicationID)
+      let opensInNewWindow =
+        options.opensInNewWindow
+        && descriptor?.supportsNewWindow(hasProfile: options.hasProfile, mode: mode) == true
+      if target.origin == .manual { availability = .available }
       capability = .browser(
         BrowserTargetOptions(
           profileIdentifier: options.profileIdentifier,
@@ -974,8 +1001,8 @@ public final class AppModel {
           profileIdentity: options.profileIdentity,
           profileLaunchPath: options.profileLaunchPath,
           mode: mode,
-          validationError: options.validationError,
-          opensInNewWindow: options.opensInNewWindow
+          validationError: target.origin == .manual ? nil : options.validationError,
+          opensInNewWindow: opensInNewWindow
         )
       )
     case .setBrowserOpensInNewWindow(let enabled):
@@ -1003,6 +1030,11 @@ public final class AppModel {
       } else {
         selectedTarget = nil
       }
+      let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: target.applicationID)
+      let opensInNewWindow =
+        options.opensInNewWindow
+        && descriptor?.supportsNewWindow(hasProfile: selectedTarget != nil, mode: options.mode) == true
+      if target.origin == .manual { availability = .available }
       capability = .browser(
         BrowserTargetOptions(
           profileIdentifier: selectedTarget?.profileIdentifier,
@@ -1010,8 +1042,8 @@ public final class AppModel {
           profileIdentity: selectedTarget?.profileIdentity,
           profileLaunchPath: selectedTarget?.profileLaunchPath,
           mode: options.mode,
-          validationError: options.validationError,
-          opensInNewWindow: options.opensInNewWindow
+          validationError: target.origin == .manual ? nil : options.validationError,
+          opensInNewWindow: opensInNewWindow
         )
       )
     }

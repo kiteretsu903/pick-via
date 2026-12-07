@@ -231,9 +231,17 @@ extension AppModel {
         else { E2EControlFailure.terminateProcess(); preconditionFailure("Invalid E2E browser copy") }
         copy = found
       } else { copy = nil }
-      catalog = fixtures.map { $0 as any BrowserDiscovering } ?? E2EApplicationEnvironment.browserCatalog(control: control,
-        applicationLocator: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator(),
-        profileRootOverrides: grant.map { [$0.descriptor.bundleIdentifier: $0.root] } ?? [:])
+      let browserTargetEditing = E2EBrowserTargetEditing(directory: directory, control: control)
+      let safariProfilesFixture = E2ESafariProfiles(directory: directory, control: control)
+      if let browserTargetEditing {
+        catalog = browserTargetEditing.fixture
+      } else if let safariProfilesFixture {
+        catalog = safariProfilesFixture.catalog
+      } else {
+        catalog = fixtures.map { $0 as any BrowserDiscovering } ?? E2EApplicationEnvironment.browserCatalog(control: control,
+          applicationLocator: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator(),
+          profileRootOverrides: grant.map { [$0.descriptor.bundleIdentifier: $0.root] } ?? [:])
+      }
       let blocksPrivate = control.simulatesBlockedChromiumPrivate(in: ProcessInfo.processInfo.environment)
       let browserLauncher = BrowserLauncher(provenanceContext: E2EApplicationEnvironment.launchProvenanceContext(control: control),
         provenanceSink: E2ELaunchProvenanceWriter(fifo: control.provenanceFIFO),
@@ -241,8 +249,15 @@ extension AppModel {
         fixturePrivateBrowsingBlockedFor: blocksPrivate ? control.expectedBundleIdentifier : nil,
         processRunner: blocksPrivate ? E2EPrivateBrowserProcessGuard(control: control) : SystemProcessRunner(),
         trustedApplicationResolver: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator())
-      launcher = fixtures.map { $0 as any RouteLaunching } ?? RouteLauncher(browserLauncher: browserLauncher,
-        mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
+      if let browserTargetEditing {
+        launcher = browserTargetEditing.fixture
+      } else if let safariProfilesFixture {
+        launcher = RouteLauncher(browserLauncher: safariProfilesFixture.browserLauncher,
+          mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
+      } else {
+        launcher = fixtures.map { $0 as any RouteLaunching } ?? RouteLauncher(browserLauncher: browserLauncher,
+          mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
+      }
       mail = fixtures.map { $0 as any MailDiscovering } ?? MailCatalog(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!)
       let simulatedDefaults = E2EPolicySystemSettings(onboardingDirectory: setupFixture ? directory : nil)
       defaults = simulatedDefaults
@@ -257,9 +272,17 @@ extension AppModel {
       login = MacOSLoginItemService()
       chooser = ordinary
     #endif
-    let model = AppComposition.makeModel(configStore: JSONConfigStore(directory: directory), browserCatalog: catalog, mailCatalog: mail,
-      preferences: preferences, defaultBrowser: defaults, loginItem: login, chooser: chooser, launcher: launcher,
-      routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil)
+    #if PICKVIA_E2E_AUTOMATION
+      let model = AppComposition.makeModel(configStore: JSONConfigStore(directory: directory), browserCatalog: catalog, mailCatalog: mail,
+        preferences: preferences, defaultBrowser: defaults, loginItem: login, chooser: chooser, launcher: launcher,
+        routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil,
+        safariProfilePreferences: safariProfilesFixture?.preferences ?? SafariProfilePreferences(),
+        safariProfileRouter: safariProfilesFixture?.router)
+    #else
+      let model = AppComposition.makeModel(configStore: JSONConfigStore(directory: directory), browserCatalog: catalog, mailCatalog: mail,
+        preferences: preferences, defaultBrowser: defaults, loginItem: login, chooser: chooser, launcher: launcher,
+        routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil)
+    #endif
     activity.model = model
     try? model.load()
     activity.observeAppearanceChanges()
@@ -277,6 +300,18 @@ extension AppModel {
       if let firefoxChooser = E2EFirefoxChooser(control: control, environment: ProcessInfo.processInfo.environment) {
         Task {
           await firefoxChooser.run(ordinary, requestSettled: { ordinary.requestIDForFixture != $0 })
+        }
+      }
+      if let browserTargetEditing {
+        Task {
+          await browserTargetEditing.run(model: model, picker: ordinary,
+            settingsAction: .init(model: model, navigation: navigation, openSettings: openSettings))
+        }
+      }
+      if let safariProfilesFixture {
+        Task {
+          await safariProfilesFixture.run(model: model, picker: ordinary,
+            settingsAction: .init(model: model, navigation: navigation, openSettings: openSettings))
         }
       }
     #endif
@@ -338,7 +373,9 @@ enum AppComposition {
     configStore: any ConfigStoring, browserCatalog: any BrowserDiscovering, mailCatalog: any MailDiscovering,
     preferences: any PreferencesStoring, defaultBrowser: any DefaultHandlerServicing, loginItem: any LoginItemServicing,
     chooser: any ChooserPresenting, launcher: any RouteLaunching,
-    routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(), routingPolicyEnabled: Bool = true
+    routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(), routingPolicyEnabled: Bool = true,
+    safariProfilePreferences: SafariProfilePreferences = SafariProfilePreferences(),
+    safariProfileRouter: (any SafariProfileRouting)? = nil
   ) -> AppModel {
     let provider = MutableTargetSnapshot(webmailDestinations: routingPolicySettings.policies.webmailDestinations ?? [],
       allowsWebmail: routingPolicyEnabled)
@@ -350,7 +387,9 @@ enum AppComposition {
       preferences: preferences, defaultBrowser: defaultBrowser, loginItem: loginItem,
       routing: coordinator,
       targetSnapshot: provider,
-      routingPolicySettings: routingPolicySettings)
+      routingPolicySettings: routingPolicySettings,
+      safariProfilePreferences: safariProfilePreferences,
+      safariProfileRouter: safariProfileRouter ?? SafariProfileRouter.shared)
   }
   static func makeChooserSettingsHandler(
     navigation: SettingsNavigation,
