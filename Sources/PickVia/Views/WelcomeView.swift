@@ -17,6 +17,7 @@ public struct WelcomeView: View {
         ViewThatFits(in: .vertical) {
           welcomeContent.fixedSize(horizontal: false, vertical: true)
           ScrollView(.vertical) { welcomeContent }
+            .pickViaSoftScrollEdge()
         }
         .frame(maxHeight: max(240, LocalizationLayout.availableHeight - 80))
       } else {
@@ -41,11 +42,19 @@ public struct WelcomeView: View {
   }
 
   private var welcomeContent: some View {
-    VStack(alignment: .leading, spacing: 20) {
-      Text(L10n.tr("Welcome to PickVia"))
-        .font(.largeTitle.bold())
+    let step = welcomeStep(for: model.onboardingStep)
+    return VStack(alignment: .leading, spacing: 20) {
+      HStack(spacing: 14) {
+        PickViaAppIconImage(size: 52)
+          .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+        VStack(alignment: .leading, spacing: 8) {
+          Text(L10n.tr("Welcome to PickVia"))
+            .font(.title.bold())
+          stepProgressBar(currentStepIndex: step?.stepIndex ?? 1)
+        }
+      }
 
-      if let step = welcomeStep(for: model.onboardingStep) {
+      if let step {
         Group {
           switch step {
           case .discovery:
@@ -60,8 +69,15 @@ public struct WelcomeView: View {
             defaultMailStep
           }
         }
-        .padding(16)
-        .pickViaSurfaceCard(glass: model.usesLiquidGlass)
+        .padding(20)
+        .pickViaSurfaceCard(glass: model.usesLiquidGlass, cornerRadius: 18)
+        .overlay {
+          if !LiquidGlassAppearance.isActive(preference: model.usesLiquidGlass) {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+              .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5)
+              .allowsHitTesting(false)
+          }
+        }
       }
 
       if let errorMessage = targetEditFailed ? "Could not save the target choice. Try again." : onboardingErrorMessage {
@@ -70,15 +86,26 @@ public struct WelcomeView: View {
           .accessibilityIdentifier("welcome-error")
       }
     }
-    .padding(32)
+    .padding(28)
     .frame(width: min(560, LocalizationLayout.availableWidth - 32))
     .frame(minHeight: 360, alignment: .topLeading)
+  }
+
+  private func stepProgressBar(currentStepIndex: Int) -> some View {
+    HStack(spacing: 6) {
+      ForEach(1...5, id: \.self) { index in
+        Capsule()
+          .fill(index <= currentStepIndex ? Color.accentColor : Color.primary.opacity(0.14))
+          .frame(height: 4)
+      }
+    }
+    .accessibilityHidden(true)
   }
 
   private var discoveryStep: some View {
     VStack(alignment: .leading, spacing: 14) {
       Label(L10n.tr("Discover browsers"), systemImage: "sparkle.magnifyingglass")
-        .font(.title2.bold())
+        .font(.title3.bold())
       LabeledContent(
         L10n.tr("Browsers"), value: String(model.browsers.filter(\.isAvailable).count)
       )
@@ -102,16 +129,21 @@ public struct WelcomeView: View {
     let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: targets)
     return VStack(alignment: .leading, spacing: 14) {
       Label(L10n.tr("Review browser targets"), systemImage: "checklist")
-        .font(.title2.bold())
+        .font(.title3.bold())
       Text(L10n.tr("Choose which profiles and modes should appear when you open a link."))
         .foregroundStyle(.secondary)
       List(targets) { target in
         let browser = model.browsers.first { $0.id == target.applicationID }
         targetToggle(target,
           name: labels[target.id] ?? target.localizedLabel(applicationName: browser?.displayName ?? target.label),
+          applicationURL: browser?.applicationURL,
           available: target.availability == .available && browser?.isAvailable(for: .web) == true)
+          .listRowSeparator(.hidden)
       }
-      .frame(minHeight: 150)
+      .scrollContentBackground(.hidden)
+      .pickViaSoftScrollEdge()
+      .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .frame(minHeight: 176)
       profileAccessGuidance
       if !model.canContinueOnboardingReview {
         Text(L10n.tr("Enable at least one available browser target to continue."))
@@ -139,7 +171,7 @@ public struct WelcomeView: View {
     let ownsDefault = model.setupOwnsWebDefault
     return VStack(alignment: .leading, spacing: 14) {
       Label(L10n.tr("Make PickVia your default browser"), systemImage: "checkmark.seal")
-        .font(.title2.bold())
+        .font(.title3.bold())
       if !ownsDefault {
         Text(L10n.tr("macOS asks separately for permission to handle HTTP and HTTPS links."))
           .foregroundStyle(.secondary)
@@ -165,13 +197,18 @@ public struct WelcomeView: View {
   private var mailReviewStep: some View {
     VStack(alignment: .leading, spacing: 14) {
       Label(L10n.tr("Review mail apps"), systemImage: "envelope.badge")
-        .font(.title2.bold())
+        .font(.title3.bold())
       Text(L10n.tr("Choose which mail applications should appear when you open a mail link."))
         .foregroundStyle(.secondary)
       List(mailReviewRows) { row in
-        targetToggle(row.target, name: row.application.displayName, available: row.isAvailable)
+        targetToggle(row.target, name: row.application.displayName,
+          applicationURL: row.application.applicationURL, available: row.isAvailable)
+          .listRowSeparator(.hidden)
       }
-      .frame(minHeight: 150)
+      .scrollContentBackground(.hidden)
+      .pickViaSoftScrollEdge()
+      .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .frame(minHeight: 176)
       Button(L10n.tr("Preview Mail Chooser…")) { model.previewChooser(kind: .mail) }
         .disabled(!model.canContinueMailReview)
         .accessibilityIdentifier("welcome-mail-preview")
@@ -194,7 +231,7 @@ public struct WelcomeView: View {
     let ownsDefault = model.setupOwnsMailDefault
     return VStack(alignment: .leading, spacing: 14) {
       Label(L10n.tr("Make PickVia your default mail app"), systemImage: "checkmark.seal")
-        .font(.title2.bold())
+        .font(.title3.bold())
       if !ownsDefault {
         Text(L10n.tr("macOS asks for permission to handle mail links."))
           .foregroundStyle(.secondary)
@@ -269,7 +306,9 @@ public struct WelcomeView: View {
       .accessibilityIdentifier("welcome-back")
   }
 
-  private func targetToggle(_ target: RouteTarget, name: String, available: Bool) -> some View {
+  private func targetToggle(
+    _ target: RouteTarget, name: String, applicationURL: URL?, available: Bool
+  ) -> some View {
     Toggle(isOn: Binding(get: { target.isEnabled }, set: { enabled in
       do {
         if target.routeKind == .web {
@@ -282,7 +321,12 @@ public struct WelcomeView: View {
         targetEditFailed = true
       }
     })) {
-      Text(available ? name : L10n.tr("{0} (Unavailable)", name))
+      HStack(spacing: 8) {
+        if let applicationURL {
+          PickerTargetIcon(applicationURL: applicationURL, size: 18)
+        }
+        Text(available ? name : L10n.tr("{0} (Unavailable)", name))
+      }
     }
     .toggleStyle(.checkbox)
     .disabled(!available)
@@ -300,6 +344,16 @@ enum WelcomeStep: Equatable {
   case defaultBrowser
   case mailReview
   case defaultMail
+
+  var stepIndex: Int {
+    switch self {
+    case .discovery: 1
+    case .browserReview: 2
+    case .defaultBrowser: 3
+    case .mailReview: 4
+    case .defaultMail: 5
+    }
+  }
 }
 
 func welcomeStep(for onboardingStep: Int) -> WelcomeStep? {
@@ -375,7 +429,7 @@ struct BrowserDefaultStatusRows: View {
 
   var body: some View {
     let _ = localizationSelection
-    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+    HStack(spacing: 10) {
       DefaultStatusRow(scheme: "HTTP", status: status.http)
       DefaultStatusRow(scheme: "HTTPS", status: status.https)
     }
@@ -389,14 +443,12 @@ struct DefaultStatusRow: View {
 
   var body: some View {
     let _ = localizationSelection
-    GridRow {
-      Text(scheme).fontWeight(.medium)
-      Label(
-        statusDescription,
-        systemImage: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle"
-      )
-      .foregroundStyle(status == .isDefault ? .green : .secondary)
-    }
+    PickViaStatusBadge(
+      text: statusDescription,
+      prefix: scheme,
+      systemImage: status == .isDefault ? "checkmark.circle.fill" : "exclamationmark.circle",
+      tone: status == .isDefault ? .positive : .neutral
+    )
   }
 
   private var statusDescription: String {

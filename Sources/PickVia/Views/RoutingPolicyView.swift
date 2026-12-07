@@ -82,15 +82,13 @@ struct RoutingPolicyEditor: View {
 
   var body: some View {
     let targets = routingTargetChoices(model: model, kind: kind)
-    VStack(alignment: .leading, spacing: 0) {
-      Text(L10n.tr(kind == .web ? "Browser Routing" : "Mail Routing"))
-        .font(.title2.bold()).padding()
-      Divider()
+    VStack(spacing: 0) {
+      PickViaSheetHeader(title: L10n.tr(kind == .web ? "Browser Routing" : "Mail Routing"))
       Form {
         Section(L10n.tr("When no exception matches")) {
           RoutingActionPicker(action: $policy.usualAction, targets: targets)
         }
-        Section(L10n.tr("Exceptions")) {
+        Section {
           if policy.rules.isEmpty {
             Text(L10n.tr("No exceptions. All requests use the usual action."))
               .foregroundStyle(.secondary)
@@ -101,35 +99,47 @@ struct RoutingPolicyEditor: View {
           Button { ruleToEdit = RoutingRule(name: "") } label: {
             Label(L10n.tr("Add Exception…"), systemImage: "plus")
           }
+        } header: {
+          Text(L10n.tr("Exceptions"))
+        } footer: {
           Text(L10n.tr("The first matching enabled exception decides where the link goes."))
-            .font(.caption).foregroundStyle(.secondary)
         }
-        Section(L10n.tr("Try a link")) {
+        Section {
           TextField(L10n.tr("Test URL"), text: $sample)
             .accessibilityIdentifier("routing-preview-sample")
-          Button(L10n.tr("Test Routing"), action: testRouting)
-            .disabled(sample.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || previewTask != nil)
-            .accessibilityIdentifier("run-routing-preview")
-          Text(L10n.tr("The test uses your draft and never opens the link."))
-            .font(.caption).foregroundStyle(.secondary)
-          if previewTask != nil { ProgressView().controlSize(.small) }
+          HStack {
+            Button(L10n.tr("Test Routing"), action: testRouting)
+              .disabled(sample.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || previewTask != nil)
+              .accessibilityIdentifier("run-routing-preview")
+            if previewTask != nil {
+              ProgressView().controlSize(.small)
+            }
+          }
           if previewFailed {
             Label(L10n.tr("Enter a valid link for this handler."), systemImage: "exclamationmark.circle")
+              .foregroundStyle(.red)
           }
           if let decision {
             RoutingDecisionSummary(decision: decision, names: Dictionary(uniqueKeysWithValues: targets.map { ($0.id, $0.label) }))
               .accessibilityIdentifier("routing-preview-result")
           }
+        } header: {
+          Text(L10n.tr("Try a link"))
+        } footer: {
+          Text(L10n.tr("The test uses your draft and never opens the link."))
         }
       }
       .formStyle(.grouped)
-      Divider()
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
+      .pickViaSoftScrollEdge()
+
+      PickViaSheetFooter {
         if model.routingPolicySettings.couldNotLoad {
           Text(L10n.tr("Routing settings could not be read. The saved file is unchanged."))
+            .font(.callout)
             .foregroundStyle(.red)
         } else if saveFailed {
           Text(L10n.tr("Routing settings could not be saved. Check the exception fields and try again."))
+            .font(.callout)
             .foregroundStyle(.red)
         }
         Spacer()
@@ -141,7 +151,6 @@ struct RoutingPolicyEditor: View {
           .keyboardShortcut(.defaultAction)
           .accessibilityIdentifier("save-routing-policy")
       }
-      .padding()
     }
     .pickViaSettingsAppearance()
     .frame(width: 570, height: 560)
@@ -269,8 +278,9 @@ private struct RoutingRuleEditor: View {
 
   var body: some View {
     VStack(spacing: 0) {
+      PickViaSheetHeader(title: L10n.tr("Exception"))
       Form {
-        Section(L10n.tr("Exception")) {
+        Section {
           TextField(L10n.tr("Name"), text: $rule.name)
           Toggle(L10n.tr("Enabled"), isOn: $rule.isEnabled)
         }
@@ -285,6 +295,7 @@ private struct RoutingRuleEditor: View {
               conditionEditor($field)
               Button(L10n.tr("Remove Condition"), role: .destructive) { fields.removeAll { $0.id == field.id } }
             }
+            .padding(.vertical, 2)
           }
           Menu(L10n.tr("Add Condition")) {
             ForEach(RoutingConditionKind.allCases.filter { routeKind == .web || $0 != .path }, id: \.self) { kind in
@@ -295,18 +306,23 @@ private struct RoutingRuleEditor: View {
         Section(L10n.tr("Then")) { RoutingActionPicker(action: $rule.action, targets: targets) }
       }
       .formStyle(.grouped)
-      Divider()
-      PickViaGlassButtonGroup(glass: model.usesLiquidGlass, reducesMotion: model.reducesPickerMotion) {
-        if hasError { Text(L10n.tr("Enter a name and complete all condition fields.")).foregroundStyle(.red) }
+      .pickViaSoftScrollEdge()
+
+      PickViaSheetFooter {
+        if hasError {
+          Text(L10n.tr("Enter a name and complete all condition fields."))
+            .font(.callout)
+            .foregroundStyle(.red)
+        }
         Spacer()
         Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(L10n.tr("Done"), action: save).pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        Button(L10n.tr("Done"), action: save)
+          .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .keyboardShortcut(.defaultAction)
       }
-      .padding()
     }
     .pickViaSettingsAppearance()
-    .frame(width: 520, height: 500)
+    .frame(width: 520, height: 520)
   }
 
   @ViewBuilder private func conditionEditor(_ field: Binding<RoutingConditionField>) -> some View {
