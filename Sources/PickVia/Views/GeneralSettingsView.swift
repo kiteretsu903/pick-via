@@ -85,6 +85,14 @@ public struct GeneralSettingsView: View {
         }
         .pickerStyle(.segmented)
         Toggle(L10n.tr("Reduce picker animation"), isOn: $model.reducesPickerMotion)
+        Toggle(
+          L10n.tr("Automatically rescan and clean up missing profiles"),
+          isOn: $model.autoRescanAndClean
+        )
+        .accessibilityIdentifier("auto-rescan-setting")
+        Text(L10n.tr("Runs at startup and once a day for browsers and mail apps."))
+          .font(.caption)
+          .foregroundStyle(.secondary)
       }
 
       if let errorMessage = model.errorMessage {

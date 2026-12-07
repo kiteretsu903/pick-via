@@ -18,6 +18,25 @@ public struct BrowserSettingsView: View {
           Text(model.browserSettingsIssueSummary.segments.map(\.text).joined(separator: " · "))
             .font(.caption).foregroundStyle(.secondary)
         }
+        if model.isRescanningBrowsers {
+          HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text(L10n.tr("Rescanning browsers…"))
+          }
+          .font(.caption)
+          .foregroundStyle(.secondary)
+        } else if let summary = model.browserRescanSummary {
+          Text(summary.browserText)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("browsers-rescan-summary")
+        }
+        if let errorMessage = model.errorMessage {
+          Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
+            .font(.caption)
+            .foregroundStyle(.red)
+            .accessibilityIdentifier("browsers-error-message")
+        }
         if model.browsers.contains(where: { $0.bundleIdentifier == "com.apple.Safari" }) {
           Divider()
           SafariProfileSettings()
@@ -53,10 +72,23 @@ public struct BrowserSettingsView: View {
     .toolbar {
       ToolbarItemGroup {
         Group {
-          Button(L10n.tr("Add Target"), systemImage: "plus") { showsAddTarget = true }
+          Button(L10n.tr("Add"), systemImage: "plus") { showsAddTarget = true }
             .disabled(availableBrowsers.isEmpty)
-          Button(L10n.tr("Rescan"), systemImage: "arrow.clockwise", action: rescan)
+            .accessibilityIdentifier("browsers-add-target")
+          Button(action: rescan) {
+            if model.isRescanningBrowsers {
+              HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(L10n.tr("Rescan"))
+              }
+            } else {
+              Label(L10n.tr("Rescan"), systemImage: "arrow.clockwise")
+            }
+          }
+          .disabled(model.isRescanningBrowsers)
+          .accessibilityIdentifier("browsers-rescan")
         }
+        .labelStyle(.titleAndIcon)
         .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
       }
     }
@@ -67,7 +99,7 @@ public struct BrowserSettingsView: View {
   private var availableBrowsers: [RoutedApplication] { availableBrowsersForManualTargets(model.browsers) }
 
   private func rescan() {
-    try? model.userRequestedRescan()
+    Task { _ = try? await model.userRequestedRescan() }
   }
 
   private func move(_ targets: [RouteTarget], _ offsets: IndexSet, _ destination: Int) {
@@ -443,9 +475,6 @@ func browserSettingsTargets(
 private struct SafariProfileSettings: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
-  @State private var busy = false
-  @State private var message: String?
-  @State private var foundProfileCount: Int?
 
   var body: some View {
     let _ = localizationSelection
@@ -457,10 +486,7 @@ private struct SafariProfileSettings: View {
           set: { enabled in
             model.setSafariProfilesEnabled(enabled)
             if enabled {
-              refresh()
-            } else {
-              foundProfileCount = nil
-              message = nil
+              Task { _ = try? await model.refreshSafariProfiles() }
             }
           }
         )
@@ -474,22 +500,16 @@ private struct SafariProfileSettings: View {
         )
         .font(.caption)
         .foregroundStyle(.secondary)
-        HStack(spacing: 10) {
-          Button(L10n.tr("Refresh Safari Profiles"), action: refresh)
-            .disabled(busy)
-            .accessibilityIdentifier("safari-profiles-refresh")
-          Button(L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name))) {
-            if let url = URL(
-              string:
-                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-            {
-              NSWorkspace.shared.open(url)
-            }
+        Button(L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name))) {
+          if let url = URL(
+            string:
+              "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+          {
+            NSWorkspace.shared.open(url)
           }
-          if busy { ProgressView().controlSize(.small) }
         }
         .buttonStyle(.borderless)
-        if let foundProfileCount {
+        if let foundProfileCount = model.safariFoundProfileCount {
           LabeledContent(
             L10n.tr("Safari profiles (experimental)"),
             value: String(foundProfileCount)
@@ -497,28 +517,13 @@ private struct SafariProfileSettings: View {
           .font(.caption)
           .accessibilityIdentifier("safari-profiles-count")
         }
-        if let message {
+        if let message = model.safariRefreshErrorMessage {
           Text(L10n.tr(message))
             .font(.caption)
+            .foregroundStyle(.red)
             .textSelection(.enabled)
             .accessibilityIdentifier("safari-profiles-message")
         }
-      }
-    }
-  }
-
-  private func refresh() {
-    guard !busy else { return }
-    busy = true
-    Task { @MainActor in
-      defer { busy = false }
-      do {
-        let profiles = try await model.refreshSafariProfiles()
-        foundProfileCount = profiles.count
-        message = nil
-      } catch {
-        foundProfileCount = nil
-        message = error.localizedDescription
       }
     }
   }
