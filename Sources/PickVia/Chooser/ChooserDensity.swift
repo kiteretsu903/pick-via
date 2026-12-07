@@ -71,7 +71,10 @@ struct ChooserMetrics: Equatable, Sendable {
 extension ChooserDensity {
   var localizedContentWidth: CGFloat {
     let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-    let actionWidths = [["Back to Apps", "Copy", "Share"], ["Settings", "Cancel"]].map { row in
+    let actionWidths = [
+      ["Back to Apps", "Settings", "Cancel"],
+      ["Details", "Copy", "Settings", "Cancel"],
+    ].map { row in
       row.map {
         (L10n.tr($0) as NSString).size(withAttributes: [.font: font]).width + 24
       }.reduce(0, +)

@@ -18,6 +18,7 @@ struct ChooserTargetRow: View {
 
   var body: some View {
     let _ = localizationSelection
+    let rowShape = RoundedRectangle(cornerRadius: usesLiquidGlass ? 11 : 8, style: .continuous)
     Button(action: action) {
       HStack(spacing: 10) {
         if let applicationURL {
@@ -33,23 +34,30 @@ struct ChooserTargetRow: View {
         Spacer()
         if let shortcut {
           Text(shortcut.label)
-            .font(.callout.monospaced())
-            .foregroundStyle(usesLiquidGlass ? .primary : .secondary)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: usesLiquidGlass ? 12 : 5))
+            .font(.caption.monospaced().weight(.medium))
+            .foregroundStyle(isSelected ? .primary : .secondary)
+            .frame(minWidth: 16)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2.5)
+            .background(
+              .primary.opacity(isSelected ? 0.12 : 0.07),
+              in: RoundedRectangle(cornerRadius: usesLiquidGlass ? 7 : 5, style: .continuous)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: usesLiquidGlass ? 7 : 5, style: .continuous)
+                .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5)
+            )
         }
       }
       .contentShape(Rectangle())
       .padding(.horizontal, metrics.rowHorizontalPadding)
       .padding(.vertical, metrics.rowVerticalPadding)
-      .background(selectionFill, in: RoundedRectangle(cornerRadius: usesLiquidGlass ? 10 : 7, style: usesLiquidGlass ? .continuous : .circular))
+      .background(selectionFill, in: rowShape)
       .overlay {
-        RoundedRectangle(cornerRadius: usesLiquidGlass ? 10 : 7, style: usesLiquidGlass ? .continuous : .circular)
-          .strokeBorder(
-            isSelected ? Color.accentColor.opacity(0.55) : .clear,
-            lineWidth: 1
-          )
+        rowShape.strokeBorder(
+          isSelected ? Color.accentColor.opacity(usesLiquidGlass ? 0.48 : 0.40) : .clear,
+          lineWidth: 1
+        )
       }
     }
     .buttonStyle(.plain)
@@ -59,9 +67,8 @@ struct ChooserTargetRow: View {
   }
 
   private var selectionFill: Color {
-    if isSelected { return Color.accentColor.opacity(usesLiquidGlass ? 0.22 : 0.16) }
-    if isHovering { return Color.accentColor.opacity(usesLiquidGlass ? 0.12 : 0.07) }
+    if isSelected { return Color.accentColor.opacity(usesLiquidGlass ? 0.20 : 0.15) }
+    if isHovering { return Color.primary.opacity(usesLiquidGlass ? 0.08 : 0.06) }
     return .clear
   }
-
 }
