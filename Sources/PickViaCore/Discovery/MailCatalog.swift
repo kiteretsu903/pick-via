@@ -44,6 +44,25 @@ public struct MailScanResult: Equatable, Sendable {
   }
 }
 
+public struct MailPruneResult: Equatable, Sendable {
+  public let config: PickViaConfig
+  public let removedTargetIDs: Set<RouteTarget.ID>
+  public let removedApplicationIDs: Set<RoutedApplication.ID>
+  public let removedItemCount: Int
+
+  public init(
+    config: PickViaConfig,
+    removedTargetIDs: Set<RouteTarget.ID>,
+    removedApplicationIDs: Set<RoutedApplication.ID>,
+    removedItemCount: Int
+  ) {
+    self.config = config
+    self.removedTargetIDs = removedTargetIDs
+    self.removedApplicationIDs = removedApplicationIDs
+    self.removedItemCount = removedItemCount
+  }
+}
+
 public protocol MailDiscovering: Sendable {
   func scanResult() -> MailScanResult
   func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig
@@ -147,6 +166,56 @@ public struct MailCatalog: MailDiscovering, Sendable {
       schemaVersion: config.schemaVersion,
       applications: applications,
       targets: targets
+    )
+  }
+
+  public static func pruneUnavailable(from config: PickViaConfig) -> MailPruneResult {
+    let mailAppByID = Dictionary(
+      uniqueKeysWithValues: config.mailApplications.map { ($0.id, $0) }
+    )
+    var removedTargetIDs = Set<RouteTarget.ID>()
+    var removedTargetAppIDs = Set<RoutedApplication.ID>()
+    let keptTargets = config.targets.filter { target in
+      guard target.routeKind == .mail else { return true }
+      let keep = target.availability == .available
+        && mailAppByID[target.applicationID]?.isAvailable(for: .mail) == true
+      if !keep {
+        removedTargetIDs.insert(target.id)
+        removedTargetAppIDs.insert(target.applicationID)
+      }
+      return keep
+    }
+
+    var removedApplicationIDs = Set<RoutedApplication.ID>()
+    let keptApplications = config.applications.compactMap { application -> RoutedApplication? in
+      guard application.supports(.mail),
+        !application.isAvailable(for: .mail)
+      else { return application }
+
+      removedApplicationIDs.insert(application.id)
+      let remaining = application.capabilities.filter { $0.routeKind != .mail }
+      guard !remaining.isEmpty else { return nil }
+      return RoutedApplication(
+        id: application.id,
+        displayName: application.displayName,
+        bundleIdentifier: application.bundleIdentifier,
+        capabilities: remaining,
+        applicationURL: application.applicationURL,
+        browserExecutableURL: application.browserExecutableURL
+      )
+    }
+
+    let removedAppsWithoutTargets = removedApplicationIDs.subtracting(removedTargetAppIDs).count
+    let prunedConfig = PickViaConfig(
+      schemaVersion: config.schemaVersion,
+      applications: keptApplications,
+      targets: keptTargets
+    )
+    return MailPruneResult(
+      config: prunedConfig,
+      removedTargetIDs: removedTargetIDs,
+      removedApplicationIDs: removedApplicationIDs,
+      removedItemCount: removedTargetIDs.count + removedAppsWithoutTargets
     )
   }
 

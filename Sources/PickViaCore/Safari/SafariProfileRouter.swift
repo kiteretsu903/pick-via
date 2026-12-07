@@ -91,6 +91,7 @@ public struct SafariProfilePreferences: Sendable {
   }
 
   public var isEnabled: Bool { readBool(Self.enabledKey) }
+  public var hasAccessibilityAccess: Bool { isAccessibilityTrusted() }
 
   public func setEnabled(_ enabled: Bool) {
     writeBool(enabled, Self.enabledKey)
@@ -154,7 +155,12 @@ public enum SafariProfileError: LocalizedError, Equatable, Sendable {
 
 public protocol SafariProfileRouting: Sendable {
   func refresh() async throws -> [SafariProfileMenuItem]
+  func refreshIfRunning() async throws -> [SafariProfileMenuItem]?
   func open(url: URL, applicationURL: URL, menuIdentifier: String) async throws -> Int32
+}
+
+extension SafariProfileRouting {
+  public func refreshIfRunning() async throws -> [SafariProfileMenuItem]? { nil }
 }
 
 @MainActor
@@ -179,6 +185,23 @@ public final class SafariProfileRouter: SafariProfileRouting {
     else { throw SafariProfileError.windowNotVerified }
 
     let app = try await runningSafari(at: applicationURL)
+    return try await readAndSaveProfiles(from: app)
+  }
+
+  public func refreshIfRunning() async throws -> [SafariProfileMenuItem]? {
+    guard !isBusy else { return nil }
+    guard AXIsProcessTrusted() else { return nil }
+    guard let applicationURL = NSWorkspace.shared.urlForApplication(
+      withBundleIdentifier: Self.safariBundleIdentifier),
+      let app = try alreadyRunningSafari(at: applicationURL)
+    else { return nil }
+
+    isBusy = true
+    defer { isBusy = false }
+    return try await readAndSaveProfiles(from: app)
+  }
+
+  private func readAndSaveProfiles(from app: NSRunningApplication) async throws -> [SafariProfileMenuItem] {
     let ax = AXUIElementCreateApplication(app.processIdentifier)
     AXUIElementSetMessagingTimeout(ax, 2)
 
@@ -260,7 +283,7 @@ public final class SafariProfileRouter: SafariProfileRouting {
     }
   }
 
-  private func runningSafari(at url: URL) async throws -> NSRunningApplication {
+  private func alreadyRunningSafari(at url: URL) throws -> NSRunningApplication? {
     let canonical = url.standardizedFileURL.resolvingSymlinksInPath().path
     guard Bundle(url: url)?.bundleIdentifier == Self.safariBundleIdentifier else {
       throw SafariProfileError.windowNotVerified
@@ -273,6 +296,12 @@ public final class SafariProfileRouter: SafariProfileRouting {
     }
     if let existing = running.first, running.count == 1 { return existing }
     guard running.isEmpty else { throw SafariProfileError.windowNotVerified }
+    return nil
+  }
+
+  private func runningSafari(at url: URL) async throws -> NSRunningApplication {
+    if let existing = try alreadyRunningSafari(at: url) { return existing }
+    let canonical = url.standardizedFileURL.resolvingSymlinksInPath().path
 
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = false
