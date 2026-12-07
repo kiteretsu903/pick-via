@@ -645,14 +645,20 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     case (true, .notApplicable), (true, .metadataAbsent), (true, .loaded):
       let profiles = uniqueProfiles(browser.profiles)
       let markedDefaults = profiles.filter(\.isDefault)
-      let preservesGrantedFirefoxDefault =
-        browser.profileMetadataUsesRootOverride
-        && {
-          if case .firefox = descriptor.profileStrategy { return true }
-          return false
-        }()
+      let absorbsUniqueDefault: Bool
+      switch descriptor.profileStrategy {
+      case .chromium:
+        // Absorb the canonical Default directory only when it is the sole profile.
+        // With multiple Chromium profiles, browser-level launches route to the last
+        // active window instead of Default, so Default must remain selectable.
+        absorbsUniqueDefault = profiles.count == 1
+      case .firefox:
+        absorbsUniqueDefault = !browser.profileMetadataUsesRootOverride
+      case .none, .safariAccessibility:
+        absorbsUniqueDefault = true
+      }
       let absorbedID =
-        markedDefaults.count == 1 && !preservesGrantedFirefoxDefault
+        markedDefaults.count == 1 && absorbsUniqueDefault
         ? markedDefaults[0].identifier : nil
       explicitProfiles = profiles.filter { $0.identifier != absorbedID }
     case (true, .accessDenied), (true, .metadataDamaged):

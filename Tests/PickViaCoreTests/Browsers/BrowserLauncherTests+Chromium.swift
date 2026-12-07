@@ -605,4 +605,51 @@ extension BrowserLauncherTests {
       }
     }
   }
+
+  @Test func edgeExplicitDefaultProfileLaunchesWithDefaultProfileDirectory() throws {
+    let fileManager = FileManager.default
+    let root = URL(
+      fileURLWithPath: "/private/tmp/PickViaEdgeDefaultTests-\(UUID().uuidString)",
+      isDirectory: true
+    )
+    defer { try? fileManager.removeItem(at: root) }
+    let defaultProfile = root.appending(path: "Default", directoryHint: .isDirectory)
+    try fileManager.createDirectory(at: defaultProfile, withIntermediateDirectories: true)
+    try Data(#"{"profile":{"info_cache":{"Default":{"name":"Work"},"Profile 1":{"name":"Profile B"}}}}"#.utf8)
+      .write(to: root.appending(path: "Local State"))
+
+    let edge = BrowserLauncherTestapplication(
+      family: .chromium,
+      bundleIdentifier: "com.microsoft.edgemac",
+      executable: URL(fileURLWithPath: "/Applications/Browser.app/Contents/MacOS/Microsoft Edge")
+    )
+    let launcher = BrowserLauncher(
+      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
+        edge.id: edge.applicationURL
+      ]),
+      processRunner: BrowserLauncherTestRecordingProcessRunner(),
+      workspace: BrowserLauncherTestRecordingWorkspace(),
+      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
+      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
+    )
+    let target = BrowserLauncherTesttarget(
+      browserID: edge.id,
+      profile: "Default",
+      profileIdentity: "Default",
+      profileLaunchPath: defaultProfile.path
+    )
+
+    let plan = try launcher.makePlan(url: url, application: edge, target: target)
+    guard case .executable(let executable, let arguments) = plan.action else {
+      Issue.record("Expected executable launch plan")
+      return
+    }
+    #expect(executable == edge.browserExecutableURL)
+    #expect(
+      arguments == [
+        "--user-data-dir=\(root.path)",
+        "--profile-directory=Default",
+        url.absoluteString,
+      ])
+  }
 }

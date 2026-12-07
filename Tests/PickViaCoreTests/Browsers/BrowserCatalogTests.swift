@@ -659,11 +659,11 @@ struct BrowserCatalogTests {
     #expect(browser.profiles.map(\.identifier) == ["Default", "Profile 1"])
     #expect(browser.descriptor == descriptor)
     #expect(fileSystem.readURLs == [marker])
-    #expect(reconciled.targets.count == 3)
+    #expect(reconciled.targets.count == 4)
     #expect(
       Set(reconciled.targets.map { ($0.profileIdentity ?? "default") + "|" + $0.mode.rawValue })
         == [
-          "default|normal", "default|private", "Profile 1|normal",
+          "default|normal", "default|private", "Default|normal", "Profile 1|normal",
         ]
     )
   }
@@ -1302,11 +1302,13 @@ struct BrowserCatalogTests {
       (target.profileIdentity == nil, target.mode, target.isEnabled)
     }
 
-    #expect(values.count == 4)
+    #expect(values.count == 6)
     #expect(values[0].0 && values[0].1 == .normal && values[0].2)
     #expect(values[1].0 && values[1].1 == .private && values[1].2)
     #expect(!values[2].0 && values[2].1 == .normal && values[2].2)
     #expect(!values[3].0 && values[3].1 == .private && !values[3].2)
+    #expect(!values[4].0 && values[4].1 == .normal && values[4].2)
+    #expect(!values[5].0 && values[5].1 == .private && !values[5].2)
   }
 
   @Test func damagedMetadataPreservesExistingProfileButMarksItUnavailable() throws {
@@ -1333,8 +1335,29 @@ struct BrowserCatalogTests {
     #expect(result.targets.contains { $0.profileIdentifier == nil && $0.mode == .private })
   }
 
-  @Test func chromiumAlwaysCreatesBrowserDefaultAndAbsorbsCanonicalDirectory() {
-    let discovered = chrome(profiles: [
+  @Test func chromiumAbsorbsDefaultOnlyWhenItIsTheSoleProfile() {
+    let singleProfile = chrome(profiles: [
+      DiscoveredProfile(
+        identifier: "Default",
+        displayName: "Personal",
+        directoryURL: nil,
+        isDefault: true
+      )
+    ])
+
+    let singleResult = BrowserCatalog.reconcile(discovered: [singleProfile], with: .initial)
+    let singleChromeTargets = singleResult.targets.filter {
+      $0.applicationID == singleProfile.application.id
+    }
+
+    #expect(singleChromeTargets.map(\.profileIdentifier) == [nil, nil])
+    #expect(singleChromeTargets.filter { $0.profileIdentity == "Default" }.isEmpty)
+    #expect(singleChromeTargets[0].mode == .normal)
+    #expect(singleChromeTargets[0].isEnabled)
+    #expect(singleChromeTargets[1].mode == .private)
+    #expect(singleChromeTargets[1].isEnabled)
+
+    let multiProfile = chrome(profiles: [
       DiscoveredProfile(
         identifier: "Default",
         displayName: "Personal",
@@ -1344,15 +1367,80 @@ struct BrowserCatalogTests {
       DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil),
     ])
 
-    let result = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
-    let chromeTargets = result.targets.filter { $0.applicationID == discovered.application.id }
+    let multiResult = BrowserCatalog.reconcile(discovered: [multiProfile], with: .initial)
+    let multiChromeTargets = multiResult.targets.filter {
+      $0.applicationID == multiProfile.application.id
+    }
 
-    #expect(chromeTargets.map(\.profileIdentifier) == [nil, nil, "Profile 1", "Profile 1"])
-    #expect(chromeTargets.filter { $0.profileIdentity == "Default" }.isEmpty)
-    #expect(chromeTargets[0].mode == .normal)
-    #expect(chromeTargets[0].isEnabled)
-    #expect(chromeTargets[1].mode == .private)
-    #expect(chromeTargets[1].isEnabled)
+    #expect(
+      multiChromeTargets.map(\.profileIdentifier)
+        == [nil, nil, "Default", "Default", "Profile 1", "Profile 1"])
+    #expect(multiChromeTargets.contains { $0.profileIdentity == "Default" && $0.mode == .normal && $0.isEnabled })
+    #expect(multiChromeTargets.contains { $0.profileIdentity == "Default" && $0.mode == .private && !$0.isEnabled })
+  }
+
+  @Test func multiProfileEdgeExposesDefaultDisplayNameAndTransitionsAcrossRescans() throws {
+    let root = URL(filePath: "/Users/example/Library/Application Support/Microsoft Edge", directoryHint: .isDirectory)
+    let workProfile = DiscoveredProfile(
+      identifier: "Default",
+      displayName: "Work",
+      directoryURL: root.appending(path: "Default", directoryHint: .isDirectory),
+      isDefault: true
+    )
+    let secondProfile = DiscoveredProfile(
+      identifier: "Profile 1",
+      displayName: "Profile B",
+      directoryURL: root.appending(path: "Profile 1", directoryHint: .isDirectory),
+      isDefault: false
+    )
+
+    let singleScan = capabilityBrowser(
+      bundleIdentifier: "com.microsoft.edgemac",
+      persistedFamily: .chromium,
+      profiles: [workProfile],
+      metadataStatus: .loaded,
+      privateModeIsAvailable: true
+    )
+    let afterFirstScan = BrowserCatalog.reconcile(discovered: [singleScan], with: .initial)
+    #expect(afterFirstScan.targets.map(\.profileIdentifier) == [nil, nil])
+
+    let multiScan = capabilityBrowser(
+      bundleIdentifier: "com.microsoft.edgemac",
+      persistedFamily: .chromium,
+      profiles: [workProfile, secondProfile],
+      metadataStatus: .loaded,
+      privateModeIsAvailable: true
+    )
+    let afterSecondScan = BrowserCatalog.reconcile(discovered: [multiScan], with: afterFirstScan)
+    let edgeTargets = afterSecondScan.targets.filter { $0.applicationID == "com.microsoft.edgemac" }
+
+    #expect(edgeTargets.map(\.profileIdentifier) == [nil, nil, "Default", "Profile 1"])
+    let defaultTarget = try #require(edgeTargets.first { $0.profileIdentity == "Default" })
+    #expect(defaultTarget.label == "Work")
+    #expect(defaultTarget.profileDisplayName == "Work")
+    #expect(defaultTarget.profileLaunchPath == workProfile.directoryURL?.path)
+    #expect(defaultTarget.mode == .normal)
+    #expect(defaultTarget.isEnabled)
+    #expect(defaultTarget.availability == .available)
+
+    let profileBTarget = try #require(edgeTargets.first { $0.profileIdentity == "Profile 1" })
+    #expect(profileBTarget.label == "Profile B")
+    #expect(profileBTarget.profileDisplayName == "Profile B")
+    #expect(profileBTarget.profileLaunchPath == secondProfile.directoryURL?.path)
+    #expect(profileBTarget.mode == .normal)
+    #expect(profileBTarget.isEnabled)
+    #expect(profileBTarget.availability == .available)
+
+    // Removing the second profile keeps an already-created Default target available
+    // while marking the removed Profile 1 target unavailable.
+    let afterThirdScan = BrowserCatalog.reconcile(discovered: [singleScan], with: afterSecondScan)
+    let rescannedDefault = try #require(
+      afterThirdScan.targets.first { $0.id == defaultTarget.id })
+    let rescannedProfileB = try #require(
+      afterThirdScan.targets.first { $0.id == profileBTarget.id })
+    #expect(rescannedDefault.availability == .available)
+    #expect(rescannedDefault.profileLaunchPath == workProfile.directoryURL?.path)
+    #expect(rescannedProfileB.availability == .unavailable)
   }
 
   @Test func firefoxAbsorbsDefaultOnlyWhenTheFlagIsUnique() {
