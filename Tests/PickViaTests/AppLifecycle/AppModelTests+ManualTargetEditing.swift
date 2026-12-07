@@ -64,7 +64,7 @@ final class AppModelManualTargetEditingTests: XCTestCase {
     let model = AppModel(
       configStore: store,
       browserCatalog: AppModelTestBrowserCatalogStub(scanResult: BrowserScanResult(browsers: []), reconciler: { $0 }),
-      preferences: AppModelTestPreferencesStub(),
+      preferences: AppModelTestPreferencesStub(booleans: [PreferenceKey.autoRescanAndClean: false]),
       defaultBrowser: AppModelTestDefaultBrowserSpy(),
       loginItem: AppModelTestLoginItemStub(),
       routing: AppModelTestRoutingSpy()

@@ -1,6 +1,31 @@
+import AppKit
 import Foundation
 import Observation
 import PickViaCore
+
+public struct RescanSummary: Equatable, Sendable {
+  public let removedCount: Int
+
+  public init(removedCount: Int) {
+    self.removedCount = removedCount
+  }
+
+  public var browserText: String {
+    switch removedCount {
+    case 0: L10n.tr("All browser profiles are up to date.")
+    case 1: L10n.tr("Rescanned and removed 1 missing item.")
+    default: L10n.tr("Rescanned and removed {0} missing items.", String(removedCount))
+    }
+  }
+
+  public var mailText: String {
+    switch removedCount {
+    case 0: L10n.tr("All mail apps are up to date.")
+    case 1: L10n.tr("Rescanned and removed 1 missing mail app.")
+    default: L10n.tr("Rescanned and removed {0} missing mail apps.", String(removedCount))
+    }
+  }
+}
 
 private extension PickViaShortcutKind {
   var routeKind: RouteKind {
@@ -26,6 +51,12 @@ public final class AppModel {
   public private(set) var mailErrorMessage: String?
   public private(set) var configurationRecovery: ConfigurationRecoveryState = .none
   public private(set) var safariProfilesEnabled: Bool
+  public private(set) var isRescanningBrowsers = false
+  public private(set) var isRescanningMail = false
+  public private(set) var browserRescanSummary: RescanSummary?
+  public private(set) var mailRescanSummary: RescanSummary?
+  public private(set) var safariRefreshErrorMessage: String?
+  public private(set) var safariFoundProfileCount: Int?
   public let routingPolicySettings: RoutingPolicySettings
 
   public var configurationRecoveryMessage: String? {
@@ -75,6 +106,16 @@ public final class AppModel {
       updateGeneralPreferences({ $0.reducesPickerMotion = newValue }) {
         preferences.set(newValue, forKey: PreferenceKey.reducesPickerMotion)
       }
+    }
+  }
+
+  public var autoRescanAndClean: Bool {
+    get { generalPreferences.autoRescanAndClean }
+    set {
+      updateGeneralPreferences({ $0.autoRescanAndClean = newValue }) {
+        preferences.set(newValue, forKey: PreferenceKey.autoRescanAndClean)
+      }
+      syncAutoRescanSchedule()
     }
   }
 
@@ -151,8 +192,12 @@ public final class AppModel {
   private let targetSnapshot: MutableTargetSnapshot?
   private let safariProfilePreferences: SafariProfilePreferences
   private let safariProfileRouter: any SafariProfileRouting
+  private let now: () -> Date
   private var isLoaded = false
   private var latestAuthoritativeBrowserScan: BrowserScanResult?
+  private var lastAutoRescanDate: Date?
+  private var autoRescanScheduleActive = false
+  private let autoRescanScheduler = AutoRescanScheduler()
   private(set) var isContextualChooserSettingsSessionActive = false
 
   public init(
@@ -166,7 +211,8 @@ public final class AppModel {
     targetSnapshot: MutableTargetSnapshot? = nil,
     routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(),
     safariProfilePreferences: SafariProfilePreferences = SafariProfilePreferences(),
-    safariProfileRouter: any SafariProfileRouting = SafariProfileRouter.shared
+    safariProfileRouter: any SafariProfileRouting = SafariProfileRouter.shared,
+    now: @escaping () -> Date = Date.init
   ) {
     self.configStore = configStore
     self.browserCatalog = browserCatalog
@@ -179,6 +225,7 @@ public final class AppModel {
     self.routingPolicySettings = routingPolicySettings
     self.safariProfilePreferences = safariProfilePreferences
     self.safariProfileRouter = safariProfileRouter
+    self.now = now
     safariProfilesEnabled = safariProfilePreferences.isEnabled
     onboardingStep = 1
   }
@@ -204,12 +251,23 @@ public final class AppModel {
     )
 
     if configurationRecovery != .loadFailed {
+      let shouldPrune = generalPreferences.autoRescanAndClean
       let browserScan = browserCatalog.scanResult()
       recordAuthoritativeScan(browserScan)
-      let afterBrowser = browserCatalog.reconcile(
+      let afterBrowserReconcile = browserCatalog.reconcile(
         discovered: browserScan.browsers,
         with: loadedConfig
       )
+      let startupPreservingBrowserIDs: Set<RoutedApplication.ID> =
+        shouldPreserveSafariProfilesWithoutLiveRefresh ? ["com.apple.Safari"] : []
+      let browserPrune = shouldPrune
+        ? BrowserCatalog.pruneUnavailable(
+          from: afterBrowserReconcile,
+          authoritativeScan: browserScan,
+          preservingBrowserIDs: startupPreservingBrowserIDs
+        )
+        : nil
+      let afterBrowser = browserPrune?.config ?? afterBrowserReconcile
       if browserScan.browsers.contains(where: { $0.metadataStatus == .metadataDamaged }),
         configurationRecovery == .none
       {
@@ -218,11 +276,17 @@ public final class AppModel {
       }
 
       let mailScan = mailCatalog.scanResult()
-      let reconciled = mailCatalog.reconcile(mailScan, with: afterBrowser)
+      let afterMailReconcile = mailCatalog.reconcile(mailScan, with: afterBrowser)
+      let mailPrune = shouldPrune
+        ? MailCatalog.pruneUnavailable(from: afterMailReconcile)
+        : nil
+      let reconciled = mailPrune?.config ?? afterMailReconcile
 
+      var savedSucceeded = false
       if reconciled != loadedConfig {
         do {
           config = try saveConfiguration(reconciled)
+          savedSucceeded = true
         } catch {
           config = runtimeFallback
           errorMessage =
@@ -230,6 +294,19 @@ public final class AppModel {
         }
       } else {
         config = reconciled
+        savedSucceeded = true
+      }
+      if savedSucceeded,
+        shouldPrune,
+        !(browserPrune?.removedTargetIDs.isEmpty ?? true)
+          || !(mailPrune?.removedTargetIDs.isEmpty ?? true)
+      {
+        try? routingPolicySettings.prunePickerCustomizations(
+          retaining: pickerCustomizationTargetIDs
+        )
+      }
+      if shouldPrune {
+        lastAutoRescanDate = now()
       }
       targetSnapshot?.publish(config)
     } else {
@@ -264,7 +341,8 @@ public final class AppModel {
       chooserDensity: .fromPersistedValue(preferences.integer(forKey: PreferenceKey.chooserDensity)),
       reducesPickerMotion: preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false,
       usesLiquidGlass: preferences.bool(forKey: PreferenceKey.usesLiquidGlass) ?? true,
-      language: GeneralPreferences.isLanguageIdentifier(language) ? language : L10n.system)
+      language: GeneralPreferences.isLanguageIdentifier(language) ? language : L10n.system,
+      autoRescanAndClean: preferences.bool(forKey: PreferenceKey.autoRescanAndClean) ?? true)
   }
 
   private func updateGeneralPreferences(
@@ -320,41 +398,177 @@ public final class AppModel {
     return group == .web ? defaultStatus.isDefaultBrowser : defaultStatus.mailto == .isDefault
   }
 
+  public static let dailyAutoRescanInterval: TimeInterval = 24 * 60 * 60
+
   public func rescan() throws {
-    let scan = browserCatalog.scanResult()
-    recordAuthoritativeScan(scan)
-    do { try commitAuthoritativeScan(scan, refreshRouting: true) }
-    catch {
-      errorMessage = "Browser discovery produced a configuration that could not be committed."
-      throw error
-    }
-    errorMessage = scan.browsers.contains(where: { $0.metadataStatus == .metadataDamaged })
-      ? "Some browser profile metadata could not be read. Existing targets were preserved."
-      : nil
+    _ = try performBrowserScan(pruneUnavailable: false)
   }
 
   public func rescanMailApplications() throws {
-    let scan = mailCatalog.scanResult()
+    _ = try performMailScan(pruneUnavailable: false)
+  }
+
+  @discardableResult
+  public func userRequestedRescan() async throws -> RescanSummary {
+    guard !isRescanningBrowsers else {
+      return browserRescanSummary ?? RescanSummary(removedCount: 0)
+    }
+    isRescanningBrowsers = true
+    defer { isRescanningBrowsers = false }
+
+    var preservingBrowserIDs = Set<RoutedApplication.ID>()
+    if safariProfilesEnabled {
+      do {
+        let items = try await safariProfileRouter.refresh()
+        safariProfilePreferences.save(items)
+        safariFoundProfileCount = items.count
+        safariRefreshErrorMessage = nil
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        safariFoundProfileCount = nil
+        safariRefreshErrorMessage = error.localizedDescription
+        preservingBrowserIDs.insert("com.apple.Safari")
+      }
+    } else {
+      safariFoundProfileCount = nil
+      safariRefreshErrorMessage = nil
+    }
+
+    let pruneResult = try performBrowserScan(
+      pruneUnavailable: true,
+      preservingBrowserIDs: preservingBrowserIDs
+    )
+    let summary = RescanSummary(removedCount: pruneResult.removedItemCount)
+    browserRescanSummary = summary
+    return summary
+  }
+
+  @discardableResult
+  public func userRequestedMailRescan() throws -> RescanSummary {
+    guard !isRescanningMail else {
+      return mailRescanSummary ?? RescanSummary(removedCount: 0)
+    }
+    isRescanningMail = true
+    defer { isRescanningMail = false }
+
+    let pruneResult = try performMailScan(pruneUnavailable: true)
+    let summary = RescanSummary(removedCount: pruneResult.removedItemCount)
+    mailRescanSummary = summary
+    return summary
+  }
+
+  @discardableResult
+  public func runDailyAutoRescanIfDue() async -> Bool {
+    guard isLoaded,
+      autoRescanAndClean,
+      configurationRecovery != .loadFailed,
+      !isRescanningBrowsers,
+      !isRescanningMail
+    else { return false }
+
+    let current = now()
+    if let last = lastAutoRescanDate,
+      current.timeIntervalSince(last) < Self.dailyAutoRescanInterval
+    {
+      return false
+    }
+
+    isRescanningBrowsers = true
+    isRescanningMail = true
+    defer {
+      isRescanningBrowsers = false
+      isRescanningMail = false
+    }
+
+    var preservingBrowserIDs = Set<RoutedApplication.ID>()
+    if safariProfilesEnabled {
+      do {
+        if let items = try await safariProfileRouter.refreshIfRunning() {
+          guard !Task.isCancelled, autoRescanAndClean else { return false }
+          safariProfilePreferences.save(items)
+          safariFoundProfileCount = items.count
+          safariRefreshErrorMessage = nil
+        } else if shouldPreserveSafariProfilesWithoutLiveRefresh {
+          preservingBrowserIDs.insert("com.apple.Safari")
+        }
+      } catch is CancellationError {
+        return false
+      } catch {
+        preservingBrowserIDs.insert("com.apple.Safari")
+      }
+    }
+
+    guard !Task.isCancelled, autoRescanAndClean else { return false }
+    lastAutoRescanDate = current
+
+    _ = try? performBrowserScan(
+      pruneUnavailable: true,
+      preservingBrowserIDs: preservingBrowserIDs
+    )
+    _ = try? performMailScan(pruneUnavailable: true)
+    return true
+  }
+
+  public func refreshSafariProfilesIfRunningForStartup() async {
+    guard isLoaded,
+      autoRescanAndClean,
+      safariProfilesEnabled,
+      configurationRecovery != .loadFailed,
+      !isRescanningBrowsers
+    else { return }
+
+    isRescanningBrowsers = true
+    defer { isRescanningBrowsers = false }
     do {
-      let reconciled = mailCatalog.reconcile(scan, with: config)
-      let updated = replacingRouteSlice(
-        .mail,
-        in: config,
-        with: reconciled
-      )
-      config = try saveConfiguration(updated)
-      targetSnapshot?.publish(config)
-      refreshRoutingUnlessContextualSettings()
-      mailErrorMessage = nil
+      if let items = try await safariProfileRouter.refreshIfRunning() {
+        guard !Task.isCancelled, autoRescanAndClean else { return }
+        safariProfilePreferences.save(items)
+        safariFoundProfileCount = items.count
+        safariRefreshErrorMessage = nil
+        _ = try? performBrowserScan(pruneUnavailable: true)
+      }
+    } catch is CancellationError {
+      return
     } catch {
-      mailErrorMessage =
-        "Mail application discovery produced a configuration that could not be committed."
-      throw error
+      // Background startup check preserves cached Safari profiles on failure.
     }
   }
 
-  public func userRequestedRescan() throws {
-    try rescan()
+  public func startAutoRescanSchedule() {
+    autoRescanScheduleActive = true
+    syncAutoRescanSchedule()
+    if autoRescanAndClean {
+      autoRescanScheduler.startStartup { [weak self] in
+        await self?.refreshSafariProfilesIfRunningForStartup()
+      }
+    }
+  }
+
+  public func stopAutoRescanSchedule() {
+    autoRescanScheduleActive = false
+    autoRescanScheduler.stop()
+  }
+
+  private var shouldPreserveSafariProfilesWithoutLiveRefresh: Bool {
+    safariProfilesEnabled
+      && (!safariProfilePreferences.hasAccessibilityAccess
+        || safariProfilePreferences.discoveredProfiles.isEmpty)
+  }
+
+  private func syncAutoRescanSchedule() {
+    guard autoRescanScheduleActive, autoRescanAndClean else {
+      autoRescanScheduler.stop()
+      return
+    }
+    autoRescanScheduler.start(
+      onTick: { [weak self] in
+        _ = await self?.runDailyAutoRescanIfDue()
+      },
+      onWake: { [weak self] in
+        _ = await self?.runDailyAutoRescanIfDue()
+      }
+    )
   }
 
   public func refreshDefaultStatus() {
@@ -683,15 +897,31 @@ public final class AppModel {
   public func setSafariProfilesEnabled(_ enabled: Bool) {
     safariProfilePreferences.setEnabled(enabled)
     safariProfilesEnabled = safariProfilePreferences.isEnabled
-    try? userRequestedRescan()
+    if !safariProfilesEnabled {
+      safariFoundProfileCount = nil
+      safariRefreshErrorMessage = nil
+    }
+    _ = try? performBrowserScan(pruneUnavailable: false)
   }
 
   @discardableResult
   public func refreshSafariProfiles() async throws -> [SafariProfileMenuItem] {
-    let items = try await safariProfileRouter.refresh()
-    safariProfilePreferences.save(items)
-    try userRequestedRescan()
-    return items
+    guard !isRescanningBrowsers else { throw SafariProfileError.busy }
+    isRescanningBrowsers = true
+    defer { isRescanningBrowsers = false }
+
+    do {
+      let items = try await safariProfileRouter.refresh()
+      safariProfilePreferences.save(items)
+      safariFoundProfileCount = items.count
+      safariRefreshErrorMessage = nil
+      _ = try performBrowserScan(pruneUnavailable: false)
+      return items
+    } catch {
+      safariFoundProfileCount = nil
+      safariRefreshErrorMessage = error.localizedDescription
+      throw error
+    }
   }
 
   func setTargetOpensInNewWindow(id: RouteTarget.ID, enabled: Bool) throws {
@@ -867,25 +1097,94 @@ public final class AppModel {
     Set(config.targets.map(\.id))
   }
 
-  private func commitAuthoritativeScan(
-    _ scan: BrowserScanResult,
-    refreshRouting: Bool
-  ) throws {
+  @discardableResult
+  private func performBrowserScan(
+    pruneUnavailable: Bool,
+    preservingBrowserIDs: Set<RoutedApplication.ID> = []
+  ) throws -> BrowserPruneResult {
+    let scan = browserCatalog.scanResult()
+    recordAuthoritativeScan(scan)
     let reconciled = browserCatalog.reconcile(
       discovered: scan.browsers,
       with: config
     )
+    let pruneResult: BrowserPruneResult
+    if pruneUnavailable {
+      pruneResult = BrowserCatalog.pruneUnavailable(
+        from: reconciled,
+        authoritativeScan: scan,
+        preservingBrowserIDs: preservingBrowserIDs
+      )
+    } else {
+      pruneResult = BrowserPruneResult(
+        config: reconciled,
+        removedTargetIDs: [],
+        removedBrowserIDs: [],
+        removedItemCount: 0
+      )
+    }
     let updated = replacingRouteSlice(
       .web,
       in: config,
-      with: reconciled
+      with: pruneResult.config
     )
 
-    config = try saveConfiguration(updated)
-    targetSnapshot?.publish(config)
-    if refreshRouting {
+    do {
+      config = try saveConfiguration(updated)
+      targetSnapshot?.publish(config)
       refreshRoutingUnlessContextualSettings()
+    } catch {
+      errorMessage = "Browser discovery produced a configuration that could not be committed."
+      throw error
     }
+    if !pruneResult.removedTargetIDs.isEmpty {
+      try? routingPolicySettings.prunePickerCustomizations(
+        retaining: pickerCustomizationTargetIDs
+      )
+    }
+    errorMessage = scan.browsers.contains(where: { $0.metadataStatus == .metadataDamaged })
+      ? "Some browser profile metadata could not be read. Existing targets were preserved."
+      : nil
+    return pruneResult
+  }
+
+  @discardableResult
+  private func performMailScan(pruneUnavailable: Bool) throws -> MailPruneResult {
+    let scan = mailCatalog.scanResult()
+    let reconciled = mailCatalog.reconcile(scan, with: config)
+    let pruneResult: MailPruneResult
+    if pruneUnavailable {
+      pruneResult = MailCatalog.pruneUnavailable(from: reconciled)
+    } else {
+      pruneResult = MailPruneResult(
+        config: reconciled,
+        removedTargetIDs: [],
+        removedApplicationIDs: [],
+        removedItemCount: 0
+      )
+    }
+    let updated = replacingRouteSlice(
+      .mail,
+      in: config,
+      with: pruneResult.config
+    )
+
+    do {
+      config = try saveConfiguration(updated)
+      targetSnapshot?.publish(config)
+      refreshRoutingUnlessContextualSettings()
+      mailErrorMessage = nil
+    } catch {
+      mailErrorMessage =
+        "Mail application discovery produced a configuration that could not be committed."
+      throw error
+    }
+    if !pruneResult.removedTargetIDs.isEmpty {
+      try? routingPolicySettings.prunePickerCustomizations(
+        retaining: pickerCustomizationTargetIDs
+      )
+    }
+    return pruneResult
   }
 
   private func refreshRoutingUnlessContextualSettings() {
@@ -1172,12 +1471,24 @@ private func replacingRouteSlice(
       .filter { $0.supports(routeKind) }
       .map { ($0.id, $0) }
   )
-  var applications = base.applications.map { existing in
-    guard let replacement = proposedByID[existing.id] else { return existing }
-    return replacingCapability(
-      routeKind,
-      in: existing,
-      from: replacement
+  var applications = base.applications.compactMap { existing -> RoutedApplication? in
+    if let replacement = proposedByID[existing.id] {
+      return replacingCapability(
+        routeKind,
+        in: existing,
+        from: replacement
+      )
+    }
+    guard existing.supports(routeKind) else { return existing }
+    let remaining = existing.capabilities.filter { $0.routeKind != routeKind }
+    guard !remaining.isEmpty else { return nil }
+    return RoutedApplication(
+      id: existing.id,
+      displayName: existing.displayName,
+      bundleIdentifier: existing.bundleIdentifier,
+      capabilities: remaining,
+      applicationURL: existing.applicationURL,
+      browserExecutableURL: routeKind == .web ? nil : existing.browserExecutableURL
     )
   }
   let existingApplicationIDs = Set(applications.map(\.id))
@@ -1292,10 +1603,65 @@ enum PreferenceKey {
   static let chooserDensity = "chooserDensity"
   static let usesLiquidGlass = "usesLiquidGlass"
   static let reducesPickerMotion = "reducesPickerMotion"
+  static let autoRescanAndClean = "autoRescanAndClean"
   static let onboardingVersion = "onboardingVersion"
   static let onboardingStep = "onboardingStep"
   static let showsMenuBarItem = "showsMenuBarItem"
   static let menuBarAppearance = "menuBarAppearance"
+}
+
+@MainActor
+private final class AutoRescanScheduler {
+  private var loopTask: Task<Void, Never>?
+  private var wakeTask: Task<Void, Never>?
+  private var startupTask: Task<Void, Never>?
+
+  deinit {
+    loopTask?.cancel()
+    wakeTask?.cancel()
+    startupTask?.cancel()
+  }
+
+  func startStartup(_ work: @escaping @MainActor () async -> Void) {
+    startupTask?.cancel()
+    startupTask = Task {
+      await work()
+    }
+  }
+
+  func start(
+    interval: Duration = .seconds(3600),
+    onTick: @escaping @MainActor () async -> Void,
+    onWake: @escaping @MainActor () async -> Void
+  ) {
+    loopTask?.cancel()
+    wakeTask?.cancel()
+    loopTask = Task {
+      while !Task.isCancelled {
+        try? await Task.sleep(for: interval)
+        guard !Task.isCancelled else { break }
+        await onTick()
+      }
+    }
+    wakeTask = Task {
+      let notifications = NSWorkspace.shared.notificationCenter.notifications(
+        named: NSWorkspace.didWakeNotification
+      )
+      for await _ in notifications {
+        guard !Task.isCancelled else { break }
+        await onWake()
+      }
+    }
+  }
+
+  func stop() {
+    loopTask?.cancel()
+    loopTask = nil
+    wakeTask?.cancel()
+    wakeTask = nil
+    startupTask?.cancel()
+    startupTask = nil
+  }
 }
 
 enum Onboarding {

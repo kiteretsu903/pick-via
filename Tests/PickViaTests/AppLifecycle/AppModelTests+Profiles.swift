@@ -451,7 +451,10 @@ extension AppModelTests {
       ]
     )
     let store = AppModelTestConfigStoreStub(config: config)
-    let model = makeModel(store: store)
+    let model = makeModel(
+      store: store,
+      preferences: AppModelTestPreferencesStub(booleans: [PreferenceKey.autoRescanAndClean: false])
+    )
     try model.load()
 
     XCTAssertThrowsError(

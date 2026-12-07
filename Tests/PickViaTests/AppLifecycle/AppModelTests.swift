@@ -15,7 +15,15 @@ final class AppModelTests: XCTestCase {
     loginItem: AppModelTestLoginItemStub = AppModelTestLoginItemStub(),
     routing: AppModelTestRoutingSpy = AppModelTestRoutingSpy(),
     targetSnapshot: MutableTargetSnapshot? = nil,
-    routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings()
+    routingPolicySettings: RoutingPolicySettings = RoutingPolicySettings(),
+    safariProfilePreferences: SafariProfilePreferences = SafariProfilePreferences(
+      readBool: { _ in false },
+      writeBool: { _, _ in },
+      readStrings: { _ in nil },
+      writeStrings: { _, _ in },
+      isAccessibilityTrusted: { false }
+    ),
+    safariProfileRouter: any SafariProfileRouting = AppModelIsolatedSafariRouterStub()
   ) -> AppModel {
     AppModel(
       configStore: store,
@@ -26,7 +34,9 @@ final class AppModelTests: XCTestCase {
       loginItem: loginItem,
       routing: routing,
       targetSnapshot: targetSnapshot,
-      routingPolicySettings: routingPolicySettings
+      routingPolicySettings: routingPolicySettings,
+      safariProfilePreferences: safariProfilePreferences,
+      safariProfileRouter: safariProfileRouter
     )
   }
 
@@ -74,4 +84,18 @@ final class AppModelTests: XCTestCase {
     XCTAssertFalse(document.contains("private-user"))
   }
 
+}
+
+private struct AppModelIsolatedSafariRouterStub: SafariProfileRouting {
+  func refresh() async throws -> [SafariProfileMenuItem] {
+    throw SafariProfileError.disabled
+  }
+
+  func refreshIfRunning() async throws -> [SafariProfileMenuItem]? {
+    nil
+  }
+
+  func open(url: URL, applicationURL: URL, menuIdentifier: String) async throws -> Int32 {
+    throw SafariProfileError.disabled
+  }
 }
