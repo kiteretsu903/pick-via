@@ -21,6 +21,25 @@ test "$(plutil -extract CFBundleURLTypes.2.CFBundleURLSchemes raw -o - "$plist")
 test "$(plutil -extract CFBundleURLTypes.2.CFBundleURLSchemes.0 raw -o - "$plist")" = "pickvia"
 test "$(plutil -extract NSUserActivityTypes raw -o - "$plist")" -eq 1
 test "$(plutil -extract NSUserActivityTypes.0 raw -o - "$plist")" = "NSUserActivityTypeBrowsingWeb"
+/usr/bin/python3 -c '
+import plistlib, sys
+doc_types = plistlib.loads(open(sys.argv[1], "rb").read())["CFBundleDocumentTypes"]
+assert doc_types
+non_wildcard = set()
+saw_data = False
+for entry in doc_types:
+    assert entry["CFBundleTypeRole"] == "Viewer"
+    assert entry["LSHandlerRank"] == "Alternate"
+    utis = entry["LSItemContentTypes"]
+    assert utis
+    if "public.data" in utis:
+        assert utis == ["public.data"]
+        saw_data = True
+    else:
+        non_wildcard.update(utis)
+assert saw_data
+assert {"com.adobe.pdf", "public.text", "public.image", "public.audio", "public.movie", "public.archive"} <= non_wildcard
+' "$plist"
 
 resources="$app/Contents/Resources"
 test -s "$resources/Metadata.appintents/version.json"

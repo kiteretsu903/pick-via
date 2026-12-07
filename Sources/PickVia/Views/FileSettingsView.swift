@@ -183,6 +183,10 @@ private struct FileHandlerSettings: View {
       Section {
         Text(L10n.tr("Use Finder’s Open With menu to open a file in PickVia. To make PickVia the default for this type, use Get Info → Open With → Change All in Finder."))
           .font(.caption).foregroundStyle(.secondary)
+        if !settings.fileCatalog.isListedBySystem(matches: handler.matches) {
+          Text(L10n.tr("If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia."))
+            .font(.caption).foregroundStyle(.secondary)
+        }
         Button(L10n.tr("Remove File Type…"), role: .destructive) { confirmingRemoval = true }
       }
       if saveFailed { Text(L10n.tr("File routing settings could not be saved.")).foregroundStyle(.red) }

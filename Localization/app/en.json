@@ -112,6 +112,7 @@
   "Grant Access": "Grant Access",
   "Grant read-only access to each browser data folder so PickVia can find its profiles.": "Grant read-only access to each browser data folder so PickVia can find its profiles.",
   "Granted — profiles found: {0}": "Granted — profiles found: {0}",
+  "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia.": "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia.",
   "Include subdomains": "Include subdomains",
   "Install a mail application, then rescan.": "Install a mail application, then rescan.",
   "Install a supported browser, then rescan.": "Install a supported browser, then rescan.",
