@@ -19,8 +19,11 @@ if [[ -z "$signing_identity" ]]; then
   exit 1
 fi
 cd "$repo_root"
+sdk_version="$(/usr/bin/xcrun --show-sdk-version)"
+[[ -n "$sdk_version" ]] || { print -u2 "Could not determine macOS SDK version."; exit 1; }
 python3 scripts/generate-app-localizations.py
-swift build -c release
+swift build -c release \
+  -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$sdk_version"
 
 test -s "$app_icon"
 test -s "$menu_icon"
