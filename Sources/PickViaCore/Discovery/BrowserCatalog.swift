@@ -378,33 +378,6 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       .joined(separator: "|")
   }
 
-  public static func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig {
-    let firefoxApplicationIDs: Set<RoutedApplication.ID> = Set(
-      config.applications.compactMap { application in
-        guard
-          let descriptor = BrowserDescriptor.descriptor(
-            forBundleIdentifier: application.bundleIdentifier
-          ),
-          case .firefox = descriptor.profileStrategy
-        else { return nil }
-        return application.id
-      }
-    )
-    let targets = config.targets.compactMap { target -> RouteTarget? in
-      guard target.routeKind == .web, firefoxApplicationIDs.contains(target.applicationID) else {
-        return target
-      }
-      guard FirefoxPersistencePolicy.hasValidProfileIdentity(target) else { return nil }
-      let sanitized = runtimeSanitizedFirefoxTarget(target)
-      return FirefoxPersistencePolicy.isPersistenceSafe(sanitized) ? sanitized : nil
-    }
-    return PickViaConfig(
-      schemaVersion: config.schemaVersion,
-      applications: config.applications,
-      targets: targets
-    )
-  }
-
   private static func isBrowserLevelTarget(_ target: RouteTarget) -> Bool {
     target.browserOptions?.hasProfile == false
   }
@@ -893,26 +866,6 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       }
     }
     return unique
-  }
-
-  private static func runtimeSanitizedFirefoxTarget(_ target: RouteTarget) -> RouteTarget {
-    let wasProfiled = !isBrowserLevelTarget(target)
-    return RouteTarget(
-      id: target.id,
-      browserID: target.applicationID,
-      label: target.label,
-      profileIdentifier: target.profileIdentifier,
-      profileDisplayName: target.profileDisplayName,
-      profileIdentity: target.profileIdentity,
-      profileLaunchPath: nil,
-      mode: target.mode,
-      isEnabled: target.isEnabled,
-      sortOrder: target.sortOrder,
-      origin: target.origin,
-      availability: wasProfiled ? .unavailable : target.availability,
-      validationError: nil,
-      opensInNewWindow: target.opensInNewWindow
-    )
   }
 
   private static func copying(

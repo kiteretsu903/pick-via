@@ -19,7 +19,7 @@ extension AppModelTests {
       discovered: [AppModelTestFixtures.discoveredChrome], reconciled: reconciled)
     let model = makeModel(store: store, catalog: catalog)
 
-    try model.load()
+    model.load()
 
     XCTAssertEqual(model.config, reconciled)
     XCTAssertEqual(catalog.reconcileInputs, [AppModelTestFixtures.editableConfig])
@@ -34,7 +34,7 @@ extension AppModelTests {
       targetSnapshot: snapshot
     )
 
-    try model.load()
+    model.load()
 
     XCTAssertFalse(snapshot.availableSnapshot(for: .web).targets.isEmpty)
     XCTAssertEqual(
@@ -43,24 +43,29 @@ extension AppModelTests {
     )
   }
 
-  func testInvalidStartupReconciliationPreservesLastValidConfigAndSnapshot() throws {
+  func testStartupSaveFailurePreservesReconciledConfigAndReportsError() throws {
     let valid = AppModelTestFixtures.editableConfig
-    let invalid = PickViaConfig(
-      schemaVersion: 99,
+    let reconciled = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
       applications: valid.browsers,
-      targets: valid.targets
+      targets: valid.targets.map {
+        $0.id == "work" ? AppModelTestFixtures.copy($0, label: "Updated") : $0
+      }
     )
-    let store = AppModelTestConfigStoreStub(config: valid)
+    let store = AppModelTestConfigStoreStub(
+      config: valid,
+      saveError: AppModelTestTestError.denied
+    )
     let snapshot = MutableTargetSnapshot()
     let catalog = AppModelTestBrowserCatalogStub(
       discovered: [AppModelTestFixtures.discoveredChrome],
-      reconciled: invalid
+      reconciled: reconciled
     )
     let model = makeModel(store: store, catalog: catalog, targetSnapshot: snapshot)
 
-    try model.load()
+    model.load()
 
-    XCTAssertEqual(model.config, valid)
+    XCTAssertEqual(model.config, reconciled)
     XCTAssertEqual(snapshot.availableSnapshot(for: .web).targets.map(\.id), ["work"])
     XCTAssertTrue(store.saved.isEmpty)
     XCTAssertNotNil(model.errorMessage)
@@ -77,7 +82,7 @@ extension AppModelTests {
     )
     let catalog = AppModelTestBrowserCatalogStub(discovered: [], reconciled: reconciled)
     let model = makeModel(store: store, catalog: catalog)
-    try model.load()
+    model.load()
     store.resetSaved()
     catalog.resetReconcileInputs()
 
@@ -99,7 +104,7 @@ extension AppModelTests {
       mailCatalog: .passthrough,
       routing: routing
     )
-    try model.load()
+    model.load()
     let navigation = SettingsNavigation()
     let settingsHandler = AppComposition.makeChooserSettingsHandler(
       navigation: navigation,
@@ -130,7 +135,7 @@ extension AppModelTests {
       mailCatalog: .passthrough,
       routing: routing
     )
-    try model.load()
+    model.load()
 
     try model.rescan()
 
@@ -144,7 +149,7 @@ extension AppModelTests {
       reconciler: { BrowserCatalog.reconcile(discovered: [AppModelTestFixtures.discoveredChrome], with: $0) }
     )
     let model = makeModel(store: store, catalog: catalog)
-    try model.load()
+    model.load()
 
     try model.setTargetEnabled(id: "work", isEnabled: false)
     try model.rescan()
@@ -237,7 +242,7 @@ extension AppModelTests {
       catalog: catalog,
       routingPolicySettings: policySettings
     )
-    try model.load()
+    model.load()
 
     // Now Profile 2 and Edge disappear.
     discoveredBrowsers = [AppModelTestFixtures.discoveredChrome]
@@ -329,7 +334,7 @@ extension AppModelTests {
       safariProfilePreferences: safariPrefs,
       safariProfileRouter: router
     )
-    try model.load()
+    model.load()
 
     // Failure on Safari refresh preserves Safari's cached profile target while pruning missing Chrome profile.
     let failSummary = try await model.userRequestedRescan()
@@ -366,7 +371,7 @@ extension AppModelTests {
       catalog: AppModelTestBrowserCatalogStub(reconciled: AppModelTestFixtures.webAndTwoMailConfig),
       mailCatalog: mailCatalog
     )
-    try model.load()
+    model.load()
 
     mailCatalog.setScan(MailScanResult(applications: [AppModelTestFixtures.appleMailDiscovery]))
     let removedSummary = try model.userRequestedMailRescan()
@@ -421,7 +426,7 @@ extension AppModelTests {
       safariProfileRouter: isolatedSafariRouter,
       now: { clock }
     )
-    try model.load()
+    model.load()
     XCTAssertTrue(model.autoRescanAndClean)
     XCTAssertFalse(model.targets.contains { $0.id == missingChromeTarget.id })
     XCTAssertTrue(model.mailApplications.isEmpty)
@@ -450,7 +455,7 @@ extension AppModelTests {
       mailCatalog: mailCatalog,
       preferences: disabledPrefs
     )
-    try preservedModel.load()
+    preservedModel.load()
     XCTAssertFalse(preservedModel.autoRescanAndClean)
     XCTAssertTrue(preservedModel.targets.contains { $0.id == missingChromeTarget.id })
     XCTAssertEqual(preservedModel.mailApplications.map(\.id), [AppModelTestFixtures.outlook.id])
@@ -502,7 +507,7 @@ extension AppModelTests {
       safariProfileRouter: router,
       now: { clock }
     )
-    try model.load()
+    model.load()
 
     clock = clock.addingTimeInterval(AppModel.dailyAutoRescanInterval + 1)
     let ran = await model.runDailyAutoRescanIfDue()
@@ -574,7 +579,7 @@ extension AppModelTests {
       now: { clock }
     )
 
-    try model.load()
+    model.load()
     XCTAssertTrue(model.targets.contains { $0.id == safariWorkTarget.id })
 
     clock = clock.addingTimeInterval(AppModel.dailyAutoRescanInterval + 1)
@@ -637,7 +642,7 @@ extension AppModelTests {
       now: { clock }
     )
     modelRef = model
-    try model.load()
+    model.load()
 
     // Now make the Chrome target unavailable, then trigger daily rescan whose await disables autoRescanAndClean.
     discovered = [AppModelTestFixtures.discoveredChrome]
@@ -688,7 +693,7 @@ extension AppModelTests {
     updateScan()
 
     let model = makeModel(store: AppModelTestConfigStoreStub(config: initialConfig), catalog: catalog)
-    try model.load()
+    model.load()
 
     XCTAssertEqual(model.accessDeniedBrowsers.map(\.id), [chrome.id])
     XCTAssertTrue(model.damagedMetadataBrowsers.isEmpty)
@@ -774,7 +779,7 @@ extension AppModelTests {
       safariProfilePreferences: safariPrefs,
       safariProfileRouter: router
     )
-    try model.load()
+    model.load()
 
     XCTAssertTrue(model.needsProfileAccessPermission)
     // While still untrusted, activation recheck must not invoke Safari refresh.

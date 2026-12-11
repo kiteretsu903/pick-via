@@ -17,7 +17,7 @@ struct BrowserCatalogTests {
     #expect(result.targets == [original])
   }
 
-  @Test func runtimeFallbackPreservesPublishedFirefoxIdentityAndDisablesItsProfile() throws {
+  @Test func validatedAndMigratedPreservesOpaqueFirefoxIdentityWithoutPersistingLaunchPath() throws {
     let directory = URL(filePath: "/synthetic/profile", directoryHint: .isDirectory)
     let browser = firefox(profilePath: directory, profileName: "Work")
     let profile = try #require(browser.profiles.first)
@@ -26,13 +26,14 @@ struct BrowserCatalogTests {
       profileIdentifier: profile.launchIdentifier, profileDisplayName: profile.displayName,
       profileIdentity: profile.identifier, profileLaunchPath: directory.path, mode: .normal,
       isEnabled: true, sortOrder: 2, origin: .detected, availability: .available)
-    let fallback = BrowserCatalog.runtimeSanitizedFallback(PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion, applications: [browser.application], targets: [original]))
-    let retained = try #require(fallback.targets.first)
+    let migrated = try PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion, applications: [browser.application], targets: [original]
+    ).validatedAndMigrated()
+    let retained = try #require(migrated.targets.first)
     #expect(retained.id == original.id)
     #expect(retained.profileIdentity == original.profileIdentity)
-    #expect(retained.profileLaunchPath == nil)
-    #expect(retained.availability == .unavailable)
+    let encoded = String(decoding: try JSONEncoder().encode(migrated), as: UTF8.self)
+    #expect(!encoded.contains(directory.path))
   }
 
 
@@ -1251,39 +1252,6 @@ struct BrowserCatalogTests {
     #expect(result.targets.last == mailTarget)
     #expect(result.targets.last?.sortOrder == 42)
     #expect(result.targets.dropLast().allSatisfy { $0.routeKind == .web })
-  }
-
-  @Test func runtimeSanitizedFallbackRetainsMailTargetsUnchanged() {
-    let application = RoutedApplication(
-      id: "org.mozilla.firefox",
-      displayName: "Firefox",
-      bundleIdentifier: "org.mozilla.firefox",
-      capabilities: [
-        .browser(family: .firefox, isAvailable: true),
-        .mail(isAvailable: true),
-      ],
-      applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app")
-    )
-    let mailTarget = RouteTarget(
-      id: RouteTarget.mailID(bundleIdentifier: application.bundleIdentifier),
-      applicationID: application.id,
-      label: "Firefox Mail",
-      isEnabled: true,
-      sortOrder: 9,
-      origin: .detected,
-      availability: .available,
-      capability: .mail
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [application],
-      targets: [mailTarget]
-    )
-
-    let result = BrowserCatalog.runtimeSanitizedFallback(config)
-
-    #expect(result.applications == config.applications)
-    #expect(result.targets == [mailTarget])
   }
 
   @Test func detectedTargetDefaultsEnableOnlyBrowserPrivateAndAllNormalTargets() {

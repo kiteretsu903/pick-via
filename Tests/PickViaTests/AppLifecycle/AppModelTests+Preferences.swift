@@ -10,30 +10,30 @@ extension AppModelTests {
     XCTAssertTrue(GeneralPreferences().usesLiquidGlass)
     let defaultModel = makeModel(preferences: AppModelTestPreferencesStub())
     XCTAssertTrue(defaultModel.usesLiquidGlass)
-    try defaultModel.load()
+    defaultModel.load()
     XCTAssertTrue(defaultModel.usesLiquidGlass)
 
     for saved in [false, true] {
       let preferences = AppModelTestPreferencesStub(booleans: [PreferenceKey.usesLiquidGlass: saved])
       let model = makeModel(preferences: preferences)
-      try model.load()
+      model.load()
       XCTAssertEqual(model.usesLiquidGlass, saved)
       model.usesLiquidGlass = !saved
       XCTAssertEqual(model.usesLiquidGlass, !saved)
       XCTAssertEqual(preferences.setBooleans[PreferenceKey.usesLiquidGlass], !saved)
       let restored = makeModel(preferences: preferences)
-      try restored.load()
+      restored.load()
       XCTAssertEqual(restored.usesLiquidGlass, !saved)
     }
   }
 
   func testDensityUsesCompactForMissingAndInvalidPreference() throws {
     let missingModel = makeModel(preferences: AppModelTestPreferencesStub())
-    try missingModel.load()
+    missingModel.load()
     XCTAssertEqual(missingModel.chooserDensity, .compact)
 
     let invalidModel = makeModel(preferences: AppModelTestPreferencesStub(integers: ["chooserDensity": 99]))
-    try invalidModel.load()
+    invalidModel.load()
     XCTAssertEqual(invalidModel.chooserDensity, .compact)
   }
 
@@ -43,12 +43,12 @@ extension AppModelTests {
         integers: ["chooserDensity": density.rawValue]
       )
       let restoredModel = makeModel(preferences: restorationPreferences)
-      try restoredModel.load()
+      restoredModel.load()
       XCTAssertEqual(restoredModel.chooserDensity, density)
 
       let persistencePreferences = AppModelTestPreferencesStub()
       let persistenceModel = makeModel(preferences: persistencePreferences)
-      try persistenceModel.load()
+      persistenceModel.load()
       persistenceModel.chooserDensity = density
       XCTAssertEqual(persistencePreferences.setIntegers["chooserDensity"], density.rawValue)
     }
@@ -75,8 +75,8 @@ extension AppModelTests {
       loginItem: login
     )
 
-    try model.load()
-    try model.load()
+    model.load()
+    model.load()
 
     XCTAssertEqual(model.config, config)
     XCTAssertEqual(model.browsers, config.browsers)
@@ -101,7 +101,7 @@ extension AppModelTests {
     )
     let model = makeModel(store: AppModelTestConfigStoreStub(config: config))
 
-    try model.load()
+    model.load()
 
     XCTAssertFalse(model.canRequestDefaultBrowser)
   }
@@ -115,7 +115,7 @@ extension AppModelTests {
       preferences: preferences,
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultBrowser()
 
@@ -134,7 +134,7 @@ extension AppModelTests {
       preferences: preferences,
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultBrowser()
 
@@ -157,7 +157,7 @@ extension AppModelTests {
       preferences: preferences,
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultBrowser()
 
@@ -179,7 +179,7 @@ extension AppModelTests {
       defaultBrowser: defaults
     )
 
-    try model.load()
+    model.load()
 
     XCTAssertEqual(model.onboardingStep, 3)
     XCTAssertFalse(model.isOnboardingComplete)
@@ -199,7 +199,7 @@ extension AppModelTests {
       defaultBrowser: defaults
     )
 
-    try model.load()
+    model.load()
 
     XCTAssertEqual(model.onboardingStep, 3)
     XCTAssertFalse(model.isOnboardingComplete)
@@ -235,7 +235,7 @@ extension AppModelTests {
       defaultBrowser: defaults
     )
 
-    try model.load()
+    model.load()
 
     XCTAssertEqual(model.onboardingStep, 3)
     XCTAssertFalse(model.isOnboardingComplete)
@@ -269,7 +269,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
     XCTAssertEqual(model.onboardingStep, 4)
 
     model.refreshDefaultStatus()
@@ -309,7 +309,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
     XCTAssertEqual(model.onboardingStep, 5)
 
     model.refreshDefaultStatus()
@@ -340,7 +340,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultMail()
 
@@ -369,7 +369,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultMail()
 
@@ -398,7 +398,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultMail()
 
@@ -425,7 +425,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultMail()
 
@@ -454,7 +454,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: AppModelTestDefaultBrowserSpy(statuses: [before, unknown])
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultMail()
 
@@ -467,7 +467,7 @@ extension AppModelTests {
   func testAdvanceOnboardingAllowsOrdinaryEarlierStepProgression() throws {
     let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": 1])
     let model = makeModel(preferences: preferences)
-    try model.load()
+    model.load()
 
     model.advanceOnboarding()
 
@@ -478,7 +478,7 @@ extension AppModelTests {
   func testLoginToggleRollsBackWhenServiceThrows() throws {
     let login = AppModelTestLoginItemStub(isEnabled: false, setError: AppModelTestTestError.denied)
     let model = makeModel(loginItem: login)
-    try model.load()
+    model.load()
 
     model.setLaunchAtLogin(true)
 
@@ -491,7 +491,7 @@ extension AppModelTests {
     let login = AppModelTestLoginItemStub()
     login.nextStatus = .needsApproval
     let model = makeModel(loginItem: login)
-    try model.load()
+    model.load()
     let priorError = model.errorMessage
     model.setLaunchAtLogin(true)
     XCTAssertEqual(model.loginItemStatus, .needsApproval)
@@ -531,7 +531,7 @@ extension AppModelTests {
     let model = makeModel(store: store, catalog: AppModelTestBrowserCatalogStub(discovered: discovered) {
       BrowserCatalog.reconcile(discovered: discovered, with: $0)
     })
-    try model.load()
+    model.load()
     let target = try XCTUnwrap(model.targets.first {
       $0.origin == .detected && $0.profileIdentifier == "Profile 1"
     })
@@ -563,7 +563,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
     XCTAssertTrue(model.isOnboardingComplete)
 
     model.refreshDefaultStatus()

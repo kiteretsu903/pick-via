@@ -232,7 +232,7 @@ public struct RoutingPolicy: Codable, Equatable, Sendable {
 }
 
 public enum RoutingPolicyError: Error, Equatable, Sendable {
-  case invalidFileHandler, invalidWebmailDestination, invalidRule, invalidPickerStyle, invalidPickerOrder
+  case invalidFileHandler, invalidWebmailDestination, invalidRule, invalidPickerStyle, invalidPickerOrder, couldNotLoad
 }
 
 public struct RoutingRuleRejection: Equatable, Identifiable, Sendable {

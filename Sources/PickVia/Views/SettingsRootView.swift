@@ -51,6 +51,7 @@ public struct SettingsRootView: View {
 
   public var body: some View {
     let _ = localizationSelection
+    let activeLanguage = model.languageSelection
     @Bindable var navigation = navigation
     NavigationSplitView {
       List(SettingsDestination.allCases,
@@ -58,6 +59,7 @@ public struct SettingsRootView: View {
         HStack(spacing: 10) {
           PickViaSettingsIconBadge(systemImage: destination.systemImage, color: destination.badgeColor)
           Text(destination.title)
+            .id("\(localizationSelection)-\(activeLanguage)")
             .lineLimit(1)
             .truncationMode(.tail)
           Spacer(minLength: 0)

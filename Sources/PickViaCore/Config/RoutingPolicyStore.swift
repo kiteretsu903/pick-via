@@ -52,115 +52,6 @@ public struct RoutingPolicies: Codable, Equatable, Sendable {
     guard pickerStyles?.values.allSatisfy({ $0.name.map(PickerTargetStyle.isValidName) != false }) != false
     else { throw RoutingPolicyError.invalidPickerStyle }
   }
-
-  public func sanitized() -> RoutingPolicies {
-    var sanitized = RoutingPolicies(
-      web: Self.sanitizedPolicy(web),
-      mail: Self.sanitizedPolicy(mail)
-    )
-    if let webmailDestinations {
-      var seenIDs = Set<WebmailDestination.ID>()
-      var valid: [WebmailDestination] = []
-      for destination in webmailDestinations {
-        guard !seenIDs.contains(destination.id),
-          !destination.browserTargetID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { continue }
-        seenIDs.insert(destination.id)
-        valid.append(destination)
-      }
-      sanitized.webmailDestinations = valid.isEmpty ? nil : valid
-    }
-    if let fileHandlers {
-      let valid = Self.sanitizedFileHandlers(fileHandlers)
-      sanitized.fileHandlers = valid.isEmpty ? nil : valid
-    }
-    if let pickerKeys {
-      let validKeys = pickerKeys.sanitized()
-      sanitized.pickerKeys = validKeys == PickerKeys() ? nil : validKeys
-    }
-    if let pickerStyles {
-      let validStyles = pickerStyles.filter { $0.value.name.map(PickerTargetStyle.isValidName) != false }
-      sanitized.pickerStyles = validStyles.isEmpty ? nil : validStyles
-    }
-    return sanitized
-  }
-
-  private static func sanitizedPolicy(_ policy: RoutingPolicy) -> RoutingPolicy {
-    var seenRuleIDs = Set<RoutingRule.ID>()
-    var validRules: [RoutingRule] = []
-    for rule in policy.rules {
-      guard validRules.count < 250,
-        !seenRuleIDs.contains(rule.id),
-        !rule.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-        rule.name.utf8.count <= 256,
-        rule.conditions.count <= 32,
-        rule.conditions.allSatisfy(\.isValid)
-      else { continue }
-      seenRuleIDs.insert(rule.id)
-      validRules.append(rule)
-    }
-    return RoutingPolicy(usualAction: policy.usualAction, rules: validRules)
-  }
-
-  private static func sanitizedFileHandlers(_ handlers: [FileHandler]) -> [FileHandler] {
-    var seenHandlerIDs = Set<FileHandler.ID>()
-    var claimedMatches = Set<FileMatch>()
-    var validHandlers: [FileHandler] = []
-    for handler in handlers {
-      guard !seenHandlerIDs.contains(handler.id),
-        !handler.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-        handler.name.utf8.count <= 256
-      else { continue }
-      var matches: [FileMatch] = []
-      var candidateMatches = claimedMatches
-      for match in handler.matches where match.isValid && !candidateMatches.contains(match) {
-        candidateMatches.insert(match)
-        matches.append(match)
-      }
-      guard !matches.isEmpty else { continue }
-      seenHandlerIDs.insert(handler.id)
-      claimedMatches = candidateMatches
-
-      var seenChoiceIDs = Set<RoutedApplication.ID>()
-      var invalidChoiceIDs = Set<RoutedApplication.ID>()
-      var validChoices: [FileApplicationChoice] = []
-      for choice in handler.applications {
-        guard !seenChoiceIDs.contains(choice.id),
-          RoutingCondition.acceptsSourceApplicationIdentifier(choice.id),
-          choice.applicationPath.map({ $0.hasPrefix("/") && !$0.contains("\0") }) ?? true
-        else {
-          invalidChoiceIDs.insert(choice.id)
-          continue
-        }
-        seenChoiceIDs.insert(choice.id)
-        validChoices.append(choice)
-      }
-
-      let droppedChoiceIDs = invalidChoiceIDs.subtracting(seenChoiceIDs)
-      var usualAction = handler.policy.usualAction
-      if case .open(let targetID) = usualAction,
-        droppedChoiceIDs.contains(where: {
-          FileCatalog.targetID(handlerID: handler.id, appID: $0) == targetID
-        })
-      {
-        usualAction = .ask
-      }
-
-      let validOrder = handler.pickerOrder.flatMap {
-        PickerApplicationOrder.isValid($0) ? $0 : nil
-      }
-      var sanitizedHandler = FileHandler(
-        id: handler.id,
-        name: handler.name,
-        matches: matches,
-        applications: validChoices,
-        policy: RoutingPolicy(usualAction: usualAction, rules: [])
-      )
-      sanitizedHandler.pickerOrder = validOrder
-      validHandlers.append(sanitizedHandler)
-    }
-    return validHandlers
-  }
 }
 
 public struct PickerTargetStyle: Codable, Equatable, Sendable {
@@ -228,33 +119,6 @@ public struct PickerKeys: Codable, Equatable, Sendable {
     }
   }
 
-  fileprivate func sanitized() -> PickerKeys {
-    var result = PickerKeys()
-    result.web = Self.sanitizedAssignments(web)
-    result.mail = Self.sanitizedAssignments(mail)
-    if let file {
-      var cleanFile: [RouteTarget.ID: String] = [:]
-      for (group, entries) in Dictionary(grouping: file, by: { Self.fileGroup(of: $0.key) }) {
-        guard group != nil else { continue }
-        for (target, key) in Self.sanitizedAssignments(Dictionary(uniqueKeysWithValues: entries)) {
-          cleanFile[target] = key
-        }
-      }
-      result.file = cleanFile.isEmpty ? nil : cleanFile
-    }
-    return result
-  }
-
-  private static func sanitizedAssignments(_ assignments: [RouteTarget.ID: String]) -> [RouteTarget.ID: String] {
-    var result: [RouteTarget.ID: String] = [:]
-    var usedKeys = Set<String>()
-    for (target, raw) in assignments.sorted(by: { $0.key < $1.key }) {
-      guard let normalized = normalized(raw), usedKeys.insert(normalized).inserted else { continue }
-      result[target] = normalized
-    }
-    return result
-  }
-
   fileprivate static func fileGroup(of target: RouteTarget.ID) -> FileHandler.ID? {
     let parts = target.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
     guard parts.count == 3, parts[0] == "file", !parts[2].isEmpty else { return nil }
@@ -278,7 +142,9 @@ public struct RoutingPolicyStore: Sendable {
 
   public func load() throws -> RoutingPolicies {
     guard fileSystem.fileExists(at: file) else { return RoutingPolicies() }
-    return try JSONDecoder().decode(RoutingPolicies.self, from: fileSystem.read(from: file)).sanitized()
+    let policies = try JSONDecoder().decode(RoutingPolicies.self, from: fileSystem.read(from: file))
+    try policies.validate()
+    return policies
   }
 
   public func save(_ policies: RoutingPolicies) throws {

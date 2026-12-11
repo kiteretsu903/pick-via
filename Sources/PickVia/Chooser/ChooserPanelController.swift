@@ -281,7 +281,7 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, ChooserP
     var view = ChooserView(
       presentation: presentation, showsURL: showsURLForCurrentPresentation,
       density: densityForCurrentPresentation, maximumContentHeight: maximumContentHeight,
-      iconSize: .small, styles: targetStylesProvider(), reducesMotion: reducesMotion, showsDetails: showsDetails,
+      styles: targetStylesProvider(), reducesMotion: reducesMotion, showsDetails: showsDetails,
       usesLiquidGlass: LiquidGlassAppearance.isActive(preference: usesLiquidGlassForCurrentPresentation),
       onSelection: { [weak self] target in self?.select(target, for: requestID) },
       onCopyURL: { [weak self] in self?.copyCurrentURL(for: requestID) },

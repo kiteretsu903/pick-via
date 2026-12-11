@@ -75,12 +75,12 @@ public final class RoutingPolicySettings {
 
   private func commit(_ updated: RoutingPolicies) throws {
     if let store {
+      guard !couldNotLoad else { throw RoutingPolicyError.couldNotLoad }
       try store.save(updated)
     } else {
       try updated.validate()
     }
     policies = updated
-    couldNotLoad = false
   }
 }
 

@@ -88,7 +88,7 @@ final class SettingsRootViewTests: XCTestCase {
       loginItem: SettingsTestLoginItem(),
       routing: SettingsTestRouting()
     )
-    try model.load()
+    model.load()
     return model
   }
 }
@@ -97,7 +97,7 @@ private struct SettingsTestConfigStore: ConfigStoring {
   let config: PickViaConfig
   func load() throws -> PickViaConfig { config }
   func loadOutcome() -> ConfigLoadOutcome { .loaded(config) }
-  @discardableResult func save(_ config: PickViaConfig) throws -> PickViaConfig { config }
+  func save(_ config: PickViaConfig) throws {}
 }
 
 private struct SettingsTestBrowserCatalog: BrowserDiscovering {
@@ -110,7 +110,6 @@ private struct SettingsTestMailCatalog: MailDiscovering {
   let config: PickViaConfig
   func scanResult() -> MailScanResult { MailScanResult(applications: []) }
   func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig { config }
-  func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig { config }
 }
 
 @MainActor
@@ -136,7 +135,6 @@ private final class SettingsTestLoginItem: LoginItemServicing {
 @MainActor
 private final class SettingsTestRouting: AppRouting {
   func accept(_ invocation: RouteInvocation, context: RoutingContext) {}
-  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void { {} }
   func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
   func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}
   func preview(_ url: URL) {}

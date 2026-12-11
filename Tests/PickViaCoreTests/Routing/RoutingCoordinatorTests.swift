@@ -178,14 +178,13 @@ final class RoutingCoordinatorTests: XCTestCase {
   }
 
   @MainActor
-  func testRequestKeepsItsArrivalAnchorAcrossDeferralAndQueueing() async throws {
+  func testRequestKeepsItsArrivalAnchorAcrossQueueing() async throws {
     let chooser = ChooserSpy(), launcher = LauncherSpy()
     let coordinator = RoutingCoordinator(targetProvider: Provider(), chooser: chooser, launcher: launcher)
     let first = ChooserAnchor(point: .init(x: 100, y: 200)), second = ChooserAnchor(point: .init(x: 400, y: 300))
     chooser.anchor = first
-    let admit = coordinator.prepareDeferredRequest(try RouteInvocation(url: URL(string: "https://first.fixture.invalid")!), context: .init())
+    coordinator.enqueue(URL(string: "https://first.fixture.invalid")!)
     chooser.anchor = second
-    admit(); admit()
     coordinator.enqueue(URL(string: "mailto:test@fixture.invalid")!)
     XCTAssertEqual(chooser.anchors, [first])
     await coordinator.selected(targetID: Provider.webTarget.id)

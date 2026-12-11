@@ -80,7 +80,7 @@ final class AppDelegateTests: XCTestCase {
   func testBecomingActiveRefreshesDefaultHandlerStatus() throws {
     let defaults = AppDelegateDefaultBrowserStub()
     let model = makeModel(defaultBrowser: defaults)
-    try model.load()
+    model.load()
     let delegate = AppDelegate(
       model: model,
       openSettings: {}
@@ -119,7 +119,7 @@ final class AppDelegateTests: XCTestCase {
       loginItem: AppDelegateLoginItemStub(),
       routing: AppDelegateRoutingSpy()
     )
-    try model.load()
+    model.load()
     let navigation = SettingsNavigation()
     let scheduler = AppDelegateLaunchSchedulerSpy()
     var destinationWhenOpened: SettingsDestination?
@@ -156,7 +156,7 @@ final class AppDelegateTests: XCTestCase {
       loginItem: AppDelegateLoginItemStub(),
       routing: AppDelegateRoutingSpy()
     )
-    try model.load()
+    model.load()
 
     model.settingsDidClose()
 
@@ -169,7 +169,7 @@ final class AppDelegateTests: XCTestCase {
     let model = makeModel(
       preferences: AppDelegatePreferencesStub(onboardingStep: 3)
     )
-    try model.load()
+    model.load()
     let delegate = AppDelegate(
       model: model,
       chooserPrewarmer: prewarmer,
@@ -415,8 +415,7 @@ private struct AppDelegateConfigStoreStub: ConfigStoring {
 
   func load() throws -> PickViaConfig { .initial }
   func loadOutcome() -> ConfigLoadOutcome { outcome }
-  @discardableResult
-  func save(_ config: PickViaConfig) throws -> PickViaConfig { config }
+  func save(_ config: PickViaConfig) throws {}
 }
 
 private struct AppDelegateCatalogStub: BrowserDiscovering {
@@ -475,9 +474,6 @@ private final class AppDelegateRoutingSpy: AppRouting {
     acceptedURLs.append(invocation.route.url)
     acceptedIntents.append(invocation.intent)
     acceptedContexts.append(context)
-  }
-  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void {
-    { self.accept(invocation, context: context) }
   }
   func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
   func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}

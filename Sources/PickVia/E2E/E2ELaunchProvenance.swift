@@ -9,6 +9,22 @@
     case launchError = "launch-error"
   }
 
+  enum E2ELaunchProvenanceMechanism: String, CaseIterable, Codable, Equatable {
+    case process
+    case workspace
+    case duckduckgo
+    case safariAccessibility = "safari-accessibility"
+
+    init(_ mechanism: BrowserLaunchMechanism) {
+      switch mechanism {
+      case .process: self = .process
+      case .workspace: self = .workspace
+      case .duckDuckGo: self = .duckduckgo
+      case .safariAccessibility: self = .safariAccessibility
+      }
+    }
+  }
+
   struct E2ELaunchProvenanceRecord: Codable, Equatable {
     let session: String
     let request: String
@@ -28,7 +44,7 @@
         !target.contains("://"),
         Self.isSafeBundleIdentifier(bundleIdentifier),
         BrowserMode(rawValue: mode) != nil,
-        ["process", "workspace", "duckduckgo"].contains(mechanism)
+        E2ELaunchProvenanceMechanism(rawValue: mechanism) != nil
       else { throw ValidationError.invalidField }
       switch outcome {
       case .launchObserved:
@@ -128,7 +144,7 @@
           target: context.targetID,
           bundleIdentifier: context.expectedBundleIdentifier,
           mode: context.mode.rawValue,
-          mechanism: Self.rawMechanism(mechanism),
+          mechanism: E2ELaunchProvenanceMechanism(mechanism).rawValue,
           processIdentifier: processIdentifier,
           outcome: outcome
         )
@@ -145,15 +161,6 @@
 
       guard let line = try? record.encodedLine() else { return false }
       return E2EFIFOWriter.write(line, to: fifo, currentUID: currentUID)
-    }
-
-    private static func rawMechanism(_ mechanism: BrowserLaunchMechanism) -> String {
-      switch mechanism {
-      case .process: "process"
-      case .workspace: "workspace"
-      case .duckDuckGo: "duckduckgo"
-      case .safariAccessibility: "safari-accessibility"
-      }
     }
   }
 #endif

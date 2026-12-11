@@ -13,7 +13,7 @@ extension AppModelTests {
     )
     let model = makeModel(store: store)
 
-    try model.load()
+    model.load()
 
     XCTAssertEqual(model.configurationRecovery, .recoveredCorruption)
     XCTAssertNotNil(model.configurationRecoveryMessage)
@@ -29,7 +29,7 @@ extension AppModelTests {
       ),
       routing: routing
     )
-    try model.load()
+    model.load()
 
     model.accept(url: URL(string: "https://example.com/recovered")!)
 
@@ -42,7 +42,7 @@ extension AppModelTests {
     let catalog = AppModelTestBrowserCatalogStub(discovered: [AppModelTestFixtures.discoveredChrome])
     let model = makeModel(store: store, catalog: catalog)
 
-    try model.load()
+    model.load()
 
     XCTAssertEqual(model.config, .initial)
     XCTAssertEqual(model.configurationRecovery, .loadFailed)
@@ -58,7 +58,7 @@ extension AppModelTests {
       preferences: AppModelTestPreferencesStub(integers: ["onboardingVersion": 2, "onboardingStep": 3]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     model.goBackInOnboarding()
     XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
@@ -80,7 +80,7 @@ extension AppModelTests {
       preferences: AppModelTestPreferencesStub(integers: ["onboardingVersion": 2, "onboardingStep": 3]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     XCTAssertTrue(model.setupOwnsWebDefault)
     model.continueWithCurrentDefault(.web)
@@ -95,7 +95,7 @@ extension AppModelTests {
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultBrowser()
 
@@ -108,7 +108,7 @@ extension AppModelTests {
       store: AppModelTestConfigStoreStub(config: .initial),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultBrowser()
 
@@ -124,7 +124,7 @@ extension AppModelTests {
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultBrowser()
 
@@ -147,7 +147,7 @@ extension AppModelTests {
       defaultBrowser: defaults
     )
 
-    try model.load()
+    model.load()
 
     XCTAssertEqual(model.onboardingStep, 6)
     XCTAssertTrue(model.isOnboardingComplete)
@@ -160,7 +160,7 @@ extension AppModelTests {
       let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": step])
       let model = makeModel(preferences: preferences)
 
-      try model.load()
+      model.load()
 
       XCTAssertEqual(model.onboardingStep, step)
       XCTAssertEqual(preferences.setIntegers["onboardingVersion"], 2)
@@ -171,7 +171,7 @@ extension AppModelTests {
   func testURLVisibilityChangePersistsImmediately() throws {
     let preferences = AppModelTestPreferencesStub()
     let model = makeModel(preferences: preferences)
-    try model.load()
+    model.load()
 
     model.showsURLInChooser = false
 
@@ -181,7 +181,7 @@ extension AppModelTests {
   func testAcceptValidatesBeforeRouting() throws {
     let routing = AppModelTestRoutingSpy()
     let model = makeModel(routing: routing)
-    try model.load()
+    model.load()
 
     model.accept(url: URL(string: "file:///tmp/private")!)
     XCTAssertTrue(routing.acceptedURLs.isEmpty)
@@ -209,7 +209,7 @@ extension AppModelTests {
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig),
       routing: routing
     )
-    try model.load()
+    model.load()
 
     try model.renameTarget(id: "work", label: "C")
     try model.renameTarget(id: "work", label: "Cl")
@@ -225,7 +225,7 @@ extension AppModelTests {
   func testChooserPreviewNeverUsesAcceptedURLPath() throws {
     let routing = AppModelTestRoutingSpy()
     let model = makeModel(routing: routing)
-    try model.load()
+    model.load()
 
     model.previewChooser(kind: .web)
 
@@ -237,7 +237,7 @@ extension AppModelTests {
     let config = AppModelTestFixtures.editableConfig
     let store = AppModelTestConfigStoreStub(config: config)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     try model.renameTarget(id: "work-private", label: "Work")
 
@@ -251,7 +251,7 @@ extension AppModelTests {
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig),
       routing: routing
     )
-    try model.load()
+    model.load()
 
     try model.renameTarget(id: "work", label: "Client Work")
 
@@ -261,7 +261,7 @@ extension AppModelTests {
   func testBlankLabelIsRejectedWithoutMutatingConfig() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
     let original = model.config
 
     XCTAssertThrowsError(try model.renameTarget(id: "work", label: "  \n"))
@@ -284,7 +284,7 @@ extension AppModelTests {
       schemaVersion: PickViaConfig.currentSchemaVersion, applications: [unsupported], targets: [])
     let store = AppModelTestConfigStoreStub(config: config)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(
       try model.addManualTarget(
@@ -300,7 +300,7 @@ extension AppModelTests {
   func testDetectedTargetModeEditIsRejectedWithoutMutation() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.profileEditConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
     let original = model.config
 
     XCTAssertThrowsError(try model.setTargetMode(id: "work", mode: .private))
@@ -312,7 +312,7 @@ extension AppModelTests {
   func testValidManualTargetCanBeAddedAndRemoved() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     let id = try model.addManualTarget(
       browserID: AppModelTestFixtures.chrome.id,
@@ -335,7 +335,7 @@ extension AppModelTests {
     let policies = RoutingPolicyStore(directory: directory)
     let config = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: config, routingPolicySettings: RoutingPolicySettings(store: policies))
-    try model.load()
+    model.load()
     let id = try model.addManualTarget(
       browserID: AppModelTestFixtures.chrome.id, profileIdentifier: "Profile 1", label: "Second Work",
       mode: .normal)
@@ -349,7 +349,7 @@ extension AppModelTests {
     let restarted = makeModel(
       store: AppModelTestConfigStoreStub(config: try XCTUnwrap(config.saved.last)),
       routingPolicySettings: reloaded)
-    try restarted.load()
+    restarted.load()
     try restarted.savePickerCustomization(key: "W", style: .init(), for: retained)
     XCTAssertEqual(try policies.load().pickerKeys?.assignments(for: .web)[retained.id], "W")
   }
@@ -357,7 +357,7 @@ extension AppModelTests {
   func testRemovingDetectedTargetIsRejectedWithoutMutation() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(try model.removeManualTarget(id: "work"))
     XCTAssertEqual(model.config, AppModelTestFixtures.editableConfig)
@@ -367,7 +367,7 @@ extension AppModelTests {
   func testReorderingPersistsContiguousSortPositions() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     try model.moveTargets(fromOffsets: IndexSet(integer: 0), toOffset: 2)
 
@@ -379,10 +379,27 @@ extension AppModelTests {
   func testSaveFailureLeavesPublishedConfigUnchanged() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig, saveError: AppModelTestTestError.denied)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(try model.renameTarget(id: "work", label: "Renamed"))
     XCTAssertEqual(model.config, AppModelTestFixtures.editableConfig)
+  }
+
+  func testRoutingPolicySettingsRefusesToOverwriteUnreadablePolicyFile() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = RoutingPolicyStore(directory: directory)
+    let original = Data("{not-json".utf8)
+    try original.write(to: store.file)
+
+    let settings = RoutingPolicySettings(store: store)
+    XCTAssertTrue(settings.couldNotLoad)
+    XCTAssertThrowsError(try settings.save(RoutingPolicy(usualAction: .open("work")), for: .web)) { error in
+      XCTAssertEqual(error as? RoutingPolicyError, .couldNotLoad)
+    }
+    XCTAssertTrue(settings.couldNotLoad)
+    XCTAssertEqual(try Data(contentsOf: store.file), original)
   }
 
 }

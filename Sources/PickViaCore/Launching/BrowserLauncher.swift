@@ -135,9 +135,6 @@ public struct SystemProcessRunner: ProcessRunning {
     process.executableURL = application
     process.arguments = arguments
     try process.run()
-    guard process.processIdentifier > 0 else {
-      throw BrowserLaunchObservationError.invalidProcessIdentifier
-    }
     return process.processIdentifier
   }
 }
@@ -851,7 +848,6 @@ public struct BrowserLauncher: Sendable {
       _ plan: LaunchPlan,
       installation: PlannedBrowserLaunch?
     ) async throws {
-      let processIdentifier: Int32
       do {
         if let installation, installation.requiresChromiumPrivateBrowsing,
           !allowsChromiumPrivateBrowsing(installation.bundleIdentifier)
@@ -865,7 +861,7 @@ public struct BrowserLauncher: Sendable {
               bundleIdentifier: receiver.bundleIdentifier, selectedRoot: receiver.root)
             else { throw ChromiumProfileReceiverError.managedDataDirectory }
           }
-          processIdentifier = try processRunner.run(
+          _ = try processRunner.run(
             executable: application,
             arguments: arguments
           )
@@ -875,18 +871,15 @@ public struct BrowserLauncher: Sendable {
           } else {
             await SafariProfileRouter.shared
           }
-          processIdentifier = try await router.open(
+          _ = try await router.open(
             url: url, applicationURL: application, menuIdentifier: menuIdentifier)
         case .workspace(let application, let url):
-          processIdentifier = try await workspace.open(url, withApplicationAt: application)
+          _ = try await workspace.open(url, withApplicationAt: application)
         case .duckDuckGo(let application, let url, let mode):
-          processIdentifier = try await duckDuckGoRouter.open(url: url, applicationURL: application, mode: mode)
+          _ = try await duckDuckGoRouter.open(url: url, applicationURL: application, mode: mode)
         }
       } catch BrowserLaunchObservationError.workspaceCompletionDidNotReturnExactApplication {
         throw Self.unverifiedDelivery
-      }
-      guard processIdentifier > 0 else {
-        throw BrowserLaunchObservationError.invalidProcessIdentifier
       }
     }
   #endif

@@ -66,13 +66,6 @@ public struct MailPruneResult: Equatable, Sendable {
 public protocol MailDiscovering: Sendable {
   func scanResult() -> MailScanResult
   func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig
-  func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig
-}
-
-extension MailDiscovering {
-  public func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig {
-    config
-  }
 }
 
 public struct MailCatalog: MailDiscovering, Sendable {
@@ -216,28 +209,6 @@ public struct MailCatalog: MailDiscovering, Sendable {
       removedTargetIDs: removedTargetIDs,
       removedApplicationIDs: removedApplicationIDs,
       removedItemCount: removedTargetIDs.count + removedAppsWithoutTargets
-    )
-  }
-
-  public func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig {
-    PickViaConfig(
-      schemaVersion: config.schemaVersion,
-      applications: config.applications.map { application in
-        guard application.supports(.mail) else { return application }
-        guard
-          let applicationURL = applicationLocator.applicationURL(
-            forBundleIdentifier: application.bundleIdentifier
-          )
-        else {
-          return Self.replacingMailCapability(in: application, isAvailable: false)
-        }
-        return Self.replacingMailCapability(
-          in: application,
-          isAvailable: true,
-          applicationURL: applicationURL.standardizedFileURL
-        )
-      },
-      targets: config.targets
     )
   }
 

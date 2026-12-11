@@ -32,7 +32,7 @@ extension AppModelTests {
     let store = JSONConfigStore(directory: directory)
     let model = makeModel(store: store, catalog: AppModelTestBrowserCatalogStub(
       scanResult: BrowserScanResult(browsers: [])))
-    try model.load()
+    model.load()
 
     try model.renameTarget(id: "manual-firefox", label: "Renamed Work")
 
@@ -71,7 +71,7 @@ extension AppModelTests {
         BrowserCatalog.reconcile(discovered: discovered(), with: $0)
       }
       let model = makeModel(store: store, catalog: catalog)
-      try model.load()
+      model.load()
       XCTAssertNil(model.errorMessage)
       let firstID = BrowserCatalog.targetID(bundleIdentifier: AppModelTestFixtures.firefox.id,
         profileIdentifier: firstIdentity, mode: .normal)
@@ -94,7 +94,7 @@ extension AppModelTests {
       XCTAssertEqual(model.targets.first { $0.id == firstID }?.profileIdentifier, firstName)
       XCTAssertEqual(try store.load().targets.first { $0.id == firstID }?.profileIdentifier, firstName)
       let restarted = makeModel(store: store, catalog: catalog)
-      try restarted.load()
+      restarted.load()
       XCTAssertNil(restarted.errorMessage)
       XCTAssertEqual(restarted.targets.first { $0.id == firstID }?.profileIdentifier, firstName)
     }
@@ -136,7 +136,7 @@ extension AppModelTests {
         reconciler: { $0 }
       )
     )
-    try model.load()
+    model.load()
 
     try model.setTargetProfile(id: "manual-profile-change", profileIdentifier: "selected-launch")
     let saved = try XCTUnwrap(store.load().targets.first { $0.id == "manual-profile-change" })
@@ -172,7 +172,7 @@ extension AppModelTests {
     let store = JSONConfigStore(directory: directory)
     try store.save(config)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     try model.setTargetProfile(id: manual.id, profileIdentifier: "Profile 2")
 
@@ -198,7 +198,7 @@ extension AppModelTests {
   func testSafariPrivateEditIsRejectedWithoutMutatingConfig() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.safariConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
     let original = model.config
 
     XCTAssertThrowsError(try model.setTargetMode(id: "safari", mode: .private))
@@ -223,7 +223,7 @@ extension AppModelTests {
     )
     let store = AppModelTestConfigStoreStub(config: config)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(
       try model.addManualTarget(
@@ -255,7 +255,7 @@ extension AppModelTests {
     )
     let store = AppModelTestConfigStoreStub(config: config)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(
       try model.addManualTarget(
@@ -301,7 +301,7 @@ extension AppModelTests {
       targets: [normal, unavailablePrivate]
     )
     let unavailableModel = makeModel(store: AppModelTestConfigStoreStub(config: unavailableConfig))
-    try unavailableModel.load()
+    unavailableModel.load()
 
     XCTAssertThrowsError(
       try unavailableModel.addManualTarget(
@@ -330,7 +330,7 @@ extension AppModelTests {
       targets: [normal, availablePrivate]
     )
     let availableModel = makeModel(store: AppModelTestConfigStoreStub(config: availableConfig))
-    try availableModel.load()
+    availableModel.load()
 
     XCTAssertNoThrow(
       try availableModel.addManualTarget(
@@ -345,7 +345,7 @@ extension AppModelTests {
   func testManualTargetRequiresKnownProfileIdentity() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(
       try model.addManualTarget(
@@ -378,7 +378,7 @@ extension AppModelTests {
     )
     let store = AppModelTestConfigStoreStub(config: config)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     try model.setTargetProfile(id: manual.id, profileIdentifier: "Profile 2")
 
@@ -408,7 +408,7 @@ extension AppModelTests {
     )
     let store = AppModelTestConfigStoreStub(config: original)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(try model.setTargetProfile(id: manual.id, profileIdentifier: "Missing"))
 
@@ -419,7 +419,7 @@ extension AppModelTests {
   func testDetectedTargetProfileEditIsRejectedWithoutMutation() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.profileEditConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
     let original = model.config
 
     XCTAssertThrowsError(try model.setTargetProfile(id: "work", profileIdentifier: "Profile 2"))
@@ -455,7 +455,7 @@ extension AppModelTests {
       store: store,
       preferences: AppModelTestPreferencesStub(booleans: [PreferenceKey.autoRescanAndClean: false])
     )
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(
       try model.setTargetProfile(id: manual.id, profileIdentifier: "Profile 2")
@@ -501,7 +501,7 @@ extension AppModelTests {
     )
     let store = AppModelTestConfigStoreStub(config: config)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(try model.setTargetMode(id: profileNormal.id, mode: .private))
     XCTAssertThrowsError(
@@ -529,7 +529,7 @@ extension AppModelTests {
       targets: [manualOnly])
     let store = AppModelTestConfigStoreStub(config: config)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     XCTAssertThrowsError(
       try model.addManualTarget(
@@ -601,7 +601,7 @@ extension AppModelTests {
         reconciler: { BrowserCatalog.reconcile(discovered: scan.browsers, with: $0) }
       )
     )
-    try model.load()
+    model.load()
 
     let id = try model.addManualTarget(
       browserID: discovered.application.id,
@@ -646,7 +646,7 @@ extension AppModelTests {
       ),
       targetSnapshot: snapshot
     )
-    try model.load()
+    model.load()
 
     let id = try model.addManualTarget(
       browserID: discovered.application.id,
@@ -693,7 +693,7 @@ extension AppModelTests {
         reconciler: { BrowserCatalog.reconcile(discovered: [discovered], with: $0) }
       )
       let model = makeModel(store: store, catalog: catalog, routing: routing)
-      try model.load()
+      model.load()
 
       let id = try model.addManualTarget(
         browserID: discovered.application.id,
@@ -716,7 +716,7 @@ extension AppModelTests {
   func testUnprofiledManualTargetCanBeAddedForSupportedChromiumBrowser() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: store)
-    try model.load()
+    model.load()
 
     let id = try model.addManualTarget(
       browserID: AppModelTestFixtures.chrome.id,
@@ -751,7 +751,7 @@ extension AppModelTests {
       targets: AppModelTestFixtures.editableConfig.targets + [manual]
     )
     let model = makeModel(store: AppModelTestConfigStoreStub(config: config))
-    try model.load()
+    model.load()
 
     try model.setTargetProfile(id: manual.id, profileIdentifier: nil)
 

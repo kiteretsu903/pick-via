@@ -49,6 +49,35 @@
       XCTAssertTrue(String(decoding: line, as: UTF8.self).contains("Profile 1"))
     }
 
+    func testAllBrowserLaunchMechanismsAreAcceptedByProvenanceWriter() throws {
+      for (mechanism, raw) in [
+        (BrowserLaunchMechanism.process, "process"),
+        (.workspace, "workspace"),
+        (.duckDuckGo, "duckduckgo"),
+        (.safariAccessibility, "safari-accessibility"),
+      ] {
+        try withTemporaryRoot { root in
+          let fifo = root.appending(path: "provenance.fifo")
+          XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+          let reader = try ProvenanceFIFOReader(url: fifo)
+          let writer = E2ELaunchProvenanceWriter(fifo: fifo)
+          let observation = try XCTUnwrap(
+            BrowserLaunchObservation(processIdentifier: 321, mechanism: mechanism)
+          )
+          let context = BrowserLaunchProvenanceContext(
+            sessionNonce: "session_0123456789",
+            requestNonce: "request_0123456789",
+            targetID: "com.apple.Safari|work|normal",
+            expectedBundleIdentifier: "com.apple.Safari",
+            mode: .normal
+          )
+          XCTAssertTrue(writer.record(.observed(observation), context: context))
+          let line = try XCTUnwrap(reader.readLine(deadline: .now() + 1))
+          XCTAssertTrue(String(decoding: line, as: UTF8.self).contains("\"mechanism\":\"\(raw)\""))
+        }
+      }
+    }
+
     func testUnprovenAndErrorRecordsOmitProcessIdentifier() throws {
       for outcome in [E2ELaunchProvenanceOutcome.launchUnproven, .launchError] {
         let line = try record(outcome: outcome, processIdentifier: nil).encodedLine()

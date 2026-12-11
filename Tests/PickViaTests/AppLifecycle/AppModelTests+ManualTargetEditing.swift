@@ -69,7 +69,7 @@ final class AppModelManualTargetEditingTests: XCTestCase {
       loginItem: AppModelTestLoginItemStub(),
       routing: AppModelTestRoutingSpy()
     )
-    try model.load()
+    model.load()
 
     // Repair unavailable manual Chrome target to Profile 2 and then switch to Private (clearing opensInNewWindow).
     try model.setTargetProfile(id: staleManualChrome.id, profileIdentifier: "Profile 2")
@@ -148,7 +148,7 @@ final class AppModelManualTargetEditingTests: XCTestCase {
       safariProfilePreferences: prefs,
       safariProfileRouter: AppModelSafariRouterStub(items: [work, personal])
     )
-    try model.load()
+    model.load()
     XCTAssertFalse(model.safariProfilesEnabled)
 
     model.setSafariProfilesEnabled(true)

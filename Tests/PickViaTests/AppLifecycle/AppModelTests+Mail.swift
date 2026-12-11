@@ -29,7 +29,7 @@ extension AppModelTests {
       mailCatalog: .authoritative([AppModelTestFixtures.appleMailDiscovery])
     )
 
-    try model.load()
+    model.load()
 
     XCTAssertEqual(
       model.targets.filter { $0.routeKind == .web }.map(\.id),
@@ -53,7 +53,7 @@ extension AppModelTests {
       mailCatalog: .passthrough
     )
 
-    try model.load()
+    model.load()
 
     XCTAssertFalse(model.browsers.isEmpty)
     XCTAssertEqual(model.mailTargets, AppModelTestFixtures.mailConfig.targets)
@@ -74,7 +74,7 @@ extension AppModelTests {
       catalog: browserCatalog,
       mailCatalog: mailCatalog
     )
-    try model.load()
+    model.load()
     browserCatalog.resetScanCalls()
     mailCatalog.setScan(
       MailScanResult(applications: [AppModelTestFixtures.outlookDiscovery])
@@ -135,7 +135,7 @@ extension AppModelTests {
       ),
       mailCatalog: mailCatalog
     )
-    try model.load()
+    model.load()
     let browserBefore = try XCTUnwrap(model.browsers.first)
     let webTargetsBefore = model.targets.filter { $0.routeKind == .web }
     mailCatalog.setScan(
@@ -170,7 +170,7 @@ extension AppModelTests {
       mailCatalog: mailCatalog,
       routing: routing
     )
-    try model.load()
+    model.load()
     mailCatalog.setScan(
       MailScanResult(
         applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
@@ -206,7 +206,7 @@ extension AppModelTests {
       mailCatalog: mailCatalog,
       routing: routing
     )
-    try model.load()
+    model.load()
     mailCatalog.setScan(
       MailScanResult(
         applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
@@ -243,7 +243,7 @@ extension AppModelTests {
       mailCatalog: .passthrough,
       routing: routing
     )
-    try model.load()
+    model.load()
     let navigation = SettingsNavigation()
     let settingsHandler = AppComposition.makeChooserSettingsHandler(
       navigation: navigation,
@@ -271,7 +271,7 @@ extension AppModelTests {
       mailCatalog: mailCatalog,
       routing: routing
     )
-    try model.load()
+    model.load()
     mailCatalog.setScan(
       MailScanResult(
         applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
@@ -306,7 +306,7 @@ extension AppModelTests {
       preferences: preferences,
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultBrowser()
 
@@ -338,7 +338,7 @@ extension AppModelTests {
       preferences: preferences,
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultBrowser()
 
@@ -361,7 +361,7 @@ extension AppModelTests {
         status: .init(http: .isDefault, https: .isDefault)
       )
     )
-    try model.load()
+    model.load()
 
     model.continueMailReview()
 
@@ -408,8 +408,7 @@ extension AppModelTests {
         store: AppModelTestConfigStoreStub(config: config),
         catalog: AppModelTestBrowserCatalogStub(reconciled: config),
         mailCatalog: AppModelTestMailCatalogStub(
-          scan: .init(applications: []),
-          runtimeFallback: config
+          scan: .init(applications: [])
         ),
         preferences: AppModelTestPreferencesStub(integers: [
           "onboardingVersion": 2,
@@ -419,7 +418,7 @@ extension AppModelTests {
           status: .init(http: .isDefault, https: .isDefault)
         )
       )
-      try model.load()
+      model.load()
 
       model.continueMailReview()
 
@@ -438,7 +437,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     model.skipMailSetup()
 
@@ -464,7 +463,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     await model.requestDefaultMail()
     XCTAssertNotNil(model.mailErrorMessage)
@@ -488,7 +487,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: defaults
     )
-    try model.load()
+    model.load()
 
     model.skipMailSetup()
 
@@ -514,7 +513,7 @@ extension AppModelTests {
       ]),
       defaultBrowser: AppModelTestDefaultBrowserSpy(statuses: [initial, changed])
     )
-    try model.load()
+    model.load()
 
     model.refreshDefaultStatus()
 
@@ -531,7 +530,7 @@ extension AppModelTests {
       mailCatalog: .passthrough,
       targetSnapshot: snapshot
     )
-    try model.load()
+    model.load()
 
     try model.setMailTargetEnabled(id: AppModelTestFixtures.appleMailTarget.id, isEnabled: false)
     XCTAssertTrue(snapshot.availableSnapshot(for: .mail).targets.isEmpty)
@@ -557,7 +556,7 @@ extension AppModelTests {
   func testMailEditingRejectsWebTargetsAndBrowserEditingRejectsMailTargets() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig)
     let model = makeModel(store: store, mailCatalog: .passthrough)
-    try model.load()
+    model.load()
     let before = model.config
 
     XCTAssertThrowsError(
@@ -579,7 +578,7 @@ extension AppModelTests {
   func testMoveMailTargetsReordersOnlyMailAndPreservesWebSortOrders() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndTwoMailConfig)
     let model = makeModel(store: store, mailCatalog: .passthrough)
-    try model.load()
+    model.load()
     let webSortOrders = Dictionary(
       uniqueKeysWithValues: model.targets
         .filter { $0.routeKind == .web }
@@ -612,7 +611,7 @@ extension AppModelTests {
       mailCatalog: .passthrough,
       targetSnapshot: snapshot
     )
-    try model.load()
+    model.load()
     let before = model.config
     let publishedBefore = snapshot.availableSnapshot(for: .web)
     store.saveError = AppModelTestTestError.denied

@@ -221,16 +221,6 @@ public final class RoutingCoordinator {
     )
   }
 
-  public func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void {
-    let request = makeRequest(invocation, context: context)
-    var admitted = false
-    return { [weak self] in
-      guard !admitted else { return }
-      admitted = true
-      self?.admit(request)
-    }
-  }
-
   private func makeRequest(_ invocation: RouteInvocation, context: RoutingContext) -> RoutingRequest {
     var request = RoutingRequest(kind: invocation.route.kind, url: invocation.route.url, context: context, intent: invocation.intent)
     request.chooserAnchor = chooser.captureChooserAnchor()
