@@ -4688,7 +4688,7 @@ time.sleep(3.25)
             )
 
     def test_valid_provenance_accepts_direct_workspace_and_duckduckgo_mechanisms(self):
-        for mechanism in ("process", "workspace", "duckduckgo"):
+        for mechanism in ("process", "workspace", "duckduckgo", "safari-accessibility"):
             with (
                 self.subTest(mechanism=mechanism),
                 DriverFixture(provenance_mechanism=mechanism) as fixture,
