@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Manages the single non-activating floating NSPanel for the permission guide HUD.
 @MainActor
-public final class PermissionGuidePanelController: NSObject, PermissionGuidePresenting, NSWindowDelegate {
+public final class PermissionGuidePanelController: NSObject, PermissionGuidePresenting {
   private static let screenInset: CGFloat = 24
   private static let contentWidth: CGFloat = 392
 
@@ -16,7 +16,6 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
   private var panel: PermissionGuidePanel?
   private var hostingView: NSHostingView<PermissionGuideView>?
   private weak var activeCoordinator: PermissionGuideCoordinator?
-  private var isHandlingWindowClose = false
 
   var isPanelVisibleForTesting: Bool { panel?.isVisible == true }
   var panelFrameForTesting: NSRect { panel?.frame ?? .zero }
@@ -76,22 +75,12 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
   }
 
   public func dismiss() {
-    guard let panel else { return }
-    if !isHandlingWindowClose {
-      panel.orderOut(nil)
-    }
+    panel?.orderOut(nil)
   }
 
   public func refreshAppearance() {
     guard let coordinator = activeCoordinator, let panel, panel.isVisible else { return }
     update(coordinator: coordinator)
-  }
-
-  public func windowWillClose(_ notification: Notification) {
-    guard let closingWindow = notification.object as? NSWindow, closingWindow === panel else { return }
-    isHandlingWindowClose = true
-    defer { isHandlingWindowClose = false }
-    activeCoordinator?.dismiss()
   }
 
   private func configurePanel(
@@ -109,35 +98,37 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
       maxChecklistHeight: maxChecklistHeight
     )
 
-    if let hostingView {
-      hostingView.rootView = rootView
+    let hostingView: NSHostingView<PermissionGuideView>
+    let panel: PermissionGuidePanel
+    if let existingHostingView = self.hostingView, let existingPanel = self.panel {
+      existingHostingView.rootView = rootView
+      hostingView = existingHostingView
+      panel = existingPanel
     } else {
-      let hostingView = NSHostingView(rootView: rootView)
-      self.hostingView = hostingView
+      let createdHostingView = NSHostingView(rootView: rootView)
+      self.hostingView = createdHostingView
 
-      let panel = PermissionGuidePanel(
+      let createdPanel = PermissionGuidePanel(
         contentRect: NSRect(x: 0, y: 0, width: Self.contentWidth, height: 320),
         styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered,
         defer: false
       )
-      panel.delegate = self
-      panel.contentView = hostingView
-      panel.isReleasedWhenClosed = false
-      panel.isFloatingPanel = true
-      panel.hidesOnDeactivate = false
-      panel.isMovableByWindowBackground = true
-      panel.level = .floating
-      panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-      panel.backgroundColor = .clear
-      panel.isOpaque = false
-      panel.hasShadow = true
-      self.panel = panel
+      createdPanel.contentView = createdHostingView
+      createdPanel.isReleasedWhenClosed = false
+      createdPanel.isFloatingPanel = true
+      createdPanel.hidesOnDeactivate = false
+      createdPanel.isMovableByWindowBackground = true
+      createdPanel.level = .floating
+      createdPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+      createdPanel.backgroundColor = .clear
+      createdPanel.isOpaque = false
+      createdPanel.hasShadow = true
+      self.panel = createdPanel
+      hostingView = createdHostingView
+      panel = createdPanel
     }
 
-    guard let hostingView, let panel else {
-      return NSSize(width: Self.contentWidth, height: 320)
-    }
     panel.animationBehavior = reducesMotion ? .none : .default
     hostingView.layoutSubtreeIfNeeded()
     let fittingSize = hostingView.fittingSize

@@ -34,7 +34,7 @@ final class PermissionGuideTests: XCTestCase {
       openedURLs: { openedURLs.append($0) },
       gate: gate
     )
-    try model.load()
+    model.load()
 
     model.openFilesAndFoldersSettings(prioritizingBrowserID: edge.id)
     defer { model.permissionGuide.dismiss() }
@@ -64,7 +64,7 @@ final class PermissionGuideTests: XCTestCase {
       presenter: presenter,
       openedURLs: { openedURLs.append($0) }
     )
-    try model.load()
+    model.load()
 
     model.openFilesAndFoldersSettings()
 
@@ -112,7 +112,7 @@ final class PermissionGuideTests: XCTestCase {
       presenter: presenter,
       gate: gate
     )
-    try model.load()
+    model.load()
 
     model.openFilesAndFoldersSettings()
     defer { model.permissionGuide.dismiss() }
@@ -199,7 +199,7 @@ final class PermissionGuideTests: XCTestCase {
     )
     let gate = ControlledPollGate()
     let model = makeGuideModel(config: config, catalog: catalog, gate: gate)
-    try model.load()
+    model.load()
 
     model.openFilesAndFoldersSettings()
     defer { model.permissionGuide.dismiss() }
@@ -260,7 +260,7 @@ final class PermissionGuideTests: XCTestCase {
       openedURLs: { openedURLs.append($0) },
       gate: gate
     )
-    try model.load()
+    model.load()
 
     // Already granted: opens Accessibility settings directly, no HUD.
     model.openSafariPermissionSettings()
@@ -324,7 +324,7 @@ final class PermissionGuideTests: XCTestCase {
       safariProfileRouter: router,
       gate: gate
     )
-    try model.load()
+    model.load()
 
     model.openSafariPermissionSettings()
     defer { model.permissionGuide.dismiss() }
@@ -386,7 +386,7 @@ final class PermissionGuideTests: XCTestCase {
       openedURLs: { openedURLs.append($0) },
       gate: gate
     )
-    try model.load()
+    model.load()
 
     model.openFilesAndFoldersSettings()
     defer { model.permissionGuide.dismiss() }
@@ -428,7 +428,7 @@ final class PermissionGuideTests: XCTestCase {
       onReturn: { returnCount += 1 },
       gate: gate
     )
-    try model.load()
+    model.load()
 
     // Dismiss cancels polling cleanly and drops stale ticks.
     model.openFilesAndFoldersSettings()
@@ -524,7 +524,7 @@ final class PermissionGuideTests: XCTestCase {
     )
     let gate = ControlledPollGate()
     let model = makeGuideModel(config: config, catalog: catalog, gate: gate)
-    try model.load()
+    model.load()
 
     model.openFilesAndFoldersSettings()
     defer { model.permissionGuide.dismiss() }
@@ -603,7 +603,7 @@ final class PermissionGuideTests: XCTestCase {
       safariProfileRouter: router,
       gate: gate
     )
-    try model.load()
+    model.load()
 
     model.openSafariPermissionSettings()
     defer { model.permissionGuide.dismiss() }
@@ -661,7 +661,7 @@ final class PermissionGuideTests: XCTestCase {
       safariProfileRouter: router,
       gate: gate
     )
-    try model.load()
+    model.load()
 
     model.openSafariPermissionSettings()
     await gate.waitForWaiters(count: 1)
@@ -730,7 +730,7 @@ final class PermissionGuideTests: XCTestCase {
       activity.model = instance
       return instance
     }()
-    try model.load()
+    model.load()
     XCTAssertTrue(model.isOnboardingComplete)
 
     model.permissionGuide.returnToPickVia()
