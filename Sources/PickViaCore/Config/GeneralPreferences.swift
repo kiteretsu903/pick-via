@@ -7,11 +7,6 @@ public struct GeneralPreferences: Equatable, Sendable {
     public var id: Int { rawValue }
   }
 
-  public enum IconSize: Int, CaseIterable, Codable, Identifiable, Sendable {
-    case small = 22, medium = 26, large = 32, extraLarge = 40, largest = 48
-    public var id: Int { rawValue }
-  }
-
   public var showsURLInChooser: Bool
   public var chooserDensity: Density
   public var reducesPickerMotion: Bool

@@ -43,7 +43,7 @@ public struct FoundationFileSystem: FileSystem, Sendable {
 public protocol ConfigStoring: Sendable {
   func load() throws -> PickViaConfig
   func loadOutcome() -> ConfigLoadOutcome
-  @discardableResult func save(_ config: PickViaConfig) throws -> PickViaConfig
+  func save(_ config: PickViaConfig) throws
 }
 
 public enum ConfigLoadFailure: Error, Equatable, Sendable {
@@ -175,9 +175,7 @@ public struct JSONConfigStore: ConfigStoring, Sendable {
     }
   }
 
-  @discardableResult
-  public func save(_ config: PickViaConfig) throws -> PickViaConfig {
-    let config = try Self.persistable(config, browserDescriptors: browserDescriptors)
+  public func save(_ config: PickViaConfig) throws {
     try fileSystem.createDirectory(at: directory)
     let temporary = directory.appending(path: "PickViaConfig.json.tmp")
     let encoder = JSONEncoder()
@@ -190,28 +188,5 @@ public struct JSONConfigStore: ConfigStoring, Sendable {
     } else {
       try fileSystem.moveItem(at: temporary, to: fileURL)
     }
-    return config
-  }
-
-  static func persistable(_ config: PickViaConfig, browserDescriptors: [BrowserDescriptor] = BrowserDescriptor.supported
-  ) throws -> PickViaConfig {
-    let config = try config.validatedAndMigrated(descriptors: browserDescriptors)
-    let applicationsByID = Dictionary(uniqueKeysWithValues: config.applications.map { ($0.id, $0) })
-    let descriptorsByBundle = Dictionary(browserDescriptors.map { ($0.bundleIdentifier, $0) },
-      uniquingKeysWith: { first, _ in first })
-    guard
-      config.targets.allSatisfy({ target in
-        guard
-          let application = applicationsByID[target.applicationID],
-          let descriptor = descriptorsByBundle[application.bundleIdentifier],
-          case .firefox = descriptor.profileStrategy,
-          target.browserOptions != nil
-        else { return true }
-        return FirefoxPersistencePolicy.isPersistenceSafe(target)
-      })
-    else {
-      throw ConfigDocumentError.invalidTarget
-    }
-    return config
   }
 }

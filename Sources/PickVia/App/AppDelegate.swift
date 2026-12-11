@@ -299,7 +299,7 @@ extension AppModel {
         onReturnFromPermissionGuide: onReturnFromPermissionGuide)
     #endif
     activity.model = model
-    try? model.load()
+    model.load()
     #if !PICKVIA_E2E_AUTOMATION
       model.startAutoRescanSchedule()
     #endif

@@ -70,7 +70,7 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
 
     let fixture = ScreenshotFixture()
     let model = fixture.makeModel()
-    try model.load()
+    model.load()
 
     let repositoryScreenshotsDirectory = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
@@ -613,8 +613,7 @@ private struct ScreenshotConfigStore: ConfigStoring {
   let config: PickViaConfig
   func load() throws -> PickViaConfig { config }
   func loadOutcome() -> ConfigLoadOutcome { .loaded(config) }
-  @discardableResult
-  func save(_ config: PickViaConfig) throws -> PickViaConfig { config }
+  func save(_ config: PickViaConfig) throws {}
 }
 
 private struct ScreenshotBrowserCatalog: BrowserDiscovering {
@@ -635,7 +634,6 @@ private struct ScreenshotMailCatalog: MailDiscovering {
   func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig {
     self.config
   }
-  func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig { config }
 }
 
 @MainActor
@@ -663,7 +661,6 @@ private final class ScreenshotLoginItem: LoginItemServicing {
 @MainActor
 private final class ScreenshotRouting: AppRouting {
   func accept(_ invocation: RouteInvocation, context: RoutingContext) {}
-  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void { {} }
   func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
   func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}
   func preview(_ url: URL) {}

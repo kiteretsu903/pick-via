@@ -323,13 +323,10 @@ final class AppModelTestConfigStoreStub: ConfigStoring, @unchecked Sendable {
     loadCallCount += 1
     return config
   }
-  @discardableResult
-  func save(_ config: PickViaConfig) throws -> PickViaConfig {
+  func save(_ config: PickViaConfig) throws {
     saveAttemptCount += 1
     if let saveError { throw saveError }
-    let validated = try config.validatedAndMigrated()
-    saved.append(validated)
-    return validated
+    saved.append(config)
   }
   func resetSaved() { saved.removeAll() }
 }
@@ -351,13 +348,12 @@ final class AppModelTestFailOnceConfigStore: ConfigStoring, @unchecked Sendable 
     wrapped.loadOutcome()
   }
 
-  @discardableResult
-  func save(_ config: PickViaConfig) throws -> PickViaConfig {
+  func save(_ config: PickViaConfig) throws {
     if let error {
       self.error = nil
       throw error
     }
-    return try wrapped.save(config)
+    try wrapped.save(config)
   }
 }
 
@@ -409,18 +405,14 @@ final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Senda
 final class AppModelTestMailCatalogStub: MailDiscovering, @unchecked Sendable {
   private var configuredScan: MailScanResult
   private let reconciler: ((MailScanResult, PickViaConfig) -> PickViaConfig)?
-  private let fallback: PickViaConfig?
   private(set) var scanResultCallCount = 0
   private(set) var reconcileInputs: [PickViaConfig] = []
-  private(set) var runtimeFallbackInputs: [PickViaConfig] = []
 
   init(
     scan: MailScanResult,
-    runtimeFallback: PickViaConfig? = nil,
     reconciler: ((MailScanResult, PickViaConfig) -> PickViaConfig)? = nil
   ) {
     configuredScan = scan
-    fallback = runtimeFallback
     self.reconciler = reconciler
   }
 
@@ -451,11 +443,6 @@ final class AppModelTestMailCatalogStub: MailDiscovering, @unchecked Sendable {
   func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig {
     reconcileInputs.append(config)
     return reconciler?(scan, config) ?? MailCatalog.reconcile(scan, with: config)
-  }
-
-  func runtimeSanitizedFallback(_ config: PickViaConfig) -> PickViaConfig {
-    runtimeFallbackInputs.append(config)
-    return fallback ?? config
   }
 
   func setScan(_ scan: MailScanResult) {
@@ -557,9 +544,6 @@ final class AppModelTestRoutingSpy: AppRouting {
 
   func accept(_ invocation: RouteInvocation, context: RoutingContext) {
     acceptedURLs.append(invocation.route.url)
-  }
-  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void {
-    { self.accept(invocation, context: context) }
   }
   func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
   func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}

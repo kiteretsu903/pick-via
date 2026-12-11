@@ -185,7 +185,7 @@ public final class SafariProfileRouter: SafariProfileRouting {
     else { throw SafariProfileError.windowNotVerified }
 
     let app = try await runningSafari(at: applicationURL)
-    return try await readAndSaveProfiles(from: app)
+    return try await readProfiles(from: app)
   }
 
   public func refreshIfRunning() async throws -> [SafariProfileMenuItem]? {
@@ -198,18 +198,16 @@ public final class SafariProfileRouter: SafariProfileRouting {
 
     isBusy = true
     defer { isBusy = false }
-    return try await readAndSaveProfiles(from: app)
+    return try await readProfiles(from: app)
   }
 
-  private func readAndSaveProfiles(from app: NSRunningApplication) async throws -> [SafariProfileMenuItem] {
+  private func readProfiles(from app: NSRunningApplication) async throws -> [SafariProfileMenuItem] {
     let ax = AXUIElementCreateApplication(app.processIdentifier)
     AXUIElementSetMessagingTimeout(ax, 2)
 
     let menuItems = try await profileMenu(in: ax)
     let identifiers = menuItems.compactMap { string($0, kAXIdentifierAttribute) }
-    let profiles = try SafariProfileMenuItem.unique(identifiers)
-    preferences.save(profiles)
-    return profiles
+    return try SafariProfileMenuItem.unique(identifiers)
   }
 
   public func open(url: URL, applicationURL: URL, menuIdentifier: String) async throws -> Int32 {

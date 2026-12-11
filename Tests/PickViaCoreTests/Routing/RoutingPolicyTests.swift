@@ -125,74 +125,32 @@ final class RoutingPolicyTests: XCTestCase {
     XCTAssertEqual(try JSONDecoder().decode(PickerKeys.self, from: JSONEncoder().encode(keys)), keys)
   }
 
-  func testLoadSanitizesInvalidPolicyEntriesWhileKeepingValidRules() throws {
-    let directory = URL(fileURLWithPath: "/private/tmp/PickViaPolicySanitize-\(UUID())", isDirectory: true)
+  func testLoadRejectsInvalidPersistedPoliciesAndAllowsUninstalledContentType() throws {
+    let directory = URL(fileURLWithPath: "/private/tmp/PickViaPolicyValidate-\(UUID())", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let validRule = RoutingRule(name: "Work", conditions: [.host("work.invalid", includeSubdomains: false)], action: .open(work))
-    let invalidRule = RoutingRule(name: "   ", conditions: [], action: .open(personal))
-    let duplicateRule = RoutingRule(id: validRule.id, name: "Duplicate ID", conditions: [], action: .open(personal))
-    var raw = RoutingPolicies(web: RoutingPolicy(usualAction: .open(work), rules: [validRule, invalidRule, duplicateRule]))
-    raw.pickerStyles = [work: .init(name: "Valid Label"), personal: .init(name: "\nBad\t")]
     let store = RoutingPolicyStore(directory: directory)
-    try JSONEncoder().encode(raw).write(to: store.file)
 
-    let loaded = try store.load()
-    XCTAssertEqual(loaded.web.usualAction, .open(work))
-    XCTAssertEqual(loaded.web.rules, [validRule])
-    XCTAssertEqual(loaded.pickerStyles, [work: .init(name: "Valid Label")])
-  }
+    let invalidRule = RoutingRule(name: "   ", conditions: [], action: .open(personal))
+    try JSONEncoder().encode(RoutingPolicies(web: RoutingPolicy(usualAction: .open(work), rules: [invalidRule])))
+      .write(to: store.file)
+    XCTAssertThrowsError(try store.load())
 
-  func testSanitizationAllowsValidReplacementAfterInvalidDuplicateIDAndDowngradesDroppedPinnedFileAction() throws {
-    let directory = URL(fileURLWithPath: "/private/tmp/PickViaPolicySanitizeOrder-\(UUID())", isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
+    var invalidStyle = RoutingPolicies()
+    invalidStyle.pickerStyles = [personal: .init(name: "\nBad\t")]
+    try JSONEncoder().encode(invalidStyle).write(to: store.file)
+    XCTAssertThrowsError(try store.load())
 
-    let sharedRuleID = UUID()
-    let invalidFirstRule = RoutingRule(id: sharedRuleID, name: "  ", conditions: [], action: .open(personal))
-    let validReplacementRule = RoutingRule(id: sharedRuleID, name: "Valid", conditions: [.host("work.invalid", includeSubdomains: false)], action: .open(work))
-
-    let invalidWebmail = WebmailDestination(provider: .gmail, browserTargetID: "   ")
-    let validWebmail = WebmailDestination(provider: .gmail, browserTargetID: work)
-
-    let sharedHandlerID = UUID()
-    let droppedPinnedHandler = FileHandler(
-      id: sharedHandlerID,
-      name: "Dropped Bad Handler",
-      matches: [.fileExtension("bad extension")],
+    let uninstalledTypeHandler = FileHandler(
+      name: "Vendor Doc",
+      matches: [.contentType("com.uninstalled.vendor.doc")],
       applications: [],
       policy: RoutingPolicy(usualAction: .ask)
     )
-    let validPinnedAppID = "dev.fixture.Editor"
-    let droppedPinnedAppID = "dev.fixture.BrokenPinned"
-    let validHandler = FileHandler(
-      id: sharedHandlerID,
-      name: "Markdown",
-      matches: [.fileExtension("md")],
-      applications: [
-        FileApplicationChoice(bundleIdentifier: droppedPinnedAppID, applicationPath: "relative/Broken.app", isIncluded: true),
-        FileApplicationChoice(bundleIdentifier: validPinnedAppID, applicationPath: "relative/BadCopy.app", isIncluded: true),
-        FileApplicationChoice(bundleIdentifier: validPinnedAppID, applicationPath: "/Applications/Editor.app", isIncluded: true),
-      ],
-      policy: RoutingPolicy(usualAction: .open(FileCatalog.targetID(handlerID: sharedHandlerID, appID: droppedPinnedAppID)))
-    )
-
-    var raw = RoutingPolicies(web: RoutingPolicy(usualAction: .open(work), rules: [invalidFirstRule, validReplacementRule]))
-    raw.webmailDestinations = [invalidWebmail, validWebmail]
-    raw.fileHandlers = [droppedPinnedHandler, validHandler]
-
-    let store = RoutingPolicyStore(directory: directory)
-    try JSONEncoder().encode(raw).write(to: store.file)
-
+    var valid = RoutingPolicies()
+    valid.fileHandlers = [uninstalledTypeHandler]
+    try JSONEncoder().encode(valid).write(to: store.file)
     let loaded = try store.load()
-    XCTAssertEqual(loaded.web.rules, [validReplacementRule])
-    XCTAssertEqual(loaded.webmailDestinations, [validWebmail])
-    let loadedHandler = try XCTUnwrap(loaded.fileHandlers?.first)
-    XCTAssertEqual(loaded.fileHandlers?.count, 1)
-    XCTAssertEqual(loadedHandler.id, sharedHandlerID)
-    XCTAssertEqual(loadedHandler.applications, [
-      FileApplicationChoice(bundleIdentifier: validPinnedAppID, applicationPath: "/Applications/Editor.app", isIncluded: true)
-    ])
-    XCTAssertEqual(loadedHandler.policy.usualAction, .ask)
+    XCTAssertEqual(loaded.fileHandlers, [uninstalledTypeHandler])
   }
 }

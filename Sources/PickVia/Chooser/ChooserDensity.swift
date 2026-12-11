@@ -2,22 +2,7 @@ import AppKit
 import Foundation
 import PickViaCore
 
-public typealias PickerIconSize = GeneralPreferences.IconSize
 public typealias ChooserDensity = GeneralPreferences.Density
-
-extension PickerIconSize {
-  var points: CGFloat { CGFloat(rawValue) }
-
-  var title: String {
-    switch self {
-    case .small: L10n.tr("Small")
-    case .medium: L10n.tr("Medium")
-    case .large: L10n.tr("Large")
-    case .extraLarge: L10n.tr("Extra Large")
-    case .largest: L10n.tr("Largest")
-    }
-  }
-}
 
 extension ChooserDensity {
   public var title: String {

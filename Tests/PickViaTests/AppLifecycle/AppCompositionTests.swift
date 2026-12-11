@@ -191,7 +191,7 @@ final class AppCompositionTests: XCTestCase {
       launcher: CompositionLauncherSpy()
     )
 
-    try model.load()
+    model.load()
     model.accept(url: URL(string: "https://example.com/current")!)
 
     XCTAssertEqual(store.loadCallCount, 1)
@@ -210,7 +210,7 @@ final class AppCompositionTests: XCTestCase {
       chooser: chooser,
       launcher: CompositionLauncherSpy()
     )
-    try model.load()
+    model.load()
     let url = try XCTUnwrap(URL(string: "https://example.com/retained"))
 
     model.accept(url: url)
@@ -231,7 +231,7 @@ final class AppCompositionTests: XCTestCase {
       chooser: chooser,
       launcher: CompositionLauncherSpy()
     )
-    try model.load()
+    model.load()
     let first = try XCTUnwrap(URL(string: "https://example.com/first"))
     let queued = try XCTUnwrap(URL(string: "https://example.com/queued"))
 
@@ -258,7 +258,7 @@ final class AppCompositionTests: XCTestCase {
       chooser: chooser,
       launcher: CompositionLauncherSpy()
     )
-    try model.load()
+    model.load()
     let liveURL = try XCTUnwrap(URL(string: "https://example.com/live"))
     let subsequentURL = try XCTUnwrap(URL(string: "https://example.com/subsequent"))
 
@@ -287,7 +287,7 @@ final class AppCompositionTests: XCTestCase {
       chooser: chooser,
       launcher: launcher
     )
-    try model.load()
+    model.load()
 
     model.previewChooser(kind: .web)
     chooser.select(targetID: CompositionFixtures.target.id)
@@ -316,7 +316,7 @@ final class AppCompositionTests: XCTestCase {
       chooser: chooser,
       launcher: CompositionLauncherSpy()
     )
-    try model.load()
+    model.load()
     let liveURL = try XCTUnwrap(URL(string: "https://example.com/live-priority"))
 
     model.previewChooser(kind: .web)
@@ -347,7 +347,7 @@ final class AppCompositionTests: XCTestCase {
       chooser: chooser,
       launcher: CompositionLauncherSpy()
     )
-    try model.load()
+    model.load()
 
     model.previewChooser(kind: .web)
     XCTAssertTrue(chooser.showsURLForCurrentPresentation)
@@ -378,7 +378,7 @@ final class AppCompositionTests: XCTestCase {
       chooser: chooser,
       launcher: CompositionLauncherSpy()
     )
-    try model.load()
+    model.load()
 
     model.previewChooser(kind: .web)
     XCTAssertEqual(chooser.densityForCurrentPresentation, .compact)
@@ -403,7 +403,7 @@ final class AppCompositionTests: XCTestCase {
       browserCatalog: CompositionCatalogStub(), mailCatalog: CompositionMailCatalogStub(), preferences: preferences,
       defaultBrowser: CompositionDefaultBrowserStub(), loginItem: CompositionLoginItemStub(), chooser: chooser,
       launcher: CompositionLauncherSpy())
-    try model.load()
+    model.load()
 
     let activity = ChooserPresentationActivity()
     activity.model = model
@@ -445,7 +445,7 @@ final class AppCompositionTests: XCTestCase {
   func testWebRequestReceivesOnlyWebTargets() throws {
     let chooser = CompositionChooserSpy()
     let model = makeWebAndMailModel(chooser: chooser)
-    try model.load()
+    model.load()
 
     model.accept(url: try XCTUnwrap(URL(string: "https://example.com/web")))
 
@@ -456,7 +456,7 @@ final class AppCompositionTests: XCTestCase {
   func testMailRequestReceivesOnlyMailTargets() throws {
     let chooser = CompositionChooserSpy()
     let model = makeWebAndMailModel(chooser: chooser)
-    try model.load()
+    model.load()
 
     model.accept(url: try XCTUnwrap(URL(string: "mailto:person@example.com")))
 
@@ -467,7 +467,7 @@ final class AppCompositionTests: XCTestCase {
   func testMixedWebAndMailRequestsRemainOrdered() throws {
     let chooser = CompositionChooserSpy()
     let model = makeWebAndMailModel(chooser: chooser)
-    try model.load()
+    model.load()
     let first = try XCTUnwrap(URL(string: "https://example.com/first"))
     let second = try XCTUnwrap(URL(string: "mailto:second@example.com"))
     let third = try XCTUnwrap(URL(string: "https://example.com/third"))
@@ -493,7 +493,7 @@ final class AppCompositionTests: XCTestCase {
     let chooser = CompositionChooserSpy()
     let launcher = CompositionLauncherSpy()
     let model = makeWebAndMailModel(chooser: chooser, launcher: launcher)
-    try model.load()
+    model.load()
     let url = try XCTUnwrap(URL(string: "https://preview.fixture.invalid/page?q=a%2Bb#exact"))
     let policy = RoutingPolicy(usualAction: .open(CompositionFixtures.target.id))
     let context = RoutingContext()
@@ -515,7 +515,7 @@ final class AppCompositionTests: XCTestCase {
     let launcher = CompositionLauncherSpy()
     let settings = RoutingPolicySettings()
     let model = makeWebAndMailModel(chooser: chooser, launcher: launcher, settings: settings)
-    try model.load()
+    model.load()
     let saved = settings.policies
     let samples: [(RouteKind, String, RouteTarget.ID)] = [
       (.web, "https://preview.fixture.invalid/draft?q=a%2Bb#exact", CompositionFixtures.target.id),
@@ -568,7 +568,7 @@ final class AppCompositionTests: XCTestCase {
     let chooser = CompositionChooserSpy()
     let launcher = CompositionLauncherSpy()
     let model = makeWebAndMailModel(chooser: chooser, launcher: launcher)
-    try model.load()
+    model.load()
 
     model.previewChooser(kind: .mail)
     chooser.select(targetID: CompositionFixtures.mailTarget.id)
@@ -702,8 +702,7 @@ private final class CompositionConfigStore: ConfigStoring, @unchecked Sendable {
     loadCallCount += 1
     return config
   }
-  @discardableResult
-  func save(_ config: PickViaConfig) throws -> PickViaConfig { config }
+  func save(_ config: PickViaConfig) throws {}
 }
 
 private struct CompositionCatalogStub: BrowserDiscovering {

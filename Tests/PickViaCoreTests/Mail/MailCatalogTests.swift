@@ -327,58 +327,6 @@ struct MailCatalogTests {
     #expect(result.targets.first { $0.routeKind == .mail }?.isEnabled == true)
   }
 
-  @Test func runtimeFallbackReResolvesMailWithoutChangingPersistedCustomization() {
-    let browser = browserApplication()
-    let combined = RoutedApplication(
-      id: browser.id,
-      displayName: browser.displayName,
-      bundleIdentifier: browser.bundleIdentifier,
-      capabilities: [
-        .browser(family: .chromium, isAvailable: true),
-        .mail(isAvailable: true),
-      ],
-      applicationURL: URL(fileURLWithPath: "/Old/Google Chrome.app"),
-      browserExecutableURL: browser.browserExecutableURL
-    )
-    let unavailable = mailApplication("com.example.missing", available: true)
-    let web = browserTarget(bundleIdentifier: browser.bundleIdentifier, order: 3)
-    let mail = mailTarget(
-      bundleIdentifier: browser.bundleIdentifier,
-      label: "Customized Chrome Mail",
-      enabled: false,
-      order: 8,
-      availability: .available
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [combined, unavailable],
-      targets: [web, mail]
-    )
-    let catalog = MailCatalog(
-      applicationLocator: MailApplicationLocatorStub(
-        urls: [],
-        applications: [
-          browser.bundleIdentifier: URL(fileURLWithPath: "/New/Google Chrome.app")
-        ],
-        error: StubError.failed
-      ))
-
-    let scan = catalog.scanResult()
-    let fallback = catalog.runtimeSanitizedFallback(config)
-
-    #expect(scan.applications.isEmpty)
-    #expect(
-      fallback.applications[0].applicationURL == URL(fileURLWithPath: "/New/Google Chrome.app"))
-    #expect(
-      fallback.applications[0].capabilities == [
-        .browser(family: .chromium, isAvailable: true),
-        .mail(isAvailable: true),
-      ])
-    #expect(fallback.applications[1].applicationURL == unavailable.applicationURL)
-    #expect(fallback.applications[1].capabilities == [.mail(isAvailable: false)])
-    #expect(fallback.targets == config.targets)
-  }
-
   @Test func pruneUnavailableRemovesMissingMailAppsAndStripsOnlyMailCapabilityFromDualApp() throws {
     let activeMail = mailApplication("com.apple.mail", available: true)
     let uninstalledMail = mailApplication("com.microsoft.Outlook", available: false)

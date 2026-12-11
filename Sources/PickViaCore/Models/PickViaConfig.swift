@@ -171,6 +171,11 @@ public struct PickViaConfig: Codable, Equatable, Sendable {
         guard let descriptor = descriptorByBundleIdentifier[application.bundleIdentifier],
           isValidBrowserTargetOptions(options, descriptor: descriptor)
         else { continue }
+        if case .firefox = descriptor.profileStrategy,
+          !FirefoxPersistencePolicy.isPersistenceSafe(target)
+        {
+          continue
+        }
         seenTargetIDs.insert(target.id)
         if !descriptor.supportsRoute(hasProfile: options.hasProfile, mode: options.mode) {
           migratedTargets.append(
@@ -317,5 +322,4 @@ private struct LegacyPickViaConfig: Decodable {
 
 enum ConfigDocumentError: Error {
   case unsupportedSchema
-  case invalidTarget
 }

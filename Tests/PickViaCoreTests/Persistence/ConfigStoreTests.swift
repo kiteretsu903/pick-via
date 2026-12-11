@@ -655,7 +655,7 @@ final class ConfigStoreTests: XCTestCase {
     )
   }
 
-  func testStoreRefusesPathBearingOrNoncanonicalDetectedFirefoxTargetIDs() throws {
+  func testLoadDropsPathBearingOrNoncanonicalDetectedFirefoxTargetIDs() throws {
     let directory = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let path = "/Users/private-user/Library/Application Support/Firefox/Profiles/legacy"
@@ -670,6 +670,19 @@ final class ConfigStoreTests: XCTestCase {
       applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
       executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
       isAvailable: true
+    )
+    let validTarget = RouteTarget(
+      id: "org.mozilla.firefox|\(identity)|normal",
+      browserID: firefox.id,
+      label: "Valid",
+      profileIdentifier: "Valid",
+      profileDisplayName: "Valid",
+      profileIdentity: identity,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
     )
     let invalidIDs = [
       "org.mozilla.firefox|\(path)|normal",
@@ -687,22 +700,19 @@ final class ConfigStoreTests: XCTestCase {
         profileIdentity: identity,
         mode: .normal,
         isEnabled: true,
-        sortOrder: index,
+        sortOrder: index + 1,
         origin: .detected,
         availability: .available
       )
       let store = JSONConfigStore(directory: directory.appending(path: "case-\(index)"))
+      let config = PickViaConfig(
+        schemaVersion: PickViaConfig.currentSchemaVersion, applications: [firefox],
+        targets: [validTarget, target])
+      try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+      try JSONEncoder().encode(config).write(to: store.directory.appending(path: "PickViaConfig.json"))
 
-      XCTAssertThrowsError(
-        try store.save(
-          PickViaConfig(
-            schemaVersion: PickViaConfig.currentSchemaVersion, applications: [firefox],
-            targets: [target])
-        ))
-      XCTAssertFalse(
-        FileManager.default.fileExists(
-          atPath: store.directory.appending(path: "PickViaConfig.json").path
-        ))
+      let loaded = try store.load()
+      XCTAssertEqual(loaded.targets, [validTarget])
     }
   }
 

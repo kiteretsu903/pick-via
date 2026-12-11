@@ -172,7 +172,6 @@ public final class UserDefaultsPreferences: PreferencesStoring {
 @MainActor
 public protocol AppRouting: AnyObject {
   func accept(_ invocation: RouteInvocation, context: RoutingContext)
-  func prepareDeferredRequest(_ invocation: RouteInvocation, context: RoutingContext) -> @MainActor () -> Void
   func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot
   func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws
   func preview(_ url: URL)

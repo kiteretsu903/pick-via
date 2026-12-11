@@ -7,6 +7,7 @@ public struct ChooserView: View {
     case target(RouteTarget.ID)
     case control(ChooserControl)
   }
+  private static let iconSize: CGFloat = 22
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @FocusState private var keyboardFocus: AccessibilityFocus?
   @AccessibilityFocusState private var accessibilityFocus: AccessibilityFocus?
@@ -14,7 +15,6 @@ public struct ChooserView: View {
   public let showsURL: Bool
   public let density: ChooserDensity
   public let maximumContentHeight: CGFloat?
-  public let iconSize: PickerIconSize
   public let styles: [RouteTarget.ID: PickerTargetStyle]
   public let reducesMotion: Bool
   public let usesLiquidGlass: Bool
@@ -31,7 +31,6 @@ public struct ChooserView: View {
     showsURL: Bool = true,
     density: ChooserDensity = .compact,
     maximumContentHeight: CGFloat? = nil,
-    iconSize: PickerIconSize = .small,
     styles: [RouteTarget.ID: PickerTargetStyle] = [:],
     reducesMotion: Bool = false,
     showsDetails: Bool = false,
@@ -46,7 +45,6 @@ public struct ChooserView: View {
     self.showsURL = showsURL
     self.density = density
     self.maximumContentHeight = maximumContentHeight
-    self.iconSize = iconSize
     self.styles = styles
     self.reducesMotion = reducesMotion
     self.usesLiquidGlass = usesLiquidGlass
@@ -295,7 +293,7 @@ public struct ChooserView: View {
       if let application = presentation.application(for: applicationID) {
         HStack(spacing: 8) {
           PickerTargetIcon(
-            applicationURL: application.applicationURL, size: iconSize.points)
+            applicationURL: application.applicationURL, size: Self.iconSize)
           Text(application.displayName)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
@@ -326,7 +324,7 @@ public struct ChooserView: View {
           style: styles[target.id]),
         shortcut: row.shortcut,
         applicationURL: indented && styles[target.id] == nil ? nil : application.applicationURL,
-        iconSize: iconSize.points,
+        iconSize: Self.iconSize,
         isIndented: indented,
         isSelected: selected,
         metrics: metrics,

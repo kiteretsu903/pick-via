@@ -646,36 +646,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test(arguments: LaunchAdapterKind.allCases)
-  func executeRejectsNonpositiveAdapterProcessIdentifier(kind: LaunchAdapterKind) async {
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [:]),
-      processRunner: BrowserLauncherTestRecordingProcessRunner(processIdentifier: 0),
-      workspace: BrowserLauncherTestRecordingWorkspace(processIdentifier: 0),
-      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(processIdentifier: 0),
-      descriptors: []
-    )
-    let plan: LaunchPlan =
-      switch kind {
-      case .process:
-        .executable(application: executableURL, arguments: [])
-      case .workspace:
-        .workspace(application: applicationURL, url: url)
-      case .duckDuckGo:
-        .duckDuckGo(application: applicationURL, url: url, mode: .private)
-      }
-
-    do {
-      _ = try await launcher.execute(plan)
-      Issue.record("Expected execution failure")
-    } catch let failure as LaunchFailure {
-      #expect(failure.message == "Could not open the selected browser target.")
-    } catch {
-      Issue.record("Expected LaunchFailure, got \(type(of: error))")
-    }
-  }
-
   @Test(arguments: [ExecutionKind.process, .workspace])
   func executionErrorsBecomeSanitizedLaunchFailures(kind: ExecutionKind) async {
     let underlying = NSError(

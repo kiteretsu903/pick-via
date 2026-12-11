@@ -43,11 +43,6 @@ final class PickViaShortcutActions {
   func register() {
     AppDependencyManager.shared.add(dependency: self)
   }
-
-  static func registerUnavailable() {
-    let error = PickViaShortcutFailure(message: "PickVia routing is unavailable in this test session.")
-    PickViaShortcutActions(destinations: { _ in [] }, open: { _, _, _ in throw error }).register()
-  }
 }
 
 struct PickViaShortcutFailure: LocalizedError {

@@ -289,7 +289,7 @@ public final class AppModel {
     configurePermissionGuide()
   }
 
-  public func load() throws {
+  public func load() {
     guard !isLoaded else { return }
     loadGeneralPreferences()
     refreshSafariAccessibilityAccess()
@@ -306,9 +306,6 @@ public final class AppModel {
       loadedConfig = .initial
       configurationRecovery = .loadFailed
     }
-    let runtimeFallback = mailCatalog.runtimeSanitizedFallback(
-      BrowserCatalog.runtimeSanitizedFallback(loadedConfig)
-    )
 
     if configurationRecovery != .loadFailed {
       let shouldPrune = generalPreferences.autoRescanAndClean
@@ -345,10 +342,11 @@ public final class AppModel {
       var savedSucceeded = false
       if reconciled != loadedConfig {
         do {
-          config = try saveConfiguration(reconciled)
+          try configStore.save(reconciled)
+          config = reconciled
           savedSucceeded = true
         } catch {
-          config = runtimeFallback
+          config = reconciled
           errorMessage =
             "Browser discovery produced a configuration that could not be committed."
         }
@@ -481,10 +479,7 @@ public final class AppModel {
     if safariProfilesEnabled {
       do {
         let items = try await safariProfileRouter.refresh()
-        safariProfilePreferences.save(items)
-        safariFoundProfileCount = items.count
-        safariRefreshErrorMessage = nil
-        safariAwaitingAccessibilityGrant = false
+        recordRefreshedSafariProfiles(items)
       } catch is CancellationError {
         throw CancellationError()
       } catch {
@@ -559,13 +554,9 @@ public final class AppModel {
       do {
         if let items = try await safariProfileRouter.refreshIfRunning() {
           guard !Task.isCancelled, autoRescanAndClean else { return false }
-          safariProfilePreferences.save(items)
-          safariFoundProfileCount = items.count
-          safariRefreshErrorMessage = nil
-          safariAwaitingAccessibilityGrant = false
+          recordRefreshedSafariProfiles(items)
         } else if shouldPreserveSafariProfilesWithoutLiveRefresh {
-          safariAwaitingAccessibilityGrant =
-            safariProfilesEnabled && !safariProfilePreferences.hasAccessibilityAccess
+          safariAwaitingAccessibilityGrant = !safariProfilePreferences.hasAccessibilityAccess
           preservingBrowserIDs.insert("com.apple.Safari")
         }
       } catch is CancellationError {
@@ -603,10 +594,7 @@ public final class AppModel {
     do {
       if let items = try await safariProfileRouter.refreshIfRunning() {
         guard !Task.isCancelled, autoRescanAndClean else { return }
-        safariProfilePreferences.save(items)
-        safariFoundProfileCount = items.count
-        safariRefreshErrorMessage = nil
-        safariAwaitingAccessibilityGrant = false
+        recordRefreshedSafariProfiles(items)
         _ = try? performBrowserScan(pruneUnavailable: true)
       }
     } catch is CancellationError {
@@ -655,10 +643,7 @@ public final class AppModel {
     if refreshSafari, safariProfilesEnabled, safariProfilePreferences.hasAccessibilityAccess {
       do {
         let items = try await safariProfileRouter.refresh()
-        safariProfilePreferences.save(items)
-        safariFoundProfileCount = items.count
-        safariRefreshErrorMessage = nil
-        safariAwaitingAccessibilityGrant = false
+        recordRefreshedSafariProfiles(items)
         permissionGuide.syncExternalSafariState(
           hasAccessibility: true,
           foundProfileCount: items.count
@@ -1013,12 +998,9 @@ public final class AppModel {
       return
     }
 
-    let selectedRuntimeTargetID: RouteTarget.ID?
-    if profileIdentifier == nil {
-      selectedRuntimeTargetID = nil
-    } else {
+    let selectedProfile: RouteTarget?
+    if let profileIdentifier {
       guard
-        let profileIdentifier,
         !profileIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         let candidate = detectedProfileTarget(
           browserID: browser.id,
@@ -1026,13 +1008,15 @@ public final class AppModel {
           in: config
         )
       else { throw TargetEditingError.invalidProfileIdentity }
-      selectedRuntimeTargetID = candidate.id
+      selectedProfile = candidate
+    } else {
+      selectedProfile = nil
     }
 
     guard
       browserRouteIsAvailable(
         browserID: browser.id,
-        hasProfile: selectedRuntimeTargetID != nil,
+        hasProfile: selectedProfile != nil,
         mode: target.mode,
         in: config
       )
@@ -1041,7 +1025,7 @@ public final class AppModel {
     try persistTargetUpdates([
       TargetUpdate(
         runtimeTargetID: id,
-        edit: .setBrowserProfile(selectedRuntimeTargetID: selectedRuntimeTargetID)
+        edit: .setBrowserProfile(selectedProfile: selectedProfile)
       )
     ])
   }
@@ -1071,10 +1055,7 @@ public final class AppModel {
 
     do {
       let items = try await safariProfileRouter.refresh()
-      safariProfilePreferences.save(items)
-      safariFoundProfileCount = items.count
-      safariRefreshErrorMessage = nil
-      safariAwaitingAccessibilityGrant = false
+      recordRefreshedSafariProfiles(items)
       refreshSafariAccessibilityAccess()
       _ = try performBrowserScan(pruneUnavailable: false)
       permissionGuide.syncExternalSafariState(
@@ -1173,10 +1154,7 @@ public final class AppModel {
       return .failed(error.localizedDescription)
     }
 
-    safariProfilePreferences.save(items)
-    safariFoundProfileCount = items.count
-    safariRefreshErrorMessage = nil
-    safariAwaitingAccessibilityGrant = false
+    recordRefreshedSafariProfiles(items)
 
     do {
       let pruneResult = try performBrowserScan(
@@ -1303,11 +1281,8 @@ public final class AppModel {
       throw TargetEditingError.browserUnavailableOrUnsupported
     }
     let selectedProfile: RouteTarget?
-    if profileIdentifier == nil {
-      selectedProfile = nil
-    } else {
+    if let profileIdentifier {
       guard
-        let profileIdentifier,
         !profileIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         let profileTarget = detectedProfileTarget(
           browserID: browserID,
@@ -1316,6 +1291,8 @@ public final class AppModel {
         )
       else { throw TargetEditingError.invalidProfileIdentity }
       selectedProfile = profileTarget
+    } else {
+      selectedProfile = nil
     }
 
     guard
@@ -1407,7 +1384,8 @@ public final class AppModel {
     )
 
     do {
-      config = try saveConfiguration(updated)
+      try configStore.save(updated)
+      config = updated
       targetSnapshot?.publish(config)
       refreshRoutingUnlessContextualSettings()
     } catch {
@@ -1447,7 +1425,8 @@ public final class AppModel {
     )
 
     do {
-      config = try saveConfiguration(updated)
+      try configStore.save(updated)
+      config = updated
       targetSnapshot?.publish(config)
       refreshRoutingUnlessContextualSettings()
       mailErrorMessage = nil
@@ -1515,32 +1494,17 @@ public final class AppModel {
     try commitTargets(config.targets.filter { $0.id != runtimeTargetID })
   }
 
-  private func commitTargets(
-    _ updatedTargets: [RouteTarget],
-    addingApplication: (RouteKind, RoutedApplication)? = nil
-  ) throws {
-    var apps = config.applications
-    if let (kind, app) = addingApplication {
-      if let index = apps.firstIndex(where: { $0.id == app.id }) {
-        apps[index] = replacingCapability(kind, in: apps[index], from: app)
-      } else {
-        apps.append(app)
-      }
-    }
+  private func commitTargets(_ updatedTargets: [RouteTarget]) throws {
     let updated = PickViaConfig(
       schemaVersion: config.schemaVersion,
-      applications: apps,
+      applications: config.applications,
       targets: updatedTargets
     )
-    config = try saveConfiguration(updated)
+    try configStore.save(updated)
+    config = updated
     targetSnapshot?.publish(config)
     errorMessage = nil
     mailErrorMessage = nil
-  }
-
-  private func saveConfiguration(_ candidate: PickViaConfig) throws -> PickViaConfig {
-    _ = try configStore.save(candidate)
-    return candidate
   }
 
   private func applying(
@@ -1587,24 +1551,9 @@ public final class AppModel {
       }
       options.opensInNewWindow = enabled
       capability = .browser(options)
-    case .setBrowserProfile(let selectedRuntimeTargetID):
+    case .setBrowserProfile(let selectedTarget):
       guard case .browser(let options) = capability else {
         throw TargetEditingError.routeKindMismatch
-      }
-      let selectedTarget: RouteTarget?
-      if let selectedRuntimeTargetID {
-        guard
-          let candidate = sourceConfig.targets.first(where: {
-            $0.id == selectedRuntimeTargetID
-          }),
-          candidate.routeKind == .web,
-          candidate.applicationID == target.applicationID,
-          candidate.origin == .detected,
-          candidate.availability == .available
-        else { throw TargetEditingError.invalidProfileIdentity }
-        selectedTarget = candidate
-      } else {
-        selectedTarget = nil
       }
       let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: target.applicationID)
       let opensInNewWindow =
@@ -1636,12 +1585,15 @@ public final class AppModel {
     )
   }
 
-  private func recordAuthoritativeScan(_ scan: BrowserScanResult) {
-    latestAuthoritativeBrowserScan = scan
+  private func recordRefreshedSafariProfiles(_ items: [SafariProfileMenuItem]) {
+    safariProfilePreferences.save(items)
+    safariFoundProfileCount = items.count
+    safariRefreshErrorMessage = nil
+    safariAwaitingAccessibilityGrant = false
   }
 
-  private var hasConfirmedDefaultStatus: Bool {
-    defaultStatus.isDefaultBrowser
+  private func recordAuthoritativeScan(_ scan: BrowserScanResult) {
+    latestAuthoritativeBrowserScan = scan
   }
 
   private func isMailSetupStep(_ step: Int) -> Bool {
@@ -1663,7 +1615,7 @@ public final class AppModel {
         4
       )
       if legacyStep == 4 {
-        return hasConfirmedDefaultStatus
+        return defaultStatus.isDefaultBrowser
           ? Onboarding.completedStep
           : Onboarding.defaultBrowserStep
       }
@@ -1677,10 +1629,7 @@ public final class AppModel {
     guard bounded < Onboarding.completedStep else {
       return Onboarding.completedStep
     }
-    if isMailSetupStep(bounded) && !setupOwnsWebDefault {
-      return Onboarding.defaultBrowserStep
-    }
-    if bounded >= Onboarding.mailReviewStep && !hasConfirmedDefaultStatus {
+    if bounded >= Onboarding.mailReviewStep && !defaultStatus.isDefaultBrowser {
       return Onboarding.defaultBrowserStep
     }
     return bounded
@@ -1703,10 +1652,7 @@ public struct MissingMailCatalog: MailDiscovering {
 }
 
 public enum TargetEditingError: Error, Equatable {
-  case invalidMailApplication
-  case mailDiscoveryUnavailable
   case targetNotFound
-  case browserNotFound
   case blankLabel
   case privateModeUnsupported
   case browserUnavailableOrUnsupported
@@ -1735,7 +1681,7 @@ private enum TargetSemanticEdit {
   case setSortOrder(Int)
   case setBrowserMode(BrowserMode)
   case setBrowserOpensInNewWindow(Bool)
-  case setBrowserProfile(selectedRuntimeTargetID: RouteTarget.ID?)
+  case setBrowserProfile(selectedProfile: RouteTarget?)
 }
 
 private func replacingRouteSlice(
