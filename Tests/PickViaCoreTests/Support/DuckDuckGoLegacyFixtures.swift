@@ -23,25 +23,6 @@ extension DuckDuckGoManagedStateStore {
     try writeSecureJSON(payload, to: session.legacyMarkerURL)
   }
 
-  func writeLegacyQuarantine(
-    identifier: UUID,
-    processIdentifier: Int32?,
-    launchDate: Date? = nil,
-    applicationPath: String = "/Applications/DuckDuckGo.app",
-    executablePath: String = "/Applications/DuckDuckGo.app/Contents/MacOS/DuckDuckGo",
-    for session: DuckDuckGoManagedSession
-  ) throws {
-    let payload = LegacyQuarantinePayload(
-      schemaVersion: 1,
-      identifier: identifier,
-      processIdentifier: processIdentifier,
-      launchDate: launchDate,
-      applicationPath: applicationPath,
-      executablePath: executablePath
-    )
-    try writeSecureJSON(payload, to: session.legacyQuarantineURL)
-  }
-
   func writeLegacyJournalV1Managed(
     identifier: UUID,
     processIdentifier: Int32,
