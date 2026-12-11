@@ -236,12 +236,6 @@ extension AppModel {
     let login: any LoginItemServicing
     let chooser: any ChooserPresenting
     #if PICKVIA_E2E_AUTOMATION
-      let copy: E2EChromiumCopy?
-      if let path = ProcessInfo.processInfo.environment[E2EChromiumCopy.environmentKey] {
-        guard policyStore == nil, let found = E2EChromiumCopy(path: path, control: control, profileIdentifier: grant?.profileIdentifier)
-        else { E2EControlFailure.terminateProcess(); preconditionFailure("Invalid E2E browser copy") }
-        copy = found
-      } else { copy = nil }
       let browserTargetEditing = E2EBrowserTargetEditing(directory: directory, control: control)
       let safariProfilesFixture = E2ESafariProfiles(directory: directory, control: control)
       if let browserTargetEditing {
@@ -250,7 +244,6 @@ extension AppModel {
         catalog = safariProfilesFixture.catalog
       } else {
         catalog = fixtures.map { $0 as any BrowserDiscovering } ?? E2EApplicationEnvironment.browserCatalog(control: control,
-          applicationLocator: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator(),
           profileRootOverrides: grant.map { [$0.descriptor.bundleIdentifier: $0.root] } ?? [:])
       }
       let blocksPrivate = control.simulatesBlockedChromiumPrivate(in: ProcessInfo.processInfo.environment)
@@ -258,8 +251,7 @@ extension AppModel {
         provenanceSink: E2ELaunchProvenanceWriter(fifo: control.provenanceFIFO),
         duckDuckGoStateDirectory: directory.appending(path: "DuckDuckGo", directoryHint: .isDirectory),
         fixturePrivateBrowsingBlockedFor: blocksPrivate ? control.expectedBundleIdentifier : nil,
-        processRunner: blocksPrivate ? E2EPrivateBrowserProcessGuard(control: control) : SystemProcessRunner(),
-        trustedApplicationResolver: copy.map { $0 as any ApplicationLocating } ?? WorkspaceApplicationLocator())
+        processRunner: blocksPrivate ? E2EPrivateBrowserProcessGuard(control: control) : SystemProcessRunner())
       if let browserTargetEditing {
         launcher = browserTargetEditing.fixture
       } else if let safariProfilesFixture {
