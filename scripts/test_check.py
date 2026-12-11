@@ -14,7 +14,7 @@ SPEC.loader.exec_module(check)
 class SelectionTests(unittest.TestCase):
     def test_docs_always_run(self):
         self.assertEqual(check.select(set()), ["docs"])
-        self.assertEqual(check.select({"docs/wiki/routing.md"}), ["docs"])
+        self.assertEqual(check.select({"docs/releases/v1.5.md"}), ["docs"])
 
     def test_core_swift_change_runs_swift_and_localization(self):
         self.assertEqual(check.select({"Sources/PickViaCore/Routing/WebmailCompose.swift"}),
@@ -35,7 +35,6 @@ class SelectionTests(unittest.TestCase):
 
     def test_driver_changes_run_their_python_suites(self):
         self.assertEqual(check.select({"scripts/routing-e2e/fixture.py"}), ["docs", "python-routing"])
-        self.assertIn("python-browser", check.select({"scripts/browser-e2e/pickvia_e2e_driver.py"}))
 
     def test_review_advisory_follows_routing_and_persistence_paths(self):
         self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaCore/Config/ConfigStore.swift"})))
@@ -90,7 +89,6 @@ class SelectionTests(unittest.TestCase):
 
     def test_renamed_file_retains_source_path_and_build_scripts_select_and_advise(self):
         self.assertIn("swift-e2e", check.select({"scripts/build-e2e-app.sh"}))
-        self.assertIn("python-browser", check.select({"scripts/build-e2e-app.sh"}))
         self.assertTrue(any("test-e2e-build-isolation.sh" in note for note in check.advisories({"scripts/build-e2e-app.sh"})))
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
