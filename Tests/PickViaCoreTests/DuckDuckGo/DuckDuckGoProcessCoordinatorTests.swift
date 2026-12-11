@@ -285,7 +285,6 @@ struct DuckDuckGoProcessCoordinatorTests {
     )
 
     #expect(firePID == fixture.nextLaunch.processIdentifier)
-    #expect(await fixture.applications.terminatedPIDs.isEmpty)
     #expect(await fixture.events.invocations == [.init(event: .openURL(privateLink), processIdentifier: firePID)])
 
     // Normal route still excludes firePID (via in-memory record) and uses unmanaged 8001.
@@ -367,7 +366,6 @@ struct DuckDuckGoProcessCoordinatorTests {
         mode: .private
       )
     }
-    #expect(await fixture.applications.terminatedPIDs.isEmpty)
     #expect(fixture.sessionDirectoryNames().isEmpty)
   }
 
@@ -444,7 +442,6 @@ private actor RecordingDuckDuckGoApplicationManager: DuckDuckGoApplicationManagi
   var nextLaunch: DuckDuckGoApplicationSnapshot
   private(set) var launches: [DuckDuckGoApplicationLaunchRequest] = []
   private(set) var activatedPIDs: [Int32] = []
-  private(set) var terminatedPIDs: [Int32] = []
   let activationSucceeds: Bool
   let launchError: TestFailure?
   let suspendsLaunch: Bool
@@ -522,11 +519,6 @@ private actor RecordingDuckDuckGoApplicationManager: DuckDuckGoApplicationManagi
   func activate(processIdentifier: Int32) async -> Bool {
     activatedPIDs.append(processIdentifier)
     return activationSucceeds && snapshots[processIdentifier]?.isTerminated == false
-  }
-
-  func terminate(processIdentifier: Int32) async -> Bool {
-    terminatedPIDs.append(processIdentifier)
-    return true
   }
 
   func setSnapshot(_ snapshot: DuckDuckGoApplicationSnapshot) {

@@ -261,13 +261,12 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
       guard isRegularFileAndNotSymbolicLink(session.legacyQuarantineURL, fileManager: fileManager),
         let data = try? Data(contentsOf: session.legacyQuarantineURL),
         let marker = try? JSONDecoder().decode(LegacyQuarantineMarker.self, from: data),
-        marker.schemaVersion == 1,
         marker.identifier == session.identifier,
-        marker.processIdentifier.map({ $0 > 0 }) ?? true
+        let record = marker.asSessionRecord()
       else {
         return .invalid(session: session)
       }
-      quarantineRecord = marker.asSessionRecord()
+      quarantineRecord = record
     }
 
     var processRecord: DuckDuckGoSessionRecord?
@@ -275,13 +274,12 @@ public struct DuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, Sendab
       guard isRegularFileAndNotSymbolicLink(session.legacyMarkerURL, fileManager: fileManager),
         let data = try? Data(contentsOf: session.legacyMarkerURL),
         let marker = try? JSONDecoder().decode(LegacyProcessMarker.self, from: data),
-        marker.schemaVersion == 1,
         marker.identifier == session.identifier,
-        marker.processIdentifier > 0
+        let record = marker.asSessionRecord()
       else {
         return .invalid(session: session)
       }
-      processRecord = marker.asSessionRecord()
+      processRecord = record
     }
 
     guard let resolved = processRecord ?? quarantineRecord else {
