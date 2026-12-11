@@ -144,14 +144,16 @@ public final class PermissionGuideCoordinator {
   private let sleep: @Sendable (Duration) async throws -> Void
   private let onReturnToPickVia: @MainActor () -> Void
 
-  var probeBrowserAccess: (@Sendable ([String]) async -> [String: ProfileMetadataStatus])?
-  var recoverFilesAndFolders: (@MainActor () -> FilesAndFoldersRecoveryResult?)?
-  var hasSafariAccessibility: (@MainActor () -> Bool)?
-  var recoverSafariProfiles: (@MainActor () async -> SafariPermissionRecoveryResult)?
+  var probeBrowserAccess: @Sendable ([String]) async -> [String: ProfileMetadataStatus] = { ids in
+    Dictionary(uniqueKeysWithValues: ids.map { ($0, ProfileMetadataStatus.accessDenied) })
+  }
+  var recoverFilesAndFolders: @MainActor () -> FilesAndFoldersRecoveryResult? = { nil }
+  var hasSafariAccessibility: @MainActor () -> Bool = { false }
+  var recoverSafariProfiles: @MainActor () async -> SafariPermissionRecoveryResult = { .stillDenied }
 
   @ObservationIgnored private var sessionGeneration: UInt64 = 0
   @ObservationIgnored private var pollGeneration: UInt64 = 0
-  @ObservationIgnored nonisolated(unsafe) private var pollTask: Task<Void, Never>?
+  @ObservationIgnored private var pollTask: Task<Void, Never>?
 
   public init(
     presenter: any PermissionGuidePresenting = NoopPermissionGuidePresenter(),
@@ -165,10 +167,6 @@ public final class PermissionGuideCoordinator {
     self.pollInterval = pollInterval
     self.sleep = sleep
     self.onReturnToPickVia = onReturnToPickVia
-  }
-
-  deinit {
-    pollTask?.cancel()
   }
 
   /// Opens Files & Folders settings and shows the companion HUD if any browsers are denied.
@@ -260,7 +258,7 @@ public final class PermissionGuideCoordinator {
           presenter.update(coordinator: self)
         }
       }
-      guard hasSafariAccessibility?() == true else { return }
+      guard hasSafariAccessibility() else { return }
       stopPolling()
       updateSafariItemStatus(.granted)
       presenter.update(coordinator: self)
@@ -372,11 +370,7 @@ public final class PermissionGuideCoordinator {
   private func runFilesAndFoldersPollTick(generation: UInt64) async {
     guard let current = session, generation == sessionGeneration else { return }
     let waitingIDs = current.items.filter { $0.status == .waiting }.map(\.id)
-    guard !waitingIDs.isEmpty else {
-      finalizeFilesAndFoldersCompletionIfReady(autoCleanEnabled: true, generation: generation)
-      return
-    }
-    guard let probeBrowserAccess else { return }
+    guard !waitingIDs.isEmpty else { return }
 
     let statuses = await probeBrowserAccess(waitingIDs)
     guard !Task.isCancelled, generation == sessionGeneration else { return }
@@ -398,7 +392,7 @@ public final class PermissionGuideCoordinator {
   }
 
   private func runSafariPollTick(generation: UInt64) async -> Bool {
-    guard generation == sessionGeneration, hasSafariAccessibility?() == true else { return false }
+    guard generation == sessionGeneration, hasSafariAccessibility() else { return false }
     // Mark granted and finish recovery inside this task without self-cancelling mid-await.
     updateSafariItemStatus(.granted)
     session?.isChecking = true
@@ -418,9 +412,8 @@ public final class PermissionGuideCoordinator {
   @discardableResult
   private func performFilesAndFoldersRecovery(generation: UInt64) -> Bool {
     guard generation == sessionGeneration,
-      let result = recoverFilesAndFolders?()
+      let result = recoverFilesAndFolders()
     else { return false }
-    guard generation == sessionGeneration else { return false }
     applyFilesAndFoldersResult(result, generation: generation)
     return true
   }
@@ -491,7 +484,6 @@ public final class PermissionGuideCoordinator {
     generation: UInt64,
     restartPollingIfStillDenied: Bool
   ) async -> Bool {
-    guard let recoverSafariProfiles else { return false }
     let outcome = await recoverSafariProfiles()
     guard !Task.isCancelled, generation == sessionGeneration else { return true }
 
