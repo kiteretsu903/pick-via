@@ -29,7 +29,7 @@ tests remain the source of truth for implementation details.
    hashes and display names rather than transient launch paths. Published
    configurations (GitHub Releases `v*` tags) keep upgrade readers; unreleased
    formats do not get compatibility shims. Unavailable published targets (such as
-   v1.5 Safari Profile entries) remain `.unavailable` until the user explicitly
+   v1.5 Safari Private entries) remain `.unavailable` until the user explicitly
    replaces them.
 3. **Persistence split.** Target/application configuration (`ConfigStore`),
    web/mail/file routing rules (`RoutingPolicyStore`), and general UI/language
@@ -44,15 +44,15 @@ tests remain the source of truth for implementation details.
    `-DPICKVIA_E2E_AUTOMATION` into `build-e2e/PickVia E2E.app`
    (`dev.bozhenpeng.PickVia.E2E`). Production builds (`build/PickVia.app`) must
    contain zero E2E types, environment keys or automation markers, verified by
-   `scripts/browser-e2e/test-e2e-build-isolation.sh`.
+   `scripts/test-e2e-build-isolation.sh`.
 
 ## Deliberate non-goals
 
 - **No silent fallback or auto-retry** on ambiguous delivery, missing profiles or
   unsupported private modes.
-- **No Safari Profile/Private or Safari Web App UI automation.** Ordinary Safari
-  opening remains supported; legacy v1.5 Safari Profile entries stay
-  `.unavailable`.
+- **No Safari Private or Safari Web App UI automation.** Ordinary Safari
+  opening and opt-in Safari Profile routing remain supported; legacy v1.5 Safari
+  Private entries stay `.unavailable`.
 - **No inferred delivery proof.** Unit tests and launch exit codes do not prove
   that a target app received the intended URL or file; native UI and delivery
   changes require receiver receipts via `scripts/routing-e2e/`.

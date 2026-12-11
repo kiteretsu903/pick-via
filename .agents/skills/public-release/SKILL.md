@@ -28,11 +28,11 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 ## 5. Run Strict Release Gates
 
-- Run `python3 scripts/check.py --release` (enforces `docs`, `swift`, `swift-e2e`, `localization` with strict 80-locale parity, `python-routing`, and `python-browser`).
+- Run `python3 scripts/check.py --release` (enforces `docs`, `swift`, `swift-e2e`, `localization` with strict 80-locale parity, and `python-routing`).
 - Build and verify the E2E app bundle:
   - `zsh scripts/build-e2e-app.sh`
   - `zsh scripts/smoke-test-e2e.sh`
-  - `zsh scripts/browser-e2e/test-e2e-build-isolation.sh`
+  - `zsh scripts/test-e2e-build-isolation.sh`
 - Run native E2E drivers in fresh disposable fixture roots (`python3 scripts/routing-e2e/core_chooser.py`, `python3 scripts/routing-e2e/core_settings.py` across all 80 locales, and any drivers covering changes since the previous `v*` tag).
 - Complete an independent `gpt-6-astra` (`xhigh`) review covering routing, persistence, or process-ownership changes since the previous `v*` tag.
 
