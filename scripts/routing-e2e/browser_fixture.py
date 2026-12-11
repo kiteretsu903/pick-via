@@ -15,8 +15,7 @@ from fixture import fixture_processes, verify_running_fixture
 from fixture import APP
 from fixture import signed_candidate
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "browser-e2e"))
-from pickvia_e2e_driver import (
+from darwin_process import (
     _ProcessDisappeared,
     _darwin_process_identity,
     _derived_profile_target_id,
