@@ -65,7 +65,6 @@ public protocol DuckDuckGoApplicationManaging: Sendable {
     timeout: Duration
   ) async throws -> DuckDuckGoApplicationSnapshot
   func activate(processIdentifier: Int32) async -> Bool
-  func terminate(processIdentifier: Int32) async -> Bool
   func terminationEvents() async -> AsyncStream<Void>
 }
 
@@ -214,10 +213,6 @@ public struct SystemDuckDuckGoApplicationManager: DuckDuckGoApplicationManaging 
 
   public func activate(processIdentifier: Int32) async -> Bool {
     NSRunningApplication(processIdentifier: processIdentifier)?.activate() ?? false
-  }
-
-  public func terminate(processIdentifier: Int32) async -> Bool {
-    NSRunningApplication(processIdentifier: processIdentifier)?.terminate() ?? false
   }
 
   static func configuration(

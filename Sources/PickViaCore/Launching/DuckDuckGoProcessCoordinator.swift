@@ -336,7 +336,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     guard await applications.activate(processIdentifier: existing.processIdentifier) else {
       throw DuckDuckGoRoutingError.activationFailed
     }
-    return try Self.positiveProcessIdentifier(existing.processIdentifier)
+    return existing.processIdentifier
   }
 
   private func launchOrdinary(
@@ -364,7 +364,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     else {
       throw DuckDuckGoRoutingError.processIdentityMismatch
     }
-    return try Self.positiveProcessIdentifier(launched.processIdentifier)
+    return launched.processIdentifier
   }
 
   private func launchFire(
@@ -492,7 +492,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
       }
     }
     try await sendPrivateURL(url: url, processIdentifier: snapshot.processIdentifier)
-    return try Self.positiveProcessIdentifier(snapshot.processIdentifier)
+    return snapshot.processIdentifier
   }
 
   private static func newestLiveManaged(
