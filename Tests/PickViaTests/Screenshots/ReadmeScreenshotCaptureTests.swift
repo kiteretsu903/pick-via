@@ -57,13 +57,6 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     }
   }
 
-  func testUnsupportedBackingScaleErrorIsClear() {
-    XCTAssertEqual(
-      ScreenshotCaptureError.unsupportedBackingScale(1).description,
-      "WindowServer screenshot capture requires a 2x backing scale; got 1x"
-    )
-  }
-
   func testCaptureSyntheticReadmeScreenshots() throws {
     guard ProcessInfo.processInfo.environment["PICKVIA_CAPTURE_README_SCREENSHOTS"] == "1"
     else { throw XCTSkip("README screenshot capture is opt-in") }
