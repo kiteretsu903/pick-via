@@ -7,17 +7,28 @@ Private mode a rule or the user selects.
   unchanged to exactly the selected destination. When a delivery result is
   uncertain, require an explicit user choice instead of silently retrying or
   substituting another destination.
+- Validate once at trust boundaries (external URLs/files, disk decoding, live
+  OS/AppKit/AX state, public `PickViaCore` APIs, and DuckDuckGo ownership). Do
+  not add redundant internal guards, post-dispatch re-checks that can turn a
+  delivered link into a failure, impossible-state fallbacks, or dead parameters,
+  error cases and helpers with no production callers.
 - Keep upgrade paths only for formats a published release wrote (`v*` tags;
-  `git show <tag>:<path>` shows its writer). Change unreleased formats directly,
-  without compatibility shims.
+  `git show <tag>:<path>` shows its writer) and name that release version beside
+  the code. Change unreleased formats directly, without compatibility shims;
+  external input validation and current-version recovery do not justify keeping
+  shims for our own unreleased formats.
 - Tests and drivers use disposable support roots, browser profiles and receiver
-  apps; cleanup removes only state PickVia created. A launched process is not
-  proof of delivery; verify native UI/delivery changes with receiver receipts
-  via `scripts/routing-e2e/` (`--help` lists each driver).
+  apps; cleanup removes only state PickVia created. Keep tests that catch
+  distinct behavioral regressions or realistic failures; compiling, matching
+  source symbols, or preserving test count is not a reason to keep a test.
+  Retire superseded or implementation-mirroring tests when behavior changes. A
+  launched process is not proof of delivery; verify native UI/delivery changes
+  with receiver receipts via `scripts/routing-e2e/` (`--help` lists each driver).
 - `python3 scripts/check.py` runs the checks your change needs and names any
-  review or native evidence it calls for. Get an independent `gpt-6-astra`
-  (`xhigh`) review for substantive routing, persistence or process-ownership
-  changes.
+  review or native evidence it calls for. For substantive routing, persistence
+  or process-ownership changes, run an independent fresh-context diff review
+  (`gpt-6-astra`, `xhigh`) and fix what it finds. Report what you ran and what
+  you skipped.
 - Keep technical docs minimal and in English: put enforceable rules in tests,
   lints or `scripts/check.py`, keep local invariants in code comments next to
   their owner, update [ARCHITECTURE.md](ARCHITECTURE.md) only when a top-level
