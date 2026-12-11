@@ -53,9 +53,6 @@ def suites_for(*, release: bool = False) -> dict[str, Suite]:
         Suite("python-routing", (
             ("python3", "-m", "unittest", "discover", "-s", "scripts/routing-e2e", "-p", "test_*.py"),
         )),
-        Suite("python-browser", (
-            ("python3", "-m", "unittest", "discover", "-s", "scripts/browser-e2e", "-p", "test_*.py"),
-        )),
     )
     return {suite.name: suite for suite in ordered}
 
@@ -68,8 +65,7 @@ SWIFT_INPUT_FILES = ("Package.swift", "scripts/generate-icons.swift")
 BUILD_PATHS = (
     "scripts/build-app.sh", "scripts/build-e2e-app.sh", "scripts/build-app-intents.sh",
     "scripts/smoke-test.sh", "scripts/smoke-test-e2e.sh", "scripts/package-dmg.sh", "scripts/verify-dmg.sh",
-    "scripts/browser-e2e/test-e2e-build-isolation.sh", "scripts/browser-e2e/inspect-browser-app.sh",
-    "scripts/browser-e2e/test-inspect-browser-app.sh",
+    "scripts/test-e2e-build-isolation.sh",
 )
 REVIEW_PATHS = (
     "Sources/PickViaCore/Routing/", "Sources/PickViaCore/Config/", "Sources/PickViaCore/Models/",
@@ -143,8 +139,8 @@ def select(paths: set[str], refs: tuple[str, ...] = ("HEAD",), root: Path = ROOT
             selected.add("localization")
         if path.startswith("scripts/routing-e2e/"):
             selected.add("python-routing")
-        if path.startswith("scripts/browser-e2e/") or path in ("scripts/build-e2e-app.sh", "scripts/smoke-test-e2e.sh"):
-            selected.update({"python-browser", "swift-e2e"})
+        if path in ("scripts/build-e2e-app.sh", "scripts/smoke-test-e2e.sh", "scripts/test-e2e-build-isolation.sh"):
+            selected.add("swift-e2e")
         if path in ("scripts/build-app.sh", "scripts/build-app-intents.sh", "scripts/smoke-test.sh"):
             selected.add("swift")
     return [name for name in SUITES if name in selected]
@@ -184,7 +180,7 @@ def advisories(
     if any(path in BUILD_PATHS for path in paths):
         notes.append(
             "App build, packaging or E2E build-isolation script changed: run "
-            "zsh scripts/browser-e2e/test-e2e-build-isolation.sh (and the changed build/smoke script)."
+            "zsh scripts/test-e2e-build-isolation.sh (and the changed build/smoke script)."
         )
     if release:
         notes.append(

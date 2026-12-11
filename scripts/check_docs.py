@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Check tracked Markdown: local links resolve, wiki and archive pages are cataloged,
-and technical docs are written in English."""
+"""Check tracked Markdown: local links resolve and technical docs are written in English."""
 
 from __future__ import annotations
 
@@ -20,7 +19,7 @@ CODE_SPAN = re.compile(r"`[^`\n]*`")
 EXTERNAL = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 # Technical documentation stays in English; product translations live elsewhere.
-ENGLISH_ONLY = ("AGENTS.md", "ARCHITECTURE.md", "docs/wiki/", "docs/sources/", "archive/index.md")
+ENGLISH_ONLY = ("AGENTS.md", "ARCHITECTURE.md")
 # README sources are templates: localize-readmes.py writes them to README.md and
 # docs/readme/, where their links are checked.
 TEMPLATES = ("Localization/readme/",)
@@ -58,26 +57,6 @@ def broken_links(root: Path, files: list[Path]) -> list[str]:
     return problems
 
 
-def linked_files(root: Path, page: Path) -> set[Path]:
-    result = set()
-    for target in link_targets(page.read_text(encoding="utf-8")):
-        if EXTERNAL.match(target) or target.startswith("#"):
-            continue
-        result.add((page.parent / unquote(target.split("#", 1)[0])).resolve())
-    return result
-
-
-def uncataloged(root: Path, catalog: Path, directory: Path, pattern: str) -> list[str]:
-    if not catalog.exists():
-        return []
-    listed = linked_files(root, catalog)
-    problems = []
-    for path in sorted(directory.rglob(pattern)):
-        if path.is_file() and path != catalog and path.resolve() not in listed:
-            problems.append(f"{path.relative_to(root)}: not linked from {catalog.relative_to(root)}")
-    return problems
-
-
 def non_english(root: Path, files: list[Path]) -> list[str]:
     problems = []
     for path in files:
@@ -97,8 +76,6 @@ def non_english(root: Path, files: list[Path]) -> list[str]:
 def check(root: Path) -> list[str]:
     files = tracked_markdown(root)
     problems = broken_links(root, files)
-    problems += uncataloged(root, root / "docs/wiki/index.md", root / "docs/wiki", "*.md")
-    problems += uncataloged(root, root / "archive/index.md", root / "archive", "*")
     problems += non_english(root, files)
     return problems
 
