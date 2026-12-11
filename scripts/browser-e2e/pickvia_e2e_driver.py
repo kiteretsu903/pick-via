@@ -97,7 +97,7 @@ _CLOSED_OUTCOMES = frozenset(
     }
 )
 _PROVENANCE_OUTCOMES = frozenset({"launch-observed", "launch-unproven", "launch-error"})
-_PROVENANCE_MECHANISMS = frozenset({"process", "workspace", "duckduckgo"})
+_PROVENANCE_MECHANISMS = frozenset({"process", "workspace", "duckduckgo", "safari-accessibility"})
 _PROFILE_STRATEGIES = frozenset({"chromium", "firefox"})
 _FIREFOX_PROFILE_BUNDLES = {
     "org.mozilla.firefox": "Firefox",
