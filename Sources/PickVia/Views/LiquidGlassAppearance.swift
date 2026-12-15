@@ -122,31 +122,71 @@ extension View {
   }
 }
 
-/// System Settings-style rounded-square colorful SF Symbol badge.
+/// System Settings-style 24pt continuous-squircle SF Symbol badge.
 struct PickViaSettingsIconBadge: View {
+  struct Style: Equatable {
+    let top: Color
+    let bottom: Color
+
+    static let silver = Style(
+      top: Color(.sRGB, red: 174 / 255, green: 176 / 255, blue: 182 / 255),
+      bottom: Color(.sRGB, red: 132 / 255, green: 134 / 255, blue: 140 / 255)
+    )
+    static let systemBlue = Style(
+      top: Color(.sRGB, red: 61 / 255, green: 165 / 255, blue: 255 / 255),
+      bottom: Color(.sRGB, red: 10 / 255, green: 122 / 255, blue: 255 / 255)
+    )
+    static let warmAmber = Style(
+      top: Color(.sRGB, red: 249 / 255, green: 196 / 255, blue: 54 / 255),
+      bottom: Color(.sRGB, red: 230 / 255, green: 149 / 255, blue: 10 / 255)
+    )
+    static let graphite = Style(
+      top: Color(.sRGB, red: 70 / 255, green: 72 / 255, blue: 78 / 255),
+      bottom: Color(.sRGB, red: 30 / 255, green: 31 / 255, blue: 35 / 255)
+    )
+  }
+
   let systemImage: String
-  let color: Color
-  var size: CGFloat = 22
+  let style: Style
+  let isSelected: Bool
+  @Environment(\.controlActiveState) private var controlActiveState
+
+  private let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
 
   var body: some View {
-    let cornerRadius = size * 0.27
-    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-    Image(systemName: systemImage)
-      .font(.system(size: size * 0.56, weight: .semibold))
-      .foregroundStyle(.white)
-      .frame(width: size, height: size)
-      .background(
-        LinearGradient(
-          colors: [color.opacity(0.88), color],
-          startPoint: .top,
-          endPoint: .bottom
-        ),
-        in: shape
-      )
-      .overlay(
-        shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.5)
-      )
-      .accessibilityHidden(true)
+    ZStack {
+      shape
+        .fill(
+          LinearGradient(
+            colors: [style.top, style.bottom],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+        )
+        .overlay {
+          shape.strokeBorder(
+            LinearGradient(
+              colors: [.white.opacity(0.32), .white.opacity(0.08)],
+              startPoint: .top,
+              endPoint: .bottom
+            ),
+            lineWidth: 0.5
+          )
+        }
+        .overlay {
+          if isSelected && controlActiveState == .key {
+            shape.strokeBorder(.white.opacity(0.35), lineWidth: 0.75)
+          }
+        }
+
+      Image(systemName: systemImage)
+        .font(.system(size: 12.5, weight: .semibold))
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.16), radius: 0.5, x: 0, y: 0.5)
+    }
+    .frame(width: 24, height: 24)
+    .shadow(color: .black.opacity(0.14), radius: 1, x: 0, y: 0.5)
+    .accessibilityHidden(true)
   }
 }
 

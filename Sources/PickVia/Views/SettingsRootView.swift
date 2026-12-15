@@ -22,21 +22,21 @@ public enum SettingsDestination: String, CaseIterable, Identifiable {
 
   public var systemImage: String {
     switch self {
-    case .general: "gear"
+    case .general: "gearshape.fill"
     case .browsers: "globe"
-    case .mail: "envelope"
-    case .files: "doc.on.doc"
-    case .about: "info.circle"
+    case .mail: "envelope.fill"
+    case .files: "doc.on.doc.fill"
+    case .about: "info.circle.fill"
     }
   }
 
-  var badgeColor: Color {
+  var badgeStyle: PickViaSettingsIconBadge.Style {
     switch self {
-    case .general: .gray
-    case .browsers: .blue
-    case .mail: .cyan
-    case .files: .orange
-    case .about: .indigo
+    case .general: .silver
+    case .browsers: .systemBlue
+    case .mail: .systemBlue
+    case .files: .warmAmber
+    case .about: .graphite
     }
   }
 }
@@ -56,21 +56,27 @@ public struct SettingsRootView: View {
     NavigationSplitView {
       List(SettingsDestination.allCases,
         selection: $navigation.destination) { destination in
+        let isSelected = navigation.destination == destination
         HStack(spacing: 10) {
-          PickViaSettingsIconBadge(systemImage: destination.systemImage, color: destination.badgeColor)
+          PickViaSettingsIconBadge(
+            systemImage: destination.systemImage,
+            style: destination.badgeStyle,
+            isSelected: isSelected
+          )
           Text(destination.title)
+            .font(.body.weight(isSelected ? .medium : .regular))
             .id("\(localizationSelection)-\(activeLanguage)")
             .lineLimit(1)
             .truncationMode(.tail)
           Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 3)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
         .tag(destination)
       }
       .listStyle(.sidebar)
-      .navigationSplitViewColumnWidth(min: 185, ideal: 200, max: 220)
+      .navigationSplitViewColumnWidth(min: 196, ideal: 204, max: 224)
       .toolbar(removing: .sidebarToggle)
     } detail: {
       switch navigation.destination {

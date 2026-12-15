@@ -7,7 +7,7 @@ import XCTest
 final class MailSettingsViewTests: XCTestCase {
   func testMailDestinationUsesEnvelopeIcon() {
     XCTAssertEqual(SettingsDestination.mail.title, "Mail")
-    XCTAssertEqual(SettingsDestination.mail.systemImage, "envelope")
+    XCTAssertEqual(SettingsDestination.mail.systemImage, "envelope.fill")
   }
 
   func testMailRowsPreserveConfiguredOrderAndAvailability() {
