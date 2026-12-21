@@ -13,41 +13,61 @@ public struct AppLanguage: Codable, Identifiable, Sendable, Equatable {
 public enum L10n {
   public static let preferenceKey = "appLanguage"
   public static let system = "system"
-  private static let resourceBundle: Bundle = {
-    if let url = Bundle.main.resourceURL?.appendingPathComponent("PickVia_PickViaCore.bundle"),
-      let bundle = Bundle(url: url)
-    {
-      return bundle
+
+  private static let resourceRootURL: URL? = {
+    let fm = FileManager.default
+    if let mainResources = Bundle.main.resourceURL {
+      if fm.fileExists(atPath: mainResources.appendingPathComponent("locales.json").path) {
+        return mainResources
+      }
+      let embedded = mainResources.appendingPathComponent("PickVia_PickViaCore.bundle")
+      let embeddedContents = embedded.appendingPathComponent("Contents/Resources")
+      if fm.fileExists(atPath: embeddedContents.appendingPathComponent("locales.json").path) {
+        return embeddedContents
+      }
+      if fm.fileExists(atPath: embedded.appendingPathComponent("locales.json").path) {
+        return embedded
+      }
     }
     #if PICKVIA_E2E_AUTOMATION
-      // The isolated E2E bundle ships only the app and its icon assets.
-      return Bundle.main
+      return Bundle.main.resourceURL
     #else
-      return Bundle.module
+      return Bundle.module.resourceURL
     #endif
   }()
+
   public static let languages: [AppLanguage] = {
-    guard let url = resourceBundle.url(forResource: "locales", withExtension: "json"),
+    guard let url = resourceRootURL?.appendingPathComponent("locales.json"),
       let data = try? Data(contentsOf: url),
       let result = try? JSONDecoder().decode([AppLanguage].self, from: data)
     else { return [AppLanguage(code: "en", name: "English", dir: "ltr")] }
     return result
   }()
-  private static let bundles: [String: Bundle] = Dictionary(
-    uniqueKeysWithValues: languages.compactMap { language in
-      guard
-        let path = resourceBundle.path(forResource: language.code, ofType: "lproj")
-          ?? resourceBundle.path(forResource: language.code.lowercased(), ofType: "lproj"),
-        let bundle = Bundle(path: path)
-      else { return nil }
-      return (language.code, bundle)
-    }
-  )
+
+  private static let supportedCodes = Set(languages.map(\.code))
+  private static let rtlCodes = Set(languages.lazy.filter(\.isRightToLeft).map(\.code))
+  private static let languageAliases = ["no": "nb", "tl": "fil", "iw": "he", "in": "id"]
+  private static let nonLatinScripts = [
+    "ja": "jpan", "ko": "kore", "ru": "cyrl", "ar": "arab", "hi": "deva",
+    "bg": "cyrl", "uk": "cyrl", "sr": "cyrl", "mk": "cyrl", "el": "grek",
+    "he": "hebr", "fa": "arab", "ur": "arab", "bn": "beng", "ta": "taml",
+    "te": "telu", "mr": "deva", "gu": "gujr", "kn": "knda", "ml": "mlym",
+    "pa": "guru", "ne": "deva", "si": "sinh", "th": "thai", "km": "khmr",
+    "lo": "laoo", "my": "mymr", "mn": "cyrl", "ka": "geor", "hy": "armn",
+    "kk": "cyrl", "am": "ethi",
+  ]
+  private static let cache = L10nCache(resourceRootURL: resourceRootURL, supportedCodes: supportedCodes)
 
   public static var currentCode: String {
-    resolve(
-      selection: UserDefaults.standard.string(forKey: preferenceKey) ?? system,
-      preferredLanguages: Locale.preferredLanguages)
+    cache.currentCode {
+      resolve(
+        selection: UserDefaults.standard.string(forKey: preferenceKey) ?? system,
+        preferredLanguages: Locale.preferredLanguages)
+    }
+  }
+
+  public static func invalidateCache() {
+    cache.invalidateCurrentCode()
   }
 
   public static func resolve(selection: String, preferredLanguages: [String]) -> String {
@@ -58,17 +78,17 @@ public enum L10n {
   public static func match(_ identifier: String) -> String {
     // Stop at BCP 47 extension singletons so extension values are never scripts.
     let raw = identifier.replacingOccurrences(of: "_", with: "-").split(separator: "-")
-    var parts: [String] = []
+    var parts: [Substring] = []
+    parts.reserveCapacity(raw.count)
     for part in raw {
       if part.count == 1 { break }
-      parts.append(String(part))
+      parts.append(part)
     }
     guard let first = parts.first else { return "en" }
-    let aliases = ["no": "nb", "tl": "fil", "iw": "he", "in": "id"]
-    let language = aliases[first.lowercased()] ?? first.lowercased()
+    let lowerFirst = first.lowercased()
+    let language = languageAliases[lowerFirst] ?? lowerFirst
     let script = parts.dropFirst().first { $0.count == 4 }?.lowercased()
     let region = parts.dropFirst().first { $0.count == 2 || $0.count == 3 }?.uppercased()
-    let supported = Set(languages.map(\.code))
     if language == "zh" {
       if let script, !["hans", "hant"].contains(script) { return "en" }
       if script == "hant" { return "zh-Hant" }
@@ -81,26 +101,17 @@ public enum L10n {
     }
     if let script {
       let candidate = language + "-" + script.prefix(1).uppercased() + script.dropFirst()
-      if supported.contains(candidate) { return candidate }
+      if supportedCodes.contains(candidate) { return candidate }
       // Do not silently override an explicitly unsupported script.
-      let nonLatinScripts = [
-        "ja": "jpan", "ko": "kore", "ru": "cyrl", "ar": "arab", "hi": "deva",
-        "bg": "cyrl", "uk": "cyrl", "sr": "cyrl", "mk": "cyrl", "el": "grek",
-        "he": "hebr", "fa": "arab", "ur": "arab", "bn": "beng", "ta": "taml",
-        "te": "telu", "mr": "deva", "gu": "gujr", "kn": "knda", "ml": "mlym",
-        "pa": "guru", "ne": "deva", "si": "sinh", "th": "thai", "km": "khmr",
-        "lo": "laoo", "my": "mymr", "mn": "cyrl", "ka": "geor", "hy": "armn",
-        "kk": "cyrl", "am": "ethi",
-      ]
       if script != (nonLatinScripts[language] ?? "latn") { return "en" }
     }
-    if supported.contains(language) { return language }
+    if supportedCodes.contains(language) { return language }
     let normalized = parts.joined(separator: "-")
-    return supported.first { $0.caseInsensitiveCompare(normalized) == .orderedSame } ?? "en"
+    return supportedCodes.first { $0.caseInsensitiveCompare(normalized) == .orderedSame } ?? "en"
   }
 
   public static func isRightToLeft(_ code: String) -> Bool {
-    languages.first { $0.code == code }?.isRightToLeft ?? false
+    rtlCodes.contains(code)
   }
 
   public static func tr(_ key: String, _ arguments: String...) -> String {
@@ -108,32 +119,165 @@ public enum L10n {
   }
 
   public static func translate(_ key: String, arguments: [String] = [], locale: String) -> String {
-    let fallback = bundles["en"]?.localizedString(forKey: key, value: key, table: nil) ?? key
-    let template =
-      bundles[locale]?.localizedString(forKey: key, value: fallback, table: nil) ?? fallback
+    let template = cache.template(forKey: key, locale: locale)
+    if arguments.isEmpty { return template }
     return interpolate(template, arguments: arguments)
   }
 
   /// One-pass interpolation: braces inside user-controlled names are literal.
   public static func interpolate(_ template: String, arguments: [String]) -> String {
-    guard let pattern = try? NSRegularExpression(pattern: #"\{([0-9]+)\}"#) else { return template }
-    let source = template as NSString
-    let matches = pattern.matches(in: template, range: NSRange(location: 0, length: source.length))
-    var result = ""
-    var position = 0
-    for match in matches {
-      result += source.substring(
-        with: NSRange(location: position, length: match.range.location - position))
-      if let index = Int(source.substring(with: match.range(at: 1))),
-        arguments.indices.contains(index)
-      {
-        result += arguments[index]
-      } else {
-        result += source.substring(with: match.range)
+    guard !arguments.isEmpty else { return template }
+    let bytes = Array(template.utf8)
+    let count = bytes.count
+    var output: [UInt8]?
+    var lastFlush = 0
+    var index = 0
+    while index < count {
+      if bytes[index] == 0x7B {  // '{'
+        var cursor = index + 1
+        var parsedIndex = 0
+        var hasDigits = false
+        var overflow = false
+        while cursor < count {
+          let byte = bytes[cursor]
+          if byte >= 0x30 && byte <= 0x39 {
+            hasDigits = true
+            let digit = Int(byte - 0x30)
+            if parsedIndex <= (Int.max - digit) / 10 {
+              parsedIndex = parsedIndex * 10 + digit
+            } else {
+              overflow = true
+            }
+            cursor += 1
+          } else {
+            break
+          }
+        }
+        if hasDigits && !overflow && cursor < count && bytes[cursor] == 0x7D
+          && arguments.indices.contains(parsedIndex)
+        {
+          if output == nil {
+            output = []
+            output!.reserveCapacity(count + arguments[parsedIndex].utf8.count)
+          }
+          if index > lastFlush {
+            output!.append(contentsOf: bytes[lastFlush..<index])
+          }
+          output!.append(contentsOf: arguments[parsedIndex].utf8)
+          index = cursor + 1
+          lastFlush = index
+          continue
+        }
       }
-      position = NSMaxRange(match.range)
+      index += 1
     }
-    result += source.substring(from: position)
-    return result
+    guard var result = output else { return template }
+    if lastFlush < count {
+      result.append(contentsOf: bytes[lastFlush..<count])
+    }
+    return String(decoding: result, as: UTF8.self)
+  }
+}
+
+private final class L10nCache: @unchecked Sendable {
+  private let lock = NSLock()
+  private let resourceRootURL: URL?
+  private let supportedCodes: Set<String>
+  private var cachedCurrentCode: String?
+  private var cacheGeneration: UInt64 = 0
+  private var englishTable: [String: String]?
+  private var activeLocale: (code: String, table: [String: String])?
+  private var observers: [any NSObjectProtocol] = []
+
+  init(resourceRootURL: URL?, supportedCodes: Set<String>) {
+    self.resourceRootURL = resourceRootURL
+    self.supportedCodes = supportedCodes
+    let defaultsObserver = NotificationCenter.default.addObserver(
+      forName: UserDefaults.didChangeNotification,
+      object: UserDefaults.standard,
+      queue: nil
+    ) { [weak self] _ in
+      self?.invalidateCurrentCode()
+    }
+    let localeObserver = NotificationCenter.default.addObserver(
+      forName: NSLocale.currentLocaleDidChangeNotification,
+      object: nil,
+      queue: nil
+    ) { [weak self] _ in
+      self?.invalidateCurrentCode()
+    }
+    observers = [defaultsObserver, localeObserver]
+  }
+
+  deinit {
+    for observer in observers {
+      NotificationCenter.default.removeObserver(observer)
+    }
+  }
+
+  func currentCode(compute: () -> String) -> String {
+    lock.lock()
+    if let cached = cachedCurrentCode {
+      lock.unlock()
+      return cached
+    }
+    let generation = cacheGeneration
+    lock.unlock()
+    let computed = compute()
+    lock.lock()
+    if cacheGeneration == generation {
+      cachedCurrentCode = computed
+    }
+    lock.unlock()
+    return computed
+  }
+
+  func invalidateCurrentCode() {
+    lock.lock()
+    cacheGeneration &+= 1
+    cachedCurrentCode = nil
+    lock.unlock()
+  }
+
+  func template(forKey key: String, locale: String) -> String {
+    lock.lock()
+    defer { lock.unlock() }
+
+    if locale != "en" && supportedCodes.contains(locale) {
+      let table: [String: String]
+      if let activeLocale, activeLocale.code == locale {
+        table = activeLocale.table
+      } else {
+        table = loadStringsTable(for: locale)
+        activeLocale = (locale, table)
+      }
+      if let localized = table[key] {
+        return localized
+      }
+    }
+
+    if let englishTable {
+      return englishTable[key] ?? key
+    }
+    let english = loadStringsTable(for: "en")
+    englishTable = english
+    return english[key] ?? key
+  }
+
+  private func loadStringsTable(for code: String) -> [String: String] {
+    guard let root = resourceRootURL else { return [:] }
+    let fm = FileManager.default
+    let candidates = [
+      root.appendingPathComponent("\(code).lproj/Localizable.strings"),
+      root.appendingPathComponent("\(code.lowercased()).lproj/Localizable.strings"),
+    ]
+    for url in candidates where fm.fileExists(atPath: url.path) {
+      guard let data = try? Data(contentsOf: url),
+        let plist = try? PropertyListSerialization.propertyList(
+          from: data, options: [], format: nil) as? [String: String]
+      else { continue }
+      return plist
+    }
+    return [:]
   }
 }

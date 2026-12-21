@@ -3,10 +3,7 @@ import Darwin
 import Foundation
 
 package func installedBrowserBundleIdentifier(at application: URL) -> String? {
-  guard let data = try? Data(contentsOf: application.appending(path: "Contents/Info.plist")),
-    let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-  else { return nil }
-  return info["CFBundleIdentifier"] as? String
+  ApplicationInfoPlist.bundleIdentifier(at: application)
 }
 
 public struct PlannedBrowserLaunch: Equatable, Sendable {
@@ -211,7 +208,7 @@ public struct SystemWorkspace: WorkspaceOpening {
   public func open(_ url: URL, withApplicationAt application: URL) async throws -> Int32 {
     let requestedApplicationURL = Self.canonicalFileURL(application)
     guard
-      let requestedBundleIdentifier = Bundle(url: requestedApplicationURL)?.bundleIdentifier
+      let requestedBundleIdentifier = ApplicationInfoPlist.bundleIdentifier(at: requestedApplicationURL)
     else {
       throw BrowserLaunchObservationError.workspaceApplicationIdentityUnavailable
     }
@@ -883,6 +880,11 @@ public struct BrowserLauncher: Sendable {
       }
     }
   #endif
+
+  public func hasActiveDuckDuckGoManagedSessions() async -> Bool {
+    guard let coordinator = duckDuckGoRouter as? DuckDuckGoProcessCoordinator else { return false }
+    return await coordinator.hasActiveManagedSessions()
+  }
 
   public func launch(
     url: URL,

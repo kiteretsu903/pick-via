@@ -25,7 +25,8 @@ test -s "$menu_icon"
 rm -rf "$app"
 mkdir -p "$contents/MacOS" "$resources"
 cp "$scratch/release/PickVia" "$contents/MacOS/PickVia"
-chmod +x "$contents/MacOS/PickVia"
+cp "$scratch/release/PickViaSettings" "$contents/MacOS/PickViaSettings"
+chmod +x "$contents/MacOS/PickVia" "$contents/MacOS/PickViaSettings"
 cp "$app_icon" "$resources/PickVia.icns"
 cp "$menu_icon" "$resources/PickViaMenuBarTemplate.png"
 
@@ -40,6 +41,7 @@ open(sys.argv[2], "wb").write(plistlib.dumps(values, fmt=plistlib.FMT_XML, sort_
 ' "$repo_root/Support/Info.plist" "$contents/Info.plist"
 
 /bin/zsh "$repo_root/scripts/build-app-intents.sh" "$resources"
+/usr/bin/codesign --force --entitlements "$repo_root/Support/PickVia.entitlements" --sign - "$contents/MacOS/PickViaSettings"
 /usr/bin/codesign --force --entitlements "$repo_root/Support/PickVia.entitlements" --sign - "$app"
 /usr/bin/codesign --verify --strict "$app"
 

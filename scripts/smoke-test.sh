@@ -4,8 +4,14 @@ set -euo pipefail
 app="${1:-build/PickVia.app}"
 plist="$app/Contents/Info.plist"
 executable="$app/Contents/MacOS/PickVia"
+helper_executable="$app/Contents/MacOS/PickViaSettings"
 
 test -x "$executable"
+test -x "$helper_executable"
+if /usr/bin/otool -L "$executable" | /usr/bin/grep -q 'SwiftUI\.framework'; then
+  print -u2 -- "Unexpected SwiftUI linkage in resident PickVia binary"
+  exit 1
+fi
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "dev.bozhenpeng.PickVia"
 test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")" = "14.0"
 test "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$plist")" = "true"
@@ -60,7 +66,7 @@ test -n "$(plutil -extract NSAppleEventsUsageDescription raw -o - "$plist")"
   'import plistlib, sys; assert plistlib.loads(sys.stdin.buffer.read())["com.apple.security.automation.apple-events"] is True'
 
 # Production bundles must not contain the manual E2E chooser controls.
-if /usr/bin/strings "$executable" | /usr/bin/grep -E 'Open Local E2E Test Page|Continue Handoff Fixture' >/dev/null; then
+if /usr/bin/strings "$executable" "$helper_executable" | /usr/bin/grep -E 'Open Local E2E Test Page|Continue Handoff Fixture' >/dev/null; then
   print -u2 -- "Unexpected E2E controls in production app"
   exit 1
 fi

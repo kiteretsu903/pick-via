@@ -795,11 +795,8 @@ final class ConfigStoreTests: XCTestCase {
     let loaded = try store.load()
     XCTAssertEqual(loaded.targets, second.targets)
     XCTAssertEqual(loaded.browsers.map(\.id), second.browsers.map(\.id))
-    XCTAssertFalse(
-      FileManager.default.fileExists(
-        atPath: directory.appending(path: "PickViaConfig.json.tmp").path
-      )
-    )
+    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+    XCTAssertFalse(files.contains { $0.hasPrefix("PickViaConfig.json.tmp") })
   }
 
   func testSaveLeavesNoTemporaryFile() throws {
@@ -809,11 +806,75 @@ final class ConfigStoreTests: XCTestCase {
 
     try store.save(.initial)
 
-    XCTAssertFalse(
-      FileManager.default.fileExists(
-        atPath: directory.appending(path: "PickViaConfig.json.tmp").path
+    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+    XCTAssertFalse(files.contains { $0.hasPrefix("PickViaConfig.json.tmp") })
+  }
+
+  func testUpdateReadsLatestConfigurationWrittenByAnotherStoreInstance() throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let storeA = JSONConfigStore(directory: directory)
+    let storeB = JSONConfigStore(directory: directory)
+
+    try storeA.save(
+      PickViaConfig(
+        schemaVersion: PickViaConfig.currentSchemaVersion,
+        applications: [validChrome],
+        targets: [validTarget]
       )
     )
+
+    let renamedByB = RouteTarget(
+      id: validTarget.id,
+      browserID: validTarget.applicationID,
+      label: "Updated By Store B",
+      profileIdentifier: validTarget.browserOptions?.profileIdentifier,
+      profileDisplayName: validTarget.browserOptions?.profileDisplayName,
+      profileIdentity: validTarget.browserOptions?.profileIdentity,
+      mode: validTarget.mode,
+      isEnabled: validTarget.isEnabled,
+      sortOrder: validTarget.sortOrder,
+      origin: validTarget.origin,
+      availability: validTarget.availability
+    )
+    try storeB.save(
+      PickViaConfig(
+        schemaVersion: PickViaConfig.currentSchemaVersion,
+        applications: [validChrome],
+        targets: [renamedByB]
+      )
+    )
+
+    let returned = try storeA.update(fallback: .initial) { persisted in
+      XCTAssertEqual(persisted.targets.map(\.label), ["Updated By Store B"])
+      var targets = persisted.targets
+      targets[0] = RouteTarget(
+        id: targets[0].id,
+        browserID: targets[0].applicationID,
+        label: targets[0].label,
+        profileIdentifier: targets[0].browserOptions?.profileIdentifier,
+        profileDisplayName: targets[0].browserOptions?.profileDisplayName,
+        profileIdentity: targets[0].browserOptions?.profileIdentity,
+        mode: targets[0].mode,
+        isEnabled: false,
+        sortOrder: targets[0].sortOrder,
+        origin: targets[0].origin,
+        availability: targets[0].availability
+      )
+      let next = PickViaConfig(
+        schemaVersion: persisted.schemaVersion,
+        applications: persisted.applications,
+        targets: targets
+      )
+      return (config: next, shouldSave: true, result: next.targets.count)
+    }
+
+    XCTAssertEqual(returned, 1)
+    let reloaded = try storeB.load()
+    XCTAssertEqual(reloaded.targets.map(\.label), ["Updated By Store B"])
+    XCTAssertEqual(reloaded.targets.map(\.isEnabled), [false])
+    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+    XCTAssertFalse(files.contains { $0.hasPrefix("PickViaConfig.json.tmp") })
   }
 
   private func temporaryDirectory() throws -> URL {

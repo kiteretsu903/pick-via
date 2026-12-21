@@ -6,7 +6,15 @@ import json
 from pathlib import Path
 import time
 
-from fixture import fixture_processes, launch, receipts_wait, stop_fixture, validate_root, verify_running_fixture
+from fixture import (
+    fixture_processes,
+    launch,
+    receipts_wait,
+    settings_helper_processes,
+    stop_fixture,
+    validate_root,
+    verify_running_settings_helper,
+)
 
 
 URL = "https://safari-profile.invalid/path?a=one%20two&raw=%2F#frag%2B1"
@@ -22,7 +30,7 @@ def wait_report(root, pid):
         complete = root / "safari-profiles-complete.json"
         if complete.is_file():
             data = json.loads(complete.read_text())
-            if data["pid"] != pid or verify_running_fixture(root) != pid:
+            if data["pid"] != pid or verify_running_settings_helper(root) != pid:
                 raise RuntimeError("A different fixture process reported the Safari profiles result.")
             if data.get("ok") is not True:
                 raise RuntimeError(data.get("error") or "Safari profiles E2E failed.")
@@ -32,15 +40,15 @@ def wait_report(root, pid):
 
 
 def run(root):
-    if fixture_processes() or any((root / "receipts").iterdir()):
+    if fixture_processes() or settings_helper_processes() or any((root / "receipts").iterdir()):
         raise RuntimeError("Use a fresh fixture and quit older PickVia E2E instances.")
     (root / "run-safari-profiles").touch(exist_ok=False)
     try:
         launch(root)
         deadline = time.monotonic() + 8
-        while not fixture_processes() and time.monotonic() < deadline:
+        while (not fixture_processes() or not settings_helper_processes()) and time.monotonic() < deadline:
             time.sleep(0.04)
-        pid = verify_running_fixture(root)
+        pid = verify_running_settings_helper(root)
         report = wait_report(root, pid)
         if report.get("unconfirmedAttempts") != 1:
             raise RuntimeError("Expected exactly one delivery attempt on unconfirmed Safari failure.")

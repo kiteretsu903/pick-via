@@ -343,10 +343,127 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(await fixture.applications.observesTerminations)
     await fixture.applications.emitTermination(processIdentifier: 7001)
     for _ in 0..<100 {
-      if fixture.sessionDirectoryNames().isEmpty { break }
+      if await !fixture.applications.observesTerminations && fixture.sessionDirectoryNames().isEmpty {
+        break
+      }
       try await Task.sleep(for: .milliseconds(5))
     }
     #expect(fixture.sessionDirectoryNames().isEmpty)
+  }
+
+  @Test func processExitObserverStaysInactiveWithoutManagedSessionsAndDetachesAfterCleanup()
+    async throws
+  {
+    let fixture = try CoordinatorFixture(compatibility: .fire)
+    defer { fixture.removeRoot() }
+    for _ in 0..<20 { await Task.yield() }
+    #expect(await !fixture.applications.observesTerminations)
+
+    let pid = try await fixture.coordinator.open(
+      url: URL(string: "https://example.com/private")!,
+      applicationURL: fixture.applicationURL,
+      mode: .private
+    )
+    for _ in 0..<100 {
+      if await fixture.applications.observesTerminations { break }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(await fixture.applications.observesTerminations)
+
+    await fixture.applications.emitTermination(processIdentifier: pid)
+    for _ in 0..<100 {
+      if await !fixture.applications.observesTerminations && fixture.sessionDirectoryNames().isEmpty {
+        break
+      }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(fixture.sessionDirectoryNames().isEmpty)
+    #expect(await !fixture.applications.observesTerminations)
+  }
+
+  @Test func exitingBeforeTerminationObserverSubscribesStillCleansUpSession() async throws {
+    let fixture = try CoordinatorFixture(compatibility: .fire, existingManagedPIDs: [7001])
+    defer { fixture.removeRoot() }
+    await fixture.applications.removeSnapshotWithoutNotifying(processIdentifier: 7001)
+
+    for _ in 0..<100 {
+      if await !fixture.applications.observesTerminations && fixture.sessionDirectoryNames().isEmpty {
+        break
+      }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(fixture.sessionDirectoryNames().isEmpty)
+    #expect(await !fixture.applications.observesTerminations)
+  }
+
+  @Test func hasActiveManagedSessionsCleansStaleCachedRecordsAndDetachesObserver() async throws {
+    let fixture = try CoordinatorFixture(compatibility: .fire)
+    defer { fixture.removeRoot() }
+    for _ in 0..<20 { await Task.yield() }
+
+    let pid = try await fixture.coordinator.open(
+      url: URL(string: "https://example.com/private-stale")!,
+      applicationURL: fixture.applicationURL,
+      mode: .private
+    )
+    for _ in 0..<100 {
+      if await fixture.applications.observesTerminations { break }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(await fixture.applications.observesTerminations)
+    #expect(await fixture.coordinator.hasActiveManagedSessions())
+
+    // Simulate process exit without delivering a termination notification.
+    await fixture.applications.setSnapshot(
+      Self.makeSnapshot(
+        processIdentifier: pid,
+        applicationURL: fixture.applicationURL,
+        executableURL: fixture.executableURL,
+        launchDate: fixture.nextLaunch.launchDate,
+        isTerminated: true
+      )
+    )
+    #expect(await !fixture.coordinator.hasActiveManagedSessions())
+    #expect(fixture.sessionDirectoryNames().isEmpty)
+    for _ in 0..<100 {
+      if await !fixture.applications.observesTerminations { break }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(await !fixture.applications.observesTerminations)
+
+    // Also verify when persistence failed so only in-memory record existed (empty disk store).
+    let noStoreFixture = try CoordinatorFixture(
+      compatibility: .fire,
+      storeFailure: .saveAfterFirstPending
+    )
+    defer { noStoreFixture.removeRoot() }
+    let memPID = try await noStoreFixture.coordinator.open(
+      url: URL(string: "https://example.com/private-mem")!,
+      applicationURL: noStoreFixture.applicationURL,
+      mode: .private
+    )
+    #expect(await noStoreFixture.coordinator.hasActiveManagedSessions())
+    await noStoreFixture.applications.setSnapshot(
+      Self.makeSnapshot(
+        processIdentifier: memPID,
+        applicationURL: noStoreFixture.applicationURL,
+        executableURL: noStoreFixture.executableURL,
+        launchDate: noStoreFixture.nextLaunch.launchDate,
+        isTerminated: true
+      )
+    )
+    // Remove pending record so disk sessions are empty while in-memory cache still holds exited PID.
+    for name in noStoreFixture.sessionDirectoryNames() {
+      if let id = UUID(uuidString: name) {
+        try? noStoreFixture.realStore.removeSession(identifier: id)
+      }
+    }
+    #expect(await !noStoreFixture.coordinator.hasActiveManagedSessions())
+    for _ in 0..<100 {
+      if await !noStoreFixture.applications.observesTerminations { break }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(await !noStoreFixture.applications.observesTerminations)
   }
 
   @Test func zeroPIDOrIdentityMismatchThrowsWithoutTerminatingProcess() async throws {
@@ -466,12 +583,23 @@ private actor RecordingDuckDuckGoApplicationManager: DuckDuckGoApplicationManagi
   func terminationEvents() async -> AsyncStream<Void> {
     let (stream, continuation) = AsyncStream<Void>.makeStream()
     terminationContinuation = continuation
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.clearTerminationContinuation() }
+    }
     return stream
+  }
+
+  private func clearTerminationContinuation() {
+    terminationContinuation = nil
   }
 
   func emitTermination(processIdentifier: Int32) {
     snapshots.removeValue(forKey: processIdentifier)
     terminationContinuation?.yield(())
+  }
+
+  func removeSnapshotWithoutNotifying(processIdentifier: Int32) {
+    snapshots.removeValue(forKey: processIdentifier)
   }
 
   func runningApplications(bundleIdentifier: String) async -> [DuckDuckGoApplicationSnapshot] {

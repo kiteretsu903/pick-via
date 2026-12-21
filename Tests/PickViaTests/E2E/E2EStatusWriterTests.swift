@@ -3,7 +3,7 @@
   import Foundation
   import XCTest
 
-  @testable import PickVia
+  @testable import PickViaRuntime
 
   final class E2EStatusWriterTests: XCTestCase {
     func testWriterEmitsExactlySortedSessionAndClosedOutcome() throws {

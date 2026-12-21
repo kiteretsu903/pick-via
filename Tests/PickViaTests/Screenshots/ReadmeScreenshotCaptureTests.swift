@@ -3,7 +3,8 @@ import PickViaCore
 import SwiftUI
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
+@testable import PickViaSettingsUI
 
 /// Opt-in product screenshot capture using PickVia's real views and synthetic fixtures.
 ///

@@ -3,7 +3,7 @@
   @testable import PickViaCore
   import XCTest
 
-  @testable import PickVia
+  @testable import PickViaRuntime
 
   final class E2EProfileGrantTests: XCTestCase {
     private var supportRoot: URL!

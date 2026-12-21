@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
+@testable import PickViaSettingsUI
 
 @MainActor
 final class LiquidGlassAppearanceTests: XCTestCase {

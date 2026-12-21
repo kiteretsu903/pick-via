@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 import PickViaCore
 
 final class ChooserPanelLayoutTests: XCTestCase {
@@ -115,7 +115,7 @@ final class ChooserPanelLayoutTests: XCTestCase {
   }
 
   func testControllerFallbackUsesExplicitMainScreenOriginInsteadOfWindowCenter() throws {
-    let source = try projectSource("Sources/PickVia/Chooser/ChooserPanelController.swift")
+    let source = try projectSource("Sources/PickViaRuntime/Chooser/ChooserPanelController.swift")
 
     XCTAssertTrue(source.contains("case .centered: placementScreen = NSScreen.main"))
     XCTAssertTrue(source.contains("ChooserPanelLayout.centeredOrigin"))

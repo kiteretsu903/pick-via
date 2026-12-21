@@ -4,7 +4,7 @@
   import PickViaCore
   import XCTest
 
-  @testable import PickVia
+  @testable import PickViaRuntime
 
   final class E2EControlTests: XCTestCase {
     private var supportRoot: URL!

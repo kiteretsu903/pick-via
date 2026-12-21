@@ -283,7 +283,7 @@ public final class SafariProfileRouter: SafariProfileRouting {
 
   private func alreadyRunningSafari(at url: URL) throws -> NSRunningApplication? {
     let canonical = url.standardizedFileURL.resolvingSymlinksInPath().path
-    guard Bundle(url: url)?.bundleIdentifier == Self.safariBundleIdentifier else {
+    guard ApplicationInfoPlist.bundleIdentifier(at: url) == Self.safariBundleIdentifier else {
       throw SafariProfileError.windowNotVerified
     }
     let running = NSRunningApplication.runningApplications(

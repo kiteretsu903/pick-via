@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 @testable import PickViaCore
 
 @MainActor
@@ -794,6 +794,1053 @@ extension AppModelTests {
     XCTAssertTrue(model.targets.contains { $0.profileIdentifier == workItem.identifier && $0.availability == .available })
   }
 
+  func testLoadForFastLaunchPublishesConfigSynchronouslyWithoutScanningThenReconcilesAsync() async throws {
+    let loadedConfig = AppModelTestFixtures.editableConfig
+    let store = AppModelTestConfigStoreStub(config: loadedConfig)
+    let reconciled = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: loadedConfig.browsers,
+      targets: loadedConfig.targets.map {
+        $0.id == "work" ? AppModelTestFixtures.copy($0, label: "Async Reconciled Work") : $0
+      }
+    )
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: [AppModelTestFixtures.discoveredChrome],
+      reconciled: reconciled
+    )
+    let mailCatalog = AppModelTestMailCatalogStub(
+      scan: MailScanResult(applications: []),
+      reconciler: { _, config in config }
+    )
+    let defaultSpy = AppModelTestDefaultBrowserSpy(
+      status: DefaultHandlerStatus(http: .notDefault, https: .notDefault)
+    )
+    let prefs = AppModelTestPreferencesStub(integers: [
+      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+      PreferenceKey.onboardingStep: Onboarding.completedStep,
+    ])
+    let snapshot = MutableTargetSnapshot()
+    let model = makeModel(
+      store: store,
+      catalog: catalog,
+      mailCatalog: mailCatalog,
+      preferences: prefs,
+      defaultBrowser: defaultSpy,
+      targetSnapshot: snapshot
+    )
+
+    model.loadForFastLaunch()
+
+    XCTAssertEqual(model.config, loadedConfig)
+    XCTAssertTrue(model.isOnboardingComplete)
+    XCTAssertFalse(model.hasCompletedStartupDiscovery)
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertEqual(mailCatalog.scanResultCallCount, 0)
+    XCTAssertEqual(defaultSpy.statusCallCount, 0)
+    XCTAssertEqual(snapshot.availableSnapshot(for: .web).targets.map(\.id), ["work"])
+
+    for _ in 0..<200 where !model.hasCompletedStartupDiscovery {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    XCTAssertTrue(model.hasCompletedStartupDiscovery)
+
+    XCTAssertEqual(catalog.scanResultCallCount, 1)
+    XCTAssertEqual(mailCatalog.scanResultCallCount, 1)
+    XCTAssertEqual(defaultSpy.statusCallCount, 1)
+    XCTAssertEqual(model.config, reconciled)
+    XCTAssertEqual(store.saved, [reconciled])
+  }
+
+  func testLoadForFastLaunchHydratesDiskDecodedApplicationLocationsWithoutScanning() async throws {
+    let chromeTarget = AppModelTestcapabilityTarget(
+      browser: AppModelTestFixtures.chrome,
+      profileIdentifier: nil,
+      mode: .normal
+    )
+    let initial = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [AppModelTestFixtures.chrome, AppModelTestFixtures.appleMail],
+      targets: [chromeTarget, AppModelTestFixtures.appleMailTarget]
+    )
+    let encoded = try JSONEncoder().encode(initial)
+    let decoded = try JSONDecoder().decode(PickViaConfig.self, from: encoded)
+    XCTAssertTrue(decoded.applications.allSatisfy { $0.applicationURL.path == "/" && $0.browserExecutableURL == nil })
+
+    let catalog = AppModelTestBrowserCatalogStub(
+      fastLocations: [
+        AppModelTestFixtures.chrome.bundleIdentifier: (
+          applicationURL: AppModelTestFixtures.chrome.applicationURL,
+          executableURL: AppModelTestFixtures.chrome.browserExecutableURL
+        )
+      ],
+      reconciler: { config in config }
+    )
+    let mailCatalog = AppModelTestMailCatalogStub(
+      scan: MailScanResult(applications: [AppModelTestFixtures.appleMailDiscovery]),
+      fastURLs: [
+        AppModelTestFixtures.appleMail.bundleIdentifier: AppModelTestFixtures.appleMail.applicationURL
+      ],
+      reconciler: { _, config in config }
+    )
+    let prefs = AppModelTestPreferencesStub(integers: [
+      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+      PreferenceKey.onboardingStep: Onboarding.completedStep,
+    ])
+    let store = AppModelTestConfigStoreStub(config: decoded)
+    let snapshot = MutableTargetSnapshot()
+    let model = makeModel(
+      store: store,
+      catalog: catalog,
+      mailCatalog: mailCatalog,
+      preferences: prefs,
+      targetSnapshot: snapshot
+    )
+
+    model.loadForFastLaunch()
+
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertEqual(mailCatalog.scanResultCallCount, 0)
+    XCTAssertEqual(model.config, initial)
+    XCTAssertEqual(snapshot.availableSnapshot(for: .web).applications, [AppModelTestFixtures.chrome])
+    XCTAssertEqual(snapshot.availableSnapshot(for: .mail).applications, [AppModelTestFixtures.appleMail])
+
+    for _ in 0..<200 where !model.hasCompletedStartupDiscovery {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    XCTAssertTrue(model.hasCompletedStartupDiscovery)
+    XCTAssertTrue(store.saved.isEmpty)
+  }
+
+  func testLoadForFastLaunchFallsBackToSynchronousLoadForMissingOrRecoveredConfig() throws {
+    let missingStore = AppModelTestConfigStoreStub(
+      config: .initial,
+      loadOutcome: .missing(.initial)
+    )
+    let missingCatalog = AppModelTestBrowserCatalogStub(discovered: [AppModelTestFixtures.discoveredChrome])
+    let missingModel = makeModel(store: missingStore, catalog: missingCatalog)
+
+    missingModel.loadForFastLaunch()
+
+    XCTAssertTrue(missingModel.hasCompletedStartupDiscovery)
+    XCTAssertEqual(missingCatalog.scanResultCallCount, 1)
+    XCTAssertEqual(missingStore.loadCallCount, 1)
+
+    let recoveredStore = AppModelTestConfigStoreStub(
+      config: AppModelTestFixtures.editableConfig,
+      loadOutcome: .recoveredCorruption(AppModelTestFixtures.editableConfig)
+    )
+    let recoveredCatalog = AppModelTestBrowserCatalogStub(discovered: [AppModelTestFixtures.discoveredChrome])
+    let recoveredModel = makeModel(store: recoveredStore, catalog: recoveredCatalog)
+
+    recoveredModel.loadForFastLaunch()
+
+    XCTAssertTrue(recoveredModel.hasCompletedStartupDiscovery)
+    XCTAssertEqual(recoveredModel.configurationRecovery, .recoveredCorruption)
+    XCTAssertEqual(recoveredCatalog.scanResultCallCount, 1)
+    XCTAssertEqual(recoveredStore.loadCallCount, 1)
+  }
+
+  func testAcceptPopulatesMissingFirefoxLaunchPathViaTargetedScanBeforeRouting() throws {
+    let firefoxProfileDir = URL(
+      fileURLWithPath: "/Users/fixture/Library/Application Support/Firefox/Profiles/abc.work",
+      isDirectory: true
+    )
+    let opaqueID = FirefoxProfileIdentity.identifier(for: firefoxProfileDir)
+    let firefoxApp = RoutedApplication(
+      id: "org.mozilla.firefox",
+      family: .firefox,
+      displayName: "Firefox",
+      bundleIdentifier: "org.mozilla.firefox",
+      applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
+      executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
+      isAvailable: true
+    )
+    let persistedTarget = RouteTarget(
+      id: BrowserCatalog.targetID(bundleIdentifier: "org.mozilla.firefox", profileIdentifier: opaqueID, mode: .normal),
+      browserID: "org.mozilla.firefox",
+      label: "Work",
+      profileIdentifier: opaqueID,
+      profileDisplayName: "Work",
+      profileIdentity: opaqueID,
+      profileLaunchPath: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let chromeTarget = AppModelTestcapabilityTarget(
+      browser: AppModelTestFixtures.chrome,
+      profileIdentifier: nil,
+      mode: .normal
+    )
+    let loadedConfig = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [firefoxApp, AppModelTestFixtures.chrome],
+      targets: [persistedTarget, chromeTarget]
+    )
+
+    let discoveredFirefox = DiscoveredBrowser(
+      application: firefoxApp,
+      profiles: [
+        DiscoveredProfile(
+          identifier: opaqueID,
+          displayName: "Work",
+          directoryURL: firefoxProfileDir,
+          launchIdentifier: "Work",
+          isDefault: false
+        )
+      ],
+      privateModeIsAvailable: true
+    )
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: [],
+      targeted: ["org.mozilla.firefox": discoveredFirefox],
+      reconciler: { slice in
+        BrowserCatalog.reconcile(discovered: [discoveredFirefox], with: slice)
+      }
+    )
+    let snapshot = MutableTargetSnapshot()
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: loadedConfig),
+      catalog: catalog,
+      mailCatalog: .passthrough,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ]),
+      targetSnapshot: snapshot
+    )
+
+    model.loadForFastLaunch()
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertNil(model.targets.first { $0.id == persistedTarget.id }?.browserOptions?.profileLaunchPath)
+
+    model.accept(url: URL(string: "https://example.invalid")!)
+
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, ["org.mozilla.firefox"])
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    let snapshotTargets = snapshot.availableSnapshot(for: .web).targets
+    let populated = snapshotTargets.first { $0.id == persistedTarget.id }
+    XCTAssertEqual(populated?.browserOptions?.profileLaunchPath, Optional(firefoxProfileDir.path))
+    // Chrome remains available and untouched by targeted Firefox reconciliation.
+    XCTAssertTrue(snapshotTargets.contains { $0.id == chromeTarget.id && $0.availability == .available })
+  }
+
+  func testAcceptPopulatesMissingChromiumLaunchPathViaTargetedScanBeforeRouting() throws {
+    let chromeProfileDir = URL(
+      fileURLWithPath: "/Users/fixture/Library/Application Support/Google/Chrome/Profile 1",
+      isDirectory: true
+    )
+    let persistedChromeTarget = RouteTarget(
+      id: BrowserCatalog.targetID(
+        bundleIdentifier: AppModelTestFixtures.chrome.bundleIdentifier,
+        profileIdentifier: "Profile 1",
+        mode: .normal
+      ),
+      browserID: AppModelTestFixtures.chrome.id,
+      label: "Work",
+      profileIdentifier: "Profile 1",
+      profileDisplayName: "Work",
+      profileIdentity: "Profile 1",
+      profileLaunchPath: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let safariApp = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let safariTarget = AppModelTestcapabilityTarget(
+      browser: safariApp,
+      profileIdentifier: "Personal",
+      mode: .normal
+    )
+    let loadedConfig = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [AppModelTestFixtures.chrome, safariApp],
+      targets: [persistedChromeTarget, safariTarget]
+    )
+    let discoveredChrome = DiscoveredBrowser(
+      application: AppModelTestFixtures.chrome,
+      profiles: [
+        DiscoveredProfile(
+          identifier: "Profile 1",
+          displayName: "Work",
+          directoryURL: chromeProfileDir,
+          launchIdentifier: "Profile 1",
+          isDefault: true
+        )
+      ],
+      privateModeIsAvailable: true
+    )
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: [],
+      targeted: [AppModelTestFixtures.chrome.bundleIdentifier: discoveredChrome],
+      reconciler: { slice in
+        BrowserCatalog.reconcile(discovered: [discoveredChrome], with: slice)
+      }
+    )
+    let snapshot = MutableTargetSnapshot()
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: loadedConfig),
+      catalog: catalog,
+      mailCatalog: .passthrough,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ]),
+      targetSnapshot: snapshot
+    )
+
+    model.loadForFastLaunch()
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertNil(model.targets.first { $0.id == persistedChromeTarget.id }?.browserOptions?.profileLaunchPath)
+
+    model.accept(url: URL(string: "https://example.invalid")!)
+
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [AppModelTestFixtures.chrome.bundleIdentifier])
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    let snapshotTargets = snapshot.availableSnapshot(for: .web).targets
+    let populated = snapshotTargets.first { $0.id == persistedChromeTarget.id }
+    XCTAssertEqual(populated?.browserOptions?.profileLaunchPath, Optional(chromeProfileDir.path))
+    // Safari has a profileIdentifier too, but only Chromium/Firefox need profileLaunchPath scanning.
+    XCTAssertTrue(snapshotTargets.contains { $0.id == safariTarget.id && $0.availability == .available })
+  }
+
+  func testReloadPersistedConfigFromHelperRestoresProfileLaunchPathsEvenAfterStartupDiscovery() throws {
+    let chromeProfileDir = URL(
+      fileURLWithPath: "/Users/fixture/Library/Application Support/Google/Chrome/Profile 1",
+      isDirectory: true
+    )
+    let firefoxProfileDir = URL(
+      fileURLWithPath: "/Users/fixture/Library/Application Support/Firefox/Profiles/abc.work",
+      isDirectory: true
+    )
+    let opaqueFirefoxID = FirefoxProfileIdentity.identifier(for: firefoxProfileDir)
+    let firefoxApp = RoutedApplication(
+      id: "org.mozilla.firefox",
+      family: .firefox,
+      displayName: "Firefox",
+      bundleIdentifier: "org.mozilla.firefox",
+      applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
+      executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
+      isAvailable: true
+    )
+    let populatedChromeTarget = RouteTarget(
+      id: BrowserCatalog.targetID(
+        bundleIdentifier: AppModelTestFixtures.chrome.bundleIdentifier,
+        profileIdentifier: "Profile 1",
+        mode: .normal
+      ),
+      browserID: AppModelTestFixtures.chrome.id,
+      label: "Work",
+      profileIdentifier: "Profile 1",
+      profileDisplayName: "Work",
+      profileIdentity: "Profile 1",
+      profileLaunchPath: chromeProfileDir.path,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let populatedFirefoxTarget = RouteTarget(
+      id: BrowserCatalog.targetID(
+        bundleIdentifier: "org.mozilla.firefox",
+        profileIdentifier: opaqueFirefoxID,
+        mode: .normal
+      ),
+      browserID: "org.mozilla.firefox",
+      label: "Work",
+      profileIdentifier: opaqueFirefoxID,
+      profileDisplayName: "Work",
+      profileIdentity: opaqueFirefoxID,
+      profileLaunchPath: firefoxProfileDir.path,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 1,
+      origin: .detected,
+      availability: .available
+    )
+    // Encoding and decoding mirrors JSONConfigStore on disk, which strips profileLaunchPath.
+    let encodedConfig = try JSONEncoder().encode(PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [AppModelTestFixtures.chrome, firefoxApp],
+      targets: [populatedChromeTarget, populatedFirefoxTarget]
+    ))
+    let decodedFromHelper = try JSONDecoder().decode(PickViaConfig.self, from: encodedConfig)
+    XCTAssertTrue(decodedFromHelper.targets.allSatisfy { $0.browserOptions?.profileLaunchPath == nil })
+
+    let discoveredChrome = DiscoveredBrowser(
+      application: AppModelTestFixtures.chrome,
+      profiles: [
+        DiscoveredProfile(
+          identifier: "Profile 1",
+          displayName: "Work",
+          directoryURL: chromeProfileDir,
+          launchIdentifier: "Profile 1",
+          isDefault: true
+        )
+      ],
+      privateModeIsAvailable: true
+    )
+    let discoveredFirefox = DiscoveredBrowser(
+      application: firefoxApp,
+      profiles: [
+        DiscoveredProfile(
+          identifier: opaqueFirefoxID,
+          displayName: "Work",
+          directoryURL: firefoxProfileDir,
+          launchIdentifier: "Work",
+          isDefault: false
+        )
+      ],
+      privateModeIsAvailable: true
+    )
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: [],
+      targeted: [
+        AppModelTestFixtures.chrome.bundleIdentifier: discoveredChrome,
+        "org.mozilla.firefox": discoveredFirefox,
+      ],
+      fastLocations: [
+        AppModelTestFixtures.chrome.bundleIdentifier: (
+          applicationURL: AppModelTestFixtures.chrome.applicationURL,
+          executableURL: AppModelTestFixtures.chrome.browserExecutableURL
+        ),
+        "org.mozilla.firefox": (
+          applicationURL: firefoxApp.applicationURL,
+          executableURL: firefoxApp.browserExecutableURL
+        ),
+      ],
+      reconciler: { slice in
+        BrowserCatalog.reconcile(discovered: [discoveredChrome, discoveredFirefox], with: slice)
+      }
+    )
+    let store = AppModelTestConfigStoreStub(config: .initial)
+    let snapshot = MutableTargetSnapshot()
+    let model = makeModel(
+      store: store,
+      catalog: catalog,
+      mailCatalog: .passthrough,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ]),
+      targetSnapshot: snapshot
+    )
+
+    model.load()
+    XCTAssertTrue(model.hasCompletedStartupDiscovery)
+    catalog.resetScanCalls()
+    catalog.resetTargetedScanCalls()
+
+    store.config = decodedFromHelper
+    model.reloadPersistedConfigFromHelper()
+
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertEqual(
+      Set(catalog.targetedScanBundleIdentifiers),
+      [AppModelTestFixtures.chrome.bundleIdentifier, "org.mozilla.firefox"]
+    )
+    let modelTargets = Dictionary(uniqueKeysWithValues: model.targets.map { ($0.id, $0) })
+    XCTAssertEqual(
+      modelTargets[populatedChromeTarget.id]?.browserOptions?.profileLaunchPath,
+      chromeProfileDir.path
+    )
+    XCTAssertEqual(
+      modelTargets[populatedFirefoxTarget.id]?.browserOptions?.profileLaunchPath,
+      firefoxProfileDir.path
+    )
+    let snapshotTargets = Dictionary(
+      uniqueKeysWithValues: snapshot.availableSnapshot(for: .web).targets.map { ($0.id, $0) }
+    )
+    XCTAssertEqual(
+      snapshotTargets[populatedChromeTarget.id]?.browserOptions?.profileLaunchPath,
+      chromeProfileDir.path
+    )
+    XCTAssertEqual(
+      snapshotTargets[populatedFirefoxTarget.id]?.browserOptions?.profileLaunchPath,
+      firefoxProfileDir.path
+    )
+  }
+
+  func testAcceptMailAndShortcutMailReconcileEligibilityBeforeRoutingWhenFastLaunched() async throws {
+    let loadedConfig = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [AppModelTestFixtures.appleMail, AppModelTestFixtures.outlook],
+      targets: [AppModelTestFixtures.appleMailTarget, AppModelTestFixtures.outlookTarget]
+    )
+    // Apple Mail stays installed on disk, but only Outlook remains registered for mailto:.
+    let mailCatalog = AppModelTestMailCatalogStub(
+      scan: MailScanResult(applications: [AppModelTestFixtures.outlookDiscovery]),
+      fastURLs: [
+        AppModelTestFixtures.appleMail.bundleIdentifier: AppModelTestFixtures.appleMail.applicationURL,
+        AppModelTestFixtures.outlook.bundleIdentifier: AppModelTestFixtures.outlook.applicationURL,
+      ]
+    )
+    let snapshot = MutableTargetSnapshot()
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: loadedConfig),
+      catalog: AppModelTestBrowserCatalogStub(discovered: []),
+      mailCatalog: mailCatalog,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ]),
+      targetSnapshot: snapshot
+    )
+
+    model.loadForFastLaunch()
+    XCTAssertEqual(mailCatalog.scanResultCallCount, 0)
+
+    model.accept(url: URL(string: "https://example.invalid")!)
+    XCTAssertEqual(mailCatalog.scanResultCallCount, 0)
+
+    model.accept(url: URL(string: "mailto:person@example.invalid")!)
+    XCTAssertEqual(mailCatalog.scanResultCallCount, 1)
+
+    let targetsByID = Dictionary(uniqueKeysWithValues: model.targets.map { ($0.id, $0) })
+    XCTAssertEqual(targetsByID[AppModelTestFixtures.appleMailTarget.id]?.availability, .unavailable)
+    XCTAssertEqual(targetsByID[AppModelTestFixtures.outlookTarget.id]?.availability, .available)
+    XCTAssertEqual(
+      snapshot.availableSnapshot(for: .mail).targets.map(\.id),
+      [AppModelTestFixtures.outlookTarget.id]
+    )
+
+    // Subsequent shortcut mail launches before startup discovery also re-check mail eligibility.
+    mailCatalog.setScan(MailScanResult(applications: []))
+    try await model.openShortcutURL(
+      URL(string: "mailto:shortcut@example.invalid")!,
+      in: AppModelTestFixtures.outlookTarget.id,
+      kind: .mail
+    )
+    XCTAssertEqual(mailCatalog.scanResultCallCount, 2)
+    XCTAssertTrue(snapshot.availableSnapshot(for: .mail).targets.isEmpty)
+  }
+
+  func testReloadPersistedPreferencesFromHelperRefreshesDefaultStatusWithoutWritingBackOnboardingStep() throws {
+    let defaultBrowser = AppModelTestDefaultBrowserSpy(statuses: [
+      DefaultHandlerStatus(http: .notDefault, https: .notDefault, mailto: .notDefault),
+      DefaultHandlerStatus(http: .isDefault, https: .isDefault, mailto: .notDefault),
+    ])
+    let preferences = AppModelTestPreferencesStub(integers: [
+      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+      PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
+    ])
+    let model = makeModel(
+      catalog: AppModelTestBrowserCatalogStub(discovered: []),
+      preferences: preferences,
+      defaultBrowser: defaultBrowser
+    )
+    model.load()
+    XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
+
+    let initialSetIntegers = preferences.setIntegers
+    let initialSetBooleans = preferences.setBooleans
+    var preferenceChanges = 0
+    model.onPreferencesChanged = { preferenceChanges += 1 }
+    preferences.integers[PreferenceKey.onboardingStep] = Onboarding.mailReviewStep
+
+    model.reloadPersistedPreferencesFromHelper()
+
+    XCTAssertTrue(model.defaultStatus.isDefaultBrowser)
+    XCTAssertEqual(model.onboardingStep, Onboarding.mailReviewStep)
+    XCTAssertEqual(preferences.setIntegers, initialSetIntegers)
+    XCTAssertEqual(preferences.setBooleans, initialSetBooleans)
+    XCTAssertEqual(preferenceChanges, 0)
+  }
+
+  func testPopulatingMissingProfileLaunchPathsPreservesExistingOrderWithoutInsertingNewProfiles() throws {
+    let chromeProfileDir = URL(
+      fileURLWithPath: "/Users/fixture/Library/Application Support/Google/Chrome/Profile 1",
+      isDirectory: true
+    )
+    let chromeNewProfileDir = URL(
+      fileURLWithPath: "/Users/fixture/Library/Application Support/Google/Chrome/Profile 2",
+      isDirectory: true
+    )
+    let persistedChromeTarget = RouteTarget(
+      id: BrowserCatalog.targetID(
+        bundleIdentifier: AppModelTestFixtures.chrome.bundleIdentifier,
+        profileIdentifier: "Profile 1",
+        mode: .normal
+      ),
+      browserID: AppModelTestFixtures.chrome.id,
+      label: "Work",
+      profileIdentifier: "Profile 1",
+      profileDisplayName: "Work",
+      profileIdentity: "Profile 1",
+      profileLaunchPath: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let safariApp = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let safariTarget = RouteTarget(
+      id: BrowserCatalog.targetID(bundleIdentifier: "com.apple.Safari", profileIdentifier: nil, mode: .normal),
+      browserID: safariApp.id,
+      label: "Safari",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 1,
+      origin: .detected,
+      availability: .available
+    )
+    let loadedConfig = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [AppModelTestFixtures.chrome, safariApp],
+      targets: [persistedChromeTarget, safariTarget]
+    )
+    let discoveredChrome = DiscoveredBrowser(
+      application: AppModelTestFixtures.chrome,
+      profiles: [
+        DiscoveredProfile(
+          identifier: "Profile 1",
+          displayName: "Work",
+          directoryURL: chromeProfileDir,
+          launchIdentifier: "Profile 1",
+          isDefault: true
+        ),
+        DiscoveredProfile(
+          identifier: "Profile 2",
+          displayName: "Extra",
+          directoryURL: chromeNewProfileDir,
+          launchIdentifier: "Profile 2",
+          isDefault: false
+        ),
+      ],
+      privateModeIsAvailable: true
+    )
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: [],
+      targeted: [AppModelTestFixtures.chrome.bundleIdentifier: discoveredChrome],
+      reconciler: { slice in
+        BrowserCatalog.reconcile(discovered: [discoveredChrome], with: slice)
+      }
+    )
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: loadedConfig),
+      catalog: catalog,
+      mailCatalog: .passthrough,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ])
+    )
+
+    model.loadForFastLaunch()
+    model.accept(url: URL(string: "https://example.invalid")!)
+
+    XCTAssertEqual(model.targets.map(\.id), [persistedChromeTarget.id, safariTarget.id])
+    XCTAssertEqual(model.targets.map(\.sortOrder), [0, 1])
+    XCTAssertEqual(
+      model.targets.first { $0.id == persistedChromeTarget.id }?.browserOptions?.profileLaunchPath,
+      chromeProfileDir.path
+    )
+  }
+
+  func testConcurrentHelperEditAndResidentRescanPreserveBothChangesAcrossSharedStore() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    let chromeDiscovered = AppModelTestFixtures.discoveredChrome
+    let chromeBetaDiscovered = DiscoveredBrowser(
+      application: AppModelTestFixtures.chromeBeta,
+      profiles: []
+    )
+    let workTargetID = BrowserCatalog.targetID(
+      bundleIdentifier: AppModelTestFixtures.chrome.bundleIdentifier,
+      profileIdentifier: "Profile 1",
+      mode: .normal
+    )
+    let initialConfig = BrowserCatalog.reconcile(
+      discovered: [chromeDiscovered],
+      with: .initial
+    )
+    try JSONConfigStore(directory: directory).save(initialConfig)
+
+    let liveResidentCatalog = DynamicBrowserCatalogStub(discovered: [chromeDiscovered])
+    let helperCatalog = DynamicBrowserCatalogStub(discovered: [chromeDiscovered])
+
+    let liveResident = makeModel(
+      store: JSONConfigStore(directory: directory),
+      catalog: liveResidentCatalog,
+      mailCatalog: .passthrough
+    )
+    let helper = makeModel(
+      store: JSONConfigStore(directory: directory),
+      catalog: helperCatalog,
+      mailCatalog: .passthrough
+    )
+    liveResident.load()
+    helper.load()
+
+    // Helper renames Work target and persists while liveResident still holds the old in-memory config.
+    try helper.renameTarget(id: workTargetID, label: "Renamed By Helper")
+    liveResidentCatalog.discovered = [chromeDiscovered, chromeBetaDiscovered]
+    try liveResident.rescan()
+
+    let afterRescan = try JSONConfigStore(directory: directory).load()
+    let betaTargetID = BrowserCatalog.targetID(
+      bundleIdentifier: AppModelTestFixtures.chromeBeta.bundleIdentifier,
+      profileIdentifier: nil,
+      mode: .normal
+    )
+    XCTAssertEqual(afterRescan.targets.first { $0.id == workTargetID }?.label, "Renamed By Helper")
+    XCTAssertTrue(afterRescan.targets.contains { $0.id == betaTargetID })
+    XCTAssertEqual(liveResident.targets.first { $0.id == workTargetID }?.label, "Renamed By Helper")
+    XCTAssertTrue(liveResident.targets.contains { $0.id == betaTargetID })
+
+    // Reverse: helper (still holding stale pre-Beta in-memory config) renames Work again;
+    // resident's newly discovered Chrome Beta target remains preserved on disk and in memory.
+    try helper.renameTarget(id: workTargetID, label: "Renamed Twice By Helper")
+    let afterHelperRename = try JSONConfigStore(directory: directory).load()
+    XCTAssertEqual(afterHelperRename.targets.first { $0.id == workTargetID }?.label, "Renamed Twice By Helper")
+    XCTAssertTrue(afterHelperRename.targets.contains { $0.id == betaTargetID })
+    XCTAssertTrue(helper.targets.contains { $0.id == betaTargetID })
+  }
+
+  func testStartupDiscoveryDoesNotOverwriteLiveSafariProfileRefresh() async throws {
+    let suiteName = "pick-via-safari-startup-race-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let safariPrefs = SafariProfilePreferences(
+      defaults: defaults,
+      isAccessibilityTrusted: { true }
+    )
+    safariPrefs.setEnabled(true)
+    let workItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
+    let personalItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewPersonalWindow?isDefaultProfile=false"))
+    safariPrefs.save([workItem])
+
+    let safariApp = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let initialConfig = BrowserCatalog.reconcile(
+      discovered: [
+        DiscoveredBrowser(application: safariApp, profiles: safariPrefs.discoveredProfiles, privateModeIsAvailable: false)
+      ],
+      with: .initial
+    )
+    let blockedCatalog = FirstScanBlockedSafariCatalogStub(
+      safariApp: safariApp,
+      preferences: safariPrefs
+    )
+    let router = AppModelTestSafariRouterStub(
+      result: .success([workItem, personalItem]),
+      ifRunningResult: .success([workItem, personalItem])
+    )
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: initialConfig),
+      catalog: blockedCatalog,
+      mailCatalog: .passthrough,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ]),
+      safariProfilePreferences: safariPrefs,
+      safariProfileRouter: router
+    )
+
+    model.loadForFastLaunch()
+    let startupRefresh = Task {
+      await model.refreshSafariProfilesIfRunningForStartup()
+    }
+    await blockedCatalog.waitForFirstScanStarted()
+
+    // Simulate an authoritative live Safari refresh completing while startupDiscoveryTask's
+    // initial detached scan was blocked with the older [workItem] snapshot.
+    await model.recoverBlockedPermissionsOnActivation(refreshSafari: true)
+    blockedCatalog.releaseFirstScan()
+
+    for _ in 0..<200 where !model.hasCompletedStartupDiscovery {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    await startupRefresh.value
+
+    let personalTargetID = BrowserCatalog.targetID(
+      bundleIdentifier: safariApp.bundleIdentifier,
+      profileIdentifier: personalItem.identifier,
+      mode: .normal
+    )
+    XCTAssertTrue(model.hasCompletedStartupDiscovery)
+    XCTAssertGreaterThanOrEqual(blockedCatalog.scanCount, 3)
+    XCTAssertEqual(router.refreshIfRunningCallCount, 1)
+    XCTAssertTrue(model.targets.contains { $0.id == personalTargetID && $0.availability == .available })
+  }
+
+  func testReloadPersistedConfigFromHelperInvalidatesInFlightStartupDiscoveryScan() async throws {
+    let suiteName = "pick-via-helper-reload-startup-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let safariPrefs = SafariProfilePreferences(
+      defaults: defaults,
+      isAccessibilityTrusted: { true }
+    )
+    safariPrefs.setEnabled(true)
+    let workItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
+    let personalItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewPersonalWindow?isDefaultProfile=false"))
+    safariPrefs.save([workItem])
+
+    let safariApp = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let initialConfig = BrowserCatalog.reconcile(
+      discovered: [
+        DiscoveredBrowser(application: safariApp, profiles: safariPrefs.discoveredProfiles, privateModeIsAvailable: false)
+      ],
+      with: .initial
+    )
+    let store = AppModelTestConfigStoreStub(config: initialConfig)
+    let blockedCatalog = FirstScanBlockedSafariCatalogStub(
+      safariApp: safariApp,
+      preferences: safariPrefs
+    )
+    let model = makeModel(
+      store: store,
+      catalog: blockedCatalog,
+      mailCatalog: .passthrough,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ]),
+      safariProfilePreferences: safariPrefs
+    )
+
+    model.loadForFastLaunch()
+    await blockedCatalog.waitForFirstScanStarted()
+
+    // Helper discovers Personal and notifies resident while resident's startup scan still holds [workItem].
+    safariPrefs.save([workItem, personalItem])
+    store.config = BrowserCatalog.reconcile(
+      discovered: [
+        DiscoveredBrowser(application: safariApp, profiles: safariPrefs.discoveredProfiles, privateModeIsAvailable: false)
+      ],
+      with: .initial
+    )
+    model.reloadPersistedConfigFromHelper()
+    blockedCatalog.releaseFirstScan()
+
+    for _ in 0..<200 where !model.hasCompletedStartupDiscovery {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+
+    let personalTargetID = BrowserCatalog.targetID(
+      bundleIdentifier: safariApp.bundleIdentifier,
+      profileIdentifier: personalItem.identifier,
+      mode: .normal
+    )
+    XCTAssertTrue(model.hasCompletedStartupDiscovery)
+    XCTAssertGreaterThanOrEqual(blockedCatalog.scanCount, 2)
+    XCTAssertTrue(model.targets.contains { $0.id == personalTargetID && $0.availability == .available })
+  }
+
+  func testShortcutDestinationItemsReconcileMailEligibilityDuringFastLaunch() async throws {
+    let safariApp = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [safariApp, AppModelTestFixtures.appleMail],
+      targets: AppModelTestFixtures.safariConfig.targets + [AppModelTestFixtures.appleMailTarget]
+    )
+    let blockedCatalog = FirstScanBlockedSafariCatalogStub(
+      safariApp: safariApp,
+      preferences: SafariProfilePreferences()
+    )
+    let snapshot = MutableTargetSnapshot()
+    let routing = RoutingCoordinator(
+      targetProvider: snapshot,
+      chooser: ShortcutMailChooserStub(),
+      launcher: ShortcutMailLauncherStub()
+    )
+    let model = AppModel(
+      configStore: AppModelTestConfigStoreStub(config: config),
+      browserCatalog: blockedCatalog,
+      mailCatalog: AppModelTestMailCatalogStub.missing,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ]),
+      defaultBrowser: AppModelTestDefaultBrowserSpy(),
+      loginItem: AppModelTestLoginItemStub(),
+      routing: routing,
+      targetSnapshot: snapshot
+    )
+
+    model.loadForFastLaunch()
+    XCTAssertFalse(model.hasCompletedStartupDiscovery)
+    XCTAssertEqual(model.shortcutDestinationItems(for: .mail).map(\.id), [])
+
+    blockedCatalog.releaseFirstScan()
+    for _ in 0..<200 where !model.hasCompletedStartupDiscovery {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+  }
+
+  func testReloadPersistedConfigFromHelperRefreshesResolvedAccessDeniedDiagnostics() throws {
+    let chrome = AppModelTestFixtures.chrome
+    let deniedScan = BrowserScanResult(browsers: [
+      DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied)
+    ])
+    let loadedChrome = DiscoveredBrowser(
+      application: chrome,
+      profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+      metadataStatus: .loaded
+    )
+    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
+    let catalog = AppModelTestBrowserCatalogStub(
+      scanResult: deniedScan,
+      targeted: [chrome.bundleIdentifier: loadedChrome]
+    )
+    let model = makeModel(
+      store: store,
+      catalog: catalog,
+      mailCatalog: .passthrough
+    )
+
+    model.load()
+    XCTAssertEqual(model.accessDeniedBrowsers.map(\.id), [chrome.id])
+    XCTAssertTrue(model.needsProfileAccessPermission)
+
+    model.reloadPersistedConfigFromHelper()
+    XCTAssertTrue(model.accessDeniedBrowsers.isEmpty)
+    XCTAssertFalse(model.needsProfileAccessPermission)
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [chrome.bundleIdentifier])
+  }
+
+}
+
+private final class DynamicBrowserCatalogStub: BrowserDiscovering, @unchecked Sendable {
+  private let lock = NSLock()
+  private var _discovered: [DiscoveredBrowser]
+
+  var discovered: [DiscoveredBrowser] {
+    get { lock.withLock { _discovered } }
+    set { lock.withLock { _discovered = newValue } }
+  }
+
+  init(discovered: [DiscoveredBrowser]) {
+    self._discovered = discovered
+  }
+
+  func scanResult() -> BrowserScanResult {
+    BrowserScanResult(browsers: discovered)
+  }
+
+  func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
+    BrowserCatalog.reconcile(discovered: discovered, with: config)
+  }
+}
+
+private final class FirstScanBlockedSafariCatalogStub: BrowserDiscovering, @unchecked Sendable {
+  private let lock = NSLock()
+  private let safariApp: RoutedApplication
+  private let preferences: SafariProfilePreferences
+  private let releaseSemaphore = DispatchSemaphore(value: 0)
+  private var _scanCount = 0
+  private var firstScanStarted = false
+  private var startContinuation: CheckedContinuation<Void, Never>?
+
+  var scanCount: Int {
+    lock.withLock { _scanCount }
+  }
+
+  init(safariApp: RoutedApplication, preferences: SafariProfilePreferences) {
+    self.safariApp = safariApp
+    self.preferences = preferences
+  }
+
+  func waitForFirstScanStarted() async {
+    let alreadyStarted = lock.withLock { firstScanStarted }
+    if alreadyStarted { return }
+    await withCheckedContinuation { continuation in
+      let shouldResumeNow = lock.withLock {
+        if firstScanStarted { return true }
+        startContinuation = continuation
+        return false
+      }
+      if shouldResumeNow {
+        continuation.resume()
+      }
+    }
+  }
+
+  func releaseFirstScan() {
+    releaseSemaphore.signal()
+  }
+
+  func scanResult() -> BrowserScanResult {
+    let currentCount: Int = lock.withLock {
+      _scanCount += 1
+      return _scanCount
+    }
+    let snapshot = DiscoveredBrowser(
+      application: safariApp,
+      profiles: preferences.discoveredProfiles,
+      privateModeIsAvailable: false
+    )
+    if currentCount == 1 {
+      let continuation = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+        firstScanStarted = true
+        let cont = startContinuation
+        startContinuation = nil
+        return cont
+      }
+      continuation?.resume()
+      _ = releaseSemaphore.wait(timeout: .now() + .seconds(5))
+    }
+    return BrowserScanResult(browsers: [snapshot])
+  }
+
+  func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
+    BrowserCatalog.reconcile(discovered: discovered, with: config)
+  }
 }
 
 @MainActor
@@ -828,4 +1875,28 @@ private final class AppModelTestSafariRouterStub: SafariProfileRouting, @uncheck
   }
 
   func open(url: URL, applicationURL: URL, menuIdentifier: String) async throws -> Int32 { 1 }
+}
+
+@MainActor
+private final class ShortcutMailChooserStub: ChooserPresenting {
+  func captureChooserAnchor() -> ChooserAnchor? { nil }
+  func present(
+    request: RoutingRequest,
+    applications: [RoutedApplication],
+    targets: [RouteTarget],
+    error: LaunchFailure?,
+    onSelection: @escaping (RouteTarget.ID) -> Void,
+    onCancel: @escaping () -> Void
+  ) {}
+  func dismiss() {}
+  func expectRoutedApplicationActivation(at applicationURL: URL) {}
+}
+
+private struct ShortcutMailLauncherStub: RouteLaunching {
+  func launch(
+    url: URL,
+    application: RoutedApplication,
+    target: RouteTarget,
+    discoveredChromiumProfile: RouteTarget?
+  ) async throws {}
 }

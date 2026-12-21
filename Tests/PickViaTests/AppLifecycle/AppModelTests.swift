@@ -1,14 +1,14 @@
 import Foundation
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 @testable import PickViaCore
 
 @MainActor
 final class AppModelTests: XCTestCase {
   func makeModel(
     store: any ConfigStoring = AppModelTestConfigStoreStub(config: .initial),
-    catalog: AppModelTestBrowserCatalogStub = AppModelTestBrowserCatalogStub(),
+    catalog: any BrowserDiscovering = AppModelTestBrowserCatalogStub(),
     mailCatalog: AppModelTestMailCatalogStub = .missing,
     preferences: AppModelTestPreferencesStub = AppModelTestPreferencesStub(),
     defaultBrowser: AppModelTestDefaultBrowserSpy = AppModelTestDefaultBrowserSpy(),

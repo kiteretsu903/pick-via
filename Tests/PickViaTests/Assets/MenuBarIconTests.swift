@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 
 final class MenuBarIconTests: XCTestCase {
   func testCheckedInMenuIconLoadsAsCompactTemplate() throws {
@@ -16,13 +16,18 @@ final class MenuBarIconTests: XCTestCase {
     XCTAssertEqual(PickViaMenuBarIcon.fallbackSystemName, "arrow.triangle.branch")
   }
 
-  func testAppCompositionUsesCustomMenuBarLabel() throws {
+  func testStatusBarControllerUsesCustomMenuBarIconWithoutSwiftUI() throws {
     let source = try String(
-      contentsOf: repositoryRoot.appending(path: "Sources/PickVia/App/PickViaApp.swift"))
+      contentsOf: repositoryRoot.appending(path: "Sources/PickViaRuntime/App/StatusBarController.swift"))
 
-    XCTAssertTrue(source.contains("PickViaMenuBarLabel(appearance: menuBar.appearance)"))
-    XCTAssertTrue(source.contains("MenuBarExtra(isInserted: $menuBar.isInserted)"))
-    XCTAssertFalse(source.contains("MenuBarExtra(\"PickVia\", systemImage:"))
+    XCTAssertTrue(source.contains("NSStatusBar.system.statusItem"))
+    XCTAssertTrue(source.contains("PickViaMenuBarIcon.statusImage"))
+    XCTAssertFalse(source.contains("SwiftUI"))
+    XCTAssertFalse(source.contains("MenuBarExtra"))
+
+    let symbolImage = PickViaMenuBarIcon.statusImage(for: .compact)
+    XCTAssertNotNil(symbolImage)
+    XCTAssertTrue(symbolImage?.isTemplate == true)
   }
 
   private var menuAssetURL: URL {

@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 @testable import PickViaCore
 
 func AppModelTestcapabilityTarget(
@@ -364,6 +364,7 @@ final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Senda
   private let reconciler: ((PickViaConfig) -> PickViaConfig)?
   private var configuredScanResult: BrowserScanResult?
   private let targeted: [String: DiscoveredBrowser]
+  private let fastLocations: [String: (applicationURL: URL, executableURL: URL?)]
   private(set) var scanResultCallCount = 0
   private(set) var targetedScanBundleIdentifiers: [String] = []
 
@@ -372,6 +373,7 @@ final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Senda
     reconciled: PickViaConfig? = nil,
     scanResult: BrowserScanResult? = nil,
     targeted: [String: DiscoveredBrowser] = [:],
+    fastLocations: [String: (applicationURL: URL, executableURL: URL?)] = [:],
     reconciler: ((PickViaConfig) -> PickViaConfig)? = nil
   ) {
     self.discovered = discovered
@@ -379,6 +381,13 @@ final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Senda
     self.reconciler = reconciler
     self.configuredScanResult = scanResult
     self.targeted = targeted
+    self.fastLocations = fastLocations
+  }
+
+  func fastApplicationLocation(
+    forBundleIdentifier bundleIdentifier: String
+  ) -> (applicationURL: URL, executableURL: URL?)? {
+    fastLocations[bundleIdentifier]
   }
   func scanResult(for bundleIdentifier: String) -> DiscoveredBrowser? {
     targetedScanBundleIdentifiers.append(bundleIdentifier)
@@ -405,15 +414,22 @@ final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Senda
 final class AppModelTestMailCatalogStub: MailDiscovering, @unchecked Sendable {
   private var configuredScan: MailScanResult
   private let reconciler: ((MailScanResult, PickViaConfig) -> PickViaConfig)?
+  private let fastURLs: [String: URL]
   private(set) var scanResultCallCount = 0
   private(set) var reconcileInputs: [PickViaConfig] = []
 
   init(
     scan: MailScanResult,
+    fastURLs: [String: URL] = [:],
     reconciler: ((MailScanResult, PickViaConfig) -> PickViaConfig)? = nil
   ) {
     configuredScan = scan
+    self.fastURLs = fastURLs
     self.reconciler = reconciler
+  }
+
+  func fastApplicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
+    fastURLs[bundleIdentifier]
   }
 
   static func authoritative(

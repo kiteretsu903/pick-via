@@ -25,7 +25,7 @@ public struct SystemDuckDuckGoApplicationMetadataProvider: DuckDuckGoApplication
   public init() {}
 
   public func metadata(for url: URL) -> DuckDuckGoApplicationMetadata? {
-    guard let bundle = Bundle(url: url) else { return nil }
+    guard let bundleIdentifier = ApplicationInfoPlist.bundleIdentifier(at: url) else { return nil }
     // Read entitlements only to determine whether the disposable-home technique applies.
     // This is not signature validation or a publisher trust requirement.
     var code: SecStaticCode?
@@ -41,7 +41,7 @@ public struct SystemDuckDuckGoApplicationMetadataProvider: DuckDuckGoApplication
       sandboxed = duckDuckGoSandboxStatus(from: values)
     }
     return DuckDuckGoApplicationMetadata(
-      bundleIdentifier: bundle.bundleIdentifier,
+      bundleIdentifier: bundleIdentifier,
       isSandboxed: sandboxed
     )
   }

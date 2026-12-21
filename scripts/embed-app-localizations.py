@@ -7,18 +7,18 @@ import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 app = Path(sys.argv[1])
-bundle = Path(sys.argv[2])
 resources = app / 'Contents/Resources'
-registry = json.loads((ROOT / 'Localization/locales.json').read_text())
+locales_source = ROOT / 'Localization/locales.json'
+registry = json.loads(locales_source.read_text())
 english = json.loads((ROOT / 'Localization/app/en.json').read_text())
 info_path = app / 'Contents/Info.plist'
 info = plistlib.loads(info_path.read_bytes())
 info['CFBundleLocalizations'] = [row['code'] for row in registry]
 info_path.write_bytes(plistlib.dumps(info, sort_keys=True))
-destination = resources / bundle.name
-if destination.exists():
-    shutil.rmtree(destination)
-shutil.copytree(bundle, destination)
+stale_bundle = resources / 'PickVia_PickViaCore.bundle'
+if stale_bundle.exists():
+    shutil.rmtree(stale_bundle)
+shutil.copyfile(locales_source, resources / 'locales.json')
 for locale in registry:
     code = locale['code']
     target = resources / f'{code}.lproj/Localizable.strings'

@@ -10,9 +10,20 @@ tests remain the source of truth for implementation details.
 - `Sources/PickViaCore` (`PickViaCore` library): discovery, configuration and
   policy persistence, routing evaluation and queueing, localization runtime,
   and launch planning/adapters.
-- `Sources/PickVia` (`PickVia` executable): AppKit/SwiftUI shell, system URL/file
-  intake (`AppDelegate`, clipboard, App Intents), chooser windowing, and
-  Settings UI.
+- `Sources/PickViaRuntime` (`PickViaRuntime` library): pure AppKit/Foundation
+  application runtime (`AppDelegate`, `AppModel`, `StatusBarController`,
+  `SettingsProcessCoordinator`, AppKit chooser and permission guide panels,
+  system services, and non-UI E2E harness support), with zero SwiftUI linkage.
+- `Sources/PickVia` (`PickVia` executable): resident menu-bar and link-routing
+  entry point (`PickViaMain`, `AppIntents` in `PickViaIntents.swift`) backed
+  by `PickViaCore` and `PickViaRuntime` with no `SwiftUI.framework` dependency.
+- `Sources/PickViaSettingsUI` (`PickViaSettingsUI` library): SwiftUI settings,
+  welcome onboarding, view modifiers, UI-driven E2E drivers, and the
+  `SettingsHelperRunner` coordinator.
+- `Sources/PickViaSettings` (`PickViaSettings` executable): on-demand sibling
+  binary inside `Contents/MacOS/PickViaSettings` launched by
+  `SettingsProcessCoordinator` over stdin/stdout JSON-line IPC for Settings
+  and Welcome windows and exited on window close.
 
 ## Load-bearing boundaries
 

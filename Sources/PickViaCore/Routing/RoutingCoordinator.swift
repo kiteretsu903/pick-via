@@ -50,15 +50,46 @@ public struct RoutingTargetSnapshot: Equatable, Sendable {
   }
 
   public func eligible(for request: RoutingRequest) -> Self {
-    let applications = applications.filter { $0.isAvailable(for: request.kind) }
-    let ids = Set(applications.map(\.id))
-    let targets = targets.filter {
-      $0.routeKind == request.kind && $0.isEnabled && $0.availability == .available && ids.contains($0.applicationID)
-    }.sorted {
-      $0.sortOrder == $1.sortOrder ? $0.id < $1.id : $0.sortOrder < $1.sortOrder
+    let availableApps = applications.filter { $0.isAvailable(for: request.kind) }
+    var targets: [RouteTarget]
+    if availableApps.count <= 16 {
+      targets = self.targets.filter { target in
+        target.routeKind == request.kind && target.isEnabled && target.availability == .available
+          && availableApps.contains { $0.id == target.applicationID }
+      }
+    } else {
+      let ids = Set(availableApps.map(\.id))
+      targets = self.targets.filter {
+        $0.routeKind == request.kind && $0.isEnabled && $0.availability == .available
+          && ids.contains($0.applicationID)
+      }
     }
-    let retained = Set(targets.map(\.applicationID))
-    return Self(applications: applications.filter { retained.contains($0.id) }, targets: targets)
+    var isSorted = true
+    if targets.count > 1 {
+      for i in 1..<targets.count {
+        let prev = targets[i - 1]
+        let curr = targets[i]
+        if prev.sortOrder > curr.sortOrder || (prev.sortOrder == curr.sortOrder && prev.id > curr.id) {
+          isSorted = false
+          break
+        }
+      }
+    }
+    if !isSorted {
+      targets.sort {
+        $0.sortOrder == $1.sortOrder ? $0.id < $1.id : $0.sortOrder < $1.sortOrder
+      }
+    }
+    let retainedApps: [RoutedApplication]
+    if availableApps.count <= 16 {
+      retainedApps = availableApps.filter { app in
+        targets.contains { $0.applicationID == app.id }
+      }
+    } else {
+      let retained = Set(targets.map(\.applicationID))
+      retainedApps = availableApps.filter { retained.contains($0.id) }
+    }
+    return Self(applications: retainedApps, targets: targets)
   }
 }
 
@@ -101,7 +132,7 @@ public final class MutableTargetSnapshot: TargetProviding, @unchecked Sendable {
 
   public func availableSnapshot(for kind: RouteKind) -> RoutingTargetSnapshot {
     lock.withLock {
-      var applications = config.applications.filter { $0.isAvailable(for: kind) }
+      var applications = config.applications.filter { $0.isAvailable(for: kind) && $0.applicationURL.path != "/" }
       let ids = Set(applications.map(\.id))
       var targets = config.targets.filter {
         $0.routeKind == kind && $0.isEnabled && $0.availability == .available && ids.contains($0.applicationID)
@@ -141,7 +172,9 @@ public final class MutableTargetSnapshot: TargetProviding, @unchecked Sendable {
   private func resolveBrowser(for destination: WebmailDestination) -> (RoutedApplication, RouteTarget)? {
     guard let target = config.targets.first(where: { $0.id == destination.browserTargetID }),
       target.routeKind == .web, target.isEnabled, target.availability == .available,
-      let browser = config.applications.first(where: { $0.id == target.applicationID && $0.isAvailable(for: .web) })
+      let browser = config.applications.first(where: {
+        $0.id == target.applicationID && $0.isAvailable(for: .web) && $0.applicationURL.path != "/"
+      })
     else { return nil }
     return (browser, target)
   }
@@ -180,9 +213,24 @@ public final class RoutingCoordinator {
   private var currentDecision: RoutingDecision?
   private var launchingRequestID: UUID?
   private var presentationID: UUID?
+  private var pendingAutomaticLaunchRequestID: UUID?
   private var contextualChooserSettingsOpen = false
   private var explicitLaunchIsActive = false
   private var excludedCurrentRuleIDs: Set<RoutingRule.ID> = []
+  private var activeLaunchFailure: LaunchFailure?
+  public var onWorkStateChange: (@MainActor (Bool) -> Void)?
+  private var lastReportedActiveWork = false
+
+  public var hasActiveWork: Bool {
+    currentRequest != nil || !queue.isEmpty || launchingRequestID != nil || explicitLaunchIsActive
+  }
+
+  private func notifyWorkStateIfChanged() {
+    let active = hasActiveWork
+    guard active != lastReportedActiveWork else { return }
+    lastReportedActiveWork = active
+    onWorkStateChange?(active)
+  }
 
   public init(targetProvider: any TargetProviding, chooser: any ChooserPresenting, launcher: any RouteLaunching,
     policyForKind: @escaping (RouteKind) -> RoutingPolicy = { _ in RoutingPolicy() },
@@ -231,6 +279,7 @@ public final class RoutingCoordinator {
     guard request.kind != .file || acceptsFile(request.url) else { return }
     queue.append(request)
     advanceToNextRequest()
+    notifyWorkStateIfChanged()
   }
 
   private func advanceToNextRequest() {
@@ -243,9 +292,11 @@ public final class RoutingCoordinator {
       presentFailure(.fileUnavailable)
     } else if case .open(let id) = decision.outcome {
       let requestID = decision.request.id
+      pendingAutomaticLaunchRequestID = requestID
       Task { @MainActor [weak self] in
         // Once this request is shown in the chooser, only an explicit choice can send it.
         guard let self, self.currentRequest?.id == requestID, self.presentationID == nil else { return }
+        self.pendingAutomaticLaunchRequestID = nil
         await self.select(id, automatically: true)
       }
     } else {
@@ -292,6 +343,9 @@ public final class RoutingCoordinator {
       presentFailure(Self.failure(for: request.kind)); return
     }
     launchingRequestID = request.id
+    activeLaunchFailure = nil
+    notifyWorkStateIfChanged()
+    defer { notifyWorkStateIfChanged() }
     do {
       let profile = receiver.0.browserFamily == .chromium
         ? targetProvider.discoveredChromiumProfile(for: receiver.1) : nil
@@ -303,7 +357,9 @@ public final class RoutingCoordinator {
     } catch {
       guard currentRequest?.id == request.id else { return }
       launchingRequestID = nil
-      presentFailure(Self.failure(error, for: request.kind))
+      let failure = Self.failure(error, for: request.kind)
+      activeLaunchFailure = failure
+      presentFailure(failure)
     }
   }
 
@@ -319,8 +375,11 @@ public final class RoutingCoordinator {
     currentError = nil
     launchingRequestID = nil
     presentationID = nil
+    pendingAutomaticLaunchRequestID = nil
     excludedCurrentRuleIDs = []
+    activeLaunchFailure = nil
     advanceToNextRequest()
+    notifyWorkStateIfChanged()
   }
 
   public func setContextualChooserSettingsOpen(_ isOpen: Bool) { contextualChooserSettingsOpen = isOpen }
@@ -330,14 +389,22 @@ public final class RoutingCoordinator {
   }
 
   public func refreshCurrentPresentation() {
-    guard let request = currentRequest, launchingRequestID == nil else { return }
+    guard let request = currentRequest, launchingRequestID == nil,
+      pendingAutomaticLaunchRequestID != request.id
+    else { return }
     let decision = evaluate(request)
     currentDecision = decision
-    let error = request.kind == .file && RoutedFile(url: request.url) == nil ? LaunchFailure.fileUnavailable : decisionFailure(decision)
-    present(decision, error: error)
+    let missingFileFailure =
+      request.kind == .file && RoutedFile(url: request.url) == nil
+      ? LaunchFailure.fileUnavailable
+      : nil
+    present(decision, error: missingFileFailure ?? activeLaunchFailure ?? decisionFailure(decision))
   }
 
-  public func launchFailed(_ failure: LaunchFailure) { presentFailure(failure) }
+  public func launchFailed(_ failure: LaunchFailure) {
+    activeLaunchFailure = failure
+    presentFailure(failure)
+  }
 
   private func evaluate(_ request: RoutingRequest) -> RoutingDecision {
     let (snapshot, configured): (RoutingTargetSnapshot, RoutingPolicy) = request.kind == .file
@@ -357,6 +424,7 @@ public final class RoutingCoordinator {
   private func present(_ decision: RoutingDecision, error: LaunchFailure?) {
     currentError = error
     guard !contextualChooserSettingsOpen else { return }
+    pendingAutomaticLaunchRequestID = nil
     let presentationID = UUID()
     self.presentationID = presentationID
     var request = decision.request.explaining(decision.trace)
@@ -408,7 +476,12 @@ public final class RoutingCoordinator {
       receiver = browser
     } else { receiver = (app, target) }
     explicitLaunchIsActive = true
-    defer { explicitLaunchIsActive = false; advanceToNextRequest() }
+    notifyWorkStateIfChanged()
+    defer {
+      explicitLaunchIsActive = false
+      advanceToNextRequest()
+      notifyWorkStateIfChanged()
+    }
     try Task.checkCancellation()
     do {
       let profile = receiver.0.browserFamily == .chromium ? targetProvider.discoveredChromiumProfile(for: receiver.1) : nil

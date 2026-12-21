@@ -1,29 +1,32 @@
 import AppKit
-import SwiftUI
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 @testable import PickViaCore
 
 @MainActor
 final class ChooserPanelControllerTests: XCTestCase {
-  func testLiquidGlassPreferenceRefreshesBetweenPrewarmAndEveryPresentation() throws {
+  func testLiquidGlassPreferenceRefreshesAcrossEveryPresentation() throws {
     @MainActor final class Preference { var enabled = false }
     let preference = Preference()
     var panel: NSPanel?
     let controller = ChooserPanelController(usesLiquidGlassProvider: { preference.enabled }, orderPanelFront: { panel = $0 })
     defer { controller.dismiss() }
-    controller.prepare(applications: [Fixtures.chrome], targets: [Fixtures.work])
-    XCTAssertFalse(controller.usesLiquidGlassForCurrentPresentation)
-    let preparedPanel = controller.panelIdentifierForTesting
+    XCTAssertFalse(controller.isPanelPreparedForTesting)
+    var firstPanelID: ObjectIdentifier?
     for value in [true, false, true] {
       preference.enabled = value
       controller.present(request: Fixtures.request, applications: [Fixtures.chrome], targets: [Fixtures.work],
         error: nil, onSelection: { _ in }, onCancel: {})
       XCTAssertEqual(controller.usesLiquidGlassForCurrentPresentation, value)
-      XCTAssertEqual(controller.panelIdentifierForTesting, preparedPanel)
-      let view = try XCTUnwrap(panel?.contentView as? NSHostingView<ChooserView>).rootView
-      XCTAssertEqual(view.usesLiquidGlass, LiquidGlassAppearance.isActive(preference: value))
+      if let firstPanelID {
+        XCTAssertEqual(controller.panelIdentifierForTesting, firstPanelID)
+      } else {
+        firstPanelID = controller.panelIdentifierForTesting
+        XCTAssertNotNil(firstPanelID)
+      }
+      let view = try XCTUnwrap(panel?.contentView as? ChooserContentView)
+      XCTAssertEqual(view.usesLiquidGlassForTesting, LiquidGlassAppearance.isActive(preference: value))
       controller.dismiss()
     }
   }
@@ -41,62 +44,106 @@ final class ChooserPanelControllerTests: XCTestCase {
     let first = RoutingRequest(kind: .web, url: URL(string: "https://first.fixture.invalid")!)
     controller.present(request: first, applications: [Fixtures.chrome], targets: [Fixtures.work], error: nil,
       onSelection: { _ in XCTFail("The first request is no longer active") }, onCancel: { XCTFail("Stale cancel") })
-    let stale = try XCTUnwrap(panel?.contentView as? NSHostingView<ChooserView>).rootView
+    let staleCallbacks = try XCTUnwrap(panel?.contentView as? ChooserContentView).callbacksForTesting
     let second = RoutingRequest(kind: .web, url: URL(string: "https://second.fixture.invalid")!)
     controller.present(request: second, applications: [Fixtures.chrome], targets: [Fixtures.work], error: nil,
       onSelection: { selected.append($0) }, onCancel: { cancelled += 1 })
-    stale.onSelection(Fixtures.work.id)
-    stale.onCancel()
-    stale.onOpenSettings(.web)
+    staleCallbacks.onSelection(Fixtures.work.id)
+    staleCallbacks.onCancel()
+    staleCallbacks.onOpenSettings(.web)
     XCTAssertTrue(selected.isEmpty)
     XCTAssertTrue(settings.isEmpty)
     XCTAssertEqual(cancelled, 0)
     XCTAssertEqual(controller.currentRequestURLForTesting, second.url)
-    let current = try XCTUnwrap(panel?.contentView as? NSHostingView<ChooserView>).rootView
-    current.onSelection(Fixtures.work.id)
+    let currentCallbacks = try XCTUnwrap(panel?.contentView as? ChooserContentView).callbacksForTesting
+    currentCallbacks.onSelection(Fixtures.work.id)
     XCTAssertEqual(selected, [Fixtures.work.id])
   }
 
-  func testPrepareCreatesAnInactiveReusablePanelWithoutPresentationSideEffects() {
-    var showsURLReadCount = 0
-    var densityReadCount = 0
-    var pointerReadCount = 0
-    var lifecycleEvents: [String] = []
-    var presentationChanges: [Bool] = []
-    let controller = ChooserPanelController(
-      showsURLProvider: {
-        showsURLReadCount += 1
-        return false
-      },
-      densityProvider: {
-        densityReadCount += 1
-        return .balanced
-      },
-      onPresentationChange: { presentationChanges.append($0) },
-      pointerLocationProvider: {
-        pointerReadCount += 1
-        return .zero
-      },
-      orderPanelFront: { _ in lifecycleEvents.append("order") },
-      makePanelKey: { _ in lifecycleEvents.append("key") }
+  func testRetainedRowFromAnOlderPresentationCannotActOnTheNextRequest() throws {
+    func firstSubview(in view: NSView, matching predicate: (NSView) -> Bool) -> NSView? {
+      if predicate(view) { return view }
+      for child in view.subviews {
+        if let found = firstSubview(in: child, matching: predicate) { return found }
+      }
+      return nil
+    }
+
+    var panel: NSPanel?
+    var previewSelected: [RouteTarget.ID] = []
+    var secondSelected: [RouteTarget.ID] = []
+    let controller = ChooserPanelController(orderPanelFront: {
+      panel = $0
+      $0.orderFrontRegardless()
+    })
+    defer { controller.dismiss() }
+
+    let preview = RoutingRequest(
+      kind: .web,
+      url: URL(string: "https://preview.fixture.invalid")!,
+      isPreview: true
+    )
+    controller.present(
+      request: preview,
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work],
+      error: nil,
+      onSelection: { previewSelected.append($0) },
+      onCancel: {}
+    )
+    let contentView = try XCTUnwrap(panel?.contentView)
+    let retainedRow = try XCTUnwrap(
+      firstSubview(in: contentView) {
+        $0.accessibilityIdentifier() == "picker-target-\(Fixtures.work.id)"
+      }
     )
 
-    controller.prepare(applications: [Fixtures.chrome], targets: [Fixtures.work])
+    let second = RoutingRequest(kind: .web, url: URL(string: "https://next.fixture.invalid")!)
+    controller.present(
+      request: second,
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work],
+      error: nil,
+      onSelection: { secondSelected.append($0) },
+      onCancel: {}
+    )
+    let currentRow = try XCTUnwrap(
+      firstSubview(in: contentView) {
+        $0.accessibilityIdentifier() == "picker-target-\(Fixtures.work.id)"
+      }
+    )
+    XCTAssertFalse(retainedRow === currentRow)
 
-    XCTAssertTrue(controller.isPanelPreparedForTesting)
-    XCTAssertFalse(controller.isPanelVisibleForTesting)
-    XCTAssertFalse(controller.hasActivePresentation)
-    XCTAssertFalse(controller.isKeyboardMonitorInstalled)
-    XCTAssertNil(controller.pointerAnchorForCurrentPresentation)
-    XCTAssertNil(controller.currentRequestURLForTesting)
-    XCTAssertEqual(showsURLReadCount, 1)
-    XCTAssertEqual(densityReadCount, 1)
-    XCTAssertEqual(pointerReadCount, 0)
-    XCTAssertTrue(lifecycleEvents.isEmpty)
-    XCTAssertTrue(presentationChanges.isEmpty)
+    XCTAssertFalse(retainedRow.accessibilityPerformPress())
+    XCTAssertTrue(previewSelected.isEmpty)
+    XCTAssertTrue(secondSelected.isEmpty)
+
+    XCTAssertTrue(currentRow.accessibilityPerformPress())
+    XCTAssertEqual(secondSelected, [Fixtures.work.id])
+
+    // A same-request refresh (e.g. after contextual Settings) must also reject detached rows.
+    var refreshedSelected: [RouteTarget.ID] = []
+    controller.present(
+      request: second,
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work],
+      error: nil,
+      onSelection: { refreshedSelected.append($0) },
+      onCancel: {}
+    )
+    let refreshedRow = try XCTUnwrap(
+      firstSubview(in: contentView) {
+        $0.accessibilityIdentifier() == "picker-target-\(Fixtures.work.id)"
+      }
+    )
+    XCTAssertFalse(currentRow === refreshedRow)
+    XCTAssertFalse(currentRow.accessibilityPerformPress())
+    XCTAssertTrue(refreshedSelected.isEmpty)
+    XCTAssertTrue(refreshedRow.accessibilityPerformPress())
+    XCTAssertEqual(refreshedSelected, [Fixtures.work.id])
   }
 
-  func testPrepareIsIdempotentAndFirstPresentationReusesPanelWithCurrentPreferences() throws {
+  func testPanelCreatedLazilyOnFirstPresentAndReusedWithFreshPreferences() throws {
     var showsURLReadCount = 0
     var densityReadCount = 0
     var lifecycleEvents: [String] = []
@@ -114,13 +161,8 @@ final class ChooserPanelControllerTests: XCTestCase {
       makePanelKey: { _ in lifecycleEvents.append("key") }
     )
 
-    controller.prepare(applications: [Fixtures.chrome], targets: [Fixtures.work])
-    let preparedPanelIdentifier = try XCTUnwrap(controller.panelIdentifierForTesting)
-    controller.prepare(applications: [Fixtures.chrome], targets: [Fixtures.work])
-
-    XCTAssertEqual(controller.panelIdentifierForTesting, preparedPanelIdentifier)
-    XCTAssertEqual(showsURLReadCount, 1)
-    XCTAssertEqual(densityReadCount, 1)
+    XCTAssertFalse(controller.isPanelPreparedForTesting)
+    XCTAssertFalse(controller.hasActivePresentation)
 
     controller.present(
       request: Fixtures.request,
@@ -130,88 +172,29 @@ final class ChooserPanelControllerTests: XCTestCase {
       onSelection: { selectedTargetIDs.append($0) },
       onCancel: {}
     )
+    let firstPanelID = try XCTUnwrap(controller.panelIdentifierForTesting)
+    XCTAssertTrue(controller.isPanelPreparedForTesting)
+    XCTAssertFalse(controller.showsURLForCurrentPresentation)
+    XCTAssertEqual(controller.densityForCurrentPresentation, .compact)
+    controller.dismiss()
+
+    controller.present(
+      request: RoutingRequest(kind: .web, url: URL(string: "https://second.example.invalid")!),
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work],
+      error: nil,
+      onSelection: { selectedTargetIDs.append($0) },
+      onCancel: {}
+    )
     defer { controller.dismiss() }
 
-    XCTAssertEqual(controller.panelIdentifierForTesting, preparedPanelIdentifier)
-    XCTAssertEqual(controller.currentRequestURLForTesting, Fixtures.request.url)
+    XCTAssertEqual(controller.panelIdentifierForTesting, firstPanelID)
     XCTAssertTrue(controller.showsURLForCurrentPresentation)
     XCTAssertEqual(controller.densityForCurrentPresentation, .spacious)
     XCTAssertEqual(showsURLReadCount, 2)
     XCTAssertEqual(densityReadCount, 2)
-    XCTAssertEqual(lifecycleEvents, ["order", "key"])
+    XCTAssertEqual(lifecycleEvents, ["order", "key", "order", "key"])
     XCTAssertTrue(controller.isKeyboardMonitorInstalled)
-
-    NSApp.sendEvent(try makeKeyEvent(keyCode: 125, characters: ""))
-    NSApp.sendEvent(try makeKeyEvent(keyCode: 36, characters: "\r"))
-    XCTAssertEqual(selectedTargetIDs, [Fixtures.work.id])
-  }
-
-  func testPrepareWithNoApplicationsOrTargetsCreatesUsableInactivePanel() {
-    let controller = ChooserPanelController()
-
-    controller.prepare(applications: [], targets: [])
-
-    XCTAssertTrue(controller.isPanelPreparedForTesting)
-    XCTAssertGreaterThan(controller.panelContentSizeForTesting.height, 0)
-    XCTAssertFalse(controller.hasActivePresentation)
-    XCTAssertFalse(controller.isPanelVisibleForTesting)
-  }
-
-  func testPrepareDoesNotReplaceAnAlreadyPresentedRealRequest() throws {
-    var showsURLReadCount = 0
-    var densityReadCount = 0
-    var lifecycleEvents: [String] = []
-    var presentationChanges: [Bool] = []
-    var selectedTargetIDs: [RouteTarget.ID] = []
-    let realPointer = NSPoint(x: 100, y: 700)
-    let controller = ChooserPanelController(
-      showsURLProvider: {
-        showsURLReadCount += 1
-        return showsURLReadCount == 1
-      },
-      densityProvider: {
-        densityReadCount += 1
-        return densityReadCount == 1 ? .balanced : .compact
-      },
-      onPresentationChange: { presentationChanges.append($0) },
-      pointerLocationProvider: { realPointer },
-      orderPanelFront: { _ in lifecycleEvents.append("order") },
-      makePanelKey: { _ in lifecycleEvents.append("key") }
-    )
-
-    controller.present(
-      request: Fixtures.request,
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work],
-      error: nil,
-      onSelection: { selectedTargetIDs.append($0) },
-      onCancel: {}
-    )
-    defer { controller.dismiss() }
-    let panelIdentifier = try XCTUnwrap(controller.panelIdentifierForTesting)
-    let requestURL = try XCTUnwrap(controller.currentRequestURLForTesting)
-    let pointerAnchor = controller.pointerAnchorForCurrentPresentation
-    let isKeyboardMonitorInstalled = controller.isKeyboardMonitorInstalled
-    let showsURL = controller.showsURLForCurrentPresentation
-    let density = controller.densityForCurrentPresentation
-    let initialShowsURLReadCount = showsURLReadCount
-    let initialDensityReadCount = densityReadCount
-    let initialLifecycleEvents = lifecycleEvents
-    let initialPresentationChanges = presentationChanges
-
-    controller.prepare(applications: [], targets: [])
-
-    XCTAssertEqual(controller.panelIdentifierForTesting, panelIdentifier)
-    XCTAssertEqual(controller.currentRequestURLForTesting, requestURL)
-    XCTAssertTrue(controller.hasActivePresentation)
-    XCTAssertEqual(controller.pointerAnchorForCurrentPresentation, pointerAnchor)
-    XCTAssertEqual(controller.isKeyboardMonitorInstalled, isKeyboardMonitorInstalled)
-    XCTAssertEqual(controller.showsURLForCurrentPresentation, showsURL)
-    XCTAssertEqual(controller.densityForCurrentPresentation, density)
-    XCTAssertEqual(showsURLReadCount, initialShowsURLReadCount)
-    XCTAssertEqual(densityReadCount, initialDensityReadCount)
-    XCTAssertEqual(lifecycleEvents, initialLifecycleEvents)
-    XCTAssertEqual(presentationChanges, initialPresentationChanges)
 
     NSApp.sendEvent(try makeKeyEvent(keyCode: 125, characters: ""))
     NSApp.sendEvent(try makeKeyEvent(keyCode: 36, characters: "\r"))
@@ -522,6 +505,54 @@ final class ChooserPanelControllerTests: XCTestCase {
       rerenderedFrame.maxY,
       screen.visibleFrame.maxY - ChooserPanelLayout.screenMargin + 1
     )
+    XCTAssertGreaterThan(controller.listScrollHeightForTesting, 0)
+    controller.dismiss()
+  }
+
+  func testInternalHelperActivationKeepsChooserOpenAndKey() throws {
+    let otherApp = try XCTUnwrap(
+      NSWorkspace.shared.runningApplications.first { $0 != NSRunningApplication.current }
+    )
+    var cancelCount = 0
+    var makeKeyCount = 0
+    let controller = ChooserPanelController(
+      makePanelKey: { panel in
+        makeKeyCount += 1
+        panel.makeKey()
+      },
+      isInternalApplication: { $0.processIdentifier == otherApp.processIdentifier }
+    )
+
+    controller.present(
+      request: Fixtures.request,
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work],
+      error: nil,
+      onSelection: { _ in },
+      onCancel: { cancelCount += 1 }
+    )
+    let keyCountAfterPresent = makeKeyCount
+
+    NSWorkspace.shared.notificationCenter.post(
+      name: NSWorkspace.didActivateApplicationNotification,
+      object: NSWorkspace.shared,
+      userInfo: [NSWorkspace.applicationUserInfoKey: otherApp]
+    )
+
+    XCTAssertEqual(cancelCount, 0)
+    XCTAssertTrue(controller.hasActivePresentation)
+    XCTAssertEqual(makeKeyCount, keyCountAfterPresent + 1)
+
+    // When suspended for contextual Settings, helper activation must not steal key focus back.
+    controller.showSettings(for: .web)
+    let keyCountWhileSuspended = makeKeyCount
+    NSWorkspace.shared.notificationCenter.post(
+      name: NSWorkspace.didActivateApplicationNotification,
+      object: NSWorkspace.shared,
+      userInfo: [NSWorkspace.applicationUserInfoKey: otherApp]
+    )
+    XCTAssertEqual(cancelCount, 0)
+    XCTAssertEqual(makeKeyCount, keyCountWhileSuspended)
     controller.dismiss()
   }
 
@@ -782,10 +813,11 @@ final class ChooserPanelControllerTests: XCTestCase {
     XCTAssertTrue(controller.hasActivePresentation)
   }
 
-  func testRepeatedPresentDismissRemovesKeyboardMonitor() {
+  func testRepeatedPresentDismissRemovesKeyboardAndWorkspaceMonitors() {
     let controller = ChooserPanelController()
 
     for _ in 0..<2 {
+      XCTAssertFalse(controller.isObservingWorkspaceForTesting)
       controller.present(
         request: Fixtures.request,
         applications: [Fixtures.chrome],
@@ -795,9 +827,25 @@ final class ChooserPanelControllerTests: XCTestCase {
         onCancel: {}
       )
       XCTAssertTrue(controller.isKeyboardMonitorInstalled)
+      XCTAssertTrue(controller.isObservingWorkspaceForTesting)
       controller.dismiss()
       XCTAssertFalse(controller.isKeyboardMonitorInstalled)
+      XCTAssertFalse(controller.isObservingWorkspaceForTesting)
     }
+
+    controller.present(
+      request: Fixtures.request,
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work],
+      error: nil,
+      onSelection: { _ in },
+      onCancel: {}
+    )
+    XCTAssertTrue(controller.isObservingWorkspaceForTesting)
+    controller.showSettings(for: .web)
+    XCTAssertFalse(controller.isKeyboardMonitorInstalled)
+    XCTAssertFalse(controller.isObservingWorkspaceForTesting)
+    controller.dismiss()
   }
 
   func testShortcutParserAcceptsNumbersAndCaseInsensitiveLetters() {

@@ -1,7 +1,8 @@
 import PickViaCore
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
+@testable import PickViaSettingsUI
 
 final class RoutingCaseEditorTests: XCTestCase {
   func testWebPathEditorKeepsEscapedBytesAndInteriorWhitespace() {

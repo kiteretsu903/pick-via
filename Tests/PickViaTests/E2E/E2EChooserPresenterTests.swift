@@ -3,7 +3,7 @@
   import PickViaCore
   import XCTest
 
-  @testable import PickVia
+  @testable import PickViaRuntime
 
   @MainActor
   final class E2EChooserPresenterTests: XCTestCase {

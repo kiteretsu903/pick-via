@@ -27,7 +27,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(check.select({"Localization/app/en.json"}), ["docs", "swift", "localization"])
 
     def test_e2e_sources_add_the_e2e_compiled_suite(self):
-        self.assertIn("swift-e2e", check.select({"Sources/PickVia/E2E/E2EControl.swift"}))
+        self.assertIn("swift-e2e", check.select({"Sources/PickViaRuntime/E2E/E2EControl.swift"}))
+        self.assertIn("swift-e2e", check.select({"Sources/PickViaSettingsUI/E2E/E2ECoreSettings.swift"}))
 
     def test_product_text_runs_localization_only(self):
         self.assertEqual(check.select({"README.md"}), ["docs", "localization"])
@@ -38,9 +39,11 @@ class SelectionTests(unittest.TestCase):
 
     def test_review_advisory_follows_routing_and_persistence_paths(self):
         self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaCore/Config/ConfigStore.swift"})))
-        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickVia/App/AppModel.swift"})))
-        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickVia/App/RoutingPolicySettings.swift"})))
-        self.assertFalse(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickVia/Views/AboutView.swift"})))
+        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/AppModel.swift"})))
+        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/RoutingPolicySettings.swift"})))
+        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/SettingsIPC.swift"})))
+        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaSettingsUI/SettingsHelperRunner.swift"})))
+        self.assertFalse(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaSettingsUI/Views/AboutView.swift"})))
         committed_only = check.advisories(
             {"Sources/PickViaCore/Routing/Example.swift"},
             uncommitted=set(),

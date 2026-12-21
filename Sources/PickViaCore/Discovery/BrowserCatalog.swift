@@ -109,6 +109,9 @@ public struct WorkspaceApplicationLocator: ApplicationLocating {
 public protocol BrowserDiscovering: Sendable {
   func scanResult() -> BrowserScanResult
   func scanResult(for bundleIdentifier: String) -> DiscoveredBrowser?
+  func fastApplicationLocation(
+    forBundleIdentifier bundleIdentifier: String
+  ) -> (applicationURL: URL, executableURL: URL?)?
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig
 }
 
@@ -117,6 +120,12 @@ extension BrowserDiscovering {
     scanResult().browsers.first {
       $0.application.bundleIdentifier == bundleIdentifier
     }
+  }
+
+  public func fastApplicationLocation(
+    forBundleIdentifier bundleIdentifier: String
+  ) -> (applicationURL: URL, executableURL: URL?)? {
+    nil
   }
 }
 
@@ -166,6 +175,22 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       return nil
     }
     return discover(descriptor)
+  }
+
+  public func fastApplicationLocation(
+    forBundleIdentifier bundleIdentifier: String
+  ) -> (applicationURL: URL, executableURL: URL?)? {
+    guard
+      let descriptor = descriptors.first(where: { $0.bundleIdentifier == bundleIdentifier }),
+      let located = applicationLocator.applicationURL(forBundleIdentifier: bundleIdentifier)
+    else {
+      return nil
+    }
+    let applicationURL = located.standardizedFileURL.resolvingSymlinksInPath()
+    let executableURL = descriptor.executableRelativePath.map {
+      applicationURL.appending(path: $0)
+    }
+    return (applicationURL, executableURL)
   }
 
   public func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {

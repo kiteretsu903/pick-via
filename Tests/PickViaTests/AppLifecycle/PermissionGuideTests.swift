@@ -1,8 +1,10 @@
 import AppKit
 import Foundation
+import Observation
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
+@testable import PickViaSettingsUI
 @testable import PickViaCore
 
 @MainActor
@@ -739,6 +741,72 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(settingsOpenedCount, 1)
   }
 
+  func testSettingsHelperTerminationWatcherPreservesHelperDuringActivePermissionGuide() async throws {
+    var windowsVisible = false
+    var terminateCount = 0
+    let guide = PermissionGuideCoordinator(
+      onReturnToPickVia: {
+        windowsVisible = true
+      }
+    )
+    let watcher = SettingsHelperTerminationWatcher(
+      permissionGuide: guide,
+      hasVisibleWindows: { windowsVisible },
+      terminate: { terminateCount += 1 }
+    )
+    watcher.start()
+
+    // Closing Settings/Welcome while a permission guide session is active keeps the helper alive.
+    guide.presentFilesAndFolders(browsers: [AppModelTestFixtures.chrome])
+    windowsVisible = false
+    watcher.evaluateTermination()
+    XCTAssertEqual(terminateCount, 0)
+
+    // Returning to PickVia synchronously clears session and re-opens a window before async termination check.
+    guide.returnToPickVia()
+    await Task.yield()
+    try await Task.sleep(for: .milliseconds(25))
+    XCTAssertTrue(windowsVisible)
+    XCTAssertEqual(terminateCount, 0)
+
+    // Closing the window and then dismissing the permission guide terminates the helper.
+    guide.presentFilesAndFolders(browsers: [AppModelTestFixtures.chrome])
+    windowsVisible = false
+    watcher.evaluateTermination()
+    XCTAssertEqual(terminateCount, 0)
+
+    guide.dismiss()
+    try await waitUntil { terminateCount == 1 }
+    XCTAssertEqual(terminateCount, 1)
+  }
+
+  func testSettingsHelperTerminationWatcherPreservesHelperWhileRescanning() async throws {
+    let catalog = MutableBrowserCatalogStub(discovered: [AppModelTestFixtures.discoveredChrome])
+    let model = makeGuideModel(catalog: catalog)
+    let guide = model.permissionGuide
+    let rescanState = WatcherRescanStateSpy()
+    var terminateCount = 0
+
+    let watcher = SettingsHelperTerminationWatcher(
+      permissionGuide: guide,
+      isEnabled: true,
+      hasVisibleWindows: { rescanState.windowsVisible },
+      isRescanning: { rescanState.isRescanning },
+      terminate: { terminateCount += 1 }
+    )
+    watcher.start()
+
+    rescanState.isRescanning = true
+    rescanState.windowsVisible = false
+    watcher.evaluateTermination()
+    try await Task.sleep(for: .milliseconds(25))
+    XCTAssertEqual(terminateCount, 0)
+
+    rescanState.isRescanning = false
+    try await waitUntil { terminateCount == 1 }
+    XCTAssertEqual(terminateCount, 1)
+  }
+
   private func makeGuideModel(
     config: PickViaConfig = AppModelTestFixtures.editableConfig,
     store: AppModelTestConfigStoreStub? = nil,
@@ -954,4 +1022,11 @@ private actor ControlledPollGate {
     let entry = waiters.remove(at: index)
     entry.continuation.resume(throwing: CancellationError())
   }
+}
+
+@Observable
+@MainActor
+private final class WatcherRescanStateSpy {
+  var isRescanning = false
+  @ObservationIgnored var windowsVisible = true
 }

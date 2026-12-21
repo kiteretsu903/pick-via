@@ -65,7 +65,14 @@ public struct MailPruneResult: Equatable, Sendable {
 
 public protocol MailDiscovering: Sendable {
   func scanResult() -> MailScanResult
+  func fastApplicationURL(forBundleIdentifier bundleIdentifier: String) -> URL?
   func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig
+}
+
+extension MailDiscovering {
+  public func fastApplicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
+    nil
+  }
 }
 
 public struct MailCatalog: MailDiscovering, Sendable {
@@ -104,6 +111,15 @@ public struct MailCatalog: MailDiscovering, Sendable {
     } catch {
       return MailScanResult(applications: [])
     }
+  }
+
+  public func fastApplicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
+    guard bundleIdentifier != pickViaBundleIdentifier,
+      let located = applicationLocator.applicationURL(forBundleIdentifier: bundleIdentifier)
+    else {
+      return nil
+    }
+    return located.standardizedFileURL
   }
 
   public func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig {
@@ -215,16 +231,16 @@ public struct MailCatalog: MailDiscovering, Sendable {
   private func discoveredApplication(at url: URL) -> DiscoveredMailApplication? {
     let standardizedURL = url.standardizedFileURL
     guard standardizedURL.pathExtension.caseInsensitiveCompare("app") == .orderedSame,
-      let bundle = Bundle(url: standardizedURL),
-      let bundleIdentifier = bundle.bundleIdentifier?.trimmingCharacters(
+      let info = ApplicationInfoPlist.read(at: standardizedURL),
+      let bundleIdentifier = (info["CFBundleIdentifier"] as? String)?.trimmingCharacters(
         in: .whitespacesAndNewlines
       ),
       !bundleIdentifier.isEmpty
     else { return nil }
 
     let displayName = [
-      bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
-      bundle.object(forInfoDictionaryKey: "CFBundleName") as? String,
+      info["CFBundleDisplayName"] as? String,
+      info["CFBundleName"] as? String,
       standardizedURL.deletingPathExtension().lastPathComponent,
     ]
     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }

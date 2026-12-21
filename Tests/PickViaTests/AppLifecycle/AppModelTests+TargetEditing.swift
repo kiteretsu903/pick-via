@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 @testable import PickViaCore
 
 @MainActor
@@ -364,6 +364,93 @@ extension AppModelTests {
     XCTAssertTrue(store.saved.isEmpty)
   }
 
+  func testAddManualTargetValidatesAgainstLatestPersistedConfigUnderConcurrentRemoval() async throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appending(path: "pickvia-manual-race-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let store = JSONConfigStore(directory: directory)
+    let seeded = BrowserCatalog.reconcile(
+      discovered: [AppModelTestFixtures.discoveredChrome],
+      with: .initial
+    )
+    try store.save(seeded)
+
+    let chromeDiscovered = [AppModelTestFixtures.discoveredChrome]
+    let chromeCatalog = AppModelTestBrowserCatalogStub(
+      discovered: chromeDiscovered,
+      reconciler: { BrowserCatalog.reconcile(discovered: chromeDiscovered, with: $0) }
+    )
+    let model = AppModel(
+      configStore: store,
+      browserCatalog: chromeCatalog,
+      preferences: AppModelTestPreferencesStub(),
+      defaultBrowser: AppModelTestDefaultBrowserSpy(),
+      loginItem: AppModelTestLoginItemStub(),
+      routing: AppModelTestRoutingSpy()
+    )
+    model.load()
+
+    // Helper process removes Profile 1 on disk while resident still holds it in memory.
+    let chromeWithoutProfiles = [DiscoveredBrowser(application: AppModelTestFixtures.chrome, profiles: [])]
+    let helper = AppModel(
+      configStore: store,
+      browserCatalog: AppModelTestBrowserCatalogStub(
+        discovered: chromeWithoutProfiles,
+        reconciler: { BrowserCatalog.reconcile(discovered: chromeWithoutProfiles, with: $0) }
+      ),
+      preferences: AppModelTestPreferencesStub(),
+      defaultBrowser: AppModelTestDefaultBrowserSpy(),
+      loginItem: AppModelTestLoginItemStub(),
+      routing: AppModelTestRoutingSpy()
+    )
+    helper.load()
+    _ = try await helper.userRequestedRescan()
+    let persistedWithoutProfile = try store.load()
+
+    XCTAssertThrowsError(
+      try model.addManualTarget(
+        browserID: AppModelTestFixtures.chrome.id,
+        profileIdentifier: "Profile 1",
+        label: "Late Profile",
+        mode: .normal
+      )
+    ) { error in
+      XCTAssertEqual(error as? TargetEditingError, .invalidProfileIdentity)
+    }
+    XCTAssertEqual(try store.load(), persistedWithoutProfile)
+
+    // Helper process removes Chrome itself on disk while resident still holds Chrome in memory.
+    let emptyCatalog = AppModelTestBrowserCatalogStub(
+      discovered: [],
+      reconciler: { BrowserCatalog.reconcile(discovered: [], with: $0) }
+    )
+    let scannerWithoutChrome = AppModel(
+      configStore: store,
+      browserCatalog: emptyCatalog,
+      preferences: AppModelTestPreferencesStub(),
+      defaultBrowser: AppModelTestDefaultBrowserSpy(),
+      loginItem: AppModelTestLoginItemStub(),
+      routing: AppModelTestRoutingSpy()
+    )
+    scannerWithoutChrome.load()
+    _ = try await scannerWithoutChrome.userRequestedRescan()
+    let persistedWithoutChrome = try store.load()
+
+    XCTAssertThrowsError(
+      try model.addManualTarget(
+        browserID: AppModelTestFixtures.chrome.id,
+        profileIdentifier: nil,
+        label: "Late Browser",
+        mode: .normal
+      )
+    ) { error in
+      XCTAssertEqual(error as? TargetEditingError, .browserUnavailableOrUnsupported)
+    }
+    XCTAssertEqual(try store.load(), persistedWithoutChrome)
+  }
+
   func testReorderingPersistsContiguousSortPositions() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: store)
@@ -400,6 +487,61 @@ extension AppModelTests {
     }
     XCTAssertTrue(settings.couldNotLoad)
     XCTAssertEqual(try Data(contentsOf: store.file), original)
+  }
+
+  func testConcurrentPolicyEditsAndPruningPreserveBothProcessesChanges() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = RoutingPolicyStore(directory: directory)
+    let seed = RoutingPolicySettings(store: store)
+    try seed.savePickerCustomization(
+      key: "R",
+      style: .init(name: "Stale"),
+      for: "removed-target",
+      kind: .web,
+      retaining: ["removed-target", "kept-target"]
+    )
+    try seed.savePickerCustomization(
+      key: "K",
+      style: .init(name: "Kept"),
+      for: "kept-target",
+      kind: .web,
+      retaining: ["removed-target", "kept-target"]
+    )
+
+    let resident = RoutingPolicySettings(store: store)
+    let helper = RoutingPolicySettings(store: store)
+
+    // Helper saves a web routing rule while resident still holds the pre-edit policies in memory.
+    let rule = RoutingRule(
+      id: UUID(),
+      name: "Work",
+      conditions: [.host("example.com", includeSubdomains: false)],
+      action: .open("kept-target")
+    )
+    try helper.save(RoutingPolicy(rules: [rule]), for: .web)
+
+    // Resident prunes stale target customizations; helper's newly saved web rule must survive.
+    try resident.prunePickerCustomizations(retaining: ["kept-target"])
+    XCTAssertEqual(resident.policies.web.rules, [rule])
+    XCTAssertNil(resident.policies.pickerKeys?.assignments(for: .web)["removed-target"])
+    XCTAssertEqual(resident.policies.pickerKeys?.assignments(for: .web)["kept-target"], "K")
+
+    // Reverse: helper (still holding unpruned policies in memory) saves a FileHandler;
+    // resident's pruning and web rule remain intact on disk and in helper.policies.
+    let handler = FileHandler(
+      id: UUID(),
+      name: "Markdown",
+      matches: [.fileExtension("md")],
+      applications: [FileApplicationChoice(bundleIdentifier: "dev.fixture.Editor")]
+    )
+    try helper.saveFileHandler(handler)
+    let persisted = try store.load()
+    XCTAssertEqual(persisted.web.rules, [rule])
+    XCTAssertEqual(persisted.fileHandlers, [handler])
+    XCTAssertNil(persisted.pickerKeys?.assignments(for: .web)["removed-target"])
+    XCTAssertEqual(persisted.pickerKeys?.assignments(for: .web)["kept-target"], "K")
+    XCTAssertNil(helper.policies.pickerKeys?.assignments(for: .web)["removed-target"])
   }
 
 }

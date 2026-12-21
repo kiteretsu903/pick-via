@@ -1,12 +1,12 @@
 import AppKit
 import CoreServices
 import Foundation
-import PickViaCore
+@testable import PickViaCore
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 
 @MainActor
 final class AppDelegateTests: XCTestCase {
@@ -123,11 +123,9 @@ final class AppDelegateTests: XCTestCase {
     let navigation = SettingsNavigation()
     let scheduler = AppDelegateLaunchSchedulerSpy()
     var destinationWhenOpened: SettingsDestination?
-    let prewarmer = AppDelegateChooserPrewarmerSpy()
     let delegate = AppDelegate(
       model: model,
       navigation: navigation,
-      chooserPrewarmer: prewarmer,
       launchScheduler: scheduler,
       openSettings: { destinationWhenOpened = navigation.destination }
     )
@@ -140,7 +138,6 @@ final class AppDelegateTests: XCTestCase {
     scheduler.runNext()
     XCTAssertEqual(destinationWhenOpened, .browsers)
     XCTAssertEqual(scheduler.scheduleCallCount, 1)
-    XCTAssertEqual(prewarmer.prepareCallCount, 1)
   }
 
   #endif
@@ -161,34 +158,6 @@ final class AppDelegateTests: XCTestCase {
     model.settingsDidClose()
 
     XCTAssertEqual(model.configurationRecovery, .none)
-  }
-
-  func testLaunchPrewarmsChooser() throws {
-    let scheduler = AppDelegateLaunchSchedulerSpy()
-    let prewarmer = AppDelegateChooserPrewarmerSpy()
-    let model = makeModel(
-      preferences: AppDelegatePreferencesStub(onboardingStep: 3)
-    )
-    model.load()
-    let delegate = AppDelegate(
-      model: model,
-      chooserPrewarmer: prewarmer,
-      launchScheduler: scheduler,
-      openSettings: {}
-    )
-
-    delegate.applicationDidFinishLaunching(
-      Notification(name: NSApplication.didFinishLaunchingNotification)
-    )
-
-    XCTAssertEqual(scheduler.scheduleCallCount, 1)
-    XCTAssertEqual(prewarmer.prepareCallCount, 0)
-
-    scheduler.runNext()
-
-    XCTAssertEqual(prewarmer.prepareCallCount, 1)
-    XCTAssertEqual(prewarmer.lastApplications, model.browsers)
-    XCTAssertEqual(prewarmer.lastTargets, model.targets)
   }
 
   func testOpenURLsPassesNativeFilesMissingFilesAndLinksInOrder() throws {
@@ -292,57 +261,291 @@ final class AppDelegateTests: XCTestCase {
     XCTAssertEqual(destinationWhenOpened, .general)
   }
 
-  func testSettingsNavigationActionUsesInstalledSceneOpenerForBrowsers() {
+  func testSettingsNavigationActionLaunchesAndReusesSettingsHelperForBrowsers() {
     let navigation = SettingsNavigation()
-    let opener = SettingsSceneOpener()
-    var openCount = 0
-    opener.install { openCount += 1 }
+    let handle = StubSettingsHelperHandle()
+    var requests: [SettingsHelperLaunchRequest] = []
+    let coordinator = SettingsProcessCoordinator(
+      executableURL: { URL(filePath: "/Applications/PickVia.app/Contents/MacOS/PickViaSettings") },
+      loginItemStatusProvider: { .enabled },
+      spawner: { request, _, _ in
+        requests.append(request)
+        return handle
+      }
+    )
     let delegate = AppDelegate(
       model: makeModel(),
       navigation: navigation,
-      settingsSceneOpener: opener,
-      openSettings: { opener.open() }
+      settingsProcessCoordinator: coordinator,
+      openSettings: { coordinator.open(destination: navigation.destination, contextualChooser: false) }
     )
 
-    let handled = delegate.settingsNavigationAction.open(.browsers)
-
-    XCTAssertTrue(handled)
+    XCTAssertTrue(delegate.settingsNavigationAction.open(.browsers))
     XCTAssertEqual(navigation.destination, .browsers)
-    XCTAssertEqual(openCount, 1)
+    XCTAssertEqual(requests.count, 1)
+    XCTAssertEqual(
+      requests.first?.mode,
+      .interactive(.open(destination: .browsers, contextualChooser: false, checkForUpdates: false))
+    )
+    XCTAssertEqual(requests.first?.loginItemStatus, .enabled)
+    XCTAssertTrue(coordinator.isRunning)
+
+    XCTAssertTrue(delegate.settingsNavigationAction.open(.about))
+    XCTAssertEqual(requests.count, 1)
+    XCTAssertEqual(
+      handle.commands,
+      [.open(destination: .about, contextualChooser: false, checkForUpdates: false)]
+    )
+
+    delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    XCTAssertEqual(handle.terminatedCount, 1)
+    XCTAssertFalse(coordinator.isRunning)
   }
 
-  func testStatusAboutMenuShowsTheBundleVersionAndOpensAbout() throws {
-    guard #available(macOS 14.4, *) else { throw XCTSkip("Native SwiftUI menu hosting requires macOS 14.4.") }
-    _ = NSApplication.shared
-    let navigation = SettingsNavigation()
+  func testSettingsIPCLineCodecRoundTripsMessagesAndPartialBuffers() throws {
+    let line1 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.configChanged)
+    let line2 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.setLoginItem(enabled: true))
+    let combined = line1 + line2
+    let splitIndex = line1.count + 4
+    var buffer = Data(combined.prefix(splitIndex))
+
+    let firstBatch: [SettingsHelperEvent] = SettingsIPCLineCodec.drainJSONLines(from: &buffer)
+    XCTAssertEqual(firstBatch, [.configChanged])
+
+    buffer.append(contentsOf: combined.suffix(from: splitIndex).dropLast())
+    let emptyMidBatch: [SettingsHelperEvent] = SettingsIPCLineCodec.drainJSONLines(from: &buffer)
+    XCTAssertEqual(emptyMidBatch, [])
+
+    let flushed: [SettingsHelperEvent] = SettingsIPCLineCodec.drainJSONLines(
+      from: &buffer,
+      flushRemainder: true
+    )
+    XCTAssertEqual(flushed, [.setLoginItem(enabled: true)])
+    XCTAssertTrue(buffer.isEmpty)
+
+    let cmd1 = try SettingsIPCLineCodec.encodeLine(SettingsHostCommand.reloadConfig)
+    let cmd2 = try SettingsIPCLineCodec.encodeLine(SettingsHostCommand.reloadPolicies)
+    let cmd3 = try SettingsIPCLineCodec.encodeLine(
+      SettingsHostCommand.loginItemStatus(.off, errorMessage: AppModel.loginItemChangeError)
+    )
+    let cmd4 = try SettingsIPCLineCodec.encodeLine(
+      SettingsHostCommand.open(
+        destination: .browsers,
+        contextualChooser: false,
+        checkForUpdates: false,
+        configurationRecovery: .recoveredCorruption
+      )
+    )
+    var cmdBuffer = cmd1 + cmd2 + cmd3 + cmd4
+    let commands: [SettingsHostCommand] = SettingsIPCLineCodec.drainJSONLines(from: &cmdBuffer)
+    XCTAssertEqual(commands, [
+      .reloadConfig,
+      .reloadPolicies,
+      .loginItemStatus(.off, errorMessage: AppModel.loginItemChangeError),
+      .open(
+        destination: .browsers,
+        contextualChooser: false,
+        checkForUpdates: false,
+        configurationRecovery: .recoveredCorruption
+      ),
+    ])
+    XCTAssertTrue(cmdBuffer.isEmpty)
+
+    let evt1 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.refreshLoginItemStatus)
+    let evt2 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.quitApp)
+    var evtBuffer = evt1 + evt2
+    let extraEvents: [SettingsHelperEvent] = SettingsIPCLineCodec.drainJSONLines(from: &evtBuffer)
+    XCTAssertEqual(extraEvents, [.refreshLoginItemStatus, .quitApp])
+    XCTAssertTrue(evtBuffer.isEmpty)
+
+    let recoveryRequest = SettingsHelperLaunchRequest(
+      executableURL: URL(filePath: "/Applications/PickVia.app/Contents/MacOS/PickViaSettings"),
+      mode: .interactive(
+        .open(
+          destination: .browsers,
+          contextualChooser: false,
+          checkForUpdates: false,
+          configurationRecovery: .recoveredCorruption
+        )
+      ),
+      loginItemStatus: .off
+    )
+    XCTAssertEqual(
+      recoveryRequest.arguments,
+      ["--ipc-stdio", "--login-item-status", "off", "--open", "browsers", "--recovery", "recoveredCorruption"]
+    )
+  }
+
+  func testLoginItemFailureRefreshAndQuitForwardAcrossSettingsIPC() {
+    let loginItem = AppDelegateLoginItemStub()
+    enum StubFailure: Error { case denied }
+    loginItem.setError = StubFailure.denied
+    let model = makeModel(loginItem: loginItem)
+
+    var emitEvent: (@MainActor @Sendable (SettingsHelperEvent) -> Void)?
+    let handle = StubSettingsHelperHandle()
+    let coordinator = SettingsProcessCoordinator(
+      executableURL: { URL(filePath: "/Applications/PickVia.app/Contents/MacOS/PickViaSettings") },
+      spawner: { _, onEvent, _ in
+        emitEvent = onEvent
+        return handle
+      }
+    )
+    var quitCount = 0
+    let delegate = AppDelegate(
+      model: model,
+      settingsProcessCoordinator: coordinator,
+      openSettings: {},
+      quitApplication: { quitCount += 1 }
+    )
+    delegate.wireSettingsProcessCoordinator()
+
+    coordinator.open(destination: .general, contextualChooser: false)
+    emitEvent?(.setLoginItem(enabled: true))
+    XCTAssertEqual(
+      handle.commands.last,
+      .loginItemStatus(.off, errorMessage: AppModel.loginItemChangeError)
+    )
+
+    loginItem.statusValue = .enabled
+    emitEvent?(.refreshLoginItemStatus)
+    XCTAssertEqual(handle.commands.last, .loginItemStatus(.enabled, errorMessage: nil))
+
+    emitEvent?(.quitApp)
+    XCTAssertEqual(quitCount, 1)
+
+    let helperModel = makeModel()
+    helperModel.applyConfigurationRecoveryFromHost(.recoveredCorruption)
+    XCTAssertEqual(helperModel.configurationRecovery, .recoveredCorruption)
+    XCTAssertNotNil(helperModel.configurationRecoveryMessage)
+    helperModel.applyLoginItemStatusFromHost(.off, errorMessage: AppModel.loginItemChangeError)
+    XCTAssertEqual(helperModel.errorMessage, AppModel.loginItemChangeError)
+  }
+
+  func testSettingsClosedEventResumesContextualChooserWhileHelperRemainsRunning() {
+    let routing = AppDelegateRoutingSpy()
+    let model = makeModel(routing: routing)
+    model.loadForFastLaunch()
+
+    var emitEvent: (@MainActor @Sendable (SettingsHelperEvent) -> Void)?
+    var emitTerminated: (@MainActor @Sendable () -> Void)?
+    let handle = StubSettingsHelperHandle()
+    let coordinator = SettingsProcessCoordinator(
+      executableURL: { URL(filePath: "/Applications/PickVia.app/Contents/MacOS/PickViaSettings") },
+      spawner: { _, onEvent, onTerminated in
+        emitEvent = onEvent
+        emitTerminated = onTerminated
+        return handle
+      }
+    )
+    let delegate = AppDelegate(
+      model: model,
+      settingsProcessCoordinator: coordinator,
+      openSettings: { coordinator.open(destination: .browsers, contextualChooser: true) }
+    )
+    delegate.wireSettingsProcessCoordinator()
+
+    coordinator.open(destination: .browsers, contextualChooser: true)
+    model.chooserSettingsDidOpen(for: .web)
+    XCTAssertTrue(model.isContextualChooserSettingsSessionActive)
+    XCTAssertEqual(routing.contextualSettingsStates, [true])
+
+    emitEvent?(.settingsClosed)
+    XCTAssertTrue(coordinator.isRunning)
+    XCTAssertFalse(model.isContextualChooserSettingsSessionActive)
+    XCTAssertEqual(routing.contextualSettingsStates, [true, false])
+    XCTAssertGreaterThanOrEqual(routing.refreshCurrentCallCount, 1)
+
+    // Subsequent helper termination must not spuriously re-run settingsDidClose.
+    emitTerminated?()
+    XCTAssertFalse(coordinator.isRunning)
+    XCTAssertEqual(routing.contextualSettingsStates, [true, false])
+
+    // Fallback still resumes contextual routing if the helper exits without .settingsClosed.
+    handle.isRunning = true
+    coordinator.open(destination: .browsers, contextualChooser: true)
+    model.chooserSettingsDidOpen(for: .web)
+    emitTerminated?()
+    XCTAssertEqual(routing.contextualSettingsStates, [true, false, true, false])
+  }
+
+  func testHostConfigAndPolicySavesForwardReloadCommandsToRunningHelper() {
+    let model = makeModel()
+    let handle = StubSettingsHelperHandle()
+    let coordinator = SettingsProcessCoordinator(
+      executableURL: { URL(filePath: "/Applications/PickVia.app/Contents/MacOS/PickViaSettings") },
+      spawner: { _, _, _ in handle }
+    )
+    let delegate = AppDelegate(
+      model: model,
+      settingsProcessCoordinator: coordinator,
+      openSettings: {}
+    )
+    delegate.wireSettingsProcessCoordinator()
+
+    model.onConfigSaved?()
+    model.routingPolicySettings.onPoliciesSaved?()
+    XCTAssertTrue(handle.commands.isEmpty)
+
+    coordinator.open(destination: .browsers, contextualChooser: false)
+    model.onConfigSaved?()
+    model.routingPolicySettings.onPoliciesSaved?()
+    XCTAssertEqual(handle.commands, [.reloadConfig, .reloadPolicies])
+
+    handle.isRunning = false
+    model.onConfigSaved?()
+    model.routingPolicySettings.onPoliciesSaved?()
+    XCTAssertEqual(handle.commands, [.reloadConfig, .reloadPolicies])
+  }
+
+  func testStatusBarMenuShowsBundleVersionAndOpensAbout() throws {
     let model = makeModel()
     var opened = 0
-    let settings = SettingsNavigationAction(model: model, navigation: navigation) { opened += 1 }
-    let about = AboutAction(model: model, navigation: navigation) { settings.open(.about) }
     let baseTitle = L10n.tr("About PickVia")
-    let cases: [(String?, String)] = [("1.5", "\(baseTitle) (1.5)"), ("1.5.1", "\(baseTitle) (1.5.1)"),
-      (nil, baseTitle), ("invalid", baseTitle)]
+    let cases: [(String?, String)] = [
+      ("1.5", "\(baseTitle) (1.5)"),
+      ("1.5.1", "\(baseTitle) (1.5.1)"),
+      (nil, baseTitle),
+      ("invalid", baseTitle),
+    ]
     for (version, expected) in cases {
-      let updates = ReleaseUpdates(installedVersion: version)
-      let menu = NSHostingMenu(rootView: StatusAboutMenuItem(version: updates.installedVersionLabel, aboutAction: about))
-      XCTAssertEqual(menu.items.map(\.title), [expected])
+      let loopNav = SettingsNavigation(releaseUpdates: ReleaseUpdates(installedVersion: version))
+      let settings = SettingsNavigationAction(model: model, navigation: loopNav) { opened += 1 }
+      let about = AboutAction(model: model, navigation: loopNav) { settings.open(.about) }
+      let statusBar = StatusBarController(
+        model: model,
+        navigation: loopNav,
+        settingsNavigationAction: settings,
+        aboutAction: about,
+        openClipboardLinks: {},
+        checkForUpdates: {}
+      )
+      let menu = statusBar.buildMenu()
       let index = try XCTUnwrap(menu.items.firstIndex { $0.title == expected })
-      menu.update()
       XCTAssertTrue(menu.items[index].isEnabled)
       menu.performActionForItem(at: index)
-      XCTAssertEqual(navigation.destination, .about)
-      navigation.destination = .general
+      XCTAssertEqual(loopNav.destination, .about)
     }
     XCTAssertEqual(opened, 4)
 
-    navigation.isRoutingPickerPresented = true
-    let guardedMenu = NSHostingMenu(rootView: StatusAboutMenuItem(version: "1.5.1", aboutAction: about))
-    guardedMenu.update()
-    let guardedItem = try XCTUnwrap(guardedMenu.items.first)
-    XCTAssertEqual(guardedItem.title, "\(baseTitle) (1.5.1)")
+    let guardedNav = SettingsNavigation(releaseUpdates: ReleaseUpdates(installedVersion: "1.5.1"))
+    let guardedSettings = SettingsNavigationAction(model: model, navigation: guardedNav) { opened += 1 }
+    let guardedAbout = AboutAction(model: model, navigation: guardedNav) { guardedSettings.open(.about) }
+    let guardedStatusBar = StatusBarController(
+      model: model,
+      navigation: guardedNav,
+      settingsNavigationAction: guardedSettings,
+      aboutAction: guardedAbout,
+      openClipboardLinks: {},
+      checkForUpdates: {}
+    )
+    guardedNav.isRoutingPickerPresented = true
+    let guardedMenu = guardedStatusBar.buildMenu()
+    let guardedIndex = try XCTUnwrap(guardedMenu.items.firstIndex { $0.title == "\(baseTitle) (1.5.1)" })
+    let guardedItem = guardedMenu.items[guardedIndex]
     XCTAssertFalse(guardedItem.isEnabled)
-    guardedMenu.performActionForItem(at: 0)
-    XCTAssertEqual(navigation.destination, .general)
+    XCTAssertNotNil(guardedItem.target)
+    XCTAssertEqual(guardedNav.destination, .general)
     XCTAssertEqual(opened, 4)
   }
 
@@ -363,20 +566,345 @@ final class AppDelegateTests: XCTestCase {
     navigation.isRoutingPickerPresented = false
     XCTAssertTrue(delegate.settingsNavigationAction.open(.about))
     XCTAssertEqual(presentations, 2)
+
+    model.chooserSettingsDidOpen(for: .web)
+    XCTAssertFalse(navigation.canShowReleaseControls(model: model))
+    XCTAssertFalse(delegate.aboutAction.show())
+    XCTAssertFalse(delegate.settingsNavigationAction.open(.about))
+    XCTAssertEqual(presentations, 2)
+
+    model.settingsDidClose()
+    XCTAssertTrue(navigation.canShowReleaseControls(model: model))
+    XCTAssertTrue(delegate.settingsNavigationAction.open(.about))
+    XCTAssertEqual(presentations, 3)
   }
 
+  func testFoundationSettingsHelperProcessDeliversAllEventsBeforeTermination() async throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appending(path: "pickvia-ipc-flush-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let line1 = String(decoding: try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.ready), as: UTF8.self)
+      .trimmingCharacters(in: .newlines)
+    let line2 = String(decoding: try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.configChanged), as: UTF8.self)
+      .trimmingCharacters(in: .newlines)
+    let line3 = String(decoding: try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.settingsClosed), as: UTF8.self)
+      .trimmingCharacters(in: .newlines)
+
+    let script = directory.appending(path: "emit.sh")
+    try """
+    #!/bin/sh
+    printf '%s\n%s\n%s' '\(line1)' '\(line2)' '\(line3)'
+    """.write(to: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+
+    for _ in 0..<10 {
+      var receivedEvents: [SettingsHelperEvent] = []
+      var eventsAtTermination: [SettingsHelperEvent]?
+      var terminated = false
+      let request = SettingsHelperLaunchRequest(
+        executableURL: script,
+        mode: .e2eDriver("ipc-flush"),
+        loginItemStatus: .off
+      )
+      let handle = try FoundationSettingsHelperProcess(
+        request: request,
+        onEvent: { event in
+          XCTAssertFalse(terminated, "Event arrived after onTerminated")
+          receivedEvents.append(event)
+        },
+        onTerminated: {
+          terminated = true
+          eventsAtTermination = receivedEvents
+        }
+      )
+      _ = handle
+      let deadline = ContinuousClock.now + .seconds(3)
+      while !terminated && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+      }
+      XCTAssertTrue(terminated)
+      XCTAssertEqual(eventsAtTermination, [.ready, .configChanged, .settingsClosed])
+    }
+  }
+
+  func testFoundationSettingsHelperProcessLaunchFailureDoesNotBlockOrInvokeCallbacks() async throws {
+    let missingExecutable = URL(filePath: "/nonexistent/pickvia-missing-\(UUID().uuidString)")
+    var eventCount = 0
+    var terminatedCount = 0
+    let request = SettingsHelperLaunchRequest(
+      executableURL: missingExecutable,
+      mode: .e2eDriver("ipc-missing"),
+      loginItemStatus: .off
+    )
+
+    XCTAssertThrowsError(
+      try FoundationSettingsHelperProcess(
+        request: request,
+        onEvent: { _ in eventCount += 1 },
+        onTerminated: { terminatedCount += 1 }
+      )
+    )
+    try await Task.sleep(for: .milliseconds(25))
+    XCTAssertEqual(eventCount, 0)
+    XCTAssertEqual(terminatedCount, 0)
+  }
+
+  func testActiveRoutingWorkUpdatesAppModelAndNotifiesActivityObserver() async throws {
+    let routing = AppDelegateRoutingSpy()
+    let model = makeModel(routing: routing)
+    var activityCount = 0
+    model.onRoutingActivity = { activityCount += 1 }
+
+    XCTAssertFalse(model.hasActiveRoutingWork)
+
+    model.accept(url: URL(string: "https://activity.fixture.invalid")!)
+    XCTAssertEqual(activityCount, 1)
+
+    routing.setActiveWork(true)
+    XCTAssertTrue(model.hasActiveRoutingWork)
+    XCTAssertEqual(activityCount, 2)
+
+    routing.setActiveWork(false)
+    XCTAssertFalse(model.hasActiveRoutingWork)
+    XCTAssertEqual(activityCount, 3)
+
+    try await model.openShortcutURL(
+      URL(string: "https://shortcut-activity.fixture.invalid")!,
+      in: "target",
+      kind: .web
+    )
+    XCTAssertEqual(activityCount, 4)
+  }
+
+  #if !PICKVIA_E2E_AUTOMATION
+    func testIdleForTerminationTracksRoutingWorkAndWiresActivityCallback() throws {
+      _ = NSApplication.shared
+      let stateRoot = FileManager.default.temporaryDirectory
+        .appending(path: "pickvia-idle-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+      try FileManager.default.createDirectory(at: stateRoot, withIntermediateDirectories: true)
+      addTeardownBlock {
+        try? FileManager.default.removeItem(at: stateRoot)
+      }
+
+      let routing = AppDelegateRoutingSpy()
+      let model = makeModel(routing: routing)
+      model.loadForFastLaunch()
+      model.ensureStartupDiscoveryCompleted()
+
+      let navigation = SettingsNavigation()
+      navigation.menuBar.setShown(false)
+      let launchScheduler = AppDelegateLaunchSchedulerSpy()
+      let routeLauncher = RouteLauncher(
+        browserLauncher: BrowserLauncher(
+          trustedApplicationResolver: WorkspaceApplicationLocator(),
+          processRunner: SystemProcessRunner(),
+          workspace: SystemWorkspace(),
+          executableValidator: FoundationExecutableValidator(),
+          duckDuckGoRouter: DuckDuckGoProcessCoordinator(
+            stateStore: DuckDuckGoManagedStateStore(rootDirectory: stateRoot),
+            startsStartupCleanup: false,
+            observesProcessExits: false
+          )
+        ),
+        mailLauncher: MailLauncher(),
+        fileLauncher: FileLauncher()
+      )
+      let delegate = AppDelegate(
+        model: model,
+        navigation: navigation,
+        launchScheduler: launchScheduler,
+        routeLauncher: routeLauncher,
+        openSettings: {},
+        startsIdleTermination: true
+      )
+
+      delegate.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification)
+      )
+      launchScheduler.runNext()
+
+      XCTAssertNotNil(model.onRoutingActivity)
+      XCTAssertTrue(delegate.isIdleForTermination)
+
+      routing.setActiveWork(true)
+      XCTAssertTrue(model.hasActiveRoutingWork)
+      XCTAssertFalse(delegate.isIdleForTermination)
+
+      routing.setActiveWork(false)
+      XCTAssertFalse(model.hasActiveRoutingWork)
+      XCTAssertTrue(delegate.isIdleForTermination)
+    }
+
+    func testIdleTerminationStartsOnConfigurationRecoveryLaunch() throws {
+      let stateRoot = FileManager.default.temporaryDirectory
+        .appending(path: "pickvia-recovery-idle-\(UUID().uuidString)", directoryHint: .isDirectory)
+      try FileManager.default.createDirectory(at: stateRoot, withIntermediateDirectories: true)
+      addTeardownBlock {
+        try? FileManager.default.removeItem(at: stateRoot)
+      }
+
+      let model = makeModel(
+        configStore: AppDelegateConfigStoreStub(outcome: .recoveredCorruption(.initial))
+      )
+      model.loadForFastLaunch()
+      XCTAssertEqual(model.configurationRecovery, .recoveredCorruption)
+
+      let navigation = SettingsNavigation()
+      let launchScheduler = AppDelegateLaunchSchedulerSpy()
+      var openedCount = 0
+      let routeLauncher = RouteLauncher(
+        browserLauncher: BrowserLauncher(
+          trustedApplicationResolver: WorkspaceApplicationLocator(),
+          processRunner: SystemProcessRunner(),
+          workspace: SystemWorkspace(),
+          executableValidator: FoundationExecutableValidator(),
+          duckDuckGoRouter: DuckDuckGoProcessCoordinator(
+            stateStore: DuckDuckGoManagedStateStore(rootDirectory: stateRoot),
+            startsStartupCleanup: false,
+            observesProcessExits: false
+          )
+        ),
+        mailLauncher: MailLauncher(),
+        fileLauncher: FileLauncher()
+      )
+      let delegate = AppDelegate(
+        model: model,
+        navigation: navigation,
+        launchScheduler: launchScheduler,
+        routeLauncher: routeLauncher,
+        openSettings: { openedCount += 1 },
+        startsIdleTermination: true
+      )
+
+      delegate.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification)
+      )
+      launchScheduler.runNext()
+
+      XCTAssertEqual(openedCount, 1)
+      XCTAssertEqual(navigation.destination, .browsers)
+      XCTAssertNotNil(model.onRoutingActivity)
+    }
+
+    func testRecoveryLaunchDefersSettingsUntilActiveRoutingCompletesAndKeepsAppNonIdle() async throws {
+      let stateRoot = FileManager.default.temporaryDirectory
+        .appending(path: "pickvia-recovery-deferred-\(UUID().uuidString)", directoryHint: .isDirectory)
+      try FileManager.default.createDirectory(at: stateRoot, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: stateRoot) }
+
+      let routing = AppDelegateRoutingSpy()
+      let model = makeModel(
+        configStore: AppDelegateConfigStoreStub(outcome: .recoveredCorruption(.initial)),
+        routing: routing
+      )
+      model.loadForFastLaunch()
+      let navigation = SettingsNavigation(destination: .general)
+      navigation.menuBar.setShown(false)
+      let launchScheduler = AppDelegateLaunchSchedulerSpy()
+      var openedCount = 0
+      let routeLauncher = RouteLauncher(
+        browserLauncher: BrowserLauncher(
+          trustedApplicationResolver: WorkspaceApplicationLocator(),
+          processRunner: SystemProcessRunner(),
+          workspace: SystemWorkspace(),
+          executableValidator: FoundationExecutableValidator(),
+          duckDuckGoRouter: DuckDuckGoProcessCoordinator(
+            stateStore: DuckDuckGoManagedStateStore(rootDirectory: stateRoot),
+            startsStartupCleanup: false,
+            observesProcessExits: false
+          )
+        ),
+        mailLauncher: MailLauncher(),
+        fileLauncher: FileLauncher()
+      )
+      let delegate = AppDelegate(
+        model: model,
+        navigation: navigation,
+        launchScheduler: launchScheduler,
+        routeLauncher: routeLauncher,
+        openSettings: { openedCount += 1 },
+        startsIdleTermination: true
+      )
+
+      routing.setActiveWork(true)
+      navigation.isRoutingPickerPresented = true
+      delegate.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification)
+      )
+      launchScheduler.runNext()
+
+      XCTAssertEqual(openedCount, 0)
+      XCTAssertFalse(delegate.isIdleForTermination)
+
+      // Ending routing work while the chooser panel is still visible must keep Settings deferred.
+      routing.setActiveWork(false)
+      try await Task.sleep(for: .milliseconds(25))
+      XCTAssertEqual(openedCount, 0)
+
+      navigation.isRoutingPickerPresented = false
+      let deadline = ContinuousClock.now + .seconds(2)
+      while openedCount == 0 && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+      }
+
+      XCTAssertEqual(openedCount, 1)
+      XCTAssertEqual(navigation.destination, .browsers)
+      XCTAssertTrue(delegate.isIdleForTermination)
+    }
+
+    func testRecoveryLaunchClearsDeferredSettingsWhenContextualSettingsOpens() async throws {
+      let routing = AppDelegateRoutingSpy()
+      let model = makeModel(
+        configStore: AppDelegateConfigStoreStub(outcome: .failure(.readFailed)),
+        routing: routing
+      )
+      model.loadForFastLaunch()
+      let navigation = SettingsNavigation(destination: .general)
+      let launchScheduler = AppDelegateLaunchSchedulerSpy()
+      var openedCount = 0
+      let delegate = AppDelegate(
+        model: model,
+        navigation: navigation,
+        launchScheduler: launchScheduler,
+        openSettings: { openedCount += 1 }
+      )
+
+      routing.setActiveWork(true)
+      navigation.isRoutingPickerPresented = true
+      delegate.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification)
+      )
+      launchScheduler.runNext()
+      XCTAssertEqual(openedCount, 0)
+
+      model.chooserSettingsDidOpen(for: .web)
+      try await Task.sleep(for: .milliseconds(25))
+
+      routing.setActiveWork(false)
+      navigation.isRoutingPickerPresented = false
+      model.settingsDidClose()
+      try await Task.sleep(for: .milliseconds(25))
+
+      XCTAssertEqual(openedCount, 0)
+    }
+  #endif
+
   private func makeModel(
+    configStore: AppDelegateConfigStoreStub = AppDelegateConfigStoreStub(),
     routing: AppDelegateRoutingSpy = AppDelegateRoutingSpy(),
     defaultBrowser: AppDelegateDefaultBrowserStub = AppDelegateDefaultBrowserStub(),
     catalog: AppDelegateCatalogStub = AppDelegateCatalogStub(),
-    preferences: AppDelegatePreferencesStub = AppDelegatePreferencesStub()
+    preferences: AppDelegatePreferencesStub = AppDelegatePreferencesStub(),
+    loginItem: AppDelegateLoginItemStub = AppDelegateLoginItemStub()
   ) -> AppModel {
     AppModel(
-      configStore: AppDelegateConfigStoreStub(),
+      configStore: configStore,
       browserCatalog: catalog,
       preferences: preferences,
       defaultBrowser: defaultBrowser,
-      loginItem: AppDelegateLoginItemStub(),
+      loginItem: loginItem,
       routing: routing
     )
   }
@@ -450,6 +978,22 @@ private final class AppDelegatePreferencesStub: PreferencesStoring {
 }
 
 @MainActor
+private final class StubSettingsHelperHandle: SettingsHelperProcessHandle {
+  var isRunning = true
+  var commands: [SettingsHostCommand] = []
+  var terminatedCount = 0
+
+  func send(_ command: SettingsHostCommand) {
+    commands.append(command)
+  }
+
+  func terminate() {
+    terminatedCount += 1
+    isRunning = false
+  }
+}
+
+@MainActor
 private final class AppDelegateDefaultBrowserStub: DefaultHandlerServicing {
   private(set) var statusCallCount = 0
   func status() -> DefaultHandlerStatus {
@@ -461,8 +1005,13 @@ private final class AppDelegateDefaultBrowserStub: DefaultHandlerServicing {
 
 @MainActor
 private final class AppDelegateLoginItemStub: LoginItemServicing {
-  var isEnabled: Bool { false }
-  func setEnabled(_ enabled: Bool) throws {}
+  var statusValue: LoginItemStatus = .off
+  var setError: Error?
+  var registrationStatus: LoginItemStatus { statusValue }
+  var isEnabled: Bool { statusValue.isRegistered }
+  func setEnabled(_ enabled: Bool) throws {
+    if let setError { throw setError }
+  }
 }
 
 @MainActor
@@ -470,6 +1019,14 @@ private final class AppDelegateRoutingSpy: AppRouting {
   private(set) var acceptedURLs: [URL] = []
   private(set) var acceptedIntents: [RoutingIntent] = []
   private(set) var acceptedContexts: [RoutingContext] = []
+  private(set) var contextualSettingsStates: [Bool] = []
+  private(set) var refreshCurrentCallCount = 0
+  var hasActiveWork = false
+  var onWorkStateChange: (@MainActor (Bool) -> Void)?
+  func setActiveWork(_ active: Bool) {
+    hasActiveWork = active
+    onWorkStateChange?(active)
+  }
   func accept(_ invocation: RouteInvocation, context: RoutingContext) {
     acceptedURLs.append(invocation.route.url)
     acceptedIntents.append(invocation.intent)
@@ -478,28 +1035,11 @@ private final class AppDelegateRoutingSpy: AppRouting {
   func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot { .init(applications: [], targets: []) }
   func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}
   func preview(_ url: URL) {}
-  func refreshCurrent() {}
-  func setContextualChooserSettingsOpen(_ isOpen: Bool) {}
+  func refreshCurrent() { refreshCurrentCallCount += 1 }
+  func setContextualChooserSettingsOpen(_ isOpen: Bool) {
+    contextualSettingsStates.append(isOpen)
+  }
   func excludeNewChooserRule(_ ruleID: RoutingRule.ID, for requestID: UUID) {}
-}
-
-@MainActor
-private final class AppDelegateChooserPrewarmerSpy: ChooserPrewarming {
-  private(set) var prepareCallCount = 0
-  private(set) var lastApplications: [RoutedApplication]?
-  private(set) var lastTargets: [RouteTarget]?
-  private let onPrepare: @MainActor () -> Void
-
-  init(onPrepare: @escaping @MainActor () -> Void = {}) {
-    self.onPrepare = onPrepare
-  }
-
-  func prepare(applications: [RoutedApplication], targets: [RouteTarget]) {
-    prepareCallCount += 1
-    lastApplications = applications
-    lastTargets = targets
-    onPrepare()
-  }
 }
 
 @MainActor

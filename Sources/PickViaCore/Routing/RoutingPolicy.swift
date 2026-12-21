@@ -45,29 +45,6 @@ public enum RoutingCondition: Codable, Equatable, Sendable {
     }
   }
 
-  fileprivate func matches(_ request: RoutingRequest) -> Bool {
-    switch self {
-    case .host:
-      guard let host = request.url.host(percentEncoded: false) else { return false }
-      return matchesHost(host)
-    case .path(let pattern):
-      guard request.kind == .web,
-        let path = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.percentEncodedPath
-      else { return false }
-      return Self.matchesGlob(pattern, path, path: true)
-    case .sourceApp(let value): return request.context.sourceBundleIdentifier == value
-    case .sourceApps(let values): return request.context.sourceBundleIdentifier.map(values.contains) ?? false
-    case .modifiers(let values): return request.context.modifiers == values
-    }
-  }
-
-  fileprivate func matchesHost(_ value: String) -> Bool {
-    guard case .host(let pattern, let includesSubdomains) = self,
-      let host = Self.normalizedHost(value), let expected = Self.normalizedHost(pattern)
-    else { return false }
-    return host == expected || (includesSubdomains && host.hasSuffix("." + expected))
-  }
-
   fileprivate var mismatch: RoutingRuleRejection.Reason {
     switch self {
     case .host: .domain
@@ -76,8 +53,18 @@ public enum RoutingCondition: Codable, Equatable, Sendable {
     case .modifiers: .modifiers
     }
   }
+
   static func normalizedHost(_ input: String) -> String? {
-    guard input.utf8.count <= 254, !input.isEmpty else { return nil }
+    let utf8Count = input.utf8.count
+    guard utf8Count <= 254, utf8Count > 0 else { return nil }
+    var isASCII = true
+    for byte in input.utf8 where byte >= 0x80 {
+      isASCII = false
+      break
+    }
+    if isASCII {
+      return normalizedASCIIHost(input)
+    }
     let value = input.hasSuffix(".") ? String(input.dropLast()) : input
     let labels = value.split(separator: ".", omittingEmptySubsequences: false)
     guard
@@ -92,6 +79,98 @@ public enum RoutingCondition: Codable, Equatable, Sendable {
     components.scheme = "https"
     components.host = value
     return components.url?.host(percentEncoded: false)?.lowercased()
+  }
+
+  private static func normalizedASCIIHost(_ input: String) -> String? {
+    var copy = input
+    return copy.withUTF8 { bytes -> String? in
+      let effectiveCount = bytes.last == 0x2E ? bytes.count - 1 : bytes.count
+      guard validateASCIIHostPrefix(bytes, count: effectiveCount) else { return nil }
+      var needsLowercase = false
+      for i in 0..<effectiveCount where bytes[i] >= 0x41 && bytes[i] <= 0x5A {
+        needsLowercase = true
+        break
+      }
+      if !needsLowercase && effectiveCount == bytes.count {
+        return input
+      }
+      let lowercased = [UInt8](unsafeUninitializedCapacity: effectiveCount) { buffer, initializedCount in
+        for i in 0..<effectiveCount {
+          let b = bytes[i]
+          buffer[i] = (b >= 0x41 && b <= 0x5A) ? b + 32 : b
+        }
+        initializedCount = effectiveCount
+      }
+      return String(decoding: lowercased, as: UTF8.self)
+    }
+  }
+
+  fileprivate static func normalizedHostMatches(
+    pattern: String,
+    normalizedTarget: String,
+    includeSubdomains: Bool
+  ) -> Bool {
+    let patternCount = pattern.utf8.count
+    guard patternCount > 0, patternCount <= 254 else { return false }
+
+    var p = pattern
+    var t = normalizedTarget
+    let asciiMatched: Bool? = p.withUTF8 { pBuf in
+      t.withUTF8 { tBuf in
+        for i in 0..<pBuf.count where pBuf[i] >= 0x80 { return nil }
+        for i in 0..<tBuf.count where tBuf[i] >= 0x80 { return nil }
+        let effLen = pBuf[pBuf.count - 1] == 0x2E ? pBuf.count - 1 : pBuf.count
+        guard validateASCIIHostPrefix(pBuf, count: effLen) else { return false }
+        let tLen = tBuf.count
+        if tLen == effLen {
+          for i in 0..<effLen {
+            let pb = pBuf[i]
+            let lower = (pb >= 0x41 && pb <= 0x5A) ? pb + 32 : pb
+            if lower != tBuf[i] { return false }
+          }
+          return true
+        }
+        guard includeSubdomains, tLen > effLen else { return false }
+        let offset = tLen - effLen
+        guard tBuf[offset - 1] == 0x2E else { return false }
+        for i in 0..<effLen {
+          let pb = pBuf[i]
+          let lower = (pb >= 0x41 && pb <= 0x5A) ? pb + 32 : pb
+          if lower != tBuf[offset + i] { return false }
+        }
+        return true
+      }
+    }
+    if let asciiMatched { return asciiMatched }
+
+    guard let expected = normalizedHost(pattern) else { return false }
+    return normalizedTarget == expected
+      || (includeSubdomains && normalizedTarget.hasSuffix("." + expected))
+  }
+
+  private static func validateASCIIHostPrefix(
+    _ bytes: UnsafeBufferPointer<UInt8>,
+    count: Int
+  ) -> Bool {
+    guard count > 0 else { return false }
+    var labelLen = 0
+    var lastByte: UInt8 = 0
+    for i in 0..<count {
+      let b = bytes[i]
+      if b == 0x2E {
+        if labelLen == 0 || lastByte == 0x2D { return false }
+        labelLen = 0
+      } else if b == 0x2D {
+        if labelLen == 0 { return false }
+        labelLen += 1
+      } else if (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) {
+        labelLen += 1
+      } else {
+        return false
+      }
+      lastByte = b
+    }
+    return labelLen > 0 && lastByte != 0x2D
   }
 
   /// A mail domain rule matches every recognized recipient. Mixed domains or
@@ -120,7 +199,16 @@ public enum RoutingCondition: Codable, Equatable, Sendable {
     return domains
   }
 
-  private static func matchesGlob(_ pattern: String, _ input: String, path: Bool) -> Bool {
+  fileprivate static func matchesGlob(_ pattern: String, _ input: String, path: Bool) -> Bool {
+    let asciiResult: Bool? = pattern.utf8.withContiguousStorageIfAvailable { pBuf in
+      input.utf8.withContiguousStorageIfAvailable { sBuf in
+        for i in 0..<pBuf.count where pBuf[i] >= 0x80 { return nil }
+        for i in 0..<sBuf.count where sBuf[i] >= 0x80 { return nil }
+        return matchesASCIIGlob(pattern: pBuf, input: sBuf, path: path)
+      } ?? nil
+    } ?? nil
+    if let asciiResult { return asciiResult }
+
     var tokens = Array(globCharacters(pattern, path: path).reversed())
     let characters = globCharacters(input, path: path)
     var matches = [Bool](repeating: false, count: characters.count + 1)
@@ -155,6 +243,53 @@ public enum RoutingCondition: Codable, Equatable, Sendable {
       }
     }
     return matches[characters.count]
+  }
+
+  private static func matchesASCIIGlob(
+    pattern pBuf: UnsafeBufferPointer<UInt8>,
+    input sBuf: UnsafeBufferPointer<UInt8>,
+    path: Bool
+  ) -> Bool {
+    let pn = pBuf.count
+    let sn = sBuf.count
+    return withUnsafeTemporaryAllocation(of: Bool.self, capacity: sn + 1) { matches in
+      matches.initialize(repeating: false)
+      defer { matches.deinitialize() }
+      matches[0] = true
+      var pi = 0
+      while pi < pn {
+        let token = pBuf[pi]
+        pi += 1
+        if token == 0x2A {  // '*'
+          let recursive = pi < pn && pBuf[pi] == 0x2A
+          if recursive { pi += 1 }
+          if path && recursive && pi < pn && pBuf[pi] == 0x2F {  // '/'
+            pi += 1
+            var earlierMatch = matches[0]
+            for offset in 0..<sn {
+              let idx = offset + 1
+              let previousMatch = matches[idx]
+              matches[idx] = previousMatch || (earlierMatch && sBuf[offset] == 0x2F)
+              earlierMatch = earlierMatch || previousMatch
+            }
+            continue
+          }
+          let crossesSlash = !path || recursive
+          for offset in 0..<sn {
+            let idx = offset + 1
+            if crossesSlash || sBuf[offset] != 0x2F {
+              matches[idx] = matches[idx] || matches[idx - 1]
+            }
+          }
+        } else {
+          for idx in stride(from: sn - 1, through: 0, by: -1) {
+            matches[idx + 1] = matches[idx] && sBuf[idx] == token
+          }
+          matches[0] = false
+        }
+      }
+      return matches[sn]
+    }
   }
 
   // A leading combining mark in a filename can join the previous slash into
@@ -281,12 +416,24 @@ public enum RoutingPolicyEvaluator {
     available: RoutingTargetSnapshot) -> RoutingDecision {
     let snapshot = available.eligible(for: request)
     var rejected: [RoutingRuleRejection] = []
-    let rule = request.intent == .choose || request.kind == .file ? nil : policy.rules.first { rule in
-      if let reason = rejection(of: rule, request: request) {
-        rejected.append(RoutingRuleRejection(id: rule.id, name: rule.name, reason: reason))
-        return false
+    var context = EvaluatedRequestContext(request: request)
+    let rule: RoutingRule?
+    if request.intent == .choose || request.kind == .file {
+      rule = nil
+    } else {
+      if !policy.rules.isEmpty {
+        rejected.reserveCapacity(policy.rules.count)
       }
-      return true
+      var matchedRule: RoutingRule?
+      for candidate in policy.rules {
+        if let reason = rejection(of: candidate, request: request, context: &context) {
+          rejected.append(RoutingRuleRejection(id: candidate.id, name: candidate.name, reason: reason))
+        } else {
+          matchedRule = candidate
+          break
+        }
+      }
+      rule = matchedRule
     }
     let action = request.intent == .choose ? RoutingAction.ask : rule?.action ?? policy.usualAction
     func decision(_ outcome: RoutingDecision.Outcome, _ explanation: RoutingDecision.Explanation) -> RoutingDecision {
@@ -306,18 +453,92 @@ public enum RoutingPolicyEvaluator {
     }
   }
 
-  private static func rejection(of rule: RoutingRule, request: RoutingRequest) -> RoutingRuleRejection.Reason? {
-    guard rule.isEnabled else { return .disabled }
-    let domains = rule.conditions.filter { if case .host = $0 { return true }; return false }
-    if !domains.isEmpty {
-      if request.kind == .mail {
-        guard let recipients = RoutingCondition.mailRecipientDomains(in: request.url), !recipients.isEmpty,
-          recipients.allSatisfy({ domain in domains.contains { $0.matchesHost(domain) } }) else { return .domain }
-      } else if !domains.contains(where: { $0.matches(request) }) { return .domain }
+  private struct EvaluatedRequestContext {
+    let request: RoutingRequest
+    private var resolvedWebHost: String??
+    private var resolvedWebPath: String??
+    private var resolvedMailDomains: [String]??
+
+    init(request: RoutingRequest) {
+      self.request = request
     }
+
+    mutating func webHost() -> String? {
+      if let cached = resolvedWebHost { return cached }
+      let computed = request.url.host(percentEncoded: false).flatMap(RoutingCondition.normalizedHost)
+      resolvedWebHost = .some(computed)
+      return computed
+    }
+
+    mutating func webPath() -> String? {
+      if let cached = resolvedWebPath { return cached }
+      let computed: String? = request.kind == .web
+        ? URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.percentEncodedPath
+        : nil
+      resolvedWebPath = .some(computed)
+      return computed
+    }
+
+    mutating func mailDomains() -> [String]? {
+      if let cached = resolvedMailDomains { return cached }
+      let computed = RoutingCondition.mailRecipientDomains(in: request.url)
+      resolvedMailDomains = .some(computed)
+      return computed
+    }
+  }
+
+  private static func rejection(
+    of rule: RoutingRule,
+    request: RoutingRequest,
+    context: inout EvaluatedRequestContext
+  ) -> RoutingRuleRejection.Reason? {
+    guard rule.isEnabled else { return .disabled }
+    var hasHostCondition = false
+    if request.kind == .mail {
+      for condition in rule.conditions {
+        if case .host = condition { hasHostCondition = true; break }
+      }
+      if hasHostCondition {
+        guard let recipients = context.mailDomains(), !recipients.isEmpty else { return .domain }
+        let allCovered = recipients.allSatisfy { domain in
+          rule.conditions.contains { condition in
+            guard case .host(let pattern, let includeSubdomains) = condition else { return false }
+            return RoutingCondition.normalizedHostMatches(
+              pattern: pattern, normalizedTarget: domain, includeSubdomains: includeSubdomains)
+          }
+        }
+        guard allCovered else { return .domain }
+      }
+    } else {
+      var hostMatched = false
+      for condition in rule.conditions {
+        guard case .host(let pattern, let includeSubdomains) = condition else { continue }
+        hasHostCondition = true
+        if !hostMatched, let host = context.webHost(),
+          RoutingCondition.normalizedHostMatches(
+            pattern: pattern, normalizedTarget: host, includeSubdomains: includeSubdomains)
+        {
+          hostMatched = true
+        }
+      }
+      if hasHostCondition && !hostMatched { return .domain }
+    }
+
     for condition in rule.conditions {
-      if case .host = condition { continue }
-      guard condition.matches(request) else {
+      let matched: Bool
+      switch condition {
+      case .host: continue
+      case .path(let pattern):
+        guard let path = context.webPath() else { return .path }
+        matched = RoutingCondition.matchesGlob(pattern, path, path: true)
+      case .sourceApp(let value):
+        matched = request.context.sourceBundleIdentifier == value
+      case .sourceApps(let values):
+        matched = request.context.sourceBundleIdentifier.map(values.contains) ?? false
+      case .modifiers(let values):
+        matched = request.context.modifiers == values
+      }
+      if !matched {
         if case .sourceApp = condition, request.context.sourceBundleIdentifier == nil { return .sourceUnknown }
         if case .sourceApps = condition, request.context.sourceBundleIdentifier == nil { return .sourceUnknown }
         if case .modifiers = condition, request.context.modifiers == nil { return .modifiersUnknown }

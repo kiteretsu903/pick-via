@@ -6,7 +6,16 @@ import json
 from pathlib import Path
 import time
 
-from fixture import WORK, fixture_processes, launch, receipts_wait, stop_fixture, validate_root, verify_running_fixture
+from fixture import (
+    WORK,
+    fixture_processes,
+    launch,
+    receipts_wait,
+    settings_helper_processes,
+    stop_fixture,
+    validate_root,
+    verify_running_settings_helper,
+)
 
 
 URL = "https://manual-edit.invalid/check?k=v#frag"
@@ -21,7 +30,7 @@ def wait_report(root, stage, pid):
         path = root / f"browser-target-editing-{stage}.json"
         if path.is_file():
             data = json.loads(path.read_text())
-            if data["pid"] != pid or verify_running_fixture(root) != pid:
+            if data["pid"] != pid or verify_running_settings_helper(root) != pid:
                 raise RuntimeError("A different fixture process reported the browser editing result.")
             if data.get("ok") is not True:
                 raise RuntimeError(data.get("error") or f"Stage {stage} failed.")
@@ -31,7 +40,7 @@ def wait_report(root, stage, pid):
 
 
 def run(root):
-    if fixture_processes() or any((root / "receipts").iterdir()):
+    if fixture_processes() or settings_helper_processes() or any((root / "receipts").iterdir()):
         raise RuntimeError("Use a fresh fixture and quit older PickVia E2E instances.")
     (root / "run-browser-target-editing").touch(exist_ok=False)
     for phase in ("first", "restart"):
@@ -39,9 +48,9 @@ def run(root):
         try:
             launch(root)
             deadline = time.monotonic() + 8
-            while not fixture_processes() and time.monotonic() < deadline:
+            while (not fixture_processes() or not settings_helper_processes()) and time.monotonic() < deadline:
                 time.sleep(0.04)
-            pid = verify_running_fixture(root)
+            pid = verify_running_settings_helper(root)
             wait_report(root, phase, pid)
             if phase == "restart":
                 receipts_wait(root, [(URL, WORK)])

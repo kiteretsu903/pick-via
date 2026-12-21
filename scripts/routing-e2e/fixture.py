@@ -24,7 +24,10 @@ ROLES = ("Work", "Personal")
 
 
 def executable_uuids(app):
-    return macho_uuids(app / "Contents/MacOS/PickVia")
+    return (
+        macho_uuids(app / "Contents/MacOS/PickVia")
+        + macho_uuids(app / "Contents/MacOS/PickViaSettings")
+    )
 
 def macho_uuids(executable):
     output = subprocess.check_output(
@@ -98,11 +101,26 @@ def localized_app(root):
     ids = executable_uuids(APP)
     if app.resolve(strict=True) != app or not ids or executable_uuids(app) != ids:
         raise ValueError("Use a physical copy of the current E2E app in this fixture.")
-    localization = "PickVia_PickViaCore.bundle"
-    compiled = APP.parents[1] / ".build-e2e/release" / localization
-    embedded = app / "Contents/Resources" / localization
-    subprocess.run(["/usr/bin/diff", "-qr", compiled, embedded], check=True)
-    registry = json.loads((compiled / "Contents/Resources/locales.json").read_bytes())
+    repo_root = HERE.parents[1]
+    resources = app / "Contents/Resources"
+    if (resources / "PickVia_PickViaCore.bundle").exists():
+        raise ValueError("Unexpected PickVia_PickViaCore.bundle alongside flat localization resources.")
+    expected_locales = (repo_root / "Localization/locales.json").read_bytes()
+    registry_path = resources / "locales.json"
+    if not registry_path.is_file() or registry_path.read_bytes() != expected_locales:
+        raise ValueError("Use the shipping localization embedding step for the test app.")
+    registry = json.loads(expected_locales)
+    for row in registry:
+        code = row["code"]
+        target_strings = resources / f"{code}.lproj/Localizable.strings"
+        source_strings = repo_root / f"Sources/PickViaCore/Resources/{code}.lproj/Localizable.strings"
+        target_info_strings = resources / f"{code}.lproj/InfoPlist.strings"
+        if (not target_strings.is_file() or target_strings.read_bytes() != source_strings.read_bytes()
+                or not target_info_strings.is_file()):
+            raise ValueError("Use the shipping localization embedding step for the test app.")
+        info_strings = plistlib.loads(target_info_strings.read_bytes())
+        if not isinstance(info_strings.get("NSAppleEventsUsageDescription"), str):
+            raise ValueError("Missing localized AppleEvents permission string.")
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     expected_info = plistlib.loads((APP / "Contents/Info.plist").read_bytes())
     expected_info["CFBundleLocalizations"] = [row["code"] for row in registry]
@@ -239,13 +257,27 @@ class FixtureProcessError(RuntimeError):
 
 
 def fixture_processes(app=None):
+    target = str((app / "Contents/MacOS/PickVia").resolve()) if app is not None else None
     listing = subprocess.check_output(["/bin/ps", "-Ao", "pid=,comm="], text=True)
     pids = []
     for line in listing.splitlines():
         pid, _, executable = line.strip().partition(" ")
         executable = executable.lstrip()
-        if (executable == str(app / "Contents/MacOS/PickVia") if app is not None
+        if (os.path.realpath(executable) == target if target is not None
                 else executable.endswith("/PickVia E2E.app/Contents/MacOS/PickVia")):
+            pids.append(int(pid))
+    return pids
+
+
+def settings_helper_processes(app=None):
+    target = str((app / "Contents/MacOS/PickViaSettings").resolve()) if app is not None else None
+    listing = subprocess.check_output(["/bin/ps", "-Ao", "pid=,comm="], text=True)
+    pids = []
+    for line in listing.splitlines():
+        pid, _, executable = line.strip().partition(" ")
+        executable = executable.lstrip()
+        if (os.path.realpath(executable) == target if target is not None
+                else executable.endswith("/PickVia E2E.app/Contents/MacOS/PickViaSettings")):
             pids.append(int(pid))
     return pids
 
@@ -269,6 +301,47 @@ def verify_running_fixture(root, *, app=APP, policy_fixtures=True, only_app=Fals
     return pids[0]
 
 
+def owned_settings_helper_processes(root, *, app=APP, policy_fixtures=True, host_pid=None):
+    expected_real = str((app / "Contents/MacOS/PickViaSettings").resolve())
+    expected = (
+        f"PICKVIA_E2E_SUPPORT_DIR={root}",
+        "PICKVIA_E2E_MANUAL_UI=1",
+        f"PICKVIA_E2E_POLICY_FIXTURES={int(policy_fixtures)}",
+    )
+    owned = []
+    for pid in settings_helper_processes(app):
+        try:
+            if host_pid is not None:
+                parent_output = subprocess.check_output(
+                    ["/bin/ps", "-p", str(pid), "-o", "ppid="], text=True
+                )
+                if int(parent_output.strip()) != host_pid:
+                    continue
+            executable_cmd = subprocess.check_output(
+                ["/bin/ps", "-p", str(pid), "-o", "comm="], text=True
+            ).strip()
+            process = subprocess.check_output(
+                ["/bin/ps", "eww", "-p", str(pid), "-o", "command="], text=True
+            )
+        except subprocess.CalledProcessError:
+            continue
+        if (os.path.realpath(executable_cmd) == expected_real
+                and process.startswith(executable_cmd + " ")
+                and all(token in process.split() for token in expected)):
+            owned.append(pid)
+    return owned
+
+
+def verify_running_settings_helper(root, *, app=APP, policy_fixtures=True, only_app=False):
+    host_pid = verify_running_fixture(root, app=app, policy_fixtures=policy_fixtures, only_app=only_app)
+    pids = settings_helper_processes(app if only_app else None)
+    if len(pids) != 1:
+        raise FixtureProcessError("Expected exactly one running PickViaSettings E2E helper.")
+    if owned_settings_helper_processes(root, app=app, policy_fixtures=policy_fixtures, host_pid=host_pid) != pids:
+        raise FixtureProcessError("The running settings helper is not owned by this disposable fixture.")
+    return pids[0]
+
+
 def send(root, url, *, background, app=APP):
     verify_running_fixture(root, app=app)
     command = ["/usr/bin/open"]
@@ -279,15 +352,31 @@ def send(root, url, *, background, app=APP):
 
 def stop_fixture(root, *, app=APP, policy_fixtures=True, only_app=False):
     scoped_app = app if only_app else None
-    if not fixture_processes(scoped_app):
-        return
-    pid = verify_running_fixture(root, app=app, policy_fixtures=policy_fixtures, only_app=only_app)
-    os.kill(pid, signal.SIGTERM)
-    deadline = time.monotonic() + 6
-    while pid in fixture_processes(scoped_app) and time.monotonic() < deadline:
+    if fixture_processes(scoped_app):
+        pid = verify_running_fixture(root, app=app, policy_fixtures=policy_fixtures, only_app=only_app)
+        os.kill(pid, signal.SIGTERM)
+        deadline = time.monotonic() + 6
+        while pid in fixture_processes(scoped_app) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if pid in fixture_processes(scoped_app):
+            raise RuntimeError("The isolated app did not stop.")
+    helper_deadline = time.monotonic() + 1.0
+    while (owned_settings_helper_processes(root, app=app, policy_fixtures=policy_fixtures)
+           and time.monotonic() < helper_deadline):
+        time.sleep(0.05)
+    for helper_pid in owned_settings_helper_processes(
+        root, app=app, policy_fixtures=policy_fixtures
+    ):
+        try:
+            os.kill(helper_pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    end = time.monotonic() + 4
+    while (owned_settings_helper_processes(root, app=app, policy_fixtures=policy_fixtures)
+           and time.monotonic() < end):
         time.sleep(0.1)
-    if pid in fixture_processes(scoped_app):
-        raise RuntimeError("The isolated app did not stop.")
+    if owned_settings_helper_processes(root, app=app, policy_fixtures=policy_fixtures):
+        raise RuntimeError("The isolated settings helper did not stop.")
 
 
 def captures(root):

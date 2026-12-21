@@ -397,13 +397,17 @@ public struct BrowserDescriptor: Equatable, Sendable {
     ),
   ]
 
+  private static let supportedByBundleIdentifier: [String: BrowserDescriptor] = Dictionary(
+    uniqueKeysWithValues: supported.map { ($0.bundleIdentifier, $0) }
+  )
+
   public static func family(forBundleIdentifier bundleIdentifier: String) -> BrowserFamily? {
     descriptor(forBundleIdentifier: bundleIdentifier)?.family
   }
 
   public static func descriptor(forBundleIdentifier bundleIdentifier: String) -> BrowserDescriptor?
   {
-    supported.first { $0.bundleIdentifier == bundleIdentifier }
+    supportedByBundleIdentifier[bundleIdentifier]
   }
 
   private static func chromium(

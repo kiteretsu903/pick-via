@@ -70,13 +70,18 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
   private var routeWaiters: [CheckedContinuation<Void, Never>] = []
   // Fallback identity cache when post-launch Session.json write fails; never triggers termination.
   private var inMemoryRecords: [UUID: DuckDuckGoSessionRecord] = [:]
-  private var maintenanceTask: Task<Void, Never>?
+  private let observesProcessExits: Bool
+  private var startupTask: Task<Void, Never>?
+  private var terminationObserverTask: Task<Void, Never>?
 
   public init() {
     self.init(startsStartupCleanup: true, observesProcessExits: true)
   }
 
-  deinit { maintenanceTask?.cancel() }
+  deinit {
+    startupTask?.cancel()
+    terminationObserverTask?.cancel()
+  }
 
   init(
     compatibilityChecker: any DuckDuckGoBuildCompatibilityChecking =
@@ -94,27 +99,58 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     self.applications = applications
     self.events = events
     self.stateStore = stateStore
+    self.observesProcessExits = observesProcessExits
     if startsStartupCleanup || observesProcessExits {
       Task { [weak self] in
-        await self?.startMaintenance(
-          cleanup: startsStartupCleanup,
-          observeExits: observesProcessExits
-        )
+        await self?.startMaintenance(cleanup: startsStartupCleanup)
       }
     }
   }
 
-  private func startMaintenance(cleanup: Bool, observeExits: Bool) {
-    maintenanceTask = Task { [weak self, applications] in
-      let terminations = observeExits ? await applications.terminationEvents() : nil
-      if cleanup { try? await self?.waitForStartupCleanup() }
-      if let terminations {
+  private func startMaintenance(cleanup: Bool) async {
+    if cleanup {
+      try? await waitForStartupCleanup()
+    } else if observesProcessExits {
+      let hasExisting = !inMemoryRecords.isEmpty || ((try? stateStore.sessions())?.isEmpty == false)
+      syncTerminationObserver(hasManagedSessions: hasExisting)
+    }
+  }
+
+  private func syncTerminationObserver(hasManagedSessions: Bool) {
+    guard observesProcessExits else { return }
+    if hasManagedSessions {
+      guard terminationObserverTask == nil else { return }
+      let applications = self.applications
+      terminationObserverTask = Task { [weak self] in
+        let terminations = await applications.terminationEvents()
+        guard !Task.isCancelled else { return }
+        try? await self?.waitForStartupCleanup()
+        guard !Task.isCancelled else { return }
         for await _ in terminations {
           guard !Task.isCancelled else { break }
           try? await self?.waitForStartupCleanup()
         }
       }
+    } else {
+      terminationObserverTask?.cancel()
+      terminationObserverTask = nil
     }
+  }
+
+  public func hasActiveManagedSessions() async -> Bool {
+    await acquireRoute()
+    defer { releaseRoute() }
+    guard let loaded = try? stateStore.sessions() else { return true }
+    if loaded.isEmpty {
+      guard !inMemoryRecords.isEmpty else { return false }
+      let live = await liveInMemoryExcludedPIDs()
+      if live.isEmpty {
+        syncTerminationObserver(hasManagedSessions: false)
+      }
+      return !live.isEmpty
+    }
+    guard let reconciled = try? await reconcileSessions() else { return true }
+    return !reconciled.excludedProcessIdentifiers.isEmpty || !inMemoryRecords.isEmpty
   }
 
   @discardableResult
@@ -282,6 +318,9 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     }
 
     inMemoryRecords = inMemoryRecords.filter { seenIdentifiers.contains($0.key) }
+    syncTerminationObserver(
+      hasManagedSessions: !result.excludedProcessIdentifiers.isEmpty || !inMemoryRecords.isEmpty
+    )
     return result
   }
 
@@ -422,6 +461,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
       executablePath: executableURL.path
     )
     inMemoryRecords[session.identifier] = updated
+    syncTerminationObserver(hasManagedSessions: true)
 
     do {
       try stateStore.save(updated, for: session)

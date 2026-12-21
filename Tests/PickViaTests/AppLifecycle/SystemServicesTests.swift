@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 
 @MainActor
 final class DefaultBrowserServiceTests: XCTestCase {

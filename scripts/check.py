@@ -70,12 +70,17 @@ BUILD_PATHS = (
 REVIEW_PATHS = (
     "Sources/PickViaCore/Routing/", "Sources/PickViaCore/Config/", "Sources/PickViaCore/Models/",
     "Sources/PickViaCore/Launching/",
-    "Sources/PickVia/App/AppDelegate.swift", "Sources/PickVia/App/AppModel.swift",
-    "Sources/PickVia/App/RoutingPolicySettings.swift",
-    "Sources/PickVia/Chooser/ChooserModels.swift", "Sources/PickVia/Chooser/ChooserPanelController.swift",
-    "Sources/PickVia/Services/",
+    "Sources/PickViaRuntime/App/AppDelegate.swift", "Sources/PickViaRuntime/App/AppModel.swift",
+    "Sources/PickViaRuntime/App/RoutingPolicySettings.swift", "Sources/PickViaRuntime/App/SettingsIPC.swift",
+    "Sources/PickViaRuntime/Chooser/ChooserModels.swift", "Sources/PickViaRuntime/Chooser/ChooserPanelController.swift",
+    "Sources/PickViaRuntime/Services/",
+    "Sources/PickVia/App/PickViaMain.swift", "Sources/PickVia/Services/",
+    "Sources/PickViaSettingsUI/SettingsHelperRunner.swift",
 )
-NATIVE_PATHS = ("Sources/PickVia/", "Sources/PickViaCore/Launching/", "Sources/PickViaCore/Discovery/")
+NATIVE_PATHS = (
+    "Sources/PickVia/", "Sources/PickViaRuntime/", "Sources/PickViaSettingsUI/", "Sources/PickViaSettings/",
+    "Sources/PickViaCore/Launching/", "Sources/PickViaCore/Discovery/",
+)
 
 
 def git(*args: str, root: Path = ROOT, check: bool = True) -> list[str]:

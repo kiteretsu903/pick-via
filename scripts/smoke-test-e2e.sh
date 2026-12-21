@@ -6,6 +6,7 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 app="${1:-$repo_root/build-e2e/PickVia E2E.app}"
 plist="$app/Contents/Info.plist"
 executable="$app/Contents/MacOS/PickVia"
+helper_executable="$app/Contents/MacOS/PickViaSettings"
 resources="$app/Contents/Resources"
 marker="PICKVIA_E2E_AUTOMATION_ENABLED"
 environment_keys=(
@@ -29,6 +30,7 @@ binary_contains() {
 }
 
 test -x "$executable"
+test -x "$helper_executable"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "dev.bozhenpeng.PickVia.E2E"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$plist")" = "PickVia E2E"
 test "$(/usr/libexec/PlistBuddy -c 'Print :PickViaE2EAutomation' "$plist")" = "true"
@@ -82,8 +84,10 @@ for intent in PickViaOpenBrowserURL PickViaOpenMailURL; do
 done
 
 binary_contains "$executable" "$marker"
+binary_contains "$helper_executable" "$marker"
 for key in "${environment_keys[@]}"; do
   binary_contains "$executable" "$key"
+  binary_contains "$helper_executable" "$key"
 done
 
 /usr/bin/codesign --verify --strict "$app" || fail "E2E smoke app signature is invalid"
@@ -97,6 +101,7 @@ import os, pathlib, secrets, selectors, shutil, signal, subprocess, sys, tempfil
 repo_root = pathlib.Path(sys.argv[1])
 app = pathlib.Path(sys.argv[2]).resolve(strict=True)
 executable = (app / "Contents/MacOS/PickVia").resolve(strict=True)
+helper_executable = (app / "Contents/MacOS/PickViaSettings").resolve(strict=True)
 sys.path.insert(0, os.fspath(repo_root / "scripts/routing-e2e"))
 from darwin_process import _ProcessDisappeared, _darwin_process_identity, process_invocation
 
@@ -107,10 +112,10 @@ def running_e2e_pids():
     uid = str(os.getuid())
     for line in listing.splitlines():
         fields = line.split()
-        if len(fields) == 3 and fields[0] == uid and fields[2] == "PickVia":
+        if len(fields) == 3 and fields[0] == uid and fields[2] in ("PickVia", "PickViaSettings"):
             pid = int(fields[1])
             try:
-                if _darwin_process_identity(pid).executable.resolve() == executable:
+                if _darwin_process_identity(pid).executable.resolve() in (executable, helper_executable):
                     pids.append(pid)
             except (_ProcessDisappeared, OSError):
                 pass

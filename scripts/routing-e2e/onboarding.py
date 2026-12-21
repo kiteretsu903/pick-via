@@ -6,7 +6,16 @@ import json
 from pathlib import Path
 import time
 
-from fixture import APP, assert_receipts, fixture_processes, launch, localized_app, validate_root, verify_running_fixture
+from fixture import (
+    APP,
+    assert_receipts,
+    fixture_processes,
+    launch,
+    localized_app,
+    settings_helper_processes,
+    validate_root,
+    verify_running_settings_helper,
+)
 
 
 def native_report(root, app):
@@ -15,7 +24,7 @@ def native_report(root, app):
         report = root / "core-onboarding-report.json"
         if report.is_file():
             value = json.loads(report.read_text(encoding="utf-8"))
-            if value.get("pid") != verify_running_fixture(root, app=app):
+            if value.get("pid") != verify_running_settings_helper(root, app=app):
                 raise RuntimeError("The native onboarding report belongs to another process.")
             if value.get("ok") is not True:
                 raise RuntimeError(value.get("error", "The native onboarding check failed."))
@@ -52,7 +61,7 @@ def main():
         report = root / "core-onboarding-report.json"
         if report.exists() or report.is_symlink():
             raise RuntimeError("Use a fresh fixture without a previous onboarding report.")
-        if fixture_processes() or not owners.is_file() or not marker.is_file():
+        if fixture_processes() or settings_helper_processes() or not owners.is_file() or not marker.is_file():
             raise RuntimeError("Prepare this fixture and quit other PickVia E2E runs before launch.")
         launch(root, app=app, setup_fixture=True)
         return

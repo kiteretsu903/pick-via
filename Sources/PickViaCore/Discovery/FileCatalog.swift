@@ -56,8 +56,7 @@ public struct FileCatalog: Sendable {
   private static func bundleInfo(at location: URL) -> (url: URL, identifier: String, info: [String: Any])? {
     let url = location.resolvingSymlinksInPath().standardizedFileURL
     guard RoutedFile.isLocalURL(url), url.pathExtension.lowercased() == "app",
-      let bytes = try? Data(contentsOf: url.appending(path: "Contents/Info.plist")),
-      let info = try? PropertyListSerialization.propertyList(from: bytes, options: [], format: nil) as? [String: Any],
+      let info = ApplicationInfoPlist.read(at: url),
       let identifier = info["CFBundleIdentifier"] as? String, !identifier.isEmpty
     else { return nil }
     return (url, identifier, info)

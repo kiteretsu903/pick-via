@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 
 @MainActor
 final class AppWindowSpaceCoordinatorTests: XCTestCase {

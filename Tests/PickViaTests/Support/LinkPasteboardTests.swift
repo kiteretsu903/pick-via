@@ -2,7 +2,7 @@ import AppKit
 import PickViaCore
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
 
 final class LinkPasteboardTests: XCTestCase {
   @MainActor

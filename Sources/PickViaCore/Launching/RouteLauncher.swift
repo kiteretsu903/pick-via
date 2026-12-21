@@ -12,6 +12,10 @@ public struct RouteLauncher: RouteLaunching, Sendable {
     self.fileLauncher = fileLauncher
   }
 
+  public func hasActiveDuckDuckGoManagedSessions() async -> Bool {
+    await browserLauncher.hasActiveDuckDuckGoManagedSessions()
+  }
+
   public func launch(url: URL, application: RoutedApplication, target: RouteTarget,
     discoveredChromiumProfile: RouteTarget?) async throws {
     switch target.capability {

@@ -140,14 +140,55 @@ public struct RoutingPolicyStore: Sendable {
     self.fileSystem = fileSystem
   }
 
+  private var lockFile: URL {
+    file.deletingLastPathComponent().appending(path: "routing-policies.json.lock")
+  }
+
   public func load() throws -> RoutingPolicies {
+    try loadUnlocked()
+  }
+
+  public func save(_ policies: RoutingPolicies) throws {
+    try ExclusiveFileLock.withLock(
+      at: lockFile,
+      directory: file.deletingLastPathComponent(),
+      fileSystem: fileSystem,
+      onLockFailure: { RoutingPolicyError.couldNotLoad }
+    ) {
+      try saveUnlocked(policies)
+    }
+  }
+
+  @discardableResult
+  public func update(
+    saveOnlyIfChanged: Bool = false,
+    _ transform: (inout RoutingPolicies) throws -> Void
+  ) throws -> (policies: RoutingPolicies, didSave: Bool) {
+    try ExclusiveFileLock.withLock(
+      at: lockFile,
+      directory: file.deletingLastPathComponent(),
+      fileSystem: fileSystem,
+      onLockFailure: { RoutingPolicyError.couldNotLoad }
+    ) {
+      let baseline = try loadUnlocked()
+      var updated = baseline
+      try transform(&updated)
+      if saveOnlyIfChanged && updated == baseline {
+        return (baseline, false)
+      }
+      try saveUnlocked(updated)
+      return (updated, true)
+    }
+  }
+
+  private func loadUnlocked() throws -> RoutingPolicies {
     guard fileSystem.fileExists(at: file) else { return RoutingPolicies() }
     let policies = try JSONDecoder().decode(RoutingPolicies.self, from: fileSystem.read(from: file))
     try policies.validate()
     return policies
   }
 
-  public func save(_ policies: RoutingPolicies) throws {
+  private func saveUnlocked(_ policies: RoutingPolicies) throws {
     try policies.validate()
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

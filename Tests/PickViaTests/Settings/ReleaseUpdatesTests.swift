@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import PickVia
+@testable import PickViaRuntime
 @testable import PickViaCore
 
 @MainActor

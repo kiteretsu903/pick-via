@@ -3,6 +3,7 @@ import PickViaCore
 import XCTest
 
 @testable import PickVia
+@testable import PickViaRuntime
 
 #if PICKVIA_E2E_AUTOMATION
   import Darwin

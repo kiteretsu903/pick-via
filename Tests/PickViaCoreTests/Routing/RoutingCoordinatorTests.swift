@@ -124,6 +124,26 @@ final class RoutingCoordinatorTests: XCTestCase {
   }
 
   @MainActor
+  func testRefreshingUnchangedPendingAutomaticLaunchDoesNotConvertItToChooser() async {
+    let chooser = ChooserSpy(), launcher = LauncherSpy()
+    let coordinator = RoutingCoordinator(
+      targetProvider: Provider(),
+      chooser: chooser,
+      launcher: launcher,
+      policyForKind: { _ in .init(usualAction: .open(Provider.webTarget.id)) }
+    )
+    let url = URL(string: "https://unchanged-auto.fixture.invalid/?q=1")!
+    coordinator.enqueue(url)
+    coordinator.refreshCurrentPresentation()
+    for _ in 0..<100 where launcher.recorded().isEmpty {
+      await Task.yield()
+    }
+    XCTAssertEqual(launcher.recorded().map(\.url), [url])
+    XCTAssertTrue(chooser.targets.isEmpty)
+    XCTAssertNil(coordinator.currentRequest)
+  }
+
+  @MainActor
   func testRefreshingAPendingAutomaticDestinationRequiresExplicitChoiceForTheReplacement() async {
     let original = RouteTarget(id: "selected-profile", browserID: Provider.webApp.id, label: "Work",
       profileIdentifier: "Profile 1", profileDisplayName: "Work", profileIdentity: "Profile 1",
@@ -249,6 +269,191 @@ final class RoutingCoordinatorTests: XCTestCase {
     XCTAssertNil(coordinator.currentError)
     XCTAssertEqual(launcher.recorded().map(\.url), [url])
   }
+
+  @MainActor
+  func testHasActiveWorkAndCallbacksCoverQueuedAutoLaunchAndShortcutLaunches() async throws {
+    let gate = LaunchGate()
+    let launcher = LauncherSpy(gate: gate)
+    let coordinator = RoutingCoordinator(
+      targetProvider: Provider(),
+      chooser: ChooserSpy(),
+      launcher: launcher,
+      policyForKind: { _ in RoutingPolicy(usualAction: .open(Provider.webTarget.id)) }
+    )
+    var stateChanges: [Bool] = []
+    coordinator.onWorkStateChange = { stateChanges.append($0) }
+
+    XCTAssertFalse(coordinator.hasActiveWork)
+
+    let first = URL(string: "https://queued-one.fixture.invalid")!
+    let second = URL(string: "https://queued-two.fixture.invalid")!
+    coordinator.enqueue(first)
+    coordinator.enqueue(second)
+
+    XCTAssertTrue(coordinator.hasActiveWork)
+    XCTAssertEqual(stateChanges, [true])
+
+    await gate.waitUntilPaused()
+    XCTAssertTrue(coordinator.hasActiveWork)
+    XCTAssertEqual(stateChanges, [true])
+
+    await gate.release()
+    await gate.waitUntilPaused()
+    XCTAssertTrue(coordinator.hasActiveWork)
+    XCTAssertEqual(stateChanges, [true])
+
+    await gate.release()
+    for _ in 0..<100 where coordinator.hasActiveWork {
+      await Task.yield()
+    }
+    XCTAssertFalse(coordinator.hasActiveWork)
+    XCTAssertEqual(stateChanges, [true, false])
+    XCTAssertEqual(launcher.recorded().map(\.url), [first, second])
+
+    stateChanges.removeAll()
+    let shortcutURL = URL(string: "https://shortcut.fixture.invalid")!
+    let shortcutTask = Task {
+      try await coordinator.openShortcutURL(shortcutURL, in: Provider.webTarget.id, kind: .web)
+    }
+    await gate.waitUntilPaused()
+    XCTAssertTrue(coordinator.hasActiveWork)
+    XCTAssertEqual(stateChanges, [true])
+
+    await gate.release()
+    try await shortcutTask.value
+    XCTAssertFalse(coordinator.hasActiveWork)
+    XCTAssertEqual(stateChanges, [true, false])
+  }
+
+  @MainActor
+  func testLaunchFailureSurvivesBackgroundPresentationRefreshUntilRetrySucceeds() async {
+    let chooser = ChooserSpy(), launcher = LauncherSpy(fails: true)
+    let coordinator = RoutingCoordinator(targetProvider: Provider(), chooser: chooser, launcher: launcher)
+    let url = URL(string: "https://warning-survives.fixture.invalid")!
+    coordinator.enqueue(url)
+    await coordinator.selected(targetID: Provider.webTarget.id)
+    let failureMessage = coordinator.currentError?.message
+    XCTAssertNotNil(failureMessage)
+
+    coordinator.refreshCurrentPresentation()
+    XCTAssertEqual(coordinator.currentError?.message, failureMessage)
+
+    launcher.allowSuccess()
+    await coordinator.selected(targetID: Provider.webTarget.id)
+    XCTAssertNil(coordinator.currentRequest)
+    XCTAssertNil(coordinator.currentError)
+  }
+
+  @MainActor
+  func testUncertainDeliveryWarningSurvivesConfiguredAppUnavailablePolicyRefresh() async {
+    let chooser = ChooserSpy()
+    let launcher = UnconfirmedDeliveryLauncherSpy()
+    let coordinator = RoutingCoordinator(
+      targetProvider: Provider(),
+      chooser: chooser,
+      launcher: launcher,
+      policyForKind: { _ in RoutingPolicy(usualAction: .open("missing.target")) }
+    )
+    coordinator.enqueue(URL(string: "https://safari-warning.fixture.invalid")!)
+    XCTAssertEqual(
+      coordinator.currentError?.message,
+      "The configured app is unavailable. Choose another app or cancel."
+    )
+
+    await coordinator.selected(targetID: Provider.webTarget.id)
+    XCTAssertEqual(coordinator.currentError?.message, SafariProfileError.deliveryUnconfirmed.userMessage)
+
+    coordinator.refreshCurrentPresentation()
+    XCTAssertEqual(coordinator.currentError?.message, SafariProfileError.deliveryUnconfirmed.userMessage)
+  }
+
+  @MainActor
+  func testMutableTargetSnapshotExcludesUnresolvedRootApplicationsAndWebmail() {
+    let unresolvedWeb = RoutedApplication(
+      id: "com.example.UnresolvedWeb",
+      displayName: "Unresolved Web",
+      bundleIdentifier: "com.example.UnresolvedWeb",
+      capabilities: [.browser(family: .chromium, isAvailable: true)],
+      applicationURL: URL(fileURLWithPath: "/", isDirectory: true)
+    )
+    let unresolvedWebTarget = RouteTarget(
+      id: "unresolved-web-target",
+      browserID: unresolvedWeb.id,
+      label: "Unresolved",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let unresolvedMail = RoutedApplication(
+      id: "com.example.UnresolvedMail",
+      displayName: "Unresolved Mail",
+      bundleIdentifier: "com.example.UnresolvedMail",
+      capabilities: [.mail(isAvailable: true)],
+      applicationURL: URL(fileURLWithPath: "/", isDirectory: true)
+    )
+    let unresolvedMailTarget = RouteTarget(
+      id: "unresolved-mail-target",
+      applicationID: unresolvedMail.id,
+      label: "Unresolved Mail",
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available,
+      capability: .mail
+    )
+    let blockedWebmail = WebmailDestination(
+      provider: .gmail,
+      browserTargetID: unresolvedWebTarget.id,
+      isEnabled: true
+    )
+    let allowedWebmail = WebmailDestination(
+      provider: .fastmail,
+      browserTargetID: Provider.webTarget.id,
+      isEnabled: true
+    )
+    let snapshot = MutableTargetSnapshot(webmailDestinations: [blockedWebmail, allowedWebmail])
+    snapshot.publish(
+      PickViaConfig(
+        schemaVersion: PickViaConfig.currentSchemaVersion,
+        applications: [unresolvedWeb, Provider.webApp, unresolvedMail, Provider.mailApp],
+        targets: [unresolvedWebTarget, Provider.webTarget, unresolvedMailTarget, Provider.mailTarget]
+      )
+    )
+
+    let webSnapshot = snapshot.availableSnapshot(for: .web)
+    XCTAssertEqual(webSnapshot.applications.map(\.id), [Provider.webApp.id])
+    XCTAssertEqual(webSnapshot.targets.map(\.id), [Provider.webTarget.id])
+
+    let mailSnapshot = snapshot.availableSnapshot(for: .mail)
+    XCTAssertEqual(mailSnapshot.applications.map(\.id), [Provider.mailApp.id, allowedWebmail.id])
+    XCTAssertEqual(mailSnapshot.targets.map(\.id), [Provider.mailTarget.id, allowedWebmail.id])
+    let blockedTarget = RouteTarget(
+      id: blockedWebmail.id,
+      applicationID: blockedWebmail.id,
+      label: "Gmail",
+      isEnabled: true,
+      sortOrder: 9,
+      origin: .detected,
+      availability: .available,
+      capability: .webmail(blockedWebmail, browserOptions: unresolvedWebTarget.browserOptions!)
+    )
+    XCTAssertNil(snapshot.webmailBrowser(for: blockedTarget))
+  }
+}
+
+private final class UnconfirmedDeliveryLauncherSpy: RouteLaunching, @unchecked Sendable {
+  func launch(
+    url: URL,
+    application: RoutedApplication,
+    target: RouteTarget,
+    discoveredChromiumProfile: RouteTarget?
+  ) async throws {
+    throw SafariProfileError.deliveryUnconfirmed
+  }
 }
 
 private final class Provider: TargetProviding, @unchecked Sendable {
@@ -308,7 +513,11 @@ private actor LaunchGate {
   func waitUntilPaused() async {
     if !paused { await withCheckedContinuation { startWaiter = $0 } }
   }
-  func release() { work?.resume(); work = nil }
+  func release() {
+    paused = false
+    work?.resume()
+    work = nil
+  }
 }
 
 @MainActor

@@ -61,6 +61,41 @@ struct ProfileParserTests {
     }
   }
 
+  @Test(arguments: ["null", "false", "true", "42", "\"text\""])
+  func chromiumRejectsScalarJSONRoots(_ fragment: String) {
+    #expect(throws: ChromiumProfileParserError.malformedJSON) {
+      try ChromiumProfileParser.parse(
+        data: Data(fragment.utf8),
+        baseDirectory: URL(fileURLWithPath: "/private/tmp/pickvia-e2e/profiles/chrome", isDirectory: true)
+      )
+    }
+  }
+
+  @Test(arguments: [
+    #"{"ignored":"\uD800","profile":{"info_cache":{}}}"#,
+    #"{"ignored":"\uD800\u0041","profile":{"info_cache":{}}}"#,
+    #"{"ignored":"\uDC00","profile":{"info_cache":{}}}"#,
+    #"{"\uD800":1,"profile":{"info_cache":{}}}"#,
+  ])
+  func chromiumRejectsLoneAndInvalidSurrogatesInSkippedStrings(_ fragment: String) {
+    #expect(throws: ChromiumProfileParserError.malformedJSON) {
+      try ChromiumProfileParser.parse(
+        data: Data(fragment.utf8),
+        baseDirectory: URL(fileURLWithPath: "/private/tmp/pickvia-e2e/profiles/chrome", isDirectory: true)
+      )
+    }
+  }
+
+  @Test func chromiumAcceptsValidSurrogatePairInSkippedStrings() throws {
+    let base = URL(fileURLWithPath: "/private/tmp/pickvia-e2e/profiles/chrome", isDirectory: true)
+    let json = #"{"ignored":"\uD83D\uDE00","profile":{"info_cache":{"Default":{"name":"Personal"}}}}"#
+    let profiles = try ChromiumProfileParser.parse(
+      data: Data(json.utf8),
+      baseDirectory: base
+    )
+    #expect(profiles.map(\.identifier) == ["Default"])
+  }
+
   @Test func chromiumMarksOnlyTheCanonicalDefaultDirectoryAsDefault() throws {
     let profiles = try ChromiumProfileParser.parse(
       data: fixtureData("chromium-local-state.json"),

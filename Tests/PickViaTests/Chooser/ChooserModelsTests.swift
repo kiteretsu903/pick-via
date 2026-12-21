@@ -1,6 +1,7 @@
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
+@testable import PickViaSettingsUI
 @testable import PickViaCore
 
 final class ChooserModelsTests: XCTestCase {

@@ -1,7 +1,8 @@
 import AppKit
 import XCTest
 
-@testable import PickVia
+@testable import PickViaRuntime
+@testable import PickViaSettingsUI
 
 @MainActor
 final class WelcomeLifecycleTests: XCTestCase {
