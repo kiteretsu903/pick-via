@@ -25,10 +25,14 @@ Private mode a rule or the user selects.
   launched process is not proof of delivery; verify native UI/delivery changes
   with receiver receipts via `scripts/routing-e2e/` (`--help` lists each driver).
 - `python3 scripts/check.py` runs the checks your change needs and names any
-  review or native evidence it calls for. For substantive routing, persistence
-  or process-ownership changes, run an independent fresh-context diff review
-  (`gpt-6-astra`, `xhigh`) and fix what it finds. Report what you ran and what
-  you skipped.
+  review or native evidence it calls for. For substantive product-code changes,
+  implementing agents must run an independent read-only P0-P3 diff review (skip
+  if already reviewing): use codex-reviewer Track 1 (gpt-6.3-astra, xhigh, no
+  --prompt/--adversarial) when installed; inside Codex, spawn an unforked
+  read-only subagent (gpt-6.3-astra, xhigh if configurable) instead of calling
+  codex CLI. Auto-fix only verified P0/P1 bugs/regressions, cap at 2 rounds
+  (re-check only after P0/P1 fixes), and report P2/P3 without looping. Note what
+  you ran and skipped.
 - Keep technical docs minimal and in English: put enforceable rules in tests,
   lints or `scripts/check.py`, keep local invariants in code comments next to
   their owner, update [ARCHITECTURE.md](ARCHITECTURE.md) only when a top-level
