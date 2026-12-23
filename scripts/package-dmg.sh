@@ -4,7 +4,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 app="${1:-$repo_root/build/PickVia.app}"
-background="$repo_root/Support/DMG/dmg-background.png"
+background="$repo_root/Support/DMG/dmg-background.tiff"
 icon="$repo_root/Support/Icons/PickVia.icns"
 create_dmg="${CREATE_DMG:-$(command -v create-dmg || true)}"
 
@@ -40,16 +40,15 @@ mkdir -p "$stage" "${output:h}"
 
 "$create_dmg" \
   --overwrite \
-  --volname "Install PickVia" \
+  --volname "PickVia" \
   --volicon "$icon" \
   --background "$background" \
-  --window-pos 120 120 \
-  --window-size 660 400 \
-  --text-size 13 \
+  --window-pos 200 120 \
+  --window-size 640 373 \
+  --text-size 12 \
   --icon-size 96 \
-  --icon "PickVia.app" 170 210 \
+  --icon "PickVia.app" 320 150 \
   --hide-extension "PickVia.app" \
-  --app-drop-link 490 210 \
   --no-internet-enable \
   --applescript-sleep-duration 10 \
   "$output" "$stage"

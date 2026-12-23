@@ -34,19 +34,25 @@ struct ReleaseUpdatesTests {
     #expect(migrated.hasUnreadNotes)
   }
 
-  @Test func checkDistinguishesNewEqualOlderAndOffline() async throws {
-    let release = try PickViaRelease.decode(Data(#"{"tag_name":"v1.10.0","draft":false,"prerelease":false}"#.utf8))
-    let previous = ReleaseUpdates(installedVersion: "1.9.9", load: { release })
-    #expect(previous.status == .idle)
-    await previous.check()
-    #expect(previous.status == .available(release))
-    for version in ["1.10.0", "2.0.0"] {
-      let current = ReleaseUpdates(installedVersion: version, load: { release })
-      await current.check()
-      #expect(current.status == .upToDate)
-    }
-    let offline = ReleaseUpdates(installedVersion: "1.9.9", load: { throw PickViaRelease.CheckError.connection })
-    await offline.check()
-    #expect(offline.status == .failed(.connection))
+  @Test func checkAndAutomaticToggleForwardToHostWithoutEchoingHostUpdates() {
+    let updates = ReleaseUpdates(installedVersion: "1.5.1", automaticallyChecksForUpdates: true)
+    var checkCount = 0
+    var toggledValues: [Bool] = []
+    updates.onCheckForUpdates = { checkCount += 1 }
+    updates.onSetAutomaticChecks = { toggledValues.append($0) }
+
+    updates.checkForUpdates()
+    #expect(checkCount == 1)
+
+    updates.setAutomaticChecks(false)
+    #expect(updates.automaticallyChecksForUpdates == false)
+    #expect(toggledValues == [false])
+
+    // Setting the same value is a no-op; host sync updates state without echoing back.
+    updates.setAutomaticChecks(false)
+    #expect(toggledValues == [false])
+    updates.applyAutomaticChecksFromHost(true)
+    #expect(updates.automaticallyChecksForUpdates == true)
+    #expect(toggledValues == [false])
   }
 }

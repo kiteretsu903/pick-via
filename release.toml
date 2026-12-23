@@ -1,0 +1,28 @@
+# Declarative release configuration prototype (intended to generalize across apps).
+
+[app]
+slug = "pick-via"
+name = "PickVia"
+bundle_id = "dev.bozhenpeng.PickVia"
+team_id = "C2W74C8UVK"
+min_macos = "14.0"
+build_command = ["zsh", "scripts/build-app.sh"]
+smoke_command = ["zsh", "scripts/smoke-test.sh"]
+app_path = "build/PickVia.app"
+
+[signing]
+identity_env = "PICKVIA_SIGNING_IDENTITY"
+identity_file = ".signing-identity"
+notary_profile = "notary-C2W74C8UVK"
+
+[packaging]
+output_dir = "dist"
+dmg_script = "scripts/package-dmg.sh"
+
+[sparkle]
+public_key = "XeWI7cwM0AZR9CmiYomRegJZGLHfZvd9aw3YSoPtWRU="
+keychain_account = "sparkle-ed25519-pick-via"
+feed_url = "https://kiteretsu903.github.io/pick-via/appcast.xml"
+release_url_template = "https://github.com/kiteretsu903/pick-via/releases/download/v{version}/{zip_name}"
+require_signed_feed = true
+require_feed_bundle_identifier = true

@@ -285,7 +285,7 @@ final class AppDelegateTests: XCTestCase {
     XCTAssertEqual(requests.count, 1)
     XCTAssertEqual(
       requests.first?.mode,
-      .interactive(.open(destination: .browsers, contextualChooser: false, checkForUpdates: false))
+      .interactive(.open(destination: .browsers, contextualChooser: false))
     )
     XCTAssertEqual(requests.first?.loginItemStatus, .enabled)
     XCTAssertTrue(coordinator.isRunning)
@@ -294,7 +294,7 @@ final class AppDelegateTests: XCTestCase {
     XCTAssertEqual(requests.count, 1)
     XCTAssertEqual(
       handle.commands,
-      [.open(destination: .about, contextualChooser: false, checkForUpdates: false)]
+      [.open(destination: .about, contextualChooser: false)]
     )
 
     delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
@@ -332,11 +332,11 @@ final class AppDelegateTests: XCTestCase {
       SettingsHostCommand.open(
         destination: .browsers,
         contextualChooser: false,
-        checkForUpdates: false,
         configurationRecovery: .recoveredCorruption
       )
     )
-    var cmdBuffer = cmd1 + cmd2 + cmd3 + cmd4
+    let cmd5 = try SettingsIPCLineCodec.encodeLine(SettingsHostCommand.automaticUpdateChecks(false))
+    var cmdBuffer = cmd1 + cmd2 + cmd3 + cmd4 + cmd5
     let commands: [SettingsHostCommand] = SettingsIPCLineCodec.drainJSONLines(from: &cmdBuffer)
     XCTAssertEqual(commands, [
       .reloadConfig,
@@ -345,17 +345,22 @@ final class AppDelegateTests: XCTestCase {
       .open(
         destination: .browsers,
         contextualChooser: false,
-        checkForUpdates: false,
         configurationRecovery: .recoveredCorruption
       ),
+      .automaticUpdateChecks(false),
     ])
     XCTAssertTrue(cmdBuffer.isEmpty)
 
     let evt1 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.refreshLoginItemStatus)
     let evt2 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.quitApp)
-    var evtBuffer = evt1 + evt2
+    let evt3 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.checkForUpdates)
+    let evt4 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.setAutomaticUpdateChecks(false))
+    var evtBuffer = evt1 + evt2 + evt3 + evt4
     let extraEvents: [SettingsHelperEvent] = SettingsIPCLineCodec.drainJSONLines(from: &evtBuffer)
-    XCTAssertEqual(extraEvents, [.refreshLoginItemStatus, .quitApp])
+    XCTAssertEqual(
+      extraEvents,
+      [.refreshLoginItemStatus, .quitApp, .checkForUpdates, .setAutomaticUpdateChecks(false)]
+    )
     XCTAssertTrue(evtBuffer.isEmpty)
 
     let recoveryRequest = SettingsHelperLaunchRequest(
@@ -364,7 +369,6 @@ final class AppDelegateTests: XCTestCase {
         .open(
           destination: .browsers,
           contextualChooser: false,
-          checkForUpdates: false,
           configurationRecovery: .recoveredCorruption
         )
       ),
@@ -420,6 +424,63 @@ final class AppDelegateTests: XCTestCase {
     XCTAssertNotNil(helperModel.configurationRecoveryMessage)
     helperModel.applyLoginItemStatusFromHost(.off, errorMessage: AppModel.loginItemChangeError)
     XCTAssertEqual(helperModel.errorMessage, AppModel.loginItemChangeError)
+  }
+
+  func testUpdaterBridgeSyncsAutomaticChecksTerminatesSettingsAndBlocksIdleExit() {
+    let model = makeModel()
+    let navigation = SettingsNavigation()
+    var emitEvent: (@MainActor @Sendable (SettingsHelperEvent) -> Void)?
+    let handle = StubSettingsHelperHandle()
+    let coordinator = SettingsProcessCoordinator(
+      executableURL: { URL(filePath: "/Applications/PickVia.app/Contents/MacOS/PickViaSettings") },
+      spawner: { _, onEvent, _ in
+        emitEvent = onEvent
+        return handle
+      }
+    )
+    let updater = NoopAppUpdater()
+    var checkCount = 0
+    let delegate = AppDelegate(
+      model: model,
+      navigation: navigation,
+      settingsProcessCoordinator: coordinator,
+      updater: updater,
+      openSettings: {},
+      checkForUpdates: { checkCount += 1 }
+    )
+    delegate.wireSettingsProcessCoordinator()
+    delegate.wireUpdater()
+
+    coordinator.open(destination: .about, contextualChooser: false)
+    emitEvent?(.ready)
+    XCTAssertTrue(handle.commands.contains(.automaticUpdateChecks(true)))
+
+    emitEvent?(.setAutomaticUpdateChecks(false))
+    XCTAssertFalse(updater.automaticallyChecksForUpdates)
+    XCTAssertFalse(navigation.releaseUpdates.automaticallyChecksForUpdates)
+    XCTAssertEqual(handle.commands.last, .automaticUpdateChecks(false))
+
+    navigation.isRoutingPickerPresented = true
+    emitEvent?(.checkForUpdates)
+    XCTAssertEqual(checkCount, 0)
+    navigation.isRoutingPickerPresented = false
+    emitEvent?(.checkForUpdates)
+    XCTAssertEqual(checkCount, 1)
+
+    updater.onWillInstallOrRelaunch?()
+    XCTAssertEqual(handle.terminatedCount, 1)
+    XCTAssertFalse(coordinator.isRunning)
+
+    #if !PICKVIA_E2E_AUTOMATION
+      navigation.menuBar.setShown(false)
+      model.loadForFastLaunch()
+      model.ensureStartupDiscoveryCompleted()
+      XCTAssertTrue(delegate.isIdleForTermination)
+      updater.isSessionInProgress = true
+      XCTAssertFalse(delegate.isIdleForTermination)
+      updater.isSessionInProgress = false
+      XCTAssertTrue(delegate.isIdleForTermination)
+    #endif
   }
 
   func testSettingsClosedEventResumesContextualChooserWhileHelperRemainsRunning() {
@@ -889,6 +950,85 @@ final class AppDelegateTests: XCTestCase {
 
       XCTAssertEqual(openedCount, 0)
     }
+
+    func testColdURLLaunchDefersUpdaterStartUntilActiveRoutingAndChooserSettle() async throws {
+      let routing = AppDelegateRoutingSpy()
+      let model = makeModel(routing: routing)
+      model.loadForFastLaunch()
+      let navigation = SettingsNavigation()
+      let scheduler = AppDelegateLaunchSchedulerSpy()
+      let updater = AppDelegateUpdaterSpy()
+      let delegate = AppDelegate(
+        model: model,
+        navigation: navigation,
+        launchScheduler: scheduler,
+        launchEventProvider: { nil },
+        updater: updater,
+        openSettings: {}
+      )
+      delegate.wireUpdater()
+
+      let url = try XCTUnwrap(URL(string: "https://example.invalid/cold-launch"))
+      routing.setActiveWork(true)
+      navigation.isRoutingPickerPresented = true
+      delegate.application(NSApplication.shared, open: [url])
+      delegate.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification)
+      )
+      scheduler.runNext()
+
+      XCTAssertEqual(updater.startCallCount, 0)
+
+      routing.setActiveWork(false)
+      try await Task.sleep(for: .milliseconds(25))
+      XCTAssertEqual(updater.startCallCount, 0)
+
+      navigation.isRoutingPickerPresented = false
+      let deadline = ContinuousClock.now + .seconds(2)
+      while updater.startCallCount == 0 && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+      }
+      XCTAssertEqual(updater.startCallCount, 1)
+    }
+
+    func testUpdaterPostponesRelaunchWhileRoutingOrChooserActiveAndResumesWhenIdle() async throws {
+      let routing = AppDelegateRoutingSpy()
+      let model = makeModel(routing: routing)
+      model.loadForFastLaunch()
+      model.ensureStartupDiscoveryCompleted()
+      let navigation = SettingsNavigation()
+      navigation.menuBar.setShown(false)
+      let updater = AppDelegateUpdaterSpy()
+      let delegate = AppDelegate(
+        model: model,
+        navigation: navigation,
+        updater: updater,
+        openSettings: {}
+      )
+      delegate.wireUpdater()
+
+      var resumedCount = 0
+      XCTAssertEqual(updater.onShouldPostponeRelaunch?({ resumedCount += 1 }), false)
+      XCTAssertEqual(resumedCount, 0)
+
+      routing.setActiveWork(true)
+      navigation.isRoutingPickerPresented = true
+      XCTAssertEqual(updater.onShouldPostponeRelaunch?({ resumedCount += 1 }), true)
+      XCTAssertEqual(resumedCount, 0)
+      XCTAssertFalse(delegate.isIdleForTermination)
+
+      routing.setActiveWork(false)
+      try await Task.sleep(for: .milliseconds(25))
+      XCTAssertEqual(resumedCount, 0)
+
+      navigation.isRoutingPickerPresented = false
+      let deadline = ContinuousClock.now + .seconds(2)
+      while resumedCount == 0 && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+      }
+      XCTAssertEqual(resumedCount, 1)
+      XCTAssertTrue(delegate.isIdleForTermination)
+    }
   #endif
 
   private func makeModel(
@@ -1066,4 +1206,21 @@ private final class AppWindowSpaceCoordinatorSpy: AppWindowSpaceCoordinating {
   func prepareVisibleWindowsForActivation() {
     prepareVisibleWindowsForActivationCallCount += 1
   }
+}
+
+@MainActor
+private final class AppDelegateUpdaterSpy: AppUpdating {
+  var isSessionInProgress = false
+  var automaticallyChecksForUpdates = true
+  var onSessionStateChanged: (@MainActor () -> Void)?
+  var onAutomaticChecksChanged: (@MainActor (Bool) -> Void)?
+  var onWillInstallOrRelaunch: (@MainActor () -> Void)?
+  var onShouldPostponeRelaunch: (@MainActor (@escaping @MainActor () -> Void) -> Bool)?
+  private(set) var startCallCount = 0
+
+  func startIfNeeded() {
+    startCallCount += 1
+  }
+
+  func checkForUpdates() {}
 }

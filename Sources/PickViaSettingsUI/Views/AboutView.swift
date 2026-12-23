@@ -36,16 +36,21 @@ public struct AboutView: View {
       .listRowBackground(Color.clear)
 
       Section(L10n.tr("Updates")) {
-        HStack(spacing: 12) {
-          Button(L10n.tr("Check for Updates")) {
-            guard navigation.canShowReleaseControls(model: model) else { return }
-            Task { await updates.check() }
-          }
-          .disabled(updates.status == .checking || updates.installed == nil)
-          .accessibilityIdentifier("release-check")
-          Spacer()
-          updateResult(updates.status, installed: updates.installed)
+        Toggle(
+          L10n.tr("Automatically check for updates"),
+          isOn: Binding(
+            get: { updates.automaticallyChecksForUpdates },
+            set: { updates.setAutomaticChecks($0) }
+          )
+        )
+        .accessibilityIdentifier("release-auto-check")
+
+        Button(L10n.tr("Check for Updates…")) {
+          guard navigation.canShowReleaseControls(model: model) else { return }
+          updates.checkForUpdates()
         }
+        .disabled(updates.installed == nil)
+        .accessibilityIdentifier("release-check")
       }
 
       Section(L10n.tr("Release Notes")) {
@@ -89,44 +94,5 @@ public struct AboutView: View {
         .font(.caption.weight(.semibold))
         .foregroundStyle(.tertiary)
     }
-  }
-
-  @ViewBuilder
-  private func updateResult(_ status: ReleaseUpdates.Status, installed: PickViaReleaseVersion?) -> some View {
-    switch status {
-    case .idle:
-      if installed == nil {
-        resultText(L10n.tr("This build has no comparable release version."))
-      }
-    case .checking:
-      HStack(spacing: 6) {
-        ProgressView().controlSize(.small)
-        Text(L10n.tr("Checking for Updates…"))
-          .font(.callout)
-          .foregroundStyle(.secondary)
-      }
-      .accessibilityIdentifier("release-check-progress")
-    case .upToDate:
-      resultText(L10n.tr("PickVia is up to date."))
-    case .available(let release):
-      HStack(spacing: 8) {
-        resultText(L10n.tr("PickVia {0} is available.", release.versionLabel))
-        Link(L10n.tr("View Release"), destination: release.page)
-          .accessibilityIdentifier("available-release-link")
-      }
-    case .failed(.busy):
-      resultText(L10n.tr("The release service is busy. Try again later."))
-    case .failed(.connection):
-      resultText(L10n.tr("Could not connect to GitHub. Check your connection and try again."))
-    case .failed(.unavailable):
-      resultText(L10n.tr("PickVia could not read release information. Try again later."))
-    }
-  }
-
-  private func resultText(_ text: String) -> some View {
-    Text(text)
-      .font(.callout)
-      .foregroundStyle(.secondary)
-      .accessibilityIdentifier("release-check-result")
   }
 }

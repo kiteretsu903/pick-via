@@ -183,5 +183,23 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>PickVia opens links in DuckDuckGo, including its managed Private environment.</string>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<key>SUFeedURL</key>
+	<string>https://kiteretsu903.github.io/pick-via/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>XeWI7cwM0AZR9CmiYomRegJZGLHfZvd9aw3YSoPtWRU=</string>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

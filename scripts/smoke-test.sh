@@ -60,7 +60,22 @@ test "$(sips -g pixelHeight "$resources/PickViaMenuBarTemplate.png" | awk '/pixe
 
 test ! -e "$app/Contents/Helpers"
 test ! -e "$app/Contents/PlugIns"
-/usr/bin/codesign --verify --strict "$app"
+test -d "$app/Contents/Frameworks/Sparkle.framework"
+test -s "$resources/Sparkle-LICENSE.txt"
+/usr/bin/codesign --verify --deep --strict "$app"
+/usr/bin/python3 -c '
+import plistlib, sys
+info = plistlib.loads(open(sys.argv[1], "rb").read())
+assert info["SUFeedURL"] == "https://kiteretsu903.github.io/pick-via/appcast.xml"
+assert info.get("SUPublicEDKey")
+assert info["SUEnableAutomaticChecks"] is True
+assert info["SUEnableSystemProfiling"] is False
+assert info["SUAutomaticallyUpdate"] is False
+assert info["SUAllowsAutomaticUpdates"] is False
+assert info["SUVerifyUpdateBeforeExtraction"] is True
+assert info["SURequireSignedFeed"] is True
+assert info["SURequireFeedBundleIdentifier"] is True
+' "$plist"
 test -n "$(plutil -extract NSAppleEventsUsageDescription raw -o - "$plist")"
 /usr/bin/codesign --display --entitlements - --xml "$app" 2>/dev/null | /usr/bin/python3 -c \
   'import plistlib, sys; assert plistlib.loads(sys.stdin.buffer.read())["com.apple.security.automation.apple-events"] is True'

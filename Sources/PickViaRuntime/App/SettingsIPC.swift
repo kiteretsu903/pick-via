@@ -11,11 +11,11 @@ package enum SettingsHostCommand: Codable, Equatable, Sendable {
   case open(
     destination: SettingsDestination,
     contextualChooser: Bool,
-    checkForUpdates: Bool = false,
     configurationRecovery: ConfigurationRecoveryState = .none
   )
   case openWelcome
   case loginItemStatus(LoginItemStatus, errorMessage: String? = nil)
+  case automaticUpdateChecks(Bool)
   case reloadConfig
   case reloadPolicies
   case terminate
@@ -30,6 +30,8 @@ package enum SettingsHelperEvent: Codable, Equatable, Sendable {
   case setLoginItem(enabled: Bool)
   case refreshLoginItemStatus
   case openLoginItems
+  case checkForUpdates
+  case setAutomaticUpdateChecks(Bool)
   case settingsClosed
   case quitApp
 }
@@ -108,18 +110,16 @@ package struct SettingsHelperLaunchRequest: Sendable {
       case .open(
         let destination,
         let contextualChooser,
-        let checkForUpdates,
         let configurationRecovery
       ):
         args.append(contentsOf: ["--open", destination.rawValue])
         if contextualChooser { args.append("--contextual-chooser") }
-        if checkForUpdates { args.append("--check-updates") }
         if configurationRecovery != .none {
           args.append(contentsOf: ["--recovery", configurationRecovery.rawValue])
         }
       case .openWelcome:
         args.append("--welcome")
-      case .loginItemStatus, .reloadConfig, .reloadPolicies, .terminate:
+      case .loginItemStatus, .automaticUpdateChecks, .reloadConfig, .reloadPolicies, .terminate:
         break
       }
       return args
@@ -313,13 +313,11 @@ package final class SettingsProcessCoordinator {
   package func open(
     destination: SettingsDestination,
     contextualChooser: Bool,
-    checkForUpdates: Bool = false,
     configurationRecovery: ConfigurationRecoveryState = .none
   ) {
     let command = SettingsHostCommand.open(
       destination: destination,
       contextualChooser: contextualChooser,
-      checkForUpdates: checkForUpdates,
       configurationRecovery: configurationRecovery
     )
     if let activeHandle, activeHandle.isRunning {
@@ -348,6 +346,11 @@ package final class SettingsProcessCoordinator {
   package func sendLoginItemStatus(_ status: LoginItemStatus, errorMessage: String? = nil) {
     guard let activeHandle, activeHandle.isRunning else { return }
     activeHandle.send(.loginItemStatus(status, errorMessage: errorMessage))
+  }
+
+  package func sendAutomaticUpdateChecks(_ enabled: Bool) {
+    guard let activeHandle, activeHandle.isRunning else { return }
+    activeHandle.send(.automaticUpdateChecks(enabled))
   }
 
   package func sendReloadConfig() {

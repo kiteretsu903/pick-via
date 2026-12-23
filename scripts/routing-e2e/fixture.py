@@ -181,8 +181,7 @@ def validate_root(root):
         raise ValueError("Expected a private routing fixture from prepare.")
 
 
-def launch_environment(root, *, policy_fixtures=True, release_port=None,
-                       release_onboarding_step=None, setup_fixture=False, open_clipboard=False):
+def launch_environment(root, *, policy_fixtures=True, setup_fixture=False, open_clipboard=False):
     values = {
         "TARGET_ID": "pickvia-policy-fixture",
         "BUNDLE_ID": "dev.bozhenpeng.PickVia.E2E.ReceiverWork",
@@ -196,26 +195,18 @@ def launch_environment(root, *, policy_fixtures=True, release_port=None,
         "POLICY_FIXTURES": "1" if policy_fixtures else "0",
     }
     if setup_fixture:
-        if not policy_fixtures or release_port is not None:
+        if not policy_fixtures:
             raise ValueError("Setup testing requires a separate isolated policy fixture.")
         values["SETUP_FIXTURE"] = "1"
     if open_clipboard:
         if not policy_fixtures:
             raise ValueError("Clipboard testing requires an isolated policy fixture.")
         values["OPEN_CLIPBOARD"] = "1"
-    if release_port is not None:
-        if not policy_fixtures or not 0 <= release_port <= 65535:
-            raise ValueError("Release checks require an isolated policy fixture and a loopback port.")
-        values["RELEASE_PORT"] = str(release_port)
-        if release_onboarding_step is not None:
-            if not 1 <= release_onboarding_step <= 6:
-                raise ValueError("Expected an earlier PickVia onboarding step.")
-            values["RELEASE_ONBOARDING_STEP"] = str(release_onboarding_step)
     return {f"PICKVIA_E2E_{key}": value for key, value in values.items()}
 
 
-def launch(root, *, app=APP, documents=(), policy_fixtures=True, release_port=None,
-           release_onboarding_step=None, initial_web_url=None, setup_fixture=False, open_clipboard=False):
+def launch(root, *, app=APP, documents=(), policy_fixtures=True,
+           initial_web_url=None, setup_fixture=False, open_clipboard=False):
     with (app / "Contents" / "Info.plist").open("rb") as f:
         info = plistlib.load(f)
     if info.get("CFBundleIdentifier") != APP_ID or not info.get("PickViaE2EAutomation"):
@@ -223,8 +214,7 @@ def launch(root, *, app=APP, documents=(), policy_fixtures=True, release_port=No
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], check=True)
     command = ["/usr/bin/open", "-n", "-a", str(app)]
     for key, value in launch_environment(root,
-                                         policy_fixtures=policy_fixtures, release_port=release_port,
-                                         release_onboarding_step=release_onboarding_step,
+                                         policy_fixtures=policy_fixtures,
                                          setup_fixture=setup_fixture, open_clipboard=open_clipboard).items():
         command.extend(["--env", f"{key}={value}"])
     for document in documents:

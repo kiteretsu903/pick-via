@@ -1,91 +1,164 @@
 #!/usr/bin/env swift
 import AppKit
+import CoreGraphics
 import Foundation
 
+struct GlowLobe {
+  let center: CGPoint
+  let radius: CGFloat
+  let red: CGFloat
+  let green: CGFloat
+  let blue: CGFloat
+  let peakAlpha: CGFloat
+}
+
+let canvasSize = CGSize(width: 640, height: 373)
 let outputPath =
   CommandLine.arguments.dropFirst().first
-  ?? "Support/DMG/dmg-background.png"
+  ?? "Support/DMG/dmg-background.tiff"
 let outputURL = URL(fileURLWithPath: outputPath)
-let size = NSSize(width: 660, height: 400)
+
+func renderPNG(scale: Int, to destination: URL) throws {
+  let pixelWidth = Int(canvasSize.width) * scale
+  let pixelHeight = Int(canvasSize.height) * scale
+
+  guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
+    let context = CGContext(
+      data: nil,
+      width: pixelWidth,
+      height: pixelHeight,
+      bitsPerComponent: 8,
+      bytesPerRow: 0,
+      space: sRGB,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )
+  else {
+    fatalError("Could not create sRGB CGContext")
+  }
+
+  context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+  context.interpolationQuality = .high
+  context.setAllowsAntialiasing(true)
+  context.setShouldAntialias(true)
+
+  // Pure white background
+  context.setFillColor(CGColor(colorSpace: sRGB, components: [1, 1, 1, 1])!)
+  context.fill(CGRect(origin: .zero, size: canvasSize))
+
+  // Soft subtle PickVia brand-colored aura centered behind PickVia.app (Finder y=150 -> AppKit y=223)
+  let lobes: [GlowLobe] = [
+    // Broad soft royal-periwinkle base halo
+    GlowLobe(center: CGPoint(x: 320, y: 223), radius: 138, red: 0.30, green: 0.45, blue: 1.00, peakAlpha: 0.16),
+    // Electric cobalt left-center glow (matching the icon's primary routing paths)
+    GlowLobe(center: CGPoint(x: 282, y: 220), radius: 108, red: 0.22, green: 0.42, blue: 1.00, peakAlpha: 0.20),
+    // Soft violet-iris upper-right glow (echoing the upper-right violet accent dot)
+    GlowLobe(center: CGPoint(x: 356, y: 250), radius: 102, red: 0.56, green: 0.36, blue: 1.00, peakAlpha: 0.22),
+    // Soft coral-rose lower-right accent (echoing the lower-right coral dot)
+    GlowLobe(center: CGPoint(x: 354, y: 188), radius: 92, red: 1.00, green: 0.44, blue: 0.54, peakAlpha: 0.17),
+    // Airy sky-blue lower-left lift
+    GlowLobe(center: CGPoint(x: 294, y: 186), radius: 96, red: 0.28, green: 0.68, blue: 1.00, peakAlpha: 0.14),
+  ]
+
+  let stops: [(CGFloat, CGFloat)] = [
+    (0.00, 1.00),
+    (0.28, 0.72),
+    (0.56, 0.32),
+    (0.80, 0.08),
+    (1.00, 0.00),
+  ]
+
+  for lobe in lobes {
+    let colors = stops.map { _, factor in
+      CGColor(
+        colorSpace: sRGB,
+        components: [lobe.red, lobe.green, lobe.blue, lobe.peakAlpha * factor]
+      )!
+    } as CFArray
+    let locations = stops.map { $0.0 }
+    guard let gradient = CGGradient(colorsSpace: sRGB, colors: colors, locations: locations) else {
+      continue
+    }
+    context.drawRadialGradient(
+      gradient,
+      startCenter: lobe.center,
+      startRadius: 0,
+      endCenter: lobe.center,
+      endRadius: lobe.radius,
+      options: []
+    )
+  }
+
+  // Two clean minimal instruction lines below the icon and Finder label
+  let graphicsContext = NSGraphicsContext(cgContext: context, flipped: false)
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = graphicsContext
+
+  let paragraphStyle = NSMutableParagraphStyle()
+  paragraphStyle.alignment = .center
+
+  let primaryAttributes: [NSAttributedString.Key: Any] = [
+    .font: NSFont.systemFont(ofSize: 17, weight: .semibold),
+    .foregroundColor: NSColor(srgbRed: 0.114, green: 0.114, blue: 0.122, alpha: 1.0),
+    .paragraphStyle: paragraphStyle,
+    .kern: -0.2,
+  ]
+  "Double-click PickVia to open".draw(
+    in: NSRect(x: 0, y: 80, width: canvasSize.width, height: 24),
+    withAttributes: primaryAttributes
+  )
+
+  let secondaryAttributes: [NSAttributedString.Key: Any] = [
+    .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+    .foregroundColor: NSColor(srgbRed: 0.431, green: 0.431, blue: 0.451, alpha: 1.0),
+    .paragraphStyle: paragraphStyle,
+  ]
+  "Installs automatically to Applications".draw(
+    in: NSRect(x: 0, y: 56, width: canvasSize.width, height: 19),
+    withAttributes: secondaryAttributes
+  )
+
+  NSGraphicsContext.restoreGraphicsState()
+
+  guard let cgImage = context.makeImage() else {
+    fatalError("Could not snapshot CGImage")
+  }
+  let bitmap = NSBitmapImageRep(cgImage: cgImage)
+  bitmap.size = canvasSize
+  guard let pngData = bitmap.representation(using: .png, properties: [:]) else {
+    fatalError("Could not encode PNG representation")
+  }
+  try pngData.write(to: destination)
+}
 
 try FileManager.default.createDirectory(
   at: outputURL.deletingLastPathComponent(),
-  withIntermediateDirectories: true)
+  withIntermediateDirectories: true
+)
 
-let image = NSImage(size: size)
-image.lockFocus()
+let ext = outputURL.pathExtension.lowercased()
+if ext == "png" {
+  try renderPNG(scale: 2, to: outputURL)
+} else {
+  let tempDir = FileManager.default.temporaryDirectory
+    .appendingPathComponent("pickvia-dmg-bg-\(UUID().uuidString)", isDirectory: true)
+  try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: tempDir) }
 
-let bounds = NSRect(origin: .zero, size: size)
-let gradient = NSGradient(colors: [
-  NSColor(calibratedRed: 0.05, green: 0.07, blue: 0.18, alpha: 1),
-  NSColor(calibratedRed: 0.10, green: 0.12, blue: 0.31, alpha: 1),
-])!
-gradient.draw(in: bounds, angle: -35)
+  let png1x = tempDir.appendingPathComponent("dmg-background.png")
+  let png2x = tempDir.appendingPathComponent("dmg-background@2x.png")
+  try renderPNG(scale: 1, to: png1x)
+  try renderPNG(scale: 2, to: png2x)
 
-let leftTarget = NSRect(x: 105, y: 108, width: 130, height: 130)
-let rightTarget = NSRect(x: 425, y: 108, width: 130, height: 130)
-for target in [leftTarget, rightTarget] {
-  NSColor.white.withAlphaComponent(0.08).setFill()
-  NSBezierPath(roundedRect: target, xRadius: 26, yRadius: 26).fill()
-  NSColor.white.withAlphaComponent(0.18).setStroke()
-  let border = NSBezierPath(roundedRect: target, xRadius: 26, yRadius: 26)
-  border.lineWidth = 1
-  border.stroke()
+  let process = Process()
+  process.executableURL = URL(fileURLWithPath: "/usr/bin/tiffutil")
+  process.arguments = ["-cathidpicheck", png1x.path, png2x.path, "-out", outputURL.path]
+  let errPipe = Pipe()
+  process.standardError = errPipe
+  try process.run()
+  process.waitUntilExit()
+  if process.terminationStatus != 0 {
+    let errText = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    fputs("tiffutil failed (\(process.terminationStatus)): \(errText)\n", stderr)
+    exit(1)
+  }
 }
-
-let titleStyle = NSMutableParagraphStyle()
-titleStyle.alignment = .center
-let titleAttributes: [NSAttributedString.Key: Any] = [
-  .font: NSFont.systemFont(ofSize: 28, weight: .bold),
-  .foregroundColor: NSColor.white,
-  .paragraphStyle: titleStyle,
-]
-"Install PickVia".draw(
-  in: NSRect(x: 0, y: 320, width: size.width, height: 38),
-  withAttributes: titleAttributes)
-
-let instructionAttributes: [NSAttributedString.Key: Any] = [
-  .font: NSFont.systemFont(ofSize: 16, weight: .medium),
-  .foregroundColor: NSColor.white.withAlphaComponent(0.78),
-  .paragraphStyle: titleStyle,
-]
-"Drag PickVia to Applications".draw(
-  in: NSRect(x: 0, y: 286, width: size.width, height: 24),
-  withAttributes: instructionAttributes)
-
-let arrow = NSBezierPath()
-arrow.move(to: NSPoint(x: 262, y: 173))
-arrow.line(to: NSPoint(x: 390, y: 173))
-arrow.lineWidth = 6
-arrow.lineCapStyle = .round
-NSColor(calibratedRed: 0.35, green: 0.86, blue: 1, alpha: 1).setStroke()
-arrow.stroke()
-
-let arrowHead = NSBezierPath()
-arrowHead.move(to: NSPoint(x: 377, y: 187))
-arrowHead.line(to: NSPoint(x: 393, y: 173))
-arrowHead.line(to: NSPoint(x: 377, y: 159))
-arrowHead.lineWidth = 6
-arrowHead.lineCapStyle = .round
-arrowHead.lineJoinStyle = .round
-arrowHead.stroke()
-
-let footerAttributes: [NSAttributedString.Key: Any] = [
-  .font: NSFont.systemFont(ofSize: 12, weight: .regular),
-  .foregroundColor: NSColor.white.withAlphaComponent(0.48),
-  .paragraphStyle: titleStyle,
-]
-"macOS 14 or later  •  Apple Silicon".draw(
-  in: NSRect(x: 0, y: 32, width: size.width, height: 18),
-  withAttributes: footerAttributes)
-
-image.unlockFocus()
-
-guard let tiffData = image.tiffRepresentation,
-  let bitmap = NSBitmapImageRep(data: tiffData),
-  let pngData = bitmap.representation(using: .png, properties: [:])
-else {
-  fatalError("Could not render DMG background")
-}
-
-try pngData.write(to: outputURL)

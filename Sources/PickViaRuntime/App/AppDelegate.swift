@@ -27,7 +27,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   package let settingsProcessCoordinator: SettingsProcessCoordinator
   private let windowSpaceCoordinator: any AppWindowSpaceCoordinating
   private let launchScheduler: any AppLaunchScheduling
+  private let launchEventProvider: @MainActor () -> NSAppleEventDescriptor?
   private let routeLauncher: RouteLauncher?
+  private let updater: any AppUpdating
+  private let applicationInstaller: any ApplicationInstalling
   private var idleTermination: IdleTerminationCoordinator?
   nonisolated(unsafe) private var idleWindowObservers: [any NSObjectProtocol] = []
   private let openSettings: @MainActor () -> Void
@@ -38,6 +41,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   private let startsIdleTermination: Bool
   private var receivedLaunchContent = false
   private var pendingConfigurationRecoveryPresentation = false
+  private var pendingUpdaterStart = false
+  private var pendingUpdateRelaunchHandler: (@MainActor () -> Void)?
+  private var isObservingRoutingDeferrals = false
 
   package lazy var statusBarController = StatusBarController(
     model: model,
@@ -71,15 +77,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         configurationRecovery: modelBox.model?.configurationRecovery ?? .none
       )
     }
+    #if PICKVIA_E2E_AUTOMATION
+      let updater: any AppUpdating = NoopAppUpdater()
+      let applicationInstaller: any ApplicationInstalling = NoopApplicationInstaller()
+    #else
+      let updater: any AppUpdating = SparkleAppUpdater()
+      let applicationInstaller: any ApplicationInstalling = ApplicationInstaller()
+    #endif
     let checkUpdates: @MainActor () -> Void = {
       guard let model = modelBox.model, navigation.canShowReleaseControls(model: model) else { return }
-      model.ensureStartupDiscoveryCompleted()
-      navigation.destination = .about
-      coordinator.open(
-        destination: .about,
-        contextualChooser: model.isContextualChooserSettingsSessionActive,
-        checkForUpdates: true
-      )
+      updater.checkForUpdates()
     }
     let production = AppModel.production(
       navigation: navigation,
@@ -94,6 +101,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       navigation: navigation,
       settingsProcessCoordinator: coordinator,
       routeLauncher: production.routeLauncher,
+      updater: updater,
+      applicationInstaller: applicationInstaller,
       openSettings: open,
       showAbout: { navigation.destination = .about; open() },
       checkForUpdates: checkUpdates,
@@ -101,6 +110,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       startsIdleTermination: true
     )
     wireSettingsProcessCoordinator()
+    wireUpdater()
   }
 
   package init(
@@ -109,7 +119,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     settingsProcessCoordinator: SettingsProcessCoordinator = SettingsProcessCoordinator(),
     windowSpaceCoordinator: any AppWindowSpaceCoordinating = AppWindowSpaceCoordinator(),
     launchScheduler: any AppLaunchScheduling = MainRunLoopAppLaunchScheduler(),
+    launchEventProvider: @escaping @MainActor () -> NSAppleEventDescriptor? = {
+      NSAppleEventManager.shared().currentAppleEvent
+    },
     routeLauncher: RouteLauncher? = nil,
+    updater: any AppUpdating = NoopAppUpdater(),
+    applicationInstaller: any ApplicationInstalling = NoopApplicationInstaller(),
     openSettings: @escaping @MainActor () -> Void,
     showAbout: @escaping @MainActor () -> Void = { NSApp.orderFrontStandardAboutPanel(nil) },
     checkForUpdates: @escaping @MainActor () -> Void = {},
@@ -122,7 +137,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     self.settingsProcessCoordinator = settingsProcessCoordinator
     self.windowSpaceCoordinator = windowSpaceCoordinator
     self.launchScheduler = launchScheduler
+    self.launchEventProvider = launchEventProvider
     self.routeLauncher = routeLauncher
+    self.updater = updater
+    self.applicationInstaller = applicationInstaller
     self.openSettings = openSettings
     self.showAbout = showAbout
     self.checkForUpdates = checkForUpdates
@@ -130,6 +148,29 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     self.startsStatusBar = startsStatusBar
     self.startsIdleTermination = startsIdleTermination
     super.init()
+  }
+
+  package func wireUpdater() {
+    navigation.releaseUpdates.applyAutomaticChecksFromHost(updater.automaticallyChecksForUpdates)
+    updater.onWillInstallOrRelaunch = { [weak self] in
+      self?.settingsProcessCoordinator.terminateIfRunning()
+    }
+    updater.onShouldPostponeRelaunch = { [weak self] installHandler in
+      guard let self, self.hasActiveRoutingOrChooser else { return false }
+      self.pendingUpdateRelaunchHandler = installHandler
+      self.observePendingRoutingDeferrals()
+      return true
+    }
+    updater.onAutomaticChecksChanged = { [weak self] enabled in
+      guard let self else { return }
+      navigation.releaseUpdates.applyAutomaticChecksFromHost(enabled)
+      settingsProcessCoordinator.sendAutomaticUpdateChecks(enabled)
+    }
+    updater.onSessionStateChanged = { [weak self] in
+      #if !PICKVIA_E2E_AUTOMATION
+        self?.idleTermination?.scheduleEvaluation()
+      #endif
+    }
   }
 
   package func wireSettingsProcessCoordinator() {
@@ -145,6 +186,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       case .ready:
         model.refreshLoginItemStatus()
         settingsProcessCoordinator.sendLoginItemStatus(model.loginItemStatus)
+        settingsProcessCoordinator.sendAutomaticUpdateChecks(updater.automaticallyChecksForUpdates)
       case .configChanged:
         model.reloadPersistedConfigFromHelper()
       case .policiesChanged:
@@ -165,6 +207,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsProcessCoordinator.sendLoginItemStatus(model.loginItemStatus)
       case .openLoginItems:
         model.openLoginItems()
+      case .checkForUpdates:
+        guard navigation.canShowReleaseControls(model: model) else { return }
+        checkForUpdates()
+      case .setAutomaticUpdateChecks(let enabled):
+        updater.automaticallyChecksForUpdates = enabled
+        let current = updater.automaticallyChecksForUpdates
+        navigation.releaseUpdates.applyAutomaticChecksFromHost(current)
+        settingsProcessCoordinator.sendAutomaticUpdateChecks(current)
       case .settingsClosed:
         model.settingsDidClose()
         idleTermination?.scheduleEvaluation()
@@ -215,11 +265,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   public func applicationDidFinishLaunching(_ notification: Notification) {
+    let interactive = Self.isInteractiveLaunch(
+      launchEventProvider(),
+      defaultLaunch: notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool
+    )
+    #if !PICKVIA_E2E_AUTOMATION
+      if interactive
+        && !receivedLaunchContent
+        && !model.hasActiveRoutingWork
+        && !navigation.isRoutingPickerPresented
+        && applicationInstaller.installIfNeeded()
+      {
+        quitApplication()
+        return
+      }
+    #endif
     if startsStatusBar {
       statusBarController.start()
     }
-    let interactive = Self.isInteractiveLaunch(NSAppleEventManager.shared().currentAppleEvent,
-      defaultLaunch: notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool)
     launchScheduler.schedule { [weak self] in
       guard let self else { return }
       #if PICKVIA_E2E_AUTOMATION
@@ -248,6 +311,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if startsIdleTermination {
           self.startIdleTerminationMonitoring()
+        }
+        if (!interactive || receivedLaunchContent) && hasActiveRoutingOrChooser {
+          pendingUpdaterStart = true
+          observePendingRoutingDeferrals()
+        } else {
+          updater.startIfNeeded()
         }
       #endif
     }
@@ -305,6 +374,47 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
     observePendingConfigurationRecovery()
+  }
+
+  private var hasActiveRoutingOrChooser: Bool {
+    model.hasActiveRoutingWork || navigation.isRoutingPickerPresented
+  }
+
+  private func observePendingRoutingDeferrals() {
+    guard !isObservingRoutingDeferrals,
+      pendingUpdaterStart || pendingUpdateRelaunchHandler != nil
+    else {
+      return
+    }
+    isObservingRoutingDeferrals = true
+    withObservationTracking {
+      _ = model.hasActiveRoutingWork
+      _ = navigation.isRoutingPickerPresented
+    } onChange: { [weak self] in
+      Task { @MainActor [weak self] in
+        self?.evaluatePendingRoutingDeferrals()
+      }
+    }
+  }
+
+  private func evaluatePendingRoutingDeferrals() {
+    isObservingRoutingDeferrals = false
+    guard pendingUpdaterStart || pendingUpdateRelaunchHandler != nil else { return }
+    guard !hasActiveRoutingOrChooser else {
+      observePendingRoutingDeferrals()
+      return
+    }
+    if pendingUpdaterStart {
+      pendingUpdaterStart = false
+      updater.startIfNeeded()
+    }
+    if let handler = pendingUpdateRelaunchHandler {
+      pendingUpdateRelaunchHandler = nil
+      handler()
+    }
+    #if !PICKVIA_E2E_AUTOMATION
+      idleTermination?.scheduleEvaluation()
+    #endif
   }
 
   package static func isInteractiveLaunch(_ event: NSAppleEventDescriptor?, defaultLaunch: Bool?) -> Bool {
@@ -384,6 +494,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       return menuBarHidden
         && !settingsProcessCoordinator.isRunning
+        && !updater.isSessionInProgress
+        && pendingUpdateRelaunchHandler == nil
         && !pendingConfigurationRecoveryPresentation
         && !navigation.isRoutingPickerPresented
         && model.permissionGuide.session == nil

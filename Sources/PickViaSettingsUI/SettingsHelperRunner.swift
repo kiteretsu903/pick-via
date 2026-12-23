@@ -11,7 +11,6 @@ private struct HelperCLIOptions {
   var loginItemStatus: LoginItemStatus = .off
   var openDestination: SettingsDestination?
   var contextualChooser = false
-  var checkForUpdates = false
   var configurationRecovery: ConfigurationRecoveryState = .none
   var openWelcome = false
   var e2eDriverName: String?
@@ -26,8 +25,6 @@ private struct HelperCLIOptions {
         options.isInteractiveIPC = true
       case "--contextual-chooser":
         options.contextualChooser = true
-      case "--check-updates":
-        options.checkForUpdates = true
       case "--recovery":
         if index + 1 < arguments.count {
           index += 1
@@ -222,6 +219,10 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
 
     navigation.openWelcome = { openWelcomeRef?() }
     navigation.dismissWelcome = { dismissWelcomeRef?() }
+    navigation.releaseUpdates.onCheckForUpdates = { emitEvent(.checkForUpdates) }
+    navigation.releaseUpdates.onSetAutomaticChecks = { enabled in
+      emitEvent(.setAutomaticUpdateChecks(enabled))
+    }
 
     let activity = ChooserPresentationActivity()
     self.e2eActivity = activity
@@ -543,7 +544,6 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       handle(command: .open(
         destination: destination,
         contextualChooser: options.contextualChooser,
-        checkForUpdates: options.checkForUpdates,
         configurationRecovery: options.configurationRecovery
       ))
     } else if options.openWelcome {
@@ -620,7 +620,6 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
     case .open(
       let destination,
       let contextualChooser,
-      let checkForUpdates,
       let configurationRecovery
     ):
       navigation.destination = destination
@@ -631,14 +630,13 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       }
       model.applyConfigurationRecoveryFromHost(configurationRecovery)
       showSettingsWindow()
-      if checkForUpdates {
-        Task { await navigation.releaseUpdates.check() }
-      }
     case .openWelcome:
       showWelcomeWindow()
     case .loginItemStatus(let status, let errorMessage):
       loginItemService?.registrationStatus = status
       model.applyLoginItemStatusFromHost(status, errorMessage: errorMessage)
+    case .automaticUpdateChecks(let enabled):
+      navigation.releaseUpdates.applyAutomaticChecksFromHost(enabled)
     case .reloadConfig:
       model.reloadPersistedConfigFromHelper()
     case .reloadPolicies:
