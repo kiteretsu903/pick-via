@@ -55,17 +55,19 @@ extension AppModelTests {
     let defaults = AppModelTestDefaultBrowserSpy(status: current)
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
-      preferences: AppModelTestPreferencesStub(integers: ["onboardingVersion": 2, "onboardingStep": 3]),
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.browserReviewStep,
+      ]),
       defaultBrowser: defaults
     )
     model.load()
 
     model.goBackInOnboarding()
-    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
-    model.advanceOnboarding()
+    XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
     XCTAssertTrue(model.setupOwnsWebDefault)
-    model.continueWithCurrentDefault(.web)
-    XCTAssertEqual(model.onboardingStep, Onboarding.mailReviewStep)
+    model.continueWithCurrentWebDefault()
+    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
     XCTAssertEqual(defaults.statusCallCount, 2)
     XCTAssertTrue(defaults.requestedSchemes.isEmpty)
   }
@@ -77,13 +79,16 @@ extension AppModelTests {
     ])
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
-      preferences: AppModelTestPreferencesStub(integers: ["onboardingVersion": 2, "onboardingStep": 3]),
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
+      ]),
       defaultBrowser: defaults
     )
     model.load()
 
     XCTAssertTrue(model.setupOwnsWebDefault)
-    model.continueWithCurrentDefault(.web)
+    model.continueWithCurrentWebDefault()
     XCTAssertFalse(model.setupOwnsWebDefault)
     XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
     XCTAssertTrue(defaults.requestedSchemes.isEmpty)
@@ -149,22 +154,22 @@ extension AppModelTests {
 
     model.load()
 
-    XCTAssertEqual(model.onboardingStep, 6)
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
     XCTAssertTrue(model.isOnboardingComplete)
-    XCTAssertEqual(preferences.setIntegers["onboardingVersion"], 2)
-    XCTAssertEqual(preferences.setIntegers["onboardingStep"], 6)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingVersion], Onboarding.currentVersion)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.completedStep)
   }
 
-  func testIncompleteLegacyStepsArePreservedDuringVersionMigration() throws {
+  func testIncompleteLegacyStepsStartAtDefaultBrowserDuringVersionMigration() throws {
     for step in 1...3 {
       let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": step])
       let model = makeModel(preferences: preferences)
 
       model.load()
 
-      XCTAssertEqual(model.onboardingStep, step)
-      XCTAssertEqual(preferences.setIntegers["onboardingVersion"], 2)
-      XCTAssertEqual(preferences.setIntegers["onboardingStep"], step)
+      XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
+      XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingVersion], Onboarding.currentVersion)
+      XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.defaultBrowserStep)
     }
   }
 

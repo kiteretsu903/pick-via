@@ -230,6 +230,84 @@ struct SafariProfileTests {
     #expect(coordinator.currentRequest?.url == url)
     #expect(coordinator.currentError?.message == SafariProfileError.deliveryUnconfirmed.userMessage)
   }
+
+  @Test func macOSControlPermissionCoversAllThreeVersionEras() {
+    let legacyVersions = [
+      OperatingSystemVersion(majorVersion: 14, minorVersion: 0, patchVersion: 0),
+      OperatingSystemVersion(majorVersion: 15, minorVersion: 5, patchVersion: 0),
+      OperatingSystemVersion(majorVersion: 26, minorVersion: 9, patchVersion: 0),
+    ]
+    for version in legacyVersions {
+      #expect(MacOSControlPermission.era(for: version) == .accessibility)
+      #expect(MacOSControlPermission.name(for: version) == "Accessibility")
+      #expect(
+        SafariProfileError.accessibilityRequiredMessage(for: version)
+          == "Allow PickVia in System Settings → Privacy & Security → Accessibility, then refresh Safari profiles."
+      )
+    }
+
+    let deviceControlVersions = [
+      OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0),
+      OperatingSystemVersion(majorVersion: 27, minorVersion: 1, patchVersion: 0),
+      OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 9),
+    ]
+    for version in deviceControlVersions {
+      #expect(MacOSControlPermission.era(for: version) == .deviceControlAndDataAccess)
+      #expect(MacOSControlPermission.name(for: version) == "Device Control and Data Access")
+      #expect(
+        SafariProfileError.accessibilityRequiredMessage(for: version)
+          == "Allow PickVia in System Settings → Privacy & Security → Device Control and Data Access, then refresh Safari profiles."
+      )
+    }
+
+    let protectionOverrideVersions = [
+      OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0),
+      OperatingSystemVersion(majorVersion: 27, minorVersion: 4, patchVersion: 0),
+      OperatingSystemVersion(majorVersion: 28, minorVersion: 0, patchVersion: 0),
+    ]
+    for version in protectionOverrideVersions {
+      #expect(MacOSControlPermission.era(for: version) == .systemAndAppProtectionOverride)
+      #expect(MacOSControlPermission.name(for: version) == "System & App Protection Override")
+      #expect(
+        SafariProfileError.accessibilityRequiredMessage(for: version)
+          == "Allow PickVia for Safari in System Settings → Privacy & Security → System & App Protection Override, then refresh Safari profiles."
+      )
+    }
+  }
+
+  @Test @MainActor func routerRespectsInjectedSafariScopedTrustCheck() async throws {
+    let suiteName = "dev.bozhenpeng.PickVia.Tests.SafariRouterTrust.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    final class TrustState: @unchecked Sendable {
+      var safariTrusted = false
+      var checks = 0
+    }
+    let state = TrustState()
+    let trustCheck: @Sendable () -> Bool = {
+      state.checks += 1
+      return state.safariTrusted
+    }
+
+    let prefs = SafariProfilePreferences(defaults: defaults, isAccessibilityTrusted: trustCheck)
+    prefs.setEnabled(true)
+    let router = SafariProfileRouter(preferences: prefs, isAccessibilityTrusted: trustCheck)
+
+    await #expect(throws: SafariProfileError.accessibilityRequired) {
+      _ = try await router.refresh()
+    }
+    let ifRunning = try await router.refreshIfRunning()
+    #expect(ifRunning == nil)
+    await #expect(throws: SafariProfileError.accessibilityRequired) {
+      _ = try await router.open(
+        url: URL(string: "https://example.com/")!,
+        applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+        menuIdentifier: "NewWorkWindow?isDefaultProfile=false"
+      )
+    }
+    #expect(state.checks == 3)
+  }
 }
 
 private struct SafariCatalogStubLocator: ApplicationLocating {

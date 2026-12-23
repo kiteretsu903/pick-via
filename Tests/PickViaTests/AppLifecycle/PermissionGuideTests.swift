@@ -252,6 +252,7 @@ final class PermissionGuideTests: XCTestCase {
     )
     let presenter = PermissionGuidePresenterSpy()
     var openedURLs: [URL] = []
+    var promptCount = 0
     let gate = ControlledPollGate()
     let model = makeGuideModel(
       config: AppModelTestFixtures.safariConfig,
@@ -260,28 +261,45 @@ final class PermissionGuideTests: XCTestCase {
       safariProfileRouter: router,
       presenter: presenter,
       openedURLs: { openedURLs.append($0) },
+      onSafariPrompt: { promptCount += 1 },
       gate: gate
     )
     model.load()
 
-    // Already granted: opens Accessibility settings directly, no HUD.
+    // Already granted: opens Accessibility settings directly, no HUD, no AX prompt.
     model.openSafariPermissionSettings()
     XCTAssertEqual(
-      openedURLs.last,
-      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+      openedURLs,
+      [URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!]
     )
+    XCTAssertEqual(promptCount, 0)
     XCTAssertEqual(presenter.showCount, 0)
     XCTAssertNil(model.permissionGuide.session)
 
     XCTAssertTrue(model.hasSafariAccessibilityAccess)
 
-    // Denied: opens HUD, polls until trusted, stops polling immediately, refreshes Safari once.
+    // Denied: opens HUD in .explaining FIRST without opening Settings, prompting, or polling.
+    openedURLs.removeAll()
     trustBox.trusted = false
     model.openSafariPermissionSettings()
     defer { model.permissionGuide.dismiss() }
     XCTAssertFalse(model.hasSafariAccessibilityAccess)
     XCTAssertEqual(presenter.showCount, 1)
     XCTAssertEqual(model.permissionGuide.session?.kind, .safariAccessibility)
+    XCTAssertEqual(model.permissionGuide.session?.phase, .explaining)
+    XCTAssertTrue(openedURLs.isEmpty)
+    XCTAssertEqual(promptCount, 0)
+    let pollCallsWhileExplaining = await gate.sleepCallCount()
+    XCTAssertEqual(pollCallsWhileExplaining, 0)
+
+    // Continue triggers Safari AX prompt + opens Privacy_Accessibility + transitions to .waiting and polls.
+    model.permissionGuide.continueFromExplanation()
+    XCTAssertEqual(promptCount, 1)
+    XCTAssertEqual(
+      openedURLs,
+      [URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!]
+    )
+    XCTAssertEqual(model.permissionGuide.session?.phase, .waiting)
 
     await gate.waitForWaiters(count: 1)
     await gate.advanceNext()
@@ -298,6 +316,140 @@ final class PermissionGuideTests: XCTestCase {
       model.permissionGuide.session?.completionSummary,
       .safariAccessibility(foundProfileCount: 1)
     )
+  }
+
+  func testSafariDisclosureCancelAndSourceLinkDoNotOpenSettingsOrPrompt() async throws {
+    var openedURLs: [URL] = []
+    var promptCount = 0
+    let presenter = PermissionGuidePresenterSpy()
+    let gate = ControlledPollGate()
+    let coordinator = PermissionGuideCoordinator(
+      presenter: presenter,
+      openURL: { openedURLs.append($0) },
+      pollInterval: .milliseconds(1),
+      sleep: { try await gate.sleep($0) },
+      requestSafariAccessibilityPrompt: { promptCount += 1 }
+    )
+
+    coordinator.presentSafariAccessibility(isAlreadyGranted: false)
+    XCTAssertEqual(coordinator.session?.phase, .explaining)
+    XCTAssertTrue(openedURLs.isEmpty)
+    XCTAssertEqual(promptCount, 0)
+
+    // checkNow during .explaining is a no-op.
+    await coordinator.checkNowAsync()
+    XCTAssertEqual(coordinator.session?.phase, .explaining)
+
+    // View source opens the GitHub repo URL without leaving .explaining.
+    coordinator.openSourceRepository()
+    XCTAssertEqual(openedURLs, [PermissionGuideCoordinator.sourceRepositoryURL])
+    XCTAssertEqual(promptCount, 0)
+    XCTAssertEqual(coordinator.session?.phase, .explaining)
+
+    // Cancel dismisses without ever triggering AX prompt, System Settings, or polling.
+    coordinator.dismiss()
+    XCTAssertNil(coordinator.session)
+    XCTAssertEqual(presenter.dismissCount, 1)
+    XCTAssertEqual(promptCount, 0)
+    let pollCalls = await gate.sleepCallCount()
+    XCTAssertEqual(pollCalls, 0)
+  }
+
+  func testPermissionGuideContentViewMatchesAllThreeMacOSEras() throws {
+    let eras: [(MacOSControlPermission.Era, String, Bool, String)] = [
+      (
+        .systemAndAppProtectionOverride,
+        "System & App Protection Override",
+        false,
+        "Only accesses Safari (you can limit access to Safari in macOS)."
+      ),
+      (
+        .deviceControlAndDataAccess,
+        "Device Control and Data Access",
+        true,
+        "Only accesses Safari."
+      ),
+      (
+        .accessibility,
+        "Accessibility",
+        true,
+        "Only accesses Safari."
+      ),
+    ]
+
+    for (era, expectedPaneName, expectsToggleInWaiting, expectedScopeLine) in eras {
+      var promptCount = 0
+      var openedURLs: [URL] = []
+      let coordinator = PermissionGuideCoordinator(
+        openURL: { openedURLs.append($0) },
+        sleep: { _ in try await Task.sleep(for: .seconds(86400)) },
+        requestSafariAccessibilityPrompt: { promptCount += 1 }
+      )
+      coordinator.presentSafariAccessibility(isAlreadyGranted: false)
+      defer { coordinator.dismiss() }
+
+      let view = PermissionGuideContentView(
+        coordinator: coordinator,
+        usesLiquidGlass: false,
+        reducesMotion: true,
+        maxChecklistHeight: 240,
+        controlPermissionEra: era
+      )
+
+      // Phase 1: .explaining disclosure
+      XCTAssertTrue(view.isDisclosureVisibleForTesting)
+      XCTAssertFalse(view.hasToggleMockupForTesting)
+      XCTAssertTrue(view.hasVisibleCancelButtonForTesting)
+      XCTAssertTrue(view.hasVisibleContinueButtonForTesting)
+      XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
+      let disclosureText = view.disclosureTextsForTesting.joined(separator: "\n")
+      XCTAssertTrue(disclosureText.contains("macOS shows a broad security warning"))
+      XCTAssertTrue(disclosureText.contains("Never reads existing tabs, page content, or browsing history."))
+      XCTAssertTrue(disclosureText.contains(expectedScopeLine))
+      XCTAssertTrue(disclosureText.contains("No link history or telemetry."))
+      XCTAssertTrue(disclosureText.contains("View source on GitHub"))
+      XCTAssertGreaterThan(view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth), 220)
+
+      // Phase 2: Continue -> .waiting
+      coordinator.continueFromExplanation()
+      XCTAssertEqual(promptCount, 1)
+      XCTAssertEqual(openedURLs, [PermissionGuideKind.safariAccessibility.systemSettingsURL])
+      view.update(
+        coordinator: coordinator,
+        usesLiquidGlass: false,
+        reducesMotion: true,
+        maxChecklistHeight: 240
+      )
+
+      XCTAssertFalse(view.isDisclosureVisibleForTesting)
+      XCTAssertEqual(view.breadcrumbPaneTextForTesting, expectedPaneName)
+      XCTAssertEqual(view.hasToggleMockupForTesting, expectsToggleInWaiting)
+      XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
+      XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
+      let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
+      XCTAssertTrue(waitingText.contains("Waiting for Safari permission…"))
+      if era == .systemAndAppProtectionOverride {
+        XCTAssertTrue(waitingText.contains("click (i) next to PickVia"))
+        XCTAssertTrue(waitingText.contains("allow Safari"))
+        XCTAssertFalse(waitingText.contains("turn on the switch"))
+      } else {
+        XCTAssertTrue(waitingText.contains("turn on the switch next to PickVia"))
+      }
+      XCTAssertGreaterThan(view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth), 160)
+
+      // Phase 3: .completed
+      coordinator.syncExternalSafariState(hasAccessibility: true, foundProfileCount: 2)
+      view.update(
+        coordinator: coordinator,
+        usesLiquidGlass: false,
+        reducesMotion: true,
+        maxChecklistHeight: 240
+      )
+      XCTAssertFalse(view.isDisclosureVisibleForTesting)
+      XCTAssertFalse(view.hasToggleMockupForTesting)
+      XCTAssertEqual(view.titleTextForTesting, "Safari Profiles Ready")
+      XCTAssertEqual(view.subtitleTextForTesting, "Permission detected automatically.")
+    }
   }
 
   func testSafariRefreshFailureEntersFailedStateAndCheckNowRetries() async throws {
@@ -330,6 +482,8 @@ final class PermissionGuideTests: XCTestCase {
 
     model.openSafariPermissionSettings()
     defer { model.permissionGuide.dismiss() }
+    XCTAssertEqual(model.permissionGuide.session?.phase, .explaining)
+    model.permissionGuide.continueFromExplanation()
     await gate.waitForWaiters(count: 1)
 
     trustBox.trusted = true
@@ -664,6 +818,8 @@ final class PermissionGuideTests: XCTestCase {
 
     model.openSafariPermissionSettings()
     defer { model.permissionGuide.dismiss() }
+    XCTAssertEqual(model.permissionGuide.session?.phase, .explaining)
+    model.permissionGuide.continueFromExplanation()
     await gate.waitForWaiters(count: 1)
 
     store.saveError = AppModelTestTestError.denied
@@ -721,6 +877,8 @@ final class PermissionGuideTests: XCTestCase {
     model.load()
 
     model.openSafariPermissionSettings()
+    XCTAssertEqual(model.permissionGuide.session?.phase, .explaining)
+    model.permissionGuide.continueFromExplanation()
     await gate.waitForWaiters(count: 1)
     trustBox.trusted = true
     await gate.advanceNext()
@@ -980,13 +1138,14 @@ final class PermissionGuideTests: XCTestCase {
     safariProfileRouter: any SafariProfileRouting = SafariRouterSpy(results: [.success([])]),
     presenter: any PermissionGuidePresenting = NoopPermissionGuidePresenter(),
     openedURLs: @escaping @MainActor (URL) -> Void = { _ in },
+    onSafariPrompt: @escaping @MainActor () -> Void = {},
     onReturn: @escaping @MainActor () -> Void = {},
     gate: ControlledPollGate? = nil
   ) -> AppModel {
     let configStore = store ?? AppModelTestConfigStoreStub(config: config)
     let snapshot = MutableTargetSnapshot()
     let settings = RoutingPolicySettings()
-    return AppModel(
+    let model = AppModel(
       configStore: configStore,
       browserCatalog: catalog,
       mailCatalog: MissingMailCatalog(),
@@ -1010,6 +1169,8 @@ final class PermissionGuideTests: XCTestCase {
         }
       }
     )
+    model.permissionGuide.requestSafariAccessibilityPrompt = onSafariPrompt
+    return model
   }
 
   private func browserApplication(

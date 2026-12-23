@@ -792,7 +792,11 @@ private struct SafariProfileSettings: View {
         set: { enabled in
           model.setSafariProfilesEnabled(enabled)
           if enabled {
-            Task { _ = try? await model.refreshSafariProfiles() }
+            if model.hasSafariAccessibilityAccess {
+              Task { _ = try? await model.refreshSafariProfiles() }
+            } else {
+              model.openSafariPermissionSettings()
+            }
           }
         }
       )
@@ -822,10 +826,7 @@ private struct SafariProfileSettings: View {
           Button {
             model.openSafariPermissionSettings()
           } label: {
-            Label(
-              L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name)),
-              systemImage: "gearshape"
-            )
+            Label(L10n.tr("Open Settings"), systemImage: "gearshape")
           }
           .labelStyle(.titleAndIcon)
           .buttonStyle(.bordered)
@@ -843,10 +844,7 @@ private struct SafariProfileSettings: View {
           Button {
             model.openSafariPermissionSettings()
           } label: {
-            Label(
-              L10n.tr("{0} Settings", L10n.tr(MacOSControlPermission.name)),
-              systemImage: "lock.shield"
-            )
+            Label(L10n.tr("Allow Safari Access"), systemImage: "lock.shield")
           }
           .labelStyle(.titleAndIcon)
           .buttonStyle(.borderedProminent)

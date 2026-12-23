@@ -43,17 +43,13 @@
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         steps.append(model.onboardingStep)
-        try await press("welcome-discover-continue", in: window)
-        try await recordStep(Onboarding.browserReviewStep)
-        try await press("welcome-browser-continue", in: window)
-        try await recordStep(Onboarding.defaultBrowserStep)
 
         if owned {
           try await press("welcome-web-default", in: window)
-          try await recordStep(Onboarding.mailReviewStep)
-          try await press("welcome-mail-continue", in: window)
-          try await recordStep(Onboarding.defaultMailStep)
-          try await press("welcome-mail-default", in: window)
+          try await recordStep(Onboarding.browserReviewStep)
+          try await press("welcome-browser-continue", in: window)
+          try await recordStep(Onboarding.readyStep)
+          try await press("welcome-done", in: window)
         } else {
           guard initial.http == .isDefault, initial.https == .notDefault, initial.mailto == .notDefault else {
             throw Failure("initial simulated owners")
@@ -70,9 +66,11 @@
           steps.append(model.onboardingStep)
           try defaults.allowDefaultChangesForFixture()
           try await press("welcome-web-default", in: window)
-          try await recordStep(Onboarding.mailReviewStep)
+          try await recordStep(Onboarding.browserReviewStep)
           guard defaults.status().isDefaultBrowser else { throw Failure("accepted simulated web defaults") }
-          try await press("welcome-skip-mail", in: window)
+          try await press("welcome-browser-continue", in: window)
+          try await recordStep(Onboarding.readyStep)
+          try await press("welcome-done", in: window)
         }
         try await recordStep(Onboarding.completedStep)
         _ = try await wait("completed Welcome dismissed") { !window.isVisible ? true : nil }

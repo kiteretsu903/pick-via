@@ -46,6 +46,7 @@ public struct PermissionGuideItem: Identifiable, Equatable, Sendable {
 
 /// Overall phase of the active permission guide HUD.
 public enum PermissionGuidePhase: Equatable, Sendable {
+  case explaining
   case waiting
   case completed
   case failed(String)
@@ -136,6 +137,8 @@ public final class NoopPermissionGuidePresenter: PermissionGuidePresenting {
 @MainActor
 @Observable
 public final class PermissionGuideCoordinator {
+  public static let sourceRepositoryURL = URL(string: "https://github.com/kiteretsu903/pick-via")!
+
   public private(set) var session: PermissionGuideSession?
 
   private let presenter: any PermissionGuidePresenting
@@ -150,6 +153,9 @@ public final class PermissionGuideCoordinator {
   var recoverFilesAndFolders: @MainActor () -> FilesAndFoldersRecoveryResult? = { nil }
   var hasSafariAccessibility: @MainActor () -> Bool = { false }
   var recoverSafariProfiles: @MainActor () async -> SafariPermissionRecoveryResult = { .stillDenied }
+  var requestSafariAccessibilityPrompt: @MainActor () -> Void = {
+    _ = MacOSControlPermission.requestSafariAccessibilityPrompt()
+  }
 
   @ObservationIgnored private var sessionGeneration: UInt64 = 0
   @ObservationIgnored private var pollGeneration: UInt64 = 0
@@ -160,13 +166,17 @@ public final class PermissionGuideCoordinator {
     openURL: @escaping @MainActor (URL) -> Void = { _ in },
     pollInterval: Duration = .seconds(1),
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-    onReturnToPickVia: @escaping @MainActor () -> Void = {}
+    onReturnToPickVia: @escaping @MainActor () -> Void = {},
+    requestSafariAccessibilityPrompt: @escaping @MainActor () -> Void = {
+      _ = MacOSControlPermission.requestSafariAccessibilityPrompt()
+    }
   ) {
     self.presenter = presenter
     self.openURL = openURL
     self.pollInterval = pollInterval
     self.sleep = sleep
     self.onReturnToPickVia = onReturnToPickVia
+    self.requestSafariAccessibilityPrompt = requestSafariAccessibilityPrompt
   }
 
   /// Opens Files & Folders settings and shows the companion HUD if any browsers are denied.
@@ -202,18 +212,40 @@ public final class PermissionGuideCoordinator {
     )
   }
 
-  /// Opens Safari control permission settings, showing the companion HUD only if not already granted.
+  /// Shows the calm Safari disclosure stage before opening System Settings when access is not yet granted.
+  /// When access is already granted, opens System Settings directly without showing the HUD.
   public func presentSafariAccessibility(isAlreadyGranted: Bool) {
-    openURL(PermissionGuideKind.safariAccessibility.systemSettingsURL)
     guard !isAlreadyGranted else {
+      openURL(PermissionGuideKind.safariAccessibility.systemSettingsURL)
       dismiss()
       return
     }
 
     startSession(
       kind: .safariAccessibility,
-      items: [PermissionGuideItem(id: "com.apple.Safari", title: "Safari", status: .waiting)]
+      items: [PermissionGuideItem(id: "com.apple.Safari", title: "Safari", status: .waiting)],
+      phase: .explaining
     )
+  }
+
+  /// Continues from the Safari disclosure stage: triggers the targeted Safari Accessibility prompt,
+  /// opens Privacy & Security settings, transitions to `.waiting`, and begins polling.
+  public func continueFromExplanation() {
+    guard let current = session,
+      current.kind == .safariAccessibility,
+      current.phase == .explaining
+    else { return }
+
+    requestSafariAccessibilityPrompt()
+    openURL(PermissionGuideKind.safariAccessibility.systemSettingsURL)
+    session?.phase = .waiting
+    presenter.update(coordinator: self)
+    startPollingIfNeeded()
+  }
+
+  /// Opens PickVia's public source repository from the Safari disclosure card.
+  public func openSourceRepository() {
+    openURL(Self.sourceRepositoryURL)
   }
 
   /// Re-opens the System Settings pane matching the active guide session.
@@ -249,7 +281,7 @@ public final class PermissionGuideCoordinator {
       _ = performFilesAndFoldersRecovery(generation: generation)
 
     case .safariAccessibility:
-      guard session.phase != .completed else { return }
+      guard session.phase != .completed, session.phase != .explaining else { return }
       self.session?.isChecking = true
       presenter.update(coordinator: self)
       defer {
@@ -315,10 +347,14 @@ public final class PermissionGuideCoordinator {
     onReturnToPickVia()
   }
 
-  private func startSession(kind: PermissionGuideKind, items: [PermissionGuideItem]) {
+  private func startSession(
+    kind: PermissionGuideKind,
+    items: [PermissionGuideItem],
+    phase: PermissionGuidePhase = .waiting
+  ) {
     stopPolling()
     sessionGeneration &+= 1
-    session = PermissionGuideSession(kind: kind, items: items)
+    session = PermissionGuideSession(kind: kind, items: items, phase: phase)
     presenter.show(coordinator: self)
     startPollingIfNeeded()
   }

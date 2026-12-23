@@ -64,7 +64,10 @@ extension AppModelTests {
     let store = AppModelTestConfigStoreStub(config: config)
     let preferences = AppModelTestPreferencesStub(
       booleans: ["showsURLInChooser": false],
-      integers: ["onboardingStep": 2]
+      integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.browserReviewStep,
+      ]
     )
     let defaults = AppModelTestDefaultBrowserSpy(status: .init(http: .isDefault, https: .notDefault))
     let login = AppModelTestLoginItemStub(isEnabled: true)
@@ -106,9 +109,12 @@ extension AppModelTests {
     XCTAssertFalse(model.canRequestDefaultBrowser)
   }
 
-  func testNonthrowingDefaultRequestThatRemainsNotDefaultDoesNotCompleteOnboarding() async throws {
+  func testNonthrowingDefaultRequestThatRemainsNotDefaultDoesNotAdvanceOnboarding() async throws {
     let incomplete = DefaultHandlerStatus(http: .notDefault, https: .notDefault)
-    let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": 3])
+    let preferences = AppModelTestPreferencesStub(integers: [
+      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+      PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
+    ])
     let defaults = AppModelTestDefaultBrowserSpy(statuses: [incomplete, incomplete])
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
@@ -119,15 +125,18 @@ extension AppModelTests {
 
     await model.requestDefaultBrowser()
 
-    XCTAssertEqual(model.onboardingStep, 3)
+    XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
     XCTAssertFalse(model.isOnboardingComplete)
     XCTAssertNotNil(model.errorMessage)
   }
 
-  func testPartialDefaultStatusDoesNotCompleteOnboarding() async throws {
+  func testPartialDefaultStatusDoesNotAdvanceOnboarding() async throws {
     let incomplete = DefaultHandlerStatus(http: .notDefault, https: .notDefault)
     let partial = DefaultHandlerStatus(http: .isDefault, https: .notDefault)
-    let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": 3])
+    let preferences = AppModelTestPreferencesStub(integers: [
+      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+      PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
+    ])
     let defaults = AppModelTestDefaultBrowserSpy(statuses: [incomplete, partial])
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
@@ -139,17 +148,17 @@ extension AppModelTests {
     await model.requestDefaultBrowser()
 
     XCTAssertEqual(model.defaultStatus, partial)
-    XCTAssertEqual(model.onboardingStep, 3)
+    XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
     XCTAssertFalse(model.isOnboardingComplete)
     XCTAssertNotNil(model.errorMessage)
   }
 
-  func testDualSchemeDefaultStatusAdvancesToMailReview() async throws {
+  func testDualSchemeDefaultStatusAdvancesToBrowserSelection() async throws {
     let incomplete = DefaultHandlerStatus(http: .notDefault, https: .notDefault)
     let complete = DefaultHandlerStatus(http: .isDefault, https: .isDefault)
     let preferences = AppModelTestPreferencesStub(integers: [
-      "onboardingVersion": 2,
-      "onboardingStep": 3,
+      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+      PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
     ])
     let defaults = AppModelTestDefaultBrowserSpy(statuses: [incomplete, complete])
     let model = makeModel(
@@ -162,13 +171,35 @@ extension AppModelTests {
     await model.requestDefaultBrowser()
 
     XCTAssertEqual(model.defaultStatus, complete)
-    XCTAssertEqual(model.onboardingStep, 4)
+    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
     XCTAssertFalse(model.isOnboardingComplete)
     XCTAssertNil(model.errorMessage)
-    XCTAssertEqual(preferences.setIntegers["onboardingStep"], 4)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.browserReviewStep)
   }
 
-  func testLegacyCompletionWithoutConfirmedBrowserReturnsToDefaultBrowserStep() throws {
+  func testExternalDefaultBrowserGrantAutoAdvancesFromStepOne() throws {
+    let incomplete = DefaultHandlerStatus(http: .isDefault, https: .notDefault)
+    let complete = DefaultHandlerStatus(http: .isDefault, https: .isDefault)
+    let preferences = AppModelTestPreferencesStub(integers: [
+      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+      PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
+    ])
+    let defaults = AppModelTestDefaultBrowserSpy(statuses: [incomplete, complete])
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
+      preferences: preferences,
+      defaultBrowser: defaults
+    )
+    model.load()
+    XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
+
+    model.refreshDefaultStatus()
+
+    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.browserReviewStep)
+  }
+
+  func testPublishedVersionOneCompletedUserStaysCompleteEvenWithoutDefaultBrowser() throws {
     let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": 4])
     let defaults = AppModelTestDefaultBrowserSpy(
       status: .init(http: .isDefault, https: .notDefault)
@@ -181,144 +212,49 @@ extension AppModelTests {
 
     model.load()
 
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertFalse(model.isOnboardingComplete)
-    XCTAssertEqual(preferences.setIntegers["onboardingStep"], 3)
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
+    XCTAssertTrue(model.isOnboardingComplete)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingVersion], Onboarding.currentVersion)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.completedStep)
   }
 
-  func testVersionTwoMailReviewWithoutConfirmedBrowserReturnsToDefaultBrowserStep() throws {
+  func testPublishedVersionTwoCompletedUserStaysCompleteEvenWithoutDefaultBrowser() throws {
     let preferences = AppModelTestPreferencesStub(integers: [
-      "onboardingVersion": 2,
-      "onboardingStep": 4,
+      PreferenceKey.onboardingVersion: 2,
+      PreferenceKey.onboardingStep: 6,
     ])
     let defaults = AppModelTestDefaultBrowserSpy(
-      status: .init(http: .isDefault, https: .notDefault, mailto: .notDefault)
+      status: .init(http: .notDefault, https: .notDefault, mailto: .notDefault)
     )
     let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
       preferences: preferences,
       defaultBrowser: defaults
     )
 
     model.load()
 
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertFalse(model.isOnboardingComplete)
-    XCTAssertEqual(preferences.setIntegers["onboardingStep"], 3)
-
-    model.skipMailSetup()
-
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertFalse(model.isOnboardingComplete)
-    XCTAssertTrue(defaults.requestedSchemes.isEmpty)
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
+    XCTAssertTrue(model.isOnboardingComplete)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingVersion], Onboarding.currentVersion)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.completedStep)
   }
 
-  func testVersionTwoDefaultMailWithoutConfirmedBrowserReturnsToDefaultBrowserStep()
-    async throws
-  {
-    let unconfirmed = DefaultHandlerStatus(
-      http: .notDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-    let mailConfirmed = DefaultHandlerStatus(
-      http: .notDefault,
-      https: .isDefault,
-      mailto: .isDefault
-    )
-    let preferences = AppModelTestPreferencesStub(integers: [
-      "onboardingVersion": 2,
-      "onboardingStep": 5,
-    ])
-    let defaults = AppModelTestDefaultBrowserSpy(statuses: [unconfirmed, mailConfirmed])
-    let model = makeModel(
-      preferences: preferences,
-      defaultBrowser: defaults
-    )
+  func testPublishedVersionTwoMailStepsMigrateToReadyStep() throws {
+    for legacyMailStep in [4, 5] {
+      let preferences = AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: 2,
+        PreferenceKey.onboardingStep: legacyMailStep,
+      ])
+      let model = makeModel(preferences: preferences)
 
-    model.load()
+      model.load()
 
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertFalse(model.isOnboardingComplete)
-    XCTAssertEqual(preferences.setIntegers["onboardingStep"], 3)
-
-    await model.requestDefaultMail()
-
-    XCTAssertEqual(defaults.requestedSchemes, ["mailto"])
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertFalse(model.isOnboardingComplete)
-  }
-
-  func testRefreshLosingBrowserDefaultFromMailReviewPreventsSkipCompletingOnboarding()
-    throws
-  {
-    let confirmed = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-    let browserUnconfirmed = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .notDefault,
-      mailto: .notDefault
-    )
-    let defaults = AppModelTestDefaultBrowserSpy(statuses: [confirmed, browserUnconfirmed])
-    let model = makeModel(
-      preferences: AppModelTestPreferencesStub(integers: [
-        "onboardingVersion": 2,
-        "onboardingStep": 4,
-      ]),
-      defaultBrowser: defaults
-    )
-    model.load()
-    XCTAssertEqual(model.onboardingStep, 4)
-
-    model.refreshDefaultStatus()
-    model.skipMailSetup()
-
-    XCTAssertEqual(model.defaultStatus, browserUnconfirmed)
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertFalse(model.isOnboardingComplete)
-    XCTAssertTrue(defaults.requestedSchemes.isEmpty)
-  }
-
-  func testRefreshLosingBrowserDefaultFromDefaultMailPreventsMailConfirmationCompletingOnboarding()
-    async throws
-  {
-    let confirmed = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-    let browserUnconfirmed = DefaultHandlerStatus(
-      http: .notDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-    let mailConfirmedWithoutBrowser = DefaultHandlerStatus(
-      http: .notDefault,
-      https: .isDefault,
-      mailto: .isDefault
-    )
-    let defaults = AppModelTestDefaultBrowserSpy(
-      statuses: [confirmed, browserUnconfirmed, mailConfirmedWithoutBrowser]
-    )
-    let model = makeModel(
-      preferences: AppModelTestPreferencesStub(integers: [
-        "onboardingVersion": 2,
-        "onboardingStep": 5,
-      ]),
-      defaultBrowser: defaults
-    )
-    model.load()
-    XCTAssertEqual(model.onboardingStep, 5)
-
-    model.refreshDefaultStatus()
-    await model.requestDefaultMail()
-
-    XCTAssertEqual(model.defaultStatus, mailConfirmedWithoutBrowser)
-    XCTAssertEqual(defaults.requestedSchemes, ["mailto"])
-    XCTAssertEqual(model.onboardingStep, 3)
-    XCTAssertFalse(model.isOnboardingComplete)
+      XCTAssertEqual(model.onboardingStep, Onboarding.readyStep)
+      XCTAssertFalse(model.isOnboardingComplete)
+      XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingVersion], Onboarding.currentVersion)
+      XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.readyStep)
+    }
   }
 
   func testMailDefaultRequestOutsideOnboardingRefreshesWithoutChangingCompletion() async throws {
@@ -335,8 +271,8 @@ extension AppModelTests {
     let defaults = AppModelTestDefaultBrowserSpy(statuses: [before, refreshed])
     let model = makeModel(
       preferences: AppModelTestPreferencesStub(integers: [
-        "onboardingVersion": 2,
-        "onboardingStep": 6,
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
       ]),
       defaultBrowser: defaults
     )
@@ -346,40 +282,12 @@ extension AppModelTests {
 
     XCTAssertEqual(defaults.requestedSchemes, ["mailto"])
     XCTAssertEqual(model.defaultStatus, refreshed)
-    XCTAssertEqual(model.onboardingStep, 6)
-    XCTAssertTrue(model.isOnboardingComplete)
-  }
-
-  func testConfirmedMailDefaultCompletesOnboarding() async throws {
-    let before = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-    let confirmed = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .isDefault
-    )
-    let defaults = AppModelTestDefaultBrowserSpy(statuses: [before, confirmed])
-    let model = makeModel(
-      preferences: AppModelTestPreferencesStub(integers: [
-        "onboardingVersion": 2,
-        "onboardingStep": 5,
-      ]),
-      defaultBrowser: defaults
-    )
-    model.load()
-
-    await model.requestDefaultMail()
-
-    XCTAssertEqual(defaults.requestedSchemes, ["mailto"])
-    XCTAssertEqual(model.onboardingStep, 6)
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
     XCTAssertTrue(model.isOnboardingComplete)
     XCTAssertNil(model.mailErrorMessage)
   }
 
-  func testMailRegistrationDespiteReportedErrorDefaultCompletesOnboarding() async throws {
+  func testMailRegistrationDespiteReportedErrorClearsMailErrorWithoutChangingOnboarding() async throws {
     let before = DefaultHandlerStatus(
       http: .isDefault,
       https: .isDefault,
@@ -393,8 +301,8 @@ extension AppModelTests {
     let defaults = AppModelTestDefaultBrowserSpy(statuses: [before, confirmed], requestError: AppModelTestTestError.declined)
     let model = makeModel(
       preferences: AppModelTestPreferencesStub(integers: [
-        "onboardingVersion": 2,
-        "onboardingStep": 5,
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
       ]),
       defaultBrowser: defaults
     )
@@ -403,12 +311,11 @@ extension AppModelTests {
     await model.requestDefaultMail()
 
     XCTAssertEqual(defaults.requestedSchemes, ["mailto"])
-    XCTAssertEqual(model.onboardingStep, 6)
-    XCTAssertTrue(model.isOnboardingComplete)
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
     XCTAssertNil(model.mailErrorMessage)
   }
 
-  func testDeclinedMailDefaultRequestRefreshesAndRemainsAtDefaultMailStep() async throws {
+  func testDeclinedMailDefaultRequestRefreshesAndReportsError() async throws {
     let status = DefaultHandlerStatus(
       http: .isDefault,
       https: .isDefault,
@@ -420,8 +327,8 @@ extension AppModelTests {
     )
     let model = makeModel(
       preferences: AppModelTestPreferencesStub(integers: [
-        "onboardingVersion": 2,
-        "onboardingStep": 5,
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
       ]),
       defaultBrowser: defaults
     )
@@ -431,12 +338,11 @@ extension AppModelTests {
 
     XCTAssertEqual(defaults.requestedSchemes, ["mailto"])
     XCTAssertEqual(defaults.statusCallCount, 2)
-    XCTAssertEqual(model.onboardingStep, 5)
-    XCTAssertFalse(model.isOnboardingComplete)
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
     XCTAssertNotNil(model.mailErrorMessage)
   }
 
-  func testUnknownMailConfirmationRemainsAtDefaultMailStep() async throws {
+  func testUnknownMailConfirmationReportsError() async throws {
     let before = DefaultHandlerStatus(
       http: .isDefault,
       https: .isDefault,
@@ -449,8 +355,8 @@ extension AppModelTests {
     )
     let model = makeModel(
       preferences: AppModelTestPreferencesStub(integers: [
-        "onboardingVersion": 2,
-        "onboardingStep": 5,
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
       ]),
       defaultBrowser: AppModelTestDefaultBrowserSpy(statuses: [before, unknown])
     )
@@ -459,20 +365,45 @@ extension AppModelTests {
     await model.requestDefaultMail()
 
     XCTAssertEqual(model.defaultStatus.mailto, .unknown)
-    XCTAssertEqual(model.onboardingStep, 5)
-    XCTAssertFalse(model.isOnboardingComplete)
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
     XCTAssertNotNil(model.mailErrorMessage)
   }
 
-  func testAdvanceOnboardingAllowsOrdinaryEarlierStepProgression() throws {
-    let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": 1])
-    let model = makeModel(preferences: preferences)
+  func testThreeStepOrientationAdvancesAndGoesBackCleanly() throws {
+    let preferences = AppModelTestPreferencesStub(integers: [
+      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+      PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
+    ])
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
+      preferences: preferences
+    )
     model.load()
 
+    // Step 1 ("Set Up Later") -> Step 2
     model.advanceOnboarding()
+    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.browserReviewStep)
 
-    XCTAssertEqual(model.onboardingStep, 2)
-    XCTAssertEqual(preferences.setIntegers["onboardingStep"], 2)
+    // Step 2 ("Continue") -> Step 3
+    model.advanceOnboarding()
+    XCTAssertEqual(model.onboardingStep, Onboarding.readyStep)
+    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.readyStep)
+
+    // Back from Step 3 -> Step 2 -> Step 1
+    model.goBackInOnboarding()
+    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
+    model.goBackInOnboarding()
+    XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
+    model.goBackInOnboarding()
+    XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
+
+    // Step 1 -> 2 -> 3 -> Done (4)
+    model.advanceOnboarding()
+    model.advanceOnboarding()
+    model.advanceOnboarding()
+    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
+    XCTAssertTrue(model.isOnboardingComplete)
   }
 
   func testLoginToggleRollsBackWhenServiceThrows() throws {
@@ -558,8 +489,8 @@ extension AppModelTests {
     let defaults = AppModelTestDefaultBrowserSpy(statuses: [confirmed, switchedAway])
     let model = makeModel(
       preferences: AppModelTestPreferencesStub(integers: [
-        "onboardingVersion": 2,
-        "onboardingStep": Onboarding.completedStep,
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
       ]),
       defaultBrowser: defaults
     )

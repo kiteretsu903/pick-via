@@ -76,7 +76,7 @@ def main():
         print("No receiver launches.")
         return
     native_report(root, app)
-    if json.loads(preferences.read_text(encoding="utf-8"))["onboardingStep"] != 6:
+    if json.loads(preferences.read_text(encoding="utf-8"))["onboardingStep"] != 4:
         raise RuntimeError("The native completion action did not persist the completed step.")
     expected = {"http": "pickvia", "https": "pickvia", "mailto": "pickvia" if args.stage == "verify-owned" else "competing"}
     if json.loads(owners.read_text(encoding="utf-8"))["owners"] != expected:
@@ -85,7 +85,7 @@ def main():
     if args.stage == "verify-owned":
         print("Native Continue actions completed setup with existing ownership and no default claim or receiver launch.")
     else:
-        print("Native discovery/review, refused then accepted web consent, and optional Mail skip completed without receiver launches.")
+        print("Native default-browser consent (refused then accepted), browser selection, and ready step completed without receiver launches.")
 
 
 if __name__ == "__main__":

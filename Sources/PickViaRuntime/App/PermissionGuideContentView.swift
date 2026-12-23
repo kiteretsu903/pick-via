@@ -11,6 +11,7 @@ final class PermissionGuideContentView: NSView {
   private static let estimatedRowHeight: CGFloat = 38
 
   private weak var coordinator: PermissionGuideCoordinator?
+  private let controlPermissionEra: MacOSControlPermission.Era
   private var usesLiquidGlass: Bool
   private var reducesMotion: Bool
   private var maxChecklistHeight: CGFloat
@@ -25,6 +26,12 @@ final class PermissionGuideContentView: NSView {
   private let subtitleLabel = NSTextField(wrappingLabelWithString: "")
   private let closeButton = NSButton()
 
+  private let preFramingLabel = NSTextField(wrappingLabelWithString: "")
+  private let disclosureBox = PermissionBorderedBoxView(cornerRadius: 12, fillAlpha: 0.72, borderAlpha: 0.10, useControlBackground: true)
+  private let disclosureSummaryLabel = NSTextField(wrappingLabelWithString: "")
+  private var disclosureBulletLabels: [NSTextField] = []
+  private let viewSourceButton = PermissionQuietLinkButton()
+
   private var stepBadges: [PermissionStepBadgeView] = []
   private var stepLabels: [NSTextField] = []
 
@@ -38,6 +45,8 @@ final class PermissionGuideContentView: NSView {
   private let pickViaAppIcon = NSImageView()
   private let pickViaTitle = NSTextField(labelWithString: "PickVia")
   private let topDivider = PermissionDividerView()
+  private let safari273PrimaryLabel = NSTextField(wrappingLabelWithString: "")
+  private let safari273NoteLabel = NSTextField(wrappingLabelWithString: "")
   private var safariRowControlView: PermissionGuideToggleRowControlView?
 
   private let rowsScrollView = NSScrollView()
@@ -51,11 +60,55 @@ final class PermissionGuideContentView: NSView {
   private let errorIcon = NSImageView()
   private let errorLabel = NSTextField(wrappingLabelWithString: "")
 
+  private let waitingSpinner = NSProgressIndicator()
+  private let waitingStatusLabel = NSTextField(labelWithString: "")
+
   private let primaryButton = PermissionCapsuleButton(prominent: true)
   private let secondaryButton = PermissionCapsuleButton(prominent: false)
 
   private var isChecklistScrollable = false
   private var activeSafariID: String?
+
+  var hasToggleMockupForTesting: Bool { !toggleViews.isEmpty }
+  var isDisclosureVisibleForTesting: Bool { !disclosureBox.isHidden }
+  var titleTextForTesting: String { titleLabel.stringValue }
+  var subtitleTextForTesting: String { subtitleLabel.isHidden ? "" : subtitleLabel.stringValue }
+  var breadcrumbPaneTextForTesting: String { breadcrumbPane.isHidden ? "" : breadcrumbPane.stringValue }
+  var disclosureTextsForTesting: [String] {
+    guard !disclosureBox.isHidden else { return [] }
+    return [preFramingLabel.stringValue, disclosureSummaryLabel.stringValue]
+      + disclosureBulletLabels.map(\.stringValue)
+      + [viewSourceButton.titleText]
+  }
+  var waitingGuidanceTextsForTesting: [String] {
+    var result: [String] = []
+    if !stepLabels.isEmpty {
+      result.append(contentsOf: stepLabels.map(\.stringValue))
+    }
+    if !safari273PrimaryLabel.isHidden {
+      result.append(safari273PrimaryLabel.stringValue)
+    }
+    if !safari273NoteLabel.isHidden {
+      result.append(safari273NoteLabel.stringValue)
+    }
+    if !waitingStatusLabel.isHidden {
+      result.append(waitingStatusLabel.stringValue)
+    }
+    return result
+  }
+  var hasVisibleContinueButtonForTesting: Bool {
+    !primaryButton.isHidden && primaryButton.accessibilityIdentifier() == "permission-guide-continue"
+  }
+  var hasVisibleCancelButtonForTesting: Bool {
+    !secondaryButton.isHidden && secondaryButton.accessibilityIdentifier() == "permission-guide-cancel"
+  }
+  var hasVisibleCheckNowButtonForTesting: Bool {
+    (!primaryButton.isHidden && primaryButton.accessibilityIdentifier() == "permission-guide-check-now")
+      || (!secondaryButton.isHidden && secondaryButton.accessibilityIdentifier() == "permission-guide-check-now")
+  }
+  var hasVisibleOpenSettingsButtonForTesting: Bool {
+    !secondaryButton.isHidden && secondaryButton.accessibilityIdentifier() == "permission-guide-open-settings"
+  }
 
   override var isFlipped: Bool { true }
 
@@ -64,9 +117,11 @@ final class PermissionGuideContentView: NSView {
     usesLiquidGlass: Bool,
     reducesMotion: Bool,
     maxChecklistHeight: CGFloat,
-    maxCardHeight: CGFloat? = nil
+    maxCardHeight: CGFloat? = nil,
+    controlPermissionEra: MacOSControlPermission.Era = MacOSControlPermission.currentEra
   ) {
     self.coordinator = coordinator
+    self.controlPermissionEra = controlPermissionEra
     self.usesLiquidGlass = usesLiquidGlass
     self.reducesMotion = reducesMotion
     self.maxChecklistHeight = maxChecklistHeight
@@ -98,6 +153,7 @@ final class PermissionGuideContentView: NSView {
     for toggle in toggleViews {
       toggle.stopAnimating()
     }
+    waitingSpinner.stopAnimation(nil)
   }
 
   func requiredHeight(forWidth width: CGFloat) -> CGFloat {
@@ -149,6 +205,20 @@ final class PermissionGuideContentView: NSView {
     closeButton.setAccessibilityIdentifier("permission-guide-close")
     bodyContainer.addSubview(closeButton)
 
+    preFramingLabel.font = .systemFont(ofSize: 12)
+    preFramingLabel.textColor = .secondaryLabelColor
+    preFramingLabel.maximumNumberOfLines = 0
+    bodyContainer.addSubview(preFramingLabel)
+
+    disclosureBox.setAccessibilityIdentifier("permission-guide-safari-disclosure")
+    bodyContainer.addSubview(disclosureBox)
+
+    disclosureSummaryLabel.font = .systemFont(ofSize: 12)
+    disclosureSummaryLabel.textColor = .labelColor
+    disclosureSummaryLabel.maximumNumberOfLines = 0
+    disclosureBox.addSubview(disclosureSummaryLabel)
+    disclosureBox.addSubview(viewSourceButton)
+
     breadcrumbIcon.image = NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: nil)?
       .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .regular))
     breadcrumbIcon.contentTintColor = .controlAccentColor
@@ -185,6 +255,16 @@ final class PermissionGuideContentView: NSView {
     statusCard.addSubview(pickViaTitle)
     statusCard.addSubview(topDivider)
 
+    safari273PrimaryLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
+    safari273PrimaryLabel.textColor = .labelColor
+    safari273PrimaryLabel.maximumNumberOfLines = 0
+    statusCard.addSubview(safari273PrimaryLabel)
+
+    safari273NoteLabel.font = .systemFont(ofSize: 11.5)
+    safari273NoteLabel.textColor = .secondaryLabelColor
+    safari273NoteLabel.maximumNumberOfLines = 0
+    statusCard.addSubview(safari273NoteLabel)
+
     rowsScrollView.drawsBackground = false
     rowsScrollView.borderType = .noBorder
     rowsScrollView.hasVerticalScroller = true
@@ -207,6 +287,20 @@ final class PermissionGuideContentView: NSView {
     errorLabel.maximumNumberOfLines = 0
     errorLabel.setAccessibilityIdentifier("permission-guide-error")
     bodyContainer.addSubview(errorLabel)
+
+    waitingSpinner.style = .spinning
+    waitingSpinner.controlSize = .small
+    waitingSpinner.isDisplayedWhenStopped = false
+    waitingSpinner.isHidden = true
+    bodyContainer.addSubview(waitingSpinner)
+
+    waitingStatusLabel.font = .systemFont(ofSize: 11.5)
+    waitingStatusLabel.textColor = .secondaryLabelColor
+    waitingStatusLabel.lineBreakMode = .byTruncatingTail
+    waitingStatusLabel.maximumNumberOfLines = 1
+    waitingStatusLabel.setAccessibilityIdentifier("permission-guide-waiting-status")
+    waitingStatusLabel.isHidden = true
+    bodyContainer.addSubview(waitingStatusLabel)
 
     bodyContainer.addSubview(secondaryButton)
     bodyContainer.addSubview(primaryButton)
@@ -255,6 +349,8 @@ final class PermissionGuideContentView: NSView {
     safariRowControlView = nil
     for view in completionLabels { view.removeFromSuperview() }
     completionLabels.removeAll()
+    for view in disclosureBulletLabels { view.removeFromSuperview() }
+    disclosureBulletLabels.removeAll()
 
     guard let session = coordinator?.session else {
       bodyContainer.isHidden = true
@@ -267,8 +363,19 @@ final class PermissionGuideContentView: NSView {
     userInterfaceLayoutDirection = direction
     bodyContainer.userInterfaceLayoutDirection = direction
 
+    let isSafari = session.kind == .safariAccessibility
+    let isSafariExplaining = isSafari && session.phase == .explaining
+    let isSafari273Waiting =
+      isSafari && session.phase == .waiting && controlPermissionEra == .systemAndAppProtectionOverride
+    let isSafariLegacyWaiting =
+      isSafari && session.phase == .waiting && controlPermissionEra != .systemAndAppProtectionOverride
+    let showsBreadcrumb =
+      session.kind == .filesAndFolders || isSafari273Waiting || isSafariLegacyWaiting
+    let showsStatusCard = showsBreadcrumb
+
     let (iconName, iconColor): (String, NSColor) = switch session.phase {
-    case .waiting: ("lock.shield.fill", .systemOrange)
+    case .explaining: ("lock.shield.fill", .secondaryLabelColor)
+    case .waiting: ("lock.shield.fill", isSafari ? .controlAccentColor : .systemOrange)
     case .completed: ("checkmark.circle.fill", .systemGreen)
     case .failed: ("exclamationmark.triangle.fill", .systemRed)
     }
@@ -277,17 +384,57 @@ final class PermissionGuideContentView: NSView {
     headerIconView.contentTintColor = iconColor
 
     titleLabel.stringValue = headerTitle(for: session)
-    subtitleLabel.isHidden = session.phase != .waiting
-    if session.phase == .waiting {
+    if isSafariExplaining {
+      subtitleLabel.isHidden = false
+      subtitleLabel.stringValue = L10n.tr("Requested only when Safari profiles are enabled.")
+    } else if session.phase == .waiting {
+      subtitleLabel.isHidden = false
       subtitleLabel.stringValue = L10n.tr("Follow these steps in System Settings")
+    } else if isSafari && session.phase == .completed {
+      subtitleLabel.isHidden = false
+      subtitleLabel.stringValue = L10n.tr("Permission detected automatically.")
     } else {
+      subtitleLabel.isHidden = true
       subtitleLabel.stringValue = ""
     }
     let closeTitle = L10n.tr("Close")
     closeButton.toolTip = closeTitle
     closeButton.setAccessibilityLabel(closeTitle)
 
-    if session.phase == .waiting {
+    preFramingLabel.isHidden = !isSafariExplaining
+    disclosureBox.isHidden = !isSafariExplaining
+    if isSafariExplaining {
+      preFramingLabel.stringValue = L10n.tr(
+        "macOS shows a broad security warning because Safari has no direct API for opening a specific profile."
+      )
+      disclosureSummaryLabel.stringValue = L10n.tr(
+        "PickVia opens a new window in the Safari profile you chose and enters the link you clicked."
+      )
+      let scopeLine = controlPermissionEra == .systemAndAppProtectionOverride
+        ? L10n.tr("Only accesses Safari (you can limit access to Safari in macOS).")
+        : L10n.tr("Only accesses Safari.")
+      let bullets = [
+        L10n.tr("Never reads existing tabs, page content, or browsing history."),
+        scopeLine,
+        L10n.tr("No link history or telemetry."),
+      ]
+      for text in bullets {
+        let label = NSTextField(wrappingLabelWithString: "· " + text)
+        label.font = .systemFont(ofSize: 11.5)
+        label.textColor = .secondaryLabelColor
+        label.maximumNumberOfLines = 0
+        disclosureBox.addSubview(label)
+        disclosureBulletLabels.append(label)
+      }
+      viewSourceButton.configure(
+        title: L10n.tr("View source on GitHub"),
+        identifier: "permission-guide-view-source",
+        target: self,
+        action: #selector(viewSourcePressed)
+      )
+    }
+
+    if session.phase == .waiting && (session.kind == .filesAndFolders || isSafariLegacyWaiting) {
       for (index, text) in stepStrings(for: session.kind).enumerated() {
         let badge = PermissionStepBadgeView(number: index + 1)
         let label = NSTextField(wrappingLabelWithString: text)
@@ -301,50 +448,95 @@ final class PermissionGuideContentView: NSView {
       }
     }
 
-    breadcrumbPrivacy.stringValue = L10n.tr("Privacy & Security")
-    breadcrumbPane.stringValue = systemSettingsPaneName(for: session.kind)
+    breadcrumbIcon.isHidden = !showsBreadcrumb
+    breadcrumbPrivacy.isHidden = !showsBreadcrumb
+    breadcrumbChevron.isHidden = !showsBreadcrumb
+    breadcrumbPane.isHidden = !showsBreadcrumb
+    if showsBreadcrumb {
+      breadcrumbPrivacy.stringValue = L10n.tr("Privacy & Security")
+      breadcrumbPane.stringValue = systemSettingsPaneName(for: session.kind)
+    } else {
+      breadcrumbPrivacy.stringValue = ""
+      breadcrumbPane.stringValue = ""
+    }
 
-    switch session.kind {
-    case .filesAndFolders:
-      pickViaChevron.isHidden = false
-      topDivider.isHidden = false
-      rowsScrollView.isHidden = false
-      activeSafariID = nil
-      for (index, item) in session.items.enumerated() {
-        let toggle = PermissionGuideToggleMockupView(
-          status: item.status,
-          reducesMotion: reducesMotion
-        )
-        toggleViews.append(toggle)
-        let row = PermissionGuideChecklistRowView(
-          item: item,
-          toggleView: toggle,
-          showsDivider: index < session.items.count - 1
-        )
-        rowsDocumentView.addSubview(row)
-        browserRowViews.append(row)
-      }
-      let maxVisible = max(2, Int(maxChecklistHeight / Self.estimatedRowHeight))
-      isChecklistScrollable = session.items.count > maxVisible
-    case .safariAccessibility:
+    statusCard.isHidden = !showsStatusCard
+    if !showsStatusCard {
       pickViaChevron.isHidden = true
+      pickViaAppIcon.isHidden = true
+      pickViaTitle.isHidden = true
       topDivider.isHidden = true
       rowsScrollView.isHidden = true
+      safari273PrimaryLabel.isHidden = true
+      safari273NoteLabel.isHidden = true
       isChecklistScrollable = false
-      if let safariItem = session.items.first {
-        activeSafariID = safariItem.id
-        let toggle = PermissionGuideToggleMockupView(
-          status: safariItem.status,
-          reducesMotion: reducesMotion
-        )
-        toggleViews.append(toggle)
-        let controlCol = PermissionGuideToggleRowControlView(status: safariItem.status, toggleView: toggle)
-        statusCard.setAccessibilityIdentifier("permission-guide-status")
-        controlCol.setAccessibilityIdentifier("permission-guide-item-\(safariItem.id)")
-        statusCard.addSubview(controlCol)
-        safariRowControlView = controlCol
-      } else {
+      activeSafariID = nil
+    } else {
+      switch session.kind {
+      case .filesAndFolders:
+        pickViaChevron.isHidden = false
+        pickViaAppIcon.isHidden = false
+        pickViaTitle.isHidden = false
+        topDivider.isHidden = false
+        rowsScrollView.isHidden = false
+        safari273PrimaryLabel.isHidden = true
+        safari273NoteLabel.isHidden = true
         activeSafariID = nil
+        for (index, item) in session.items.enumerated() {
+          let toggle = PermissionGuideToggleMockupView(
+            status: item.status,
+            reducesMotion: reducesMotion
+          )
+          toggleViews.append(toggle)
+          let row = PermissionGuideChecklistRowView(
+            item: item,
+            toggleView: toggle,
+            showsDivider: index < session.items.count - 1
+          )
+          rowsDocumentView.addSubview(row)
+          browserRowViews.append(row)
+        }
+        let maxVisible = max(2, Int(maxChecklistHeight / Self.estimatedRowHeight))
+        isChecklistScrollable = session.items.count > maxVisible
+
+      case .safariAccessibility:
+        pickViaChevron.isHidden = true
+        topDivider.isHidden = true
+        rowsScrollView.isHidden = true
+        isChecklistScrollable = false
+        if isSafari273Waiting {
+          pickViaAppIcon.isHidden = true
+          pickViaTitle.isHidden = true
+          safari273PrimaryLabel.isHidden = false
+          safari273NoteLabel.isHidden = false
+          safari273PrimaryLabel.stringValue = L10n.tr(
+            "In System & App Protection Override, click (i) next to PickVia, then choose Apps and allow Safari."
+          )
+          safari273NoteLabel.stringValue = L10n.tr(
+            "You do not need to enable full Mac control. PickVia updates automatically once Safari is allowed."
+          )
+          activeSafariID = session.items.first?.id
+        } else {
+          pickViaAppIcon.isHidden = false
+          pickViaTitle.isHidden = false
+          safari273PrimaryLabel.isHidden = true
+          safari273NoteLabel.isHidden = true
+          if let safariItem = session.items.first {
+            activeSafariID = safariItem.id
+            let toggle = PermissionGuideToggleMockupView(
+              status: safariItem.status,
+              reducesMotion: reducesMotion
+            )
+            toggleViews.append(toggle)
+            let controlCol = PermissionGuideToggleRowControlView(status: safariItem.status, toggleView: toggle)
+            statusCard.setAccessibilityIdentifier("permission-guide-status")
+            controlCol.setAccessibilityIdentifier("permission-guide-item-\(safariItem.id)")
+            statusCard.addSubview(controlCol)
+            safariRowControlView = controlCol
+          } else {
+            activeSafariID = nil
+          }
+        }
       }
     }
 
@@ -422,7 +614,61 @@ final class PermissionGuideContentView: NSView {
   }
 
   private func applyFooterButtons(for session: PermissionGuideSession) {
+    let showsSafariWaitingFooter = session.kind == .safariAccessibility && session.phase == .waiting
+    if showsSafariWaitingFooter {
+      waitingStatusLabel.isHidden = false
+      waitingStatusLabel.stringValue = session.isChecking
+        ? L10n.tr("Checking…")
+        : L10n.tr("Waiting for Safari permission…")
+      if session.isChecking {
+        waitingSpinner.isHidden = false
+        waitingSpinner.startAnimation(nil)
+      } else {
+        waitingSpinner.stopAnimation(nil)
+        waitingSpinner.isHidden = true
+      }
+      secondaryButton.isHidden = false
+      secondaryButton.configure(
+        title: L10n.tr("Open Settings"),
+        systemImage: "gearshape",
+        isChecking: false,
+        identifier: "permission-guide-open-settings",
+        target: self,
+        action: #selector(openSettingsPressed)
+      )
+      secondaryButton.isEnabled = true
+      primaryButton.isHidden = true
+      return
+    }
+
+    waitingSpinner.stopAnimation(nil)
+    waitingSpinner.isHidden = true
+    waitingStatusLabel.isHidden = true
+
     switch session.phase {
+    case .explaining:
+      secondaryButton.isHidden = false
+      secondaryButton.configure(
+        title: L10n.tr("Cancel"),
+        systemImage: nil,
+        isChecking: false,
+        identifier: "permission-guide-cancel",
+        target: self,
+        action: #selector(closePressed)
+      )
+      secondaryButton.isEnabled = true
+
+      primaryButton.isHidden = false
+      primaryButton.configure(
+        title: L10n.tr("Continue"),
+        systemImage: nil,
+        isChecking: false,
+        identifier: "permission-guide-continue",
+        target: self,
+        action: #selector(continuePressed)
+      )
+      primaryButton.isEnabled = true
+
     case .waiting:
       secondaryButton.isHidden = false
       secondaryButton.configure(
@@ -488,8 +734,15 @@ final class PermissionGuideContentView: NSView {
     let headerHeight: CGFloat
     let titleHeight: CGFloat
     let subtitleHeight: CGFloat
+    let preFramingHeight: CGFloat
+    let disclosureBoxHeight: CGFloat
+    let disclosureSummaryHeight: CGFloat
+    let disclosureBulletHeights: [CGFloat]
+    let viewSourceHeight: CGFloat
     let stepHeights: [CGFloat]
     let breadcrumbHeight: CGFloat
+    let safari273PrimaryHeight: CGFloat
+    let safari273NoteHeight: CGFloat
     let cardHeight: CGFloat
     let naturalListHeight: CGFloat
     let checklistHeight: CGFloat
@@ -502,8 +755,12 @@ final class PermissionGuideContentView: NSView {
   private func computeLayout(forWidth width: CGFloat) -> ComputedLayout {
     guard let session = coordinator?.session else {
       return ComputedLayout(
-        headerHeight: 24, titleHeight: 0, subtitleHeight: 0, stepHeights: [],
-        breadcrumbHeight: 16, cardHeight: 44, naturalListHeight: 0, checklistHeight: 0,
+        headerHeight: 24, titleHeight: 0, subtitleHeight: 0,
+        preFramingHeight: 0, disclosureBoxHeight: 0, disclosureSummaryHeight: 0,
+        disclosureBulletHeights: [], viewSourceHeight: 0,
+        stepHeights: [], breadcrumbHeight: 0,
+        safari273PrimaryHeight: 0, safari273NoteHeight: 0,
+        cardHeight: 0, naturalListHeight: 0, checklistHeight: 0,
         completionHeight: 0, errorHeight: 0, footerHeight: 30, totalHeight: 120
       )
     }
@@ -520,6 +777,26 @@ final class PermissionGuideContentView: NSView {
 
     var fixedHeight = pad * 2 + headerH
 
+    var preFramingH: CGFloat = 0
+    var disclosureBoxH: CGFloat = 0
+    var disclosureSummaryH: CGFloat = 0
+    var disclosureBulletHeights: [CGFloat] = []
+    var viewSourceH: CGFloat = 0
+    if !disclosureBox.isHidden {
+      preFramingH = measureTextHeight(preFramingLabel, width: innerW)
+      let boxInnerW = max(1, innerW - 24)
+      disclosureSummaryH = measureTextHeight(disclosureSummaryLabel, width: boxInnerW)
+      var bulletsTotalH: CGFloat = 0
+      for (idx, label) in disclosureBulletLabels.enumerated() {
+        let h = measureTextHeight(label, width: boxInnerW)
+        disclosureBulletHeights.append(h)
+        bulletsTotalH += h + (idx > 0 ? 5 : 0)
+      }
+      viewSourceH = ceil(viewSourceButton.requiredSize.height)
+      disclosureBoxH = 12 + disclosureSummaryH + 8 + bulletsTotalH + 4 + viewSourceH + 12
+      fixedHeight += gap + preFramingH + 10 + disclosureBoxH
+    }
+
     var stepHeights: [CGFloat] = []
     if !stepLabels.isEmpty {
       let stepTextW = max(1, innerW - 29)
@@ -532,12 +809,35 @@ final class PermissionGuideContentView: NSView {
       fixedHeight += gap + totalStepsH
     }
 
-    let crumbH = max(16, ceil(breadcrumbPane.intrinsicContentSize.height))
-    fixedHeight += gap + crumbH + 8
+    var crumbH: CGFloat = 0
+    if !breadcrumbPane.isHidden {
+      crumbH = max(16, ceil(breadcrumbPane.intrinsicContentSize.height))
+      fixedHeight += gap + crumbH + 8
+    }
 
-    let topRowH: CGFloat = session.kind == .filesAndFolders ? 36 : 44
+    var safari273PrimaryH: CGFloat = 0
+    var safari273NoteH: CGFloat = 0
     let naturalListH = CGFloat(browserRowViews.count) * Self.estimatedRowHeight
-    let baseCardChromeH: CGFloat = session.kind == .filesAndFolders ? (topRowH + 1) : topRowH
+    let baseCardChromeH: CGFloat
+    if statusCard.isHidden {
+      baseCardChromeH = 0
+    } else if session.kind == .filesAndFolders {
+      baseCardChromeH = 36 + 1
+    } else if !safari273PrimaryLabel.isHidden {
+      let cardInnerW = max(1, innerW - 24)
+      safari273PrimaryH = measureTextHeight(safari273PrimaryLabel, width: cardInnerW)
+      safari273NoteH = measureTextHeight(safari273NoteLabel, width: cardInnerW)
+      baseCardChromeH = 12 + safari273PrimaryH + 6 + safari273NoteH + 12
+    } else {
+      baseCardChromeH = 44
+    }
+
+    if !statusCard.isHidden {
+      if breadcrumbPane.isHidden {
+        fixedHeight += gap
+      }
+      fixedHeight += baseCardChromeH
+    }
 
     var completionH: CGFloat = 0
     if !completionBox.isHidden {
@@ -557,10 +857,10 @@ final class PermissionGuideContentView: NSView {
     }
 
     let footerH: CGFloat = 30
-    fixedHeight += gap + footerH + baseCardChromeH
+    fixedHeight += gap + footerH
 
     let checklistH: CGFloat
-    if session.kind == .filesAndFolders {
+    if !statusCard.isHidden && session.kind == .filesAndFolders {
       let preferredMax = isChecklistScrollable ? maxChecklistHeight : naturalListH
       let clampedToPreferred = min(naturalListH, preferredMax)
       if let maxCardHeight {
@@ -573,14 +873,21 @@ final class PermissionGuideContentView: NSView {
       checklistH = 0
     }
 
-    let cardH = baseCardChromeH + checklistH
+    let cardH = statusCard.isHidden ? 0 : (baseCardChromeH + checklistH)
     let totalH = fixedHeight + checklistH
     return ComputedLayout(
       headerHeight: headerH,
       titleHeight: titleH,
       subtitleHeight: subH,
+      preFramingHeight: preFramingH,
+      disclosureBoxHeight: disclosureBoxH,
+      disclosureSummaryHeight: disclosureSummaryH,
+      disclosureBulletHeights: disclosureBulletHeights,
+      viewSourceHeight: viewSourceH,
       stepHeights: stepHeights,
       breadcrumbHeight: crumbH,
+      safari273PrimaryHeight: safari273PrimaryH,
+      safari273NoteHeight: safari273NoteH,
       cardHeight: cardH,
       naturalListHeight: naturalListH,
       checklistHeight: checklistH,
@@ -624,6 +931,29 @@ final class PermissionGuideContentView: NSView {
     }
     y += layout.headerHeight + gap
 
+    // Safari pre-framing & quiet disclosure box
+    if !disclosureBox.isHidden {
+      preFramingLabel.frame = NSRect(x: pad, y: y, width: innerW, height: layout.preFramingHeight)
+      y += layout.preFramingHeight + 10
+
+      disclosureBox.frame = NSRect(x: pad, y: y, width: innerW, height: layout.disclosureBoxHeight)
+      let boxInnerW = max(1, innerW - 24)
+      var dy: CGFloat = 12
+      disclosureSummaryLabel.frame = NSRect(x: 12, y: dy, width: boxInnerW, height: layout.disclosureSummaryHeight)
+      dy += layout.disclosureSummaryHeight + 8
+      for (idx, label) in disclosureBulletLabels.enumerated() {
+        let h = layout.disclosureBulletHeights[idx]
+        label.frame = NSRect(x: 12, y: dy, width: boxInnerW, height: h)
+        dy += h + (idx < disclosureBulletLabels.count - 1 ? 5 : 0)
+      }
+      dy += 4
+      let linkSize = viewSourceButton.requiredSize
+      let linkW = min(boxInnerW - 8, ceil(linkSize.width))
+      let linkX = isRTL ? (innerW - 12 - 8 - linkW) : (12 + 8)
+      viewSourceButton.frame = NSRect(x: linkX, y: dy, width: linkW, height: layout.viewSourceHeight)
+      y += layout.disclosureBoxHeight + gap
+    }
+
     // Steps
     if !stepLabels.isEmpty {
       let stepTextW = max(1, innerW - 29)
@@ -642,64 +972,78 @@ final class PermissionGuideContentView: NSView {
     }
 
     // Breadcrumb
-    let privacyW = ceil(breadcrumbPrivacy.intrinsicContentSize.width)
-    let paneW = ceil(breadcrumbPane.intrinsicContentSize.width)
-    if isRTL {
-      var x = pad + innerW
-      x -= 16; breadcrumbIcon.frame = NSRect(x: x, y: y, width: 16, height: layout.breadcrumbHeight)
-      x -= 6 + privacyW; breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight)
-      x -= 6 + 10; breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight)
-      x -= 6 + paneW; breadcrumbPane.frame = NSRect(x: max(pad, x), y: y, width: min(paneW, innerW), height: layout.breadcrumbHeight)
-    } else {
-      var x = pad
-      breadcrumbIcon.frame = NSRect(x: x, y: y, width: 16, height: layout.breadcrumbHeight); x += 22
-      breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight); x += privacyW + 6
-      breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight); x += 16
-      breadcrumbPane.frame = NSRect(x: x, y: y, width: min(paneW, max(1, pad + innerW - x)), height: layout.breadcrumbHeight)
+    if !breadcrumbPane.isHidden {
+      let privacyW = ceil(breadcrumbPrivacy.intrinsicContentSize.width)
+      let paneW = ceil(breadcrumbPane.intrinsicContentSize.width)
+      if isRTL {
+        var x = pad + innerW
+        x -= 16; breadcrumbIcon.frame = NSRect(x: x, y: y, width: 16, height: layout.breadcrumbHeight)
+        x -= 6 + privacyW; breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight)
+        x -= 6 + 10; breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight)
+        x -= 6 + paneW; breadcrumbPane.frame = NSRect(x: max(pad, x), y: y, width: min(paneW, innerW), height: layout.breadcrumbHeight)
+      } else {
+        var x = pad
+        breadcrumbIcon.frame = NSRect(x: x, y: y, width: 16, height: layout.breadcrumbHeight); x += 22
+        breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight); x += privacyW + 6
+        breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight); x += 16
+        breadcrumbPane.frame = NSRect(x: x, y: y, width: min(paneW, max(1, pad + innerW - x)), height: layout.breadcrumbHeight)
+      }
+      y += layout.breadcrumbHeight + 8
     }
-    y += layout.breadcrumbHeight + 8
 
     // Status Card
-    statusCard.frame = NSRect(x: pad, y: y, width: innerW, height: layout.cardHeight)
-    let topRowH: CGFloat = session.kind == .filesAndFolders ? 36 : 44
-    if session.kind == .filesAndFolders {
-      if isRTL {
-        pickViaChevron.frame = NSRect(x: innerW - 24, y: 12, width: 12, height: 12)
-        pickViaAppIcon.frame = NSRect(x: innerW - 24 - 10 - 20, y: 8, width: 20, height: 20)
-        pickViaTitle.frame = NSRect(x: 12, y: 9, width: max(1, innerW - 66), height: 18)
-      } else {
-        pickViaChevron.frame = NSRect(x: 12, y: 12, width: 12, height: 12)
-        pickViaAppIcon.frame = NSRect(x: 34, y: 8, width: 20, height: 20)
-        pickViaTitle.frame = NSRect(x: 64, y: 9, width: max(1, innerW - 76), height: 18)
-      }
-      topDivider.frame = NSRect(x: 12, y: topRowH, width: max(1, innerW - 24), height: 0.5)
+    if !statusCard.isHidden {
+      statusCard.frame = NSRect(x: pad, y: y, width: innerW, height: layout.cardHeight)
+      if session.kind == .filesAndFolders {
+        let topRowH: CGFloat = 36
+        if isRTL {
+          pickViaChevron.frame = NSRect(x: innerW - 24, y: 12, width: 12, height: 12)
+          pickViaAppIcon.frame = NSRect(x: innerW - 24 - 10 - 20, y: 8, width: 20, height: 20)
+          pickViaTitle.frame = NSRect(x: 12, y: 9, width: max(1, innerW - 66), height: 18)
+        } else {
+          pickViaChevron.frame = NSRect(x: 12, y: 12, width: 12, height: 12)
+          pickViaAppIcon.frame = NSRect(x: 34, y: 8, width: 20, height: 20)
+          pickViaTitle.frame = NSRect(x: 64, y: 9, width: max(1, innerW - 76), height: 18)
+        }
+        topDivider.frame = NSRect(x: 12, y: topRowH, width: max(1, innerW - 24), height: 0.5)
 
-      let scrollY = topRowH + 1
-      rowsScrollView.frame = NSRect(x: 0, y: scrollY, width: innerW, height: layout.checklistHeight)
-      var ry: CGFloat = 0
-      for row in browserRowViews {
-        row.frame = NSRect(x: 0, y: ry, width: innerW, height: Self.estimatedRowHeight)
-        ry += Self.estimatedRowHeight
-      }
-      rowsDocumentView.frame = NSRect(x: 0, y: 0, width: innerW, height: max(layout.naturalListHeight, layout.checklistHeight))
-    } else {
-      if isRTL {
-        pickViaAppIcon.frame = NSRect(x: innerW - 12 - 22, y: 11, width: 22, height: 22)
-        if let controlCol = safariRowControlView {
-          let cw = controlCol.requiredWidth
-          controlCol.frame = NSRect(x: 12, y: 0, width: cw, height: topRowH)
-          pickViaTitle.frame = NSRect(x: 20 + cw, y: 13, width: max(1, innerW - cw - 64), height: 18)
+        let scrollY = topRowH + 1
+        rowsScrollView.frame = NSRect(x: 0, y: scrollY, width: innerW, height: layout.checklistHeight)
+        var ry: CGFloat = 0
+        for row in browserRowViews {
+          row.frame = NSRect(x: 0, y: ry, width: innerW, height: Self.estimatedRowHeight)
+          ry += Self.estimatedRowHeight
         }
+        rowsDocumentView.frame = NSRect(x: 0, y: 0, width: innerW, height: max(layout.naturalListHeight, layout.checklistHeight))
+      } else if !safari273PrimaryLabel.isHidden {
+        let cardInnerW = max(1, innerW - 24)
+        safari273PrimaryLabel.frame = NSRect(x: 12, y: 12, width: cardInnerW, height: layout.safari273PrimaryHeight)
+        safari273NoteLabel.frame = NSRect(
+          x: 12,
+          y: 12 + layout.safari273PrimaryHeight + 6,
+          width: cardInnerW,
+          height: layout.safari273NoteHeight
+        )
       } else {
-        pickViaAppIcon.frame = NSRect(x: 12, y: 11, width: 22, height: 22)
-        if let controlCol = safariRowControlView {
-          let cw = controlCol.requiredWidth
-          controlCol.frame = NSRect(x: innerW - 12 - cw, y: 0, width: cw, height: topRowH)
-          pickViaTitle.frame = NSRect(x: 44, y: 13, width: max(1, innerW - cw - 64), height: 18)
+        let topRowH: CGFloat = 44
+        if isRTL {
+          pickViaAppIcon.frame = NSRect(x: innerW - 12 - 22, y: 11, width: 22, height: 22)
+          if let controlCol = safariRowControlView {
+            let cw = controlCol.requiredWidth
+            controlCol.frame = NSRect(x: 12, y: 0, width: cw, height: topRowH)
+            pickViaTitle.frame = NSRect(x: 20 + cw, y: 13, width: max(1, innerW - cw - 64), height: 18)
+          }
+        } else {
+          pickViaAppIcon.frame = NSRect(x: 12, y: 11, width: 22, height: 22)
+          if let controlCol = safariRowControlView {
+            let cw = controlCol.requiredWidth
+            controlCol.frame = NSRect(x: innerW - 12 - cw, y: 0, width: cw, height: topRowH)
+            pickViaTitle.frame = NSRect(x: 44, y: 13, width: max(1, innerW - cw - 64), height: 18)
+          }
         }
       }
+      y += layout.cardHeight + gap
     }
-    y += layout.cardHeight + gap
 
     // Completion Box
     if !completionBox.isHidden {
@@ -727,42 +1071,84 @@ final class PermissionGuideContentView: NSView {
       y += layout.errorHeight + gap
     }
 
-    // Footer Buttons
-    let priW = ceil(primaryButton.requiredWidth)
-    if secondaryButton.isHidden {
-      let x = isRTL ? pad : pad + innerW - priW
-      primaryButton.frame = NSRect(x: x, y: y, width: priW, height: layout.footerHeight)
-    } else {
+    // Footer
+    if !waitingStatusLabel.isHidden {
       let secW = ceil(secondaryButton.requiredWidth)
+      let statusH = ceil(waitingStatusLabel.intrinsicContentSize.height)
+      let statusY = y + floor((layout.footerHeight - statusH) * 0.5)
+      let spinnerSize: CGFloat = 14
+      let spinnerGap: CGFloat = waitingSpinner.isHidden ? 0 : (spinnerSize + 6)
+      let statusMaxW = max(1, innerW - secW - 12 - spinnerGap)
       if isRTL {
-        secondaryButton.frame = NSRect(x: pad + innerW - secW, y: y, width: secW, height: layout.footerHeight)
-        primaryButton.frame = NSRect(x: pad, y: y, width: priW, height: layout.footerHeight)
-      } else {
         secondaryButton.frame = NSRect(x: pad, y: y, width: secW, height: layout.footerHeight)
-        primaryButton.frame = NSRect(x: pad + innerW - priW, y: y, width: priW, height: layout.footerHeight)
+        if !waitingSpinner.isHidden {
+          waitingSpinner.frame = NSRect(
+            x: pad + innerW - spinnerSize,
+            y: y + floor((layout.footerHeight - spinnerSize) * 0.5),
+            width: spinnerSize,
+            height: spinnerSize
+          )
+        }
+        waitingStatusLabel.frame = NSRect(
+          x: pad + secW + 12,
+          y: statusY,
+          width: statusMaxW,
+          height: statusH
+        )
+      } else {
+        if !waitingSpinner.isHidden {
+          waitingSpinner.frame = NSRect(
+            x: pad,
+            y: y + floor((layout.footerHeight - spinnerSize) * 0.5),
+            width: spinnerSize,
+            height: spinnerSize
+          )
+        }
+        waitingStatusLabel.frame = NSRect(
+          x: pad + spinnerGap,
+          y: statusY,
+          width: statusMaxW,
+          height: statusH
+        )
+        secondaryButton.frame = NSRect(x: pad + innerW - secW, y: y, width: secW, height: layout.footerHeight)
+      }
+    } else {
+      let priW = ceil(primaryButton.requiredWidth)
+      if secondaryButton.isHidden {
+        let x = isRTL ? pad : pad + innerW - priW
+        primaryButton.frame = NSRect(x: x, y: y, width: priW, height: layout.footerHeight)
+      } else {
+        let secW = ceil(secondaryButton.requiredWidth)
+        if isRTL {
+          secondaryButton.frame = NSRect(x: pad + innerW - secW, y: y, width: secW, height: layout.footerHeight)
+          primaryButton.frame = NSRect(x: pad, y: y, width: priW, height: layout.footerHeight)
+        } else {
+          secondaryButton.frame = NSRect(x: pad, y: y, width: secW, height: layout.footerHeight)
+          primaryButton.frame = NSRect(x: pad + innerW - priW, y: y, width: priW, height: layout.footerHeight)
+        }
       }
     }
   }
 
   private func headerTitle(for session: PermissionGuideSession) -> String {
     switch (session.kind, session.phase) {
-    case (.filesAndFolders, .waiting), (.filesAndFolders, .failed):
+    case (.filesAndFolders, .explaining), (.filesAndFolders, .waiting), (.filesAndFolders, .failed):
       L10n.tr("Allow Profile Access")
     case (.filesAndFolders, .completed):
       L10n.tr("Profile Access Allowed")
-    case (.safariAccessibility, .waiting):
-      L10n.tr("Allow {0}", L10n.tr(MacOSControlPermission.name))
+    case (.safariAccessibility, .explaining), (.safariAccessibility, .waiting):
+      L10n.tr("Allow Safari Profile Access")
     case (.safariAccessibility, .completed):
       L10n.tr("Safari Profiles Ready")
     case (.safariAccessibility, .failed):
-      L10n.tr("{0} Needs Attention", L10n.tr(MacOSControlPermission.name))
+      L10n.tr("{0} Needs Attention", L10n.tr(MacOSControlPermission.name(for: controlPermissionEra)))
     }
   }
 
   private func systemSettingsPaneName(for kind: PermissionGuideKind) -> String {
     switch kind {
     case .filesAndFolders: L10n.tr("Files & Folders")
-    case .safariAccessibility: L10n.tr(MacOSControlPermission.name)
+    case .safariAccessibility: L10n.tr(MacOSControlPermission.name(for: controlPermissionEra))
     }
   }
 
@@ -802,6 +1188,8 @@ final class PermissionGuideContentView: NSView {
   }
 
   @objc private func closePressed() { coordinator?.dismiss() }
+  @objc private func continuePressed() { coordinator?.continueFromExplanation() }
+  @objc private func viewSourcePressed() { coordinator?.openSourceRepository() }
   @objc private func openSettingsPressed() { coordinator?.reopenSystemSettings() }
   @objc private func checkNowPressed() { coordinator?.checkNow() }
   @objc private func returnPressed() { coordinator?.returnToPickVia() }
@@ -1386,5 +1774,106 @@ private final class PermissionCapsuleButton: NSControl {
         layer.borderColor = NSColor.labelColor.withAlphaComponent(0.18).cgColor
       }
     }
+  }
+}
+
+private final class PermissionQuietLinkButton: NSControl {
+  private let titleField = NSTextField(labelWithString: "")
+  private var rawTitle = ""
+  private var isHovered = false
+  private var trackingAreaRef: NSTrackingArea?
+
+  var titleText: String { rawTitle }
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    setAccessibilityElement(true)
+    setAccessibilityRole(.link)
+    setAccessibilityEnabled(true)
+    titleField.lineBreakMode = .byTruncatingTail
+    titleField.maximumNumberOfLines = 1
+    addSubview(titleField)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func configure(title: String, identifier: String, target: AnyObject?, action: Selector?) {
+    rawTitle = title
+    self.target = target
+    self.action = action
+    setAccessibilityIdentifier(identifier)
+    setAccessibilityTitle(title)
+    setAccessibilityLabel(title)
+    updateAttributedTitle()
+    needsLayout = true
+  }
+
+  var requiredSize: NSSize {
+    let s = titleField.intrinsicContentSize
+    return NSSize(width: ceil(s.width), height: max(15, ceil(s.height)))
+  }
+
+  override func resetCursorRects() {
+    super.resetCursorRects()
+    addCursorRect(bounds, cursor: .pointingHand)
+  }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let trackingAreaRef { removeTrackingArea(trackingAreaRef) }
+    let area = NSTrackingArea(
+      rect: bounds,
+      options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+      owner: self,
+      userInfo: nil
+    )
+    addTrackingArea(area)
+    trackingAreaRef = area
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    isHovered = true
+    updateAttributedTitle()
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    isHovered = false
+    updateAttributedTitle()
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    guard isEnabled else { return }
+    let point = convert(event.locationInWindow, from: nil)
+    if bounds.contains(point), let action {
+      sendAction(action, to: target)
+    }
+  }
+
+  override func accessibilityPerformPress() -> Bool {
+    guard isEnabled, let action else { return false }
+    return sendAction(action, to: target)
+  }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    updateAttributedTitle()
+  }
+
+  override func layout() {
+    super.layout()
+    titleField.frame = bounds
+  }
+
+  private func updateAttributedTitle() {
+    let color: NSColor = isHovered ? .labelColor : .secondaryLabelColor
+    titleField.attributedStringValue = NSAttributedString(
+      string: rawTitle,
+      attributes: [
+        .font: NSFont.systemFont(ofSize: 11.5),
+        .foregroundColor: color,
+        .underlineStyle: NSUnderlineStyle.single.rawValue,
+      ]
+    )
   }
 }

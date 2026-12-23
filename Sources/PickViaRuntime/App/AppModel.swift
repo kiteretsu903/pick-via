@@ -708,10 +708,15 @@ public final class AppModel {
 
   public func advanceOnboarding() {
     switch onboardingStep {
-    case Onboarding.firstStep:
+    case Onboarding.defaultBrowserStep:
+      errorMessage = nil
       onboardingStep = Onboarding.browserReviewStep
     case Onboarding.browserReviewStep where canContinueOnboardingReview:
-      onboardingStep = Onboarding.defaultBrowserStep
+      errorMessage = nil
+      onboardingStep = Onboarding.readyStep
+    case Onboarding.readyStep:
+      errorMessage = nil
+      onboardingStep = Onboarding.completedStep
     default:
       break
     }
@@ -719,34 +724,21 @@ public final class AppModel {
 
   package func goBackInOnboarding() {
     switch onboardingStep {
-    case Onboarding.browserReviewStep, Onboarding.defaultBrowserStep, Onboarding.defaultMailStep:
+    case Onboarding.browserReviewStep, Onboarding.readyStep:
       onboardingStep -= 1
       errorMessage = nil
-      mailErrorMessage = nil
     default:
       break
     }
   }
 
-  package var setupOwnsWebDefault: Bool { ownsDefaultLinks(.web) }
-  package var setupOwnsMailDefault: Bool { ownsDefaultLinks(.mail) }
+  package var setupOwnsWebDefault: Bool { defaultStatus.isDefaultBrowser }
 
-  package func continueWithCurrentDefault(_ group: DefaultLinkGroup) {
-    refreshDefaultStatus()
-    switch (group, onboardingStep) {
-    case (.web, Onboarding.defaultBrowserStep) where canRequestDefaultBrowser && setupOwnsWebDefault:
-      errorMessage = nil
-      onboardingStep = Onboarding.mailReviewStep
-    case (.mail, Onboarding.defaultMailStep) where canContinueMailReview && setupOwnsMailDefault:
-      mailErrorMessage = nil
-      onboardingStep = Onboarding.completedStep
-    default:
-      break
-    }
-  }
-
-  private func ownsDefaultLinks(_ group: DefaultLinkGroup) -> Bool {
-    return group == .web ? defaultStatus.isDefaultBrowser : defaultStatus.mailto == .isDefault
+  package func continueWithCurrentWebDefault() {
+    defaultStatus = defaultBrowser.status()
+    guard onboardingStep == Onboarding.defaultBrowserStep, setupOwnsWebDefault else { return }
+    errorMessage = nil
+    onboardingStep = Onboarding.browserReviewStep
   }
 
   public static let dailyAutoRescanInterval: TimeInterval = 24 * 60 * 60
@@ -1015,11 +1007,21 @@ public final class AppModel {
   }
 
   public func refreshDefaultStatus() {
+    let wasDefaultBrowser = defaultStatus.isDefaultBrowser
     defaultStatus = defaultBrowser.status()
-    onboardingStep = normalizedOnboardingStep(
-      onboardingStep,
-      persistedVersion: Onboarding.currentVersion
-    )
+    if !wasDefaultBrowser,
+      defaultStatus.isDefaultBrowser,
+      onboardingStep == Onboarding.defaultBrowserStep,
+      !isReloadingPersistedPreferences
+    {
+      errorMessage = nil
+      onboardingStep = Onboarding.browserReviewStep
+    } else {
+      onboardingStep = normalizedOnboardingStep(
+        onboardingStep,
+        persistedVersion: Onboarding.currentVersion
+      )
+    }
   }
 
   public func settingsDidClose() {
@@ -1315,16 +1317,14 @@ public final class AppModel {
     // macOS may complete registration before reporting a declined operation.
     _ = try? await defaultBrowser.requestDefault(for: ["http", "https"])
     refreshDefaultStatus()
-    if defaultStatus.isDefaultBrowser { errorMessage = nil; onboardingStep = max(onboardingStep, Onboarding.mailReviewStep) }
-    else { errorMessage = Self.webDefaultUnconfirmed }
-  }
-  public func continueMailReview() {
-    recheckWebOwnershipDuringMailSetup()
-    guard
-      onboardingStep == Onboarding.mailReviewStep,
-      canContinueMailReview
-    else { return }
-    onboardingStep = Onboarding.defaultMailStep
+    if defaultStatus.isDefaultBrowser {
+      errorMessage = nil
+      if onboardingStep == Onboarding.defaultBrowserStep {
+        onboardingStep = Onboarding.browserReviewStep
+      }
+    } else {
+      errorMessage = Self.webDefaultUnconfirmed
+    }
   }
 
   public func requestDefaultMail() async {
@@ -1335,15 +1335,9 @@ public final class AppModel {
     refreshDefaultStatus()
     if defaultStatus.mailto == .isDefault {
       mailErrorMessage = nil
-      if isMailSetupStep(onboardingStep) { onboardingStep = Onboarding.completedStep }
+    } else {
+      mailErrorMessage = Self.mailDefaultUnconfirmed
     }
-    else { mailErrorMessage = Self.mailDefaultUnconfirmed }
-  }
-  public func skipMailSetup() {
-    recheckWebOwnershipDuringMailSetup()
-    guard isMailSetupStep(onboardingStep) else { return }
-    mailErrorMessage = nil
-    onboardingStep = Onboarding.completedStep
   }
 
   public func setLaunchAtLogin(_ enabled: Bool) {
@@ -2419,43 +2413,30 @@ public final class AppModel {
     latestAuthoritativeBrowserScan = scan
   }
 
-  private func isMailSetupStep(_ step: Int) -> Bool {
-    step == Onboarding.mailReviewStep || step == Onboarding.defaultMailStep
-  }
-
-  private func recheckWebOwnershipDuringMailSetup() {
-    guard isMailSetupStep(onboardingStep) else { return }
-    refreshDefaultStatus()
-  }
-
   private func normalizedOnboardingStep(
     _ persistedStep: Int,
     persistedVersion: Int
   ) -> Int {
-    if persistedVersion < Onboarding.currentVersion {
-      let legacyStep = min(
-        max(persistedStep, Onboarding.firstStep),
-        4
-      )
-      if legacyStep == 4 {
-        return defaultStatus.isDefaultBrowser
-          ? Onboarding.completedStep
-          : Onboarding.defaultBrowserStep
+    // Published v1.0 wrote onboardingStep 1...4 without onboardingVersion (4 = completed).
+    if persistedVersion <= 1 {
+      return persistedStep >= 4 ? Onboarding.completedStep : Onboarding.defaultBrowserStep
+    }
+    // Published v1.1–v1.5.1 wrote onboardingVersion = 2 with steps 1...6 (6 = completed,
+    // 4/5 = mail review/default after browser setup was already completed).
+    if persistedVersion == 2 {
+      if persistedStep >= 6 {
+        return Onboarding.completedStep
       }
-      return legacyStep
+      if persistedStep >= 4 {
+        return Onboarding.readyStep
+      }
+      return Onboarding.defaultBrowserStep
     }
 
-    let bounded = min(
+    return min(
       max(persistedStep, Onboarding.firstStep),
       Onboarding.completedStep
     )
-    guard bounded < Onboarding.completedStep else {
-      return Onboarding.completedStep
-    }
-    if bounded >= Onboarding.mailReviewStep && !defaultStatus.isDefaultBrowser {
-      return Onboarding.defaultBrowserStep
-    }
-    return bounded
   }
 }
 
@@ -2737,11 +2718,10 @@ private final class AutoRescanScheduler {
 }
 
 package enum Onboarding {
-  package static let currentVersion = 2
+  package static let currentVersion = 3
   package static let firstStep = 1
+  package static let defaultBrowserStep = 1
   package static let browserReviewStep = 2
-  package static let defaultBrowserStep = 3
-  package static let mailReviewStep = 4
-  package static let defaultMailStep = 5
-  package static let completedStep = 6
+  package static let readyStep = 3
+  package static let completedStep = 4
 }

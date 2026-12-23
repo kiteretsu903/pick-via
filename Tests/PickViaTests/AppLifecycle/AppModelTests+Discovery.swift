@@ -1435,12 +1435,12 @@ extension AppModelTests {
     let initialSetBooleans = preferences.setBooleans
     var preferenceChanges = 0
     model.onPreferencesChanged = { preferenceChanges += 1 }
-    preferences.integers[PreferenceKey.onboardingStep] = Onboarding.mailReviewStep
+    preferences.integers[PreferenceKey.onboardingStep] = Onboarding.browserReviewStep
 
     model.reloadPersistedPreferencesFromHelper()
 
     XCTAssertTrue(model.defaultStatus.isDefaultBrowser)
-    XCTAssertEqual(model.onboardingStep, Onboarding.mailReviewStep)
+    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
     XCTAssertEqual(preferences.setIntegers, initialSetIntegers)
     XCTAssertEqual(preferences.setBooleans, initialSetBooleans)
     XCTAssertEqual(preferenceChanges, 0)

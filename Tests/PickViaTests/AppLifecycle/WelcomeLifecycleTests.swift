@@ -6,18 +6,18 @@ import XCTest
 
 @MainActor
 final class WelcomeLifecycleTests: XCTestCase {
-  func testBrowserStepsRetainTheirExistingContentMapping() {
-    XCTAssertEqual(welcomeStep(for: 1), .discovery)
-    XCTAssertEqual(welcomeStep(for: 2), .browserReview)
-    XCTAssertEqual(welcomeStep(for: 3), .defaultBrowser)
+  func testThreeOrientationStepsMapInOrder() {
+    XCTAssertEqual(welcomeStep(for: 1), .defaultBrowser)
+    XCTAssertEqual(welcomeStep(for: 1)?.stepIndex, 1)
+    XCTAssertEqual(welcomeStep(for: 2), .browserSelection)
+    XCTAssertEqual(welcomeStep(for: 2)?.stepIndex, 2)
+    XCTAssertEqual(welcomeStep(for: 3), .ready)
+    XCTAssertEqual(welcomeStep(for: 3)?.stepIndex, 3)
   }
 
-  func testMailStepsMapToReviewAndDefaultContent() {
-    XCTAssertEqual(welcomeStep(for: 4), .mailReview)
-    XCTAssertEqual(welcomeStep(for: 5), .defaultMail)
-  }
-
-  func testCompletedStepMapsToNoWelcomeContent() {
+  func testCompletedAndOutOfRangeStepsMapToNoWelcomeContent() {
+    XCTAssertNil(welcomeStep(for: 0))
+    XCTAssertNil(welcomeStep(for: 4))
     XCTAssertNil(welcomeStep(for: 6))
   }
 

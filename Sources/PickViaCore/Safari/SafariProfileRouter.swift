@@ -1,5 +1,5 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import Foundation
 import OSLog
 
@@ -67,7 +67,9 @@ public struct SafariProfilePreferences: Sendable {
     writeBool: @escaping @Sendable (Bool, String) -> Void,
     readStrings: @escaping @Sendable (String) -> [String]?,
     writeStrings: @escaping @Sendable ([String], String) -> Void,
-    isAccessibilityTrusted: @escaping @Sendable () -> Bool = { AXIsProcessTrusted() }
+    isAccessibilityTrusted: @escaping @Sendable () -> Bool = {
+      MacOSControlPermission.isSafariAccessibilityTrusted()
+    }
   ) {
     self.readBool = readBool
     self.writeBool = writeBool
@@ -78,7 +80,9 @@ public struct SafariProfilePreferences: Sendable {
 
   public init(
     defaults: UserDefaults = .standard,
-    isAccessibilityTrusted: @escaping @Sendable () -> Bool = { AXIsProcessTrusted() }
+    isAccessibilityTrusted: @escaping @Sendable () -> Bool = {
+      MacOSControlPermission.isSafariAccessibilityTrusted()
+    }
   ) {
     let box = SendableUserDefaults(defaults)
     self.init(
@@ -114,12 +118,76 @@ public struct SafariProfilePreferences: Sendable {
 }
 
 public enum MacOSControlPermission {
-  public static var name: String {
-    name(majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+  public enum Era: Equatable, Sendable {
+    case accessibility
+    case deviceControlAndDataAccess
+    case systemAndAppProtectionOverride
   }
 
-  static func name(majorVersion: Int) -> String {
-    majorVersion >= 27 ? "Device Control and Data Access" : "Accessibility"
+  public static let safariBundleIdentifier = "com.apple.Safari"
+
+  public static var currentEra: Era {
+    era(for: ProcessInfo.processInfo.operatingSystemVersion)
+  }
+
+  public static func era(for version: OperatingSystemVersion) -> Era {
+    if version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3) {
+      return .systemAndAppProtectionOverride
+    }
+    if version.majorVersion == 27 {
+      return .deviceControlAndDataAccess
+    }
+    return .accessibility
+  }
+
+  public static var name: String {
+    name(for: ProcessInfo.processInfo.operatingSystemVersion)
+  }
+
+  public static func name(for version: OperatingSystemVersion) -> String {
+    name(for: era(for: version))
+  }
+
+  public static func name(for era: Era) -> String {
+    switch era {
+    case .accessibility:
+      "Accessibility"
+    case .deviceControlAndDataAccess:
+      "Device Control and Data Access"
+    case .systemAndAppProtectionOverride:
+      "System & App Protection Override"
+    }
+  }
+
+  /// Checks whether the current process is trusted to control Safari specifically.
+  /// On macOS 27.3+, bare `AXIsProcessTrusted()` returns true if *any* app is allowed,
+  /// so target Safari explicitly via `kAXTrustedCheckOptionTargetBundleIdentifier`.
+  public static func isSafariAccessibilityTrusted() -> Bool {
+    if #available(macOS 27.3, *) {
+      let options: CFDictionary = [
+        kAXTrustedCheckOptionTargetBundleIdentifier as String: safariBundleIdentifier
+      ] as CFDictionary
+      return AXIsProcessTrustedWithOptions(options)
+    }
+    return AXIsProcessTrusted()
+  }
+
+  /// Requests macOS Accessibility trust scoped to Safari on macOS 27.3+ (or standard prompt on older macOS).
+  /// Callers should also open `Privacy_Accessibility` in System Settings because macOS 27.3
+  /// may not show a modal prompt on a fresh app.
+  @discardableResult
+  public static func requestSafariAccessibilityPrompt() -> Bool {
+    if #available(macOS 27.3, *) {
+      let options: CFDictionary = [
+        kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true,
+        kAXTrustedCheckOptionTargetBundleIdentifier as String: safariBundleIdentifier,
+      ] as CFDictionary
+      return AXIsProcessTrustedWithOptions(options)
+    }
+    let options: CFDictionary = [
+      kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
+    ] as CFDictionary
+    return AXIsProcessTrustedWithOptions(options)
   }
 }
 
@@ -138,9 +206,7 @@ public enum SafariProfileError: LocalizedError, Equatable, Sendable {
     case .disabled:
       "Enable Safari profiles in PickVia’s Browser settings first."
     case .accessibilityRequired:
-      ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
-        ? "Allow PickVia in System Settings → Privacy & Security → Device Control and Data Access, then refresh Safari profiles."
-        : "Allow PickVia in System Settings → Privacy & Security → Accessibility, then refresh Safari profiles."
+      Self.accessibilityRequiredMessage(for: ProcessInfo.processInfo.operatingSystemVersion)
     case .ambiguousMenu:
       "Safari’s profile menu could not be identified uniquely. Refresh profiles in Browser settings. No link was opened."
     case .windowNotVerified:
@@ -149,6 +215,17 @@ public enum SafariProfileError: LocalizedError, Equatable, Sendable {
       "Check the Safari profile window for the link before opening it again."
     case .busy:
       "Another Safari profile operation is in progress. Please retry."
+    }
+  }
+
+  static func accessibilityRequiredMessage(for version: OperatingSystemVersion) -> String {
+    switch MacOSControlPermission.era(for: version) {
+    case .accessibility:
+      "Allow PickVia in System Settings → Privacy & Security → Accessibility, then refresh Safari profiles."
+    case .deviceControlAndDataAccess:
+      "Allow PickVia in System Settings → Privacy & Security → Device Control and Data Access, then refresh Safari profiles."
+    case .systemAndAppProtectionOverride:
+      "Allow PickVia for Safari in System Settings → Privacy & Security → System & App Protection Override, then refresh Safari profiles."
     }
   }
 }
@@ -167,19 +244,28 @@ extension SafariProfileRouting {
 public final class SafariProfileRouter: SafariProfileRouting {
   public static let shared = SafariProfileRouter()
 
-  private static let safariBundleIdentifier = "com.apple.Safari"
-  private let preferences = SafariProfilePreferences()
+  private static let safariBundleIdentifier = MacOSControlPermission.safariBundleIdentifier
+  private let preferences: SafariProfilePreferences
+  private let isAccessibilityTrusted: @Sendable () -> Bool
   private let logger = Logger(subsystem: "dev.bozhenpeng.PickVia", category: "SafariProfiles")
   private var isBusy = false
 
-  private init() {}
+  init(
+    preferences: SafariProfilePreferences = SafariProfilePreferences(),
+    isAccessibilityTrusted: @escaping @Sendable () -> Bool = {
+      MacOSControlPermission.isSafariAccessibilityTrusted()
+    }
+  ) {
+    self.preferences = preferences
+    self.isAccessibilityTrusted = isAccessibilityTrusted
+  }
 
   public func refresh() async throws -> [SafariProfileMenuItem] {
     guard !isBusy else { throw SafariProfileError.busy }
     isBusy = true
     defer { isBusy = false }
 
-    guard AXIsProcessTrusted() else { throw SafariProfileError.accessibilityRequired }
+    guard isAccessibilityTrusted() else { throw SafariProfileError.accessibilityRequired }
     guard let applicationURL = NSWorkspace.shared.urlForApplication(
       withBundleIdentifier: Self.safariBundleIdentifier)
     else { throw SafariProfileError.windowNotVerified }
@@ -190,7 +276,7 @@ public final class SafariProfileRouter: SafariProfileRouting {
 
   public func refreshIfRunning() async throws -> [SafariProfileMenuItem]? {
     guard !isBusy else { return nil }
-    guard AXIsProcessTrusted() else { return nil }
+    guard isAccessibilityTrusted() else { return nil }
     guard let applicationURL = NSWorkspace.shared.urlForApplication(
       withBundleIdentifier: Self.safariBundleIdentifier),
       let app = try alreadyRunningSafari(at: applicationURL)
@@ -216,7 +302,7 @@ public final class SafariProfileRouter: SafariProfileRouting {
     defer { isBusy = false }
 
     guard preferences.isEnabled else { throw SafariProfileError.disabled }
-    guard AXIsProcessTrusted() else { throw SafariProfileError.accessibilityRequired }
+    guard isAccessibilityTrusted() else { throw SafariProfileError.accessibilityRequired }
     guard let scheme = url.scheme?.lowercased(),
       scheme == "http" || scheme == "https",
       url.host?.isEmpty == false,
