@@ -232,10 +232,17 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     var reconciled: [RouteTarget] = []
     var consumedExistingIDs = Set<RouteTarget.ID>()
     for browser in discovered {
+      let suppressesBrowserLevelNormal = suppressesDetectedBrowserLevelNormalTarget(for: browser)
       for target in browserTargets
       where target.applicationID == browser.application.id
         && target.origin == .detected
       {
+        if suppressesBrowserLevelNormal, isBrowserLevelTarget(target), target.mode == .normal {
+          // v1.5.1 wrote a detected browser-level normal target even when 2+ file-backed profiles existed.
+          // Drop it once 2+ profiles are loaded so Settings and the chooser only show explicit profiles.
+          consumedExistingIDs.insert(target.id)
+          continue
+        }
         if browser.profilesUsedByOtherEditions.contains(where: { profile in
           target.profileIdentity == profile.identifier
             || (target.profileLaunchPath != nil
@@ -627,10 +634,28 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     return false
   }
 
+  private static func suppressesDetectedBrowserLevelNormalTarget(
+    for browser: DiscoveredBrowser,
+    descriptor: BrowserDescriptor? = nil
+  ) -> Bool {
+    guard let descriptor = descriptor ?? Self.descriptor(for: browser),
+      descriptor.hasFileBackedProfiles,
+      descriptor.supportsRoute(hasProfile: true, mode: .normal),
+      browser.metadataStatus == .loaded
+    else { return false }
+    return uniqueProfiles(browser.profiles).count >= 2
+  }
+
   private static func targetCandidates(for browser: DiscoveredBrowser) -> [RouteTarget] {
     guard let descriptor = descriptor(for: browser) else { return [] }
+    let suppressesBrowserLevelNormal = suppressesDetectedBrowserLevelNormalTarget(
+      for: browser,
+      descriptor: descriptor
+    )
     var defaults: [RouteTarget] = []
-    if descriptor.supportsRoute(hasProfile: false, mode: .normal) {
+    if descriptor.supportsRoute(hasProfile: false, mode: .normal),
+      !suppressesBrowserLevelNormal
+    {
       defaults.append(candidate(browser: browser.application, profile: nil, mode: .normal))
     }
     if supportsBrowserPrivateMode(browser) {
@@ -651,7 +676,10 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         // active window instead of Default, so Default must remain selectable.
         absorbsUniqueDefault = profiles.count == 1
       case .firefox:
-        absorbsUniqueDefault = !browser.profileMetadataUsesRootOverride
+        // Absorb the marked default profile only when it is the sole profile and
+        // no root override is active. With 2+ profiles, the browser-level normal
+        // target is hidden so the default profile must be listed explicitly.
+        absorbsUniqueDefault = profiles.count == 1 && !browser.profileMetadataUsesRootOverride
       case .none, .safariAccessibility:
         absorbsUniqueDefault = true
       }

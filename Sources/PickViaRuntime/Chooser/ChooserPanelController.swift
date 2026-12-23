@@ -217,7 +217,7 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, NSWindow
       }
     }
     orderPanelFront(panel)
-    makePanelKey(panel)
+    makeChooserPanelKey(panel)
     if !hasReportedPresentation {
       hasReportedPresentation = true
       onPresentationChange(true)
@@ -316,6 +316,8 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, NSWindow
       )
       panel.delegate = self
       panel.contentView = view
+      panel.initialFirstResponder = nil
+      panel.autorecalculatesKeyViewLoop = false
       panel.isReleasedWhenClosed = false
       panel.isFloatingPanel = true
       panel.level = .floating
@@ -499,14 +501,19 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, NSWindow
       application != NSRunningApplication.current else { return }
     if isInternalApplication(application) {
       guard let panel, panel.isVisible, !isSuspendedForSettings else { return }
-      makePanelKey(panel)
+      makeChooserPanelKey(panel)
       return
     }
     let path = application.bundleURL.map(Self.canonicalPath)
     let isReceiver = path.flatMap { expectedReceiverActivations.removeValue(forKey: $0) }.map { $0 > .now } ?? false
     guard let panel, panel.isVisible, !isSuspendedForSettings else { return }
-    if isReceiver { makePanelKey(panel) }
+    if isReceiver { makeChooserPanelKey(panel) }
     else { cancelAndDismiss() }
+  }
+
+  private func makeChooserPanelKey(_ panel: ChooserPanel) {
+    makePanelKey(panel)
+    panel.makeFirstResponder(nil)
   }
 
   private static func canonicalPath(_ url: URL) -> String {
@@ -565,4 +572,11 @@ private extension NSScreen {
 private final class ChooserPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
+
+  override func becomeKey() {
+    super.becomeKey()
+    // Chooser handles all keyboard navigation via its local event monitor and draws
+    // its own Tab highlight; never leave AppKit focus on an internal control.
+    makeFirstResponder(nil)
+  }
 }

@@ -104,12 +104,115 @@ private struct PickViaSettingsAppearance: ViewModifier {
   func body(content: Content) -> some View {
     content
       .pickViaReducedMotion(model.reducesPickerMotion || accessibilityReduceMotion)
+      .pickViaClearInitialButtonFocus()
   }
 }
 
 extension View {
   func pickViaSettingsAppearance() -> some View {
     modifier(PickViaSettingsAppearance())
+  }
+
+  func pickViaClearInitialButtonFocus() -> some View {
+    background {
+      InitialWindowFocusObserver()
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+/// Clears automatic initial first-responder focus on newly presented Settings, Welcome,
+/// and sheet windows when AppKit assigns focus to a non-text control under macOS Keyboard
+/// Navigation, while preserving active text input focus and leaving Tab navigation intact.
+@MainActor
+enum InitialWindowFocus {
+  static func isTextInputResponder(_ responder: NSResponder) -> Bool {
+    if responder is NSText { return true }
+    if let textField = responder as? NSTextField, textField.isEditable { return true }
+    return false
+  }
+
+  @discardableResult
+  static func clearNonTextFirstResponder(
+    in window: NSWindow,
+    preservingTableSelection: Bool = false
+  ) -> Bool {
+    guard let responder = window.firstResponder, responder !== window else { return false }
+    if isTextInputResponder(responder) { return false }
+    if preservingTableSelection, responder is NSTableView { return false }
+    window.makeFirstResponder(nil)
+    return true
+  }
+
+  static func scheduleClearNonTextFirstResponder(
+    in window: NSWindow,
+    preservingTableSelection: Bool = false
+  ) {
+    clearNonTextFirstResponder(in: window, preservingTableSelection: preservingTableSelection)
+    DispatchQueue.main.async { [weak window] in
+      guard let window else { return }
+      clearNonTextFirstResponder(in: window, preservingTableSelection: preservingTableSelection)
+    }
+  }
+}
+
+private struct InitialWindowFocusObserver: NSViewRepresentable {
+  func makeNSView(context: Context) -> ObserverView {
+    ObserverView()
+  }
+
+  func updateNSView(_ view: ObserverView, context: Context) {}
+
+  final class ObserverView: NSView {
+    private var pendingKeyClear = false
+
+    deinit {
+      NotificationCenter.default.removeObserver(self)
+    }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      NotificationCenter.default.removeObserver(
+        self,
+        name: NSWindow.didBecomeKeyNotification,
+        object: nil
+      )
+      pendingKeyClear = false
+      guard let window else { return }
+
+      let isSheet = window.isSheet || window.sheetParent != nil
+      if window.isKeyWindow {
+        // Window is already key (e.g., switching tabs inside Settings): clear newly
+        // auto-focused controls while keeping sidebar table keyboard navigation intact.
+        InitialWindowFocus.scheduleClearNonTextFirstResponder(
+          in: window,
+          preservingTableSelection: !isSheet
+        )
+      } else {
+        pendingKeyClear = true
+        NotificationCenter.default.addObserver(
+          self,
+          selector: #selector(windowDidBecomeKey(_:)),
+          name: NSWindow.didBecomeKeyNotification,
+          object: window
+        )
+        InitialWindowFocus.scheduleClearNonTextFirstResponder(in: window)
+      }
+    }
+
+    @objc private func windowDidBecomeKey(_ notification: Notification) {
+      guard pendingKeyClear, let window = notification.object as? NSWindow, window === self.window else {
+        return
+      }
+      pendingKeyClear = false
+      NotificationCenter.default.removeObserver(
+        self,
+        name: NSWindow.didBecomeKeyNotification,
+        object: nil
+      )
+      InitialWindowFocus.scheduleClearNonTextFirstResponder(in: window)
+    }
   }
 }
 

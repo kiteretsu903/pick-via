@@ -972,7 +972,7 @@ extension AppModelTests {
     let chromeTarget = AppModelTestcapabilityTarget(
       browser: AppModelTestFixtures.chrome,
       profileIdentifier: nil,
-      mode: .normal
+      mode: .private
     )
     let loadedConfig = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
@@ -1114,6 +1114,92 @@ extension AppModelTests {
     XCTAssertEqual(populated?.browserOptions?.profileLaunchPath, Optional(chromeProfileDir.path))
     // Safari has a profileIdentifier too, but only Chromium/Firefox need profileLaunchPath scanning.
     XCTAssertTrue(snapshotTargets.contains { $0.id == safariTarget.id && $0.availability == .available })
+  }
+
+  func testAcceptSuppressesDetectedBrowserLevelNormalTargetDuringFastLaunchWhenMultipleProfilesExist() throws {
+    let defaultProfileDir = URL(
+      fileURLWithPath: "/Users/fixture/Library/Application Support/Google/Chrome/Default",
+      isDirectory: true
+    )
+    let workProfileDir = URL(
+      fileURLWithPath: "/Users/fixture/Library/Application Support/Google/Chrome/Profile 1",
+      isDirectory: true
+    )
+    let legacyChromeNormal = AppModelTestcapabilityTarget(
+      browser: AppModelTestFixtures.chrome,
+      profileIdentifier: nil,
+      mode: .normal
+    )
+    let loadedConfig = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [AppModelTestFixtures.chrome],
+      targets: [legacyChromeNormal]
+    )
+    let discoveredChrome = DiscoveredBrowser(
+      application: AppModelTestFixtures.chrome,
+      profiles: [
+        DiscoveredProfile(
+          identifier: "Default",
+          displayName: "Personal",
+          directoryURL: defaultProfileDir,
+          launchIdentifier: "Default",
+          isDefault: true
+        ),
+        DiscoveredProfile(
+          identifier: "Profile 1",
+          displayName: "Work",
+          directoryURL: workProfileDir,
+          launchIdentifier: "Profile 1",
+          isDefault: false
+        ),
+      ],
+      privateModeIsAvailable: true
+    )
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: [],
+      targeted: [AppModelTestFixtures.chrome.bundleIdentifier: discoveredChrome],
+      reconciler: { slice in
+        BrowserCatalog.reconcile(discovered: [discoveredChrome], with: slice)
+      }
+    )
+    let snapshot = MutableTargetSnapshot()
+    let model = makeModel(
+      store: AppModelTestConfigStoreStub(config: loadedConfig),
+      catalog: catalog,
+      mailCatalog: .passthrough,
+      preferences: AppModelTestPreferencesStub(integers: [
+        PreferenceKey.onboardingVersion: Onboarding.currentVersion,
+        PreferenceKey.onboardingStep: Onboarding.completedStep,
+      ]),
+      targetSnapshot: snapshot
+    )
+
+    model.loadForFastLaunch()
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertTrue(model.targets.contains { $0.id == legacyChromeNormal.id })
+
+    model.accept(url: URL(string: "https://example.invalid")!)
+
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [AppModelTestFixtures.chrome.bundleIdentifier])
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    let snapshotTargets = snapshot.availableSnapshot(for: .web).targets
+    XCTAssertFalse(snapshotTargets.contains { $0.id == legacyChromeNormal.id })
+    let defaultTargetID = BrowserCatalog.targetID(
+      bundleIdentifier: AppModelTestFixtures.chrome.bundleIdentifier,
+      profileIdentifier: "Default",
+      mode: .normal
+    )
+    let workTargetID = BrowserCatalog.targetID(
+      bundleIdentifier: AppModelTestFixtures.chrome.bundleIdentifier,
+      profileIdentifier: "Profile 1",
+      mode: .normal
+    )
+    let defaultTarget = snapshotTargets.first { $0.id == defaultTargetID }
+    let workTarget = snapshotTargets.first { $0.id == workTargetID }
+    XCTAssertEqual(defaultTarget?.browserOptions?.profileLaunchPath, Optional(defaultProfileDir.path))
+    XCTAssertEqual(workTarget?.browserOptions?.profileLaunchPath, Optional(workProfileDir.path))
+    XCTAssertEqual(defaultTarget?.isEnabled, true)
+    XCTAssertEqual(workTarget?.isEnabled, true)
   }
 
   func testReloadPersistedConfigFromHelperRestoresProfileLaunchPathsEvenAfterStartupDiscovery() throws {

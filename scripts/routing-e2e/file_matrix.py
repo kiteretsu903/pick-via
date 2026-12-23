@@ -19,7 +19,7 @@ def handler(name, matches, app):
         "id": identifier,
         "name": name,
         "matches": [{kind: {"_0": value}} for kind, value in matches],
-        "applications": [],
+        "applications": [{"bundleIdentifier": app, "isIncluded": True}],
         "policy": {"usualAction": {"open": {"_0": f"file|{identifier}|{app}"}}, "rules": []},
     }
 
@@ -36,7 +36,7 @@ def prepare(root):
     for name in ("Résumé 100%.md", "plain.txt", "upper.MD", "queued.md", "queued.txt"):
         (directory / name).write_text("Synthetic file routing fixture.\n")
     handlers = [
-        handler("Text fallback", [("contentType", "public.text")], PERSONAL),
+        handler("Text", [("fileExtension", "txt")], PERSONAL),
         handler("Markdown", [("fileExtension", "md")], WORK),
     ]
     handlers[1]["applications"] = [{"bundleIdentifier": WORK,

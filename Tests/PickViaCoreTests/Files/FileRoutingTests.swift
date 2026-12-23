@@ -35,20 +35,52 @@ struct FileRoutingTests {
     try await launcher.launch(url: source, application: app, target: target)
   }
 
-  @Test func extensionsTakePriorityOverContentTypeAndCommonTypesConform() throws {
+  @Test func extensionsMatchCaseInsensitivelyAndRejectInvalidTokens() throws {
     let root = try makeRoot()
     defer { try? FileManager.default.removeItem(at: root) }
     let source = root.appending(path: "Résumé 100%.TXT")
     try Data("Synthetic text".utf8).write(to: source)
     let file = try #require(RoutedFile(url: source))
-    let common = FileHandler(name: "Text", matches: [.contentType(UTType.text.identifier)])
-    let suffix = FileHandler(name: "TXT", matches: [try #require(FileMatch(extension: ".TXT"))])
-    #expect(FileHandler.matching(file, in: [common, suffix])?.id == suffix.id)
-    #expect(FileHandler.matching(file, in: [common])?.id == common.id)
+    let pdf = FileHandler(name: ".pdf", matches: [.fileExtension("pdf")])
+    let suffix = FileHandler(name: ".txt", matches: [try #require(FileMatch(extension: ".TXT"))])
+    #expect(FileHandler.matching(file, in: [pdf, suffix])?.id == suffix.id)
+    #expect(FileHandler.matching(file, in: [pdf]) == nil)
     #expect(file.url == source)
     #expect(file.suggestedMatch == .fileExtension("txt"))
+    #expect(file.matchKeys == [.fileExtension("txt")])
     #expect(FileMatch(extension: "../txt") == nil)
     #expect(FileMatch(extension: " ") == nil)
+  }
+
+  @Test func extensionInputParserHandlesMultipleFormatsDuplicatesAndInvalidTokens() throws {
+    let parsed = FileMatch.parseExtensionInput(" .PDF, md;  txt  pdf  .7z ")
+    #expect(parsed.matches == [
+      .fileExtension("pdf"),
+      .fileExtension("md"),
+      .fileExtension("txt"),
+      .fileExtension("7z"),
+    ])
+    #expect(parsed.invalidTokens.isEmpty)
+
+    let withInvalid = FileMatch.parseExtensionInput("png, ../evil, a/b, js, .app, .jpg")
+    #expect(withInvalid.matches == [.fileExtension("png"), .fileExtension("jpg")])
+    #expect(withInvalid.invalidTokens == ["../evil", "a/b", "js", ".app"])
+    #expect(FileMatch(extension: "js") == nil)
+    #expect(FileMatch(extension: ".app") == nil)
+    #expect(throws: RoutingPolicyError.invalidFileHandler) {
+      try FileHandler.validate([FileHandler(name: ".js", matches: [.fileExtension("js")])])
+    }
+    #expect(throws: RoutingPolicyError.invalidFileHandler) {
+      try FileHandler.validate([FileHandler(name: ".app", matches: [.fileExtension("app")])])
+    }
+
+    for category in FileTypeCategory.allCases {
+      #expect(!category.extensions.isEmpty)
+      #expect(category.matches.count == category.extensions.count)
+      for match in category.matches {
+        #expect(match.contentType?.conforms(to: .executable) != true)
+      }
+    }
   }
 
   @Test func fileBoundaryAcceptsDocumentsAndRejectsFoldersPackagesAndRemoteURLs() throws {
@@ -66,8 +98,8 @@ struct FileRoutingTests {
       "file:///private/tmp/a.txt#fragment", "https://fixture.invalid/a.txt"] {
       #expect(!RoutedFile.isLocalURL(try #require(URL(string: text))))
     }
-    #expect(!FileMatch.contentType(UTType.folder.identifier).isValid)
-    #expect(!FileMatch.contentType(UTType.unixExecutable.identifier).isValid)
+    #expect(FileMatch(extension: "") == nil)
+    #expect(FileMatch(extension: ".") == nil)
   }
 
   @Test func selectedPathSurvivesNormalAppReplacementAndDoesNotSubstituteMissingInstallation() throws {
@@ -206,6 +238,66 @@ struct FileRoutingTests {
     }
   }
 
+  @Test func explicitInclusionAppliesToConfiguredHandlersWhileAdHocOpenShowsAllCompatibleApps() throws {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let first = try makeApplication(in: root, name: "Preview", id: "dev.fixture.file.preview")
+    let second = try makeApplication(in: root, name: "Acrobat", id: "dev.fixture.file.acrobat")
+    let source = root.appending(path: "Sample.pdf")
+    try Data("fixture".utf8).write(to: source)
+    let file = try #require(RoutedFile(url: source))
+    let catalog = FileCatalog(
+      lookup: { _ in [first, second] },
+      lookupType: { _ in [first, second] },
+      lookupDefaultType: { _ in first },
+      applicationURL: { id in id == "dev.fixture.file.preview" ? first : second }
+    )
+
+    // Ad-hoc Finder "Open With -> PickVia" (handler == nil) shows all compatible apps.
+    let adHoc = catalog.snapshot(for: file, handler: nil)
+    #expect(Set(adHoc.applications.map(\.id)) == Set(["dev.fixture.file.preview", "dev.fixture.file.acrobat"]))
+
+    // Configured handler with no explicitly included choices yields 0 targets.
+    let emptyHandler = FileHandler(name: ".pdf", matches: [.fileExtension("pdf")], applications: [])
+    #expect(catalog.snapshot(for: file, handler: emptyHandler).targets.isEmpty)
+
+    // Configured handler with only one explicitly included app yields only that app.
+    let oneIncluded = FileHandler(
+      name: ".pdf",
+      matches: [.fileExtension("pdf")],
+      applications: [.init(bundleIdentifier: "dev.fixture.file.preview", isIncluded: true)]
+    )
+    let single = catalog.snapshot(for: file, handler: oneIncluded)
+    #expect(single.applications.map(\.id) == ["dev.fixture.file.preview"])
+    #expect(catalog.defaultApplication(for: .fileExtension("pdf"))?.id == "dev.fixture.file.preview")
+  }
+
+  @Test func fileCatalogFiltersOutPickViaAndE2EApplications() throws {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let pickVia = try makeApplication(in: root, name: "PickVia", id: "dev.bozhenpeng.PickVia")
+    let pickViaE2E = try makeApplication(in: root, name: "PickVia E2E", id: "dev.bozhenpeng.PickVia.E2E")
+    let e2eWork = try makeApplication(in: root, name: "Work Receiver", id: "dev.bozhenpeng.PickVia.E2E.ReceiverWork")
+    let e2ePersonal = try makeApplication(
+      in: root, name: "Personal Receiver", id: "dev.bozhenpeng.PickVia.E2E.ReceiverPersonal"
+    )
+    let preview = try makeApplication(in: root, name: "Preview", id: "dev.fixture.file.preview")
+    let catalog = FileCatalog(
+      pickViaBundleIdentifier: "dev.bozhenpeng.PickVia",
+      lookup: { _ in [pickVia, pickViaE2E, e2eWork, e2ePersonal, preview] },
+      lookupType: { _ in [pickVia, pickViaE2E, e2eWork, e2ePersonal, preview] },
+      lookupDefaultType: { _ in pickViaE2E }
+    )
+
+    let discovered = catalog.applications(matches: [.fileExtension("pdf")], sample: nil, choices: [])
+    #expect(discovered.map(\.id) == ["dev.fixture.file.preview"])
+    #expect(catalog.application(at: pickVia) == nil)
+    #expect(catalog.application(at: pickViaE2E) == nil)
+    #expect(catalog.application(at: e2eWork) == nil)
+    #expect(catalog.application(at: e2ePersonal) == nil)
+    #expect(catalog.defaultApplication(for: .fileExtension("pdf")) == nil)
+  }
+
   @Test func multipleCopiesSelectLaunchServicesDefaultOrFirstSortedCopy() throws {
     let root = try makeRoot()
     defer { try? FileManager.default.removeItem(at: root) }
@@ -220,49 +312,15 @@ struct FileRoutingTests {
       lookup: { _ in [first, second] },
       lookupType: { _ in [] },
       applicationURL: { _ in second }
-    ).snapshot(for: file, handler: FileHandler(name: "TXT", matches: [.fileExtension("txt")]))
+    ).snapshot(for: file, handler: nil)
     #expect(preferredSecond.applications.map { Self.physicalPath($0.applicationURL) } == [Self.physicalPath(second)])
 
     let fallbackSorted = FileCatalog(
       lookup: { _ in [second, first] },
       lookupType: { _ in [] },
       applicationURL: { _ in nil }
-    ).snapshot(for: file, handler: FileHandler(name: "TXT", matches: [.fileExtension("txt")]))
+    ).snapshot(for: file, handler: nil)
     #expect(fallbackSorted.applications.map { Self.physicalPath($0.applicationURL) } == [Self.physicalPath(first)])
-  }
-
-  @Test func isListedBySystemRequiresPickViaBundleForEveryMatch() throws {
-    let root = try makeRoot()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let pickViaID = "dev.bozhenpeng.PickVia.fixture"
-    let pickViaApp = try makeApplication(in: root, name: "PickVia", id: pickViaID)
-    let otherApp = try makeApplication(in: root, name: "Preview", id: "com.apple.Preview")
-
-    let alwaysListed = FileCatalog(
-      pickViaBundleIdentifier: pickViaID,
-      lookupType: { _ in [otherApp, pickViaApp] }
-    )
-    #expect(alwaysListed.isListedBySystem(matches: [.fileExtension("pdf")]))
-    #expect(alwaysListed.isListedBySystem(matches: [.contentType(UTType.pdf.identifier)]))
-    #expect(!alwaysListed.isListedBySystem(matches: []))
-
-    let onlyOtherListed = FileCatalog(
-      pickViaBundleIdentifier: pickViaID,
-      lookupType: { _ in [otherApp] }
-    )
-    #expect(!onlyOtherListed.isListedBySystem(matches: [.fileExtension("pdf")]))
-
-    let emptyLookup = FileCatalog(
-      pickViaBundleIdentifier: pickViaID,
-      lookupType: { _ in [] }
-    )
-    #expect(!emptyLookup.isListedBySystem(matches: [.fileExtension("pdf")]))
-
-    let partialLookup = FileCatalog(
-      pickViaBundleIdentifier: pickViaID,
-      lookupType: { type in type == .pdf ? [pickViaApp] : [otherApp] }
-    )
-    #expect(!partialLookup.isListedBySystem(matches: [.fileExtension("pdf"), .fileExtension("customunknownext")]))
   }
 
   private static func physicalPath(_ url: URL) -> String {

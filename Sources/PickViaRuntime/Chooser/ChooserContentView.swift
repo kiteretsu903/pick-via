@@ -35,7 +35,7 @@ final class ChooserContentView: NSView {
   private let previewSubtitleLabel = NSTextField(wrappingLabelWithString: "")
   private let urlPillView = ChooserRoundedBoxView(cornerRadius: 10, fillAlpha: 0.06, borderAlpha: 0.08)
   private let urlTextLabel = NSTextField(labelWithString: "")
-  private let inlineCopyButton = NSButton()
+  private let inlineCopyButton = ChooserButton()
   private let fileTypeLabel = NSTextField(wrappingLabelWithString: "")
   private let errorIconView = NSImageView()
   private let errorLabel = NSTextField(wrappingLabelWithString: "")
@@ -53,10 +53,10 @@ final class ChooserContentView: NSView {
   private var listItems: [NSView] = []
   private var selectedRowView: ChooserTargetRowView?
 
-  private let detailsButton = NSButton()
-  private let footerCopyButton = NSButton()
-  private let settingsButton = NSButton()
-  private let cancelButton = NSButton()
+  private let detailsButton = ChooserButton()
+  private let footerCopyButton = ChooserButton()
+  private let settingsButton = ChooserButton()
+  private let cancelButton = ChooserButton()
 
   private var currentContentSize = NSSize(width: 340, height: 200)
 
@@ -240,10 +240,13 @@ final class ChooserContentView: NSView {
     urlTextLabel.maximumNumberOfLines = 1
     urlTextLabel.usesSingleLineMode = true
     urlTextLabel.isSelectable = true
+    urlTextLabel.focusRingType = .none
     urlTextLabel.userInterfaceLayoutDirection = .leftToRight
     urlPillView.addSubview(urlTextLabel)
 
     inlineCopyButton.isBordered = false
+    inlineCopyButton.focusRingType = .none
+    inlineCopyButton.refusesFirstResponder = true
     inlineCopyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)?
       .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .medium))
     inlineCopyButton.contentTintColor = .secondaryLabelColor
@@ -298,6 +301,7 @@ final class ChooserContentView: NSView {
     detailsURLLabel.textColor = .labelColor
     detailsURLLabel.maximumNumberOfLines = 0
     detailsURLLabel.isSelectable = true
+    detailsURLLabel.focusRingType = .none
     detailsURLLabel.userInterfaceLayoutDirection = .leftToRight
     detailsDocumentView.addSubview(detailsURLLabel)
     bodyContainer.addSubview(detailsScrollView)
@@ -326,6 +330,8 @@ final class ChooserContentView: NSView {
     button.controlSize = .small
     button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
     button.imagePosition = .imageLeading
+    button.focusRingType = .none
+    button.refusesFirstResponder = true
     button.target = self
     button.action = action
     button.wantsLayer = true
@@ -838,6 +844,11 @@ final class ChooserContentView: NSView {
   @objc private func copyButtonPressed() { callbacksForTesting.onCopyURL() }
   @objc private func settingsButtonPressed() { callbacksForTesting.onOpenSettings(presentation.kind) }
   @objc private func cancelButtonPressed() { callbacksForTesting.onCancel() }
+}
+
+private final class ChooserButton: NSButton {
+  override var acceptsFirstResponder: Bool { false }
+  override func becomeFirstResponder() -> Bool { false }
 }
 
 private final class ChooserFlippedView: NSView {

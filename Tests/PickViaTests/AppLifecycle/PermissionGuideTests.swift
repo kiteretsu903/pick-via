@@ -807,6 +807,45 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(terminateCount, 1)
   }
 
+  func testSettingsHelperTerminationWatcherPreservesHelperWhileUpdatingFileDefault() async throws {
+    var gate: CheckedContinuation<Void, Never>?
+    let fileDefaults = SuspendedFileDefaultServiceSpy {
+      await withCheckedContinuation { continuation in
+        gate = continuation
+      }
+    }
+    let policySettings = RoutingPolicySettings(fileDefaultHandler: fileDefaults)
+    let guide = PermissionGuideCoordinator()
+    let windowState = WatcherRescanStateSpy()
+    var terminateCount = 0
+
+    let watcher = SettingsHelperTerminationWatcher(
+      permissionGuide: guide,
+      isEnabled: true,
+      hasVisibleWindows: { windowState.windowsVisible },
+      isRescanning: { policySettings.isUpdatingFileDefault },
+      terminate: { terminateCount += 1 }
+    )
+    watcher.start()
+
+    let addTask = Task {
+      try await policySettings.addFileHandlers(for: [.fileExtension("pdf")], setPickViaAsDefault: true)
+    }
+    while gate == nil { await Task.yield() }
+    XCTAssertTrue(policySettings.isUpdatingFileDefault)
+
+    windowState.windowsVisible = false
+    watcher.evaluateTermination()
+    try await Task.sleep(for: .milliseconds(25))
+    XCTAssertEqual(terminateCount, 0)
+
+    gate?.resume()
+    gate = nil
+    _ = try await addTask.value
+    try await waitUntil { terminateCount == 1 }
+    XCTAssertEqual(terminateCount, 1)
+  }
+
   private func makeGuideModel(
     config: PickViaConfig = AppModelTestFixtures.editableConfig,
     store: AppModelTestConfigStoreStub? = nil,
@@ -1029,4 +1068,23 @@ private actor ControlledPollGate {
 private final class WatcherRescanStateSpy {
   var isRescanning = false
   @ObservationIgnored var windowsVisible = true
+}
+
+@MainActor
+private final class SuspendedFileDefaultServiceSpy: FileDefaultHandlerServicing {
+  private let suspend: @MainActor () async -> Void
+
+  init(suspend: @escaping @MainActor () async -> Void) {
+    self.suspend = suspend
+  }
+
+  func status(for match: FileMatch) -> FileDefaultStatus { .unknown }
+
+  func setPickViaAsDefault(for match: FileMatch) async throws {
+    await suspend()
+  }
+
+  func setDefaultApplication(at applicationURL: URL, for match: FileMatch) async throws {
+    await suspend()
+  }
 }

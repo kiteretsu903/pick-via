@@ -106,11 +106,19 @@ private struct SettingsWindowCloseObserver: NSViewRepresentable {
   final class ObserverView: NSView {
     var onWindowChange: (@MainActor (NSWindow?) -> Void)?
     var onClose: (@MainActor () -> Void)?
+    private var needsInitialFocusClear = false
+
+    deinit {
+      NotificationCenter.default.removeObserver(self)
+    }
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       NotificationCenter.default.removeObserver(
         self, name: NSWindow.willCloseNotification, object: nil)
+      NotificationCenter.default.removeObserver(
+        self, name: NSWindow.didBecomeKeyNotification, object: nil)
+      needsInitialFocusClear = false
       onWindowChange?(window)
       guard let window else { return }
       ensureUnifiedToolbar()
@@ -118,6 +126,12 @@ private struct SettingsWindowCloseObserver: NSViewRepresentable {
         self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification,
         object: window
       )
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(windowDidBecomeKey), name: NSWindow.didBecomeKeyNotification,
+        object: window
+      )
+      needsInitialFocusClear = !window.isKeyWindow
+      InitialWindowFocus.scheduleClearNonTextFirstResponder(in: window)
     }
 
     func ensureUnifiedToolbar() {
@@ -126,7 +140,16 @@ private struct SettingsWindowCloseObserver: NSViewRepresentable {
       window.titleVisibility = .visible
     }
 
+    @objc private func windowDidBecomeKey(_ notification: Notification) {
+      guard needsInitialFocusClear, let window = notification.object as? NSWindow,
+        window === self.window
+      else { return }
+      needsInitialFocusClear = false
+      InitialWindowFocus.scheduleClearNonTextFirstResponder(in: window)
+    }
+
     @objc private func windowWillClose(_ notification: Notification) {
+      needsInitialFocusClear = true
       let completion = onClose
       DispatchQueue.main.async { completion?() }
     }

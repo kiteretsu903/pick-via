@@ -779,6 +779,7 @@ package enum AppComposition {
   package final class E2EEphemeralPreferences: PreferencesStoring {
     private var booleans: [String: Bool] = [:]
     private var integers: [String: Int] = [:]
+    private var stringArrays: [String: [String]] = [:]
     private let onboardingFile: URL?
 
     package init(onboardingDirectory: URL? = nil) {
@@ -796,7 +797,9 @@ package enum AppComposition {
 
     package func bool(forKey key: String) -> Bool? { booleans[key] }
     package func integer(forKey key: String) -> Int? { integers[key] }
+    package func stringArray(forKey key: String) -> [String]? { stringArrays[key] }
     package func set(_ value: Bool, forKey key: String) { booleans[key] = value }
+    package func set(_ value: [String]?, forKey key: String) { stringArrays[key] = value }
     package func set(_ value: Int, forKey key: String) {
       integers[key] = value
       guard let onboardingFile, key == PreferenceKey.onboardingStep || key == PreferenceKey.onboardingVersion else { return }

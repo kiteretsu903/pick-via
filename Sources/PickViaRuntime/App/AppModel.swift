@@ -555,7 +555,7 @@ public final class AppModel {
     mailScan: MailScanResult,
     shouldPrune: Bool
   ) -> (reconciled: PickViaConfig, browserPrune: BrowserPruneResult?, mailPrune: MailPruneResult?) {
-    let afterBrowserReconcile = browserCatalog.reconcile(
+    let afterBrowserReconcile = reconcileBrowsers(
       discovered: browserScan.browsers,
       with: base
     )
@@ -1094,14 +1094,23 @@ public final class AppModel {
     for target in currentConfig.targets
     where target.routeKind == .web && target.isEnabled && target.availability == .available {
       guard let options = target.browserOptions,
-        options.hasProfile,
-        options.profileLaunchPath == nil,
         let app = appsByID[target.applicationID],
         app.isAvailable(for: .web),
         app.applicationURL.path != "/",
-        seen.insert(app.bundleIdentifier).inserted,
-        let family = BrowserDescriptor.descriptor(forBundleIdentifier: app.bundleIdentifier)?.family,
-        family == .firefox || family == .chromium
+        let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: app.bundleIdentifier)
+      else { continue }
+      let needsProfileLaunchPath =
+        options.hasProfile
+        && options.profileLaunchPath == nil
+        && (descriptor.family == .firefox || descriptor.family == .chromium)
+      let needsMultiProfileSuppressionCheck =
+        target.origin == .detected
+        && !options.hasProfile
+        && options.mode == .normal
+        && descriptor.hasFileBackedProfiles
+        && descriptor.supportsRoute(hasProfile: true, mode: .normal)
+      guard needsProfileLaunchPath || needsMultiProfileSuppressionCheck,
+        seen.insert(app.bundleIdentifier).inserted
       else { continue }
       neededBundleIDs.append(app.bundleIdentifier)
     }
@@ -1119,14 +1128,55 @@ public final class AppModel {
         $0.routeKind == .web && discoveredAppIDs.contains($0.applicationID)
       }
     )
-    let reconciledSlice = browserCatalog.reconcile(discovered: discovered, with: slice)
+    let reconciledSlice = reconcileBrowsers(discovered: discovered, with: slice)
     let updatedApps = currentConfig.applications.map { app in
       reconciledSlice.applications.first { $0.id == app.id } ?? app
     }
     let reconciledTargetsByID = Dictionary(
       uniqueKeysWithValues: reconciledSlice.targets.map { ($0.id, $0) }
     )
-    let updatedTargets = currentConfig.targets.map { reconciledTargetsByID[$0.id] ?? $0 }
+    var suppressedAppIDs: Set<RoutedApplication.ID> = []
+    let existingTargetIDs = Set(currentConfig.targets.map(\.id))
+    var updatedTargets = currentConfig.targets.compactMap { target -> RouteTarget? in
+      guard target.routeKind == .web, discoveredAppIDs.contains(target.applicationID) else {
+        return target
+      }
+      if let reconciled = reconciledTargetsByID[target.id] {
+        return reconciled
+      }
+      if target.origin == .detected,
+        let options = target.browserOptions,
+        !options.hasProfile,
+        options.mode == .normal
+      {
+        suppressedAppIDs.insert(target.applicationID)
+      }
+      return nil
+    }
+    if !suppressedAppIDs.isEmpty {
+      var nextWebSortOrder =
+        (updatedTargets.lazy.filter { $0.routeKind == .web }.map(\.sortOrder).max() ?? -1) + 1
+      for target in reconciledSlice.targets
+      where suppressedAppIDs.contains(target.applicationID)
+        && !existingTargetIDs.contains(target.id)
+        && target.browserOptions?.hasProfile == true
+        && target.browserOptions?.mode == .normal
+      {
+        updatedTargets.append(
+          RouteTarget(
+            id: target.id,
+            applicationID: target.applicationID,
+            label: target.label,
+            isEnabled: target.isEnabled,
+            sortOrder: nextWebSortOrder,
+            origin: target.origin,
+            availability: target.availability,
+            capability: target.capability
+          )
+        )
+        nextWebSortOrder += 1
+      }
+    }
     return PickViaConfig(
       schemaVersion: currentConfig.schemaVersion,
       applications: updatedApps,
@@ -1340,6 +1390,81 @@ public final class AppModel {
     ])
   }
 
+  public func hasToggleableBrowserTargets(for browserID: RoutedApplication.ID) -> Bool {
+    !eligibleBrowserMasterTargets(for: browserID, in: config).isEmpty
+  }
+
+  public func isBrowserSectionEnabled(for browserID: RoutedApplication.ID) -> Bool {
+    eligibleBrowserMasterTargets(for: browserID, in: config).contains(where: \.isEnabled)
+  }
+
+  public func setBrowserTargetsEnabled(
+    browserID: RoutedApplication.ID,
+    isEnabled: Bool
+  ) throws {
+    let snapshotKey = PreferenceKey.browserDisabledSnapshotKey(for: browserID)
+    let savedSnapshot = preferences.stringArray(forKey: snapshotKey)
+    var snapshotToPersist: [String]?
+    var shouldUpdateSnapshot = false
+
+    try commitConfigTransaction { current in
+      guard current.browsers.contains(where: { $0.id == browserID }) else {
+        throw TargetEditingError.browserUnavailableOrUnsupported
+      }
+      let eligibleTargets = eligibleBrowserMasterTargets(for: browserID, in: current)
+      let eligibleIDs = Set(eligibleTargets.map(\.id))
+
+      if !isEnabled {
+        let previouslyEnabledIDs = eligibleTargets.filter(\.isEnabled).map(\.id)
+        if !previouslyEnabledIDs.isEmpty {
+          snapshotToPersist = previouslyEnabledIDs
+          shouldUpdateSnapshot = true
+        }
+        let updatedTargets = try current.targets.map { target in
+          guard target.routeKind == .web, target.applicationID == browserID, target.isEnabled else {
+            return target
+          }
+          return try applying(.setEnabled(false), to: target, in: current)
+        }
+        return PickViaConfig(
+          schemaVersion: current.schemaVersion,
+          applications: current.applications,
+          targets: updatedTargets
+        )
+      } else {
+        let idsToEnable: Set<RouteTarget.ID>
+        if let savedSnapshot {
+          let restorable = Set(savedSnapshot).intersection(eligibleIDs)
+          if !restorable.isEmpty {
+            idsToEnable = restorable
+          } else {
+            idsToEnable = Set(eligibleTargets.filter { $0.mode == .normal }.map(\.id))
+          }
+          snapshotToPersist = nil
+          shouldUpdateSnapshot = true
+        } else {
+          idsToEnable = Set(eligibleTargets.filter { $0.mode == .normal }.map(\.id))
+        }
+        let updatedTargets = try current.targets.map { target in
+          guard idsToEnable.contains(target.id), !target.isEnabled else {
+            return target
+          }
+          return try applying(.setEnabled(true), to: target, in: current)
+        }
+        return PickViaConfig(
+          schemaVersion: current.schemaVersion,
+          applications: current.applications,
+          targets: updatedTargets
+        )
+      }
+    }
+
+    if shouldUpdateSnapshot {
+      preferences.set(snapshotToPersist, forKey: snapshotKey)
+      onPreferencesChanged?()
+    }
+  }
+
   public func setTargetEnabled(id: RouteTarget.ID, isEnabled: Bool) throws {
     guard let target = config.targets.first(where: { $0.id == id }) else {
       throw TargetEditingError.targetNotFound
@@ -1360,6 +1485,9 @@ public final class AppModel {
         edit: .setEnabled(isEnabled)
       )
     ])
+    if isEnabled, target.routeKind == .web {
+      clearBrowserDisabledSnapshotIfPresent(for: target.applicationID)
+    }
   }
 
   public func setTargetMode(id: RouteTarget.ID, mode: BrowserMode) throws {
@@ -1747,6 +1875,7 @@ public final class AppModel {
         targets: current.targets + [target]
       )
     }
+    clearBrowserDisabledSnapshotIfPresent(for: browserID)
     return id
   }
 
@@ -1788,7 +1917,7 @@ public final class AppModel {
     do {
       outcome = try configStore.update(fallback: reference) { persisted in
         let base = mergingRuntimeLocations(from: reference, into: persisted)
-        let reconciled = browserCatalog.reconcile(
+        let reconciled = reconcileBrowsers(
           discovered: scan.browsers,
           with: base
         )
@@ -2117,6 +2246,57 @@ public final class AppModel {
     )
   }
 
+  private func clearBrowserDisabledSnapshotIfPresent(for browserID: RoutedApplication.ID) {
+    let key = PreferenceKey.browserDisabledSnapshotKey(for: browserID)
+    guard preferences.stringArray(forKey: key) != nil else { return }
+    preferences.set(nil as [String]?, forKey: key)
+    onPreferencesChanged?()
+  }
+
+  private func isBrowserSectionMuted(_ browserID: RoutedApplication.ID) -> Bool {
+    preferences.stringArray(forKey: PreferenceKey.browserDisabledSnapshotKey(for: browserID)) != nil
+  }
+
+  private func reconcileBrowsers(
+    discovered: [DiscoveredBrowser],
+    with base: PickViaConfig
+  ) -> PickViaConfig {
+    let reconciled = browserCatalog.reconcile(discovered: discovered, with: base)
+    return applyingMutedBrowsers(to: reconciled, relativeTo: base)
+  }
+
+  private func applyingMutedBrowsers(
+    to reconciled: PickViaConfig,
+    relativeTo base: PickViaConfig
+  ) -> PickViaConfig {
+    let existingWebTargetIDs = Set(base.targets.lazy.filter { $0.routeKind == .web }.map(\.id))
+    var changed = false
+    let targets = reconciled.targets.map { target -> RouteTarget in
+      guard target.routeKind == .web,
+        target.isEnabled,
+        !existingWebTargetIDs.contains(target.id),
+        isBrowserSectionMuted(target.applicationID)
+      else { return target }
+      changed = true
+      return RouteTarget(
+        id: target.id,
+        applicationID: target.applicationID,
+        label: target.label,
+        isEnabled: false,
+        sortOrder: target.sortOrder,
+        origin: target.origin,
+        availability: target.availability,
+        capability: target.capability
+      )
+    }
+    guard changed else { return reconciled }
+    return PickViaConfig(
+      schemaVersion: reconciled.schemaVersion,
+      applications: reconciled.applications,
+      targets: targets
+    )
+  }
+
   private func recordRefreshedSafariProfiles(_ items: [SafariProfileMenuItem]) {
     browserScanGeneration &+= 1
     safariProfilePreferences.save(items)
@@ -2308,6 +2488,26 @@ private func supportedAvailableBrowser(
   config.browsers.first(where: { $0.id == id && $0.isAvailable })
 }
 
+private func eligibleBrowserMasterTargets(
+  for browserID: RoutedApplication.ID,
+  in config: PickViaConfig
+) -> [RouteTarget] {
+  guard let browser = config.browsers.first(where: { $0.id == browserID }),
+    browser.isAvailable(for: .web)
+  else { return [] }
+  return config.targets.filter { target in
+    target.routeKind == .web
+      && target.applicationID == browserID
+      && target.availability == .available
+      && browserRouteIsAvailable(
+        browserID: browserID,
+        hasProfile: targetHasProfileEvidence(target),
+        mode: target.mode,
+        in: config
+      )
+  }
+}
+
 private func browserRouteIsAvailable(
   browserID: RoutedApplication.ID,
   hasProfile: Bool,
@@ -2366,6 +2566,11 @@ package enum PreferenceKey {
   package static let onboardingStep = "onboardingStep"
   package static let showsMenuBarItem = "showsMenuBarItem"
   package static let menuBarAppearance = "menuBarAppearance"
+  package static let browserDisabledSnapshotPrefix = "browserDisabledTargetsSnapshot."
+
+  package static func browserDisabledSnapshotKey(for browserID: RoutedApplication.ID) -> String {
+    browserDisabledSnapshotPrefix + browserID
+  }
 }
 
 @MainActor

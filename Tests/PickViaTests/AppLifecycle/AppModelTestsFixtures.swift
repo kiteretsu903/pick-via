@@ -470,16 +470,24 @@ final class AppModelTestMailCatalogStub: MailDiscovering, @unchecked Sendable {
 final class AppModelTestPreferencesStub: PreferencesStoring {
   var booleans: [String: Bool]
   var integers: [String: Int]
+  var stringArrays: [String: [String]]
   private(set) var setBooleans: [String: Bool] = [:]
   private(set) var setIntegers: [String: Int] = [:]
+  private(set) var setStringArrays: [String: [String]?] = [:]
 
-  init(booleans: [String: Bool] = [:], integers: [String: Int] = [:]) {
+  init(
+    booleans: [String: Bool] = [:],
+    integers: [String: Int] = [:],
+    stringArrays: [String: [String]] = [:]
+  ) {
     self.booleans = booleans
     self.integers = integers
+    self.stringArrays = stringArrays
   }
 
   func bool(forKey key: String) -> Bool? { booleans[key] }
   func integer(forKey key: String) -> Int? { integers[key] }
+  func stringArray(forKey key: String) -> [String]? { stringArrays[key] }
   func set(_ value: Bool, forKey key: String) {
     setBooleans[key] = value
     booleans[key] = value
@@ -487,6 +495,10 @@ final class AppModelTestPreferencesStub: PreferencesStoring {
   func set(_ value: Int, forKey key: String) {
     setIntegers[key] = value
     integers[key] = value
+  }
+  func set(_ value: [String]?, forKey key: String) {
+    setStringArrays[key] = value
+    stringArrays[key] = value
   }
 }
 

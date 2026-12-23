@@ -151,6 +151,19 @@ public struct BrowserSettingsView: View {
                   .font(.caption)
                   .foregroundStyle(.red)
               }
+              Spacer()
+              Toggle(
+                L10n.tr("Show {0} in the chooser", browser.displayName),
+                isOn: Binding(
+                  get: { model.isBrowserSectionEnabled(for: browser.id) },
+                  set: { try? model.setBrowserTargetsEnabled(browserID: browser.id, isEnabled: $0) }
+                )
+              )
+              .toggleStyle(.switch)
+              .controlSize(.small)
+              .labelsHidden()
+              .disabled(!model.hasToggleableBrowserTargets(for: browser.id))
+              .accessibilityIdentifier("browser-section-toggle-\(browser.id)")
             }
           }
         }

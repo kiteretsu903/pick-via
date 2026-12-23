@@ -1040,6 +1040,78 @@ final class ChooserPanelControllerTests: XCTestCase {
     XCTAssertEqual(navigation.destination, .browsers)
     XCTAssertEqual(destinationWhenOpened, .browsers)
   }
+
+  func testChooserButtonsDisableFocusRingsAndPresentationNeverFocusesControlsWhileTabNavigationWorks() throws {
+    func allButtons(in view: NSView) -> [NSButton] {
+      var buttons: [NSButton] = []
+      if let button = view as? NSButton {
+        buttons.append(button)
+      }
+      for child in view.subviews {
+        buttons.append(contentsOf: allButtons(in: child))
+      }
+      return buttons
+    }
+
+    var presentedPanel: NSPanel?
+    let clipboard = ClipboardSpy()
+    var selected: [RouteTarget.ID] = []
+    let controller = ChooserPanelController(
+      showsURLProvider: { true },
+      clipboard: clipboard,
+      orderPanelFront: { panel in
+        presentedPanel = panel
+        panel.orderFrontRegardless()
+      },
+      makePanelKey: { panel in
+        panel.makeKey()
+      }
+    )
+    defer { controller.dismiss() }
+
+    controller.present(
+      request: Fixtures.request,
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work, Fixtures.personal],
+      error: nil,
+      onSelection: { selected.append($0) },
+      onCancel: { XCTFail("Unexpected cancel") }
+    )
+
+    let panel = try XCTUnwrap(presentedPanel)
+    let contentView = try XCTUnwrap(panel.contentView)
+    let buttons = allButtons(in: contentView)
+    XCTAssertEqual(buttons.count, 5, "Expected inline copy plus details, footer copy, settings, and cancel buttons")
+    XCTAssertFalse(panel.initialFirstResponder is NSButton)
+    XCTAssertFalse(panel.autorecalculatesKeyViewLoop)
+    XCTAssertTrue(panel.firstResponder === panel)
+    XCTAssertFalse(panel.firstResponder is NSButton)
+    for button in buttons {
+      XCTAssertEqual(button.focusRingType, .none)
+      XCTAssertTrue(button.refusesFirstResponder)
+      XCTAssertFalse(button.acceptsFirstResponder)
+      _ = panel.makeFirstResponder(button)
+      XCTAssertTrue(panel.firstResponder === panel)
+    }
+    XCTAssertTrue(panel.firstResponder === panel)
+    XCTAssertFalse(panel.firstResponder is NSButton)
+
+    // Tab through targets and into the copy control, then activate it with Return.
+    NSApp.sendEvent(try makeKeyEvent(keyCode: 48, characters: "\t"))  // work
+    NSApp.sendEvent(try makeKeyEvent(keyCode: 48, characters: "\t"))  // personal
+    NSApp.sendEvent(try makeKeyEvent(keyCode: 48, characters: "\t"))  // details
+    NSApp.sendEvent(try makeKeyEvent(keyCode: 48, characters: "\t"))  // copy
+    NSApp.sendEvent(try makeKeyEvent(keyCode: 36, characters: "\r"))
+    XCTAssertEqual(clipboard.strings, [Fixtures.request.url.absoluteString])
+    XCTAssertFalse(panel.firstResponder is NSButton)
+
+    // Shift+Tab back to personal target and select it with Return.
+    NSApp.sendEvent(try makeKeyEvent(keyCode: 48, characters: "\t", modifiers: .shift))  // details
+    NSApp.sendEvent(try makeKeyEvent(keyCode: 48, characters: "\t", modifiers: .shift))  // personal
+    NSApp.sendEvent(try makeKeyEvent(keyCode: 36, characters: "\r"))
+    XCTAssertEqual(selected, [Fixtures.personal.id])
+    XCTAssertFalse(panel.firstResponder is NSButton)
+  }
 }
 
 @MainActor

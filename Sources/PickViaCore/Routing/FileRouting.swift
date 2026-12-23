@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 
 public enum FileMatch: Hashable, Codable, Identifiable, Sendable {
   case fileExtension(String)
-  case contentType(String)
 
   public var id: Self { self }
 
@@ -11,34 +10,131 @@ public enum FileMatch: Hashable, Codable, Identifiable, Sendable {
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     let text = (trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed).lowercased()
     guard !text.isEmpty, text.utf8.count <= 64,
-      text.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || "-+_".unicodeScalars.contains($0) })
+      text.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || "-+_".unicodeScalars.contains($0) }),
+      UTType(filenameExtension: text)?.conforms(to: .executable) != true
     else { return nil }
     self = .fileExtension(text)
   }
 
-  public var title: String {
+  public var extensionName: String {
     switch self {
-    case .fileExtension(let value): ".\(value)"
-    case .contentType(let value): UTType(value)?.localizedDescription ?? value
+    case .fileExtension(let value): value
     }
+  }
+
+  public var title: String {
+    ".\(extensionName)"
+  }
+
+  public var contentType: UTType? {
+    UTType(filenameExtension: extensionName)
   }
 
   var isValid: Bool {
     switch self {
     case .fileExtension(let value): return FileMatch(extension: value) == self
-    case .contentType(let value):
-      if let type = UTType(value) {
-        return type.conforms(to: .data) && !type.conforms(to: .executable)
-          && !type.conforms(to: .directory) && !type.conforms(to: .package)
-      }
-      // Keep saved rules loadable when the app defining a custom UTType is uninstalled.
-      return !value.isEmpty && value.utf8.count <= 256 && value.contains(".")
-        && !value.hasPrefix(".") && !value.hasSuffix(".") && !value.contains("..")
-        && value.utf8.allSatisfy {
-          (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
-            || $0 == 45 || $0 == 46 || $0 == 95
-        }
     }
+  }
+
+  public struct ExtensionParseResult: Equatable, Sendable {
+    public let matches: [FileMatch]
+    public let invalidTokens: [String]
+
+    public init(matches: [FileMatch], invalidTokens: [String]) {
+      self.matches = matches
+      self.invalidTokens = invalidTokens
+    }
+  }
+
+  public static func parseExtensionInput(_ input: String) -> ExtensionParseResult {
+    let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;"))
+    var seen: Set<FileMatch> = []
+    var matches: [FileMatch] = []
+    var invalidTokens: [String] = []
+    for raw in input.components(separatedBy: separators) {
+      let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !token.isEmpty else { continue }
+      if let match = FileMatch(extension: token) {
+        if seen.insert(match).inserted {
+          matches.append(match)
+        }
+      } else {
+        invalidTokens.append(token)
+      }
+    }
+    return ExtensionParseResult(matches: matches, invalidTokens: invalidTokens)
+  }
+}
+
+public enum FileTypeCategory: String, CaseIterable, Identifiable, Sendable {
+  case documents
+  case images
+  case textAndCode
+  case audio
+  case video
+  case archives
+
+  public var id: Self { self }
+
+  public var titleKey: String {
+    switch self {
+    case .documents: "Documents"
+    case .images: "Images"
+    case .textAndCode: "Text & Code"
+    case .audio: "Audio"
+    case .video: "Video"
+    case .archives: "Archives"
+    }
+  }
+
+  public var systemImage: String {
+    switch self {
+    case .documents: "doc.richtext"
+    case .images: "photo"
+    case .textAndCode: "doc.text"
+    case .audio: "waveform"
+    case .video: "film"
+    case .archives: "doc.zipper"
+    }
+  }
+
+  public var extensions: [String] {
+    switch self {
+    case .documents: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub"]
+    case .images: ["png", "jpg", "jpeg", "webp", "heic", "gif", "svg", "tiff"]
+    case .textAndCode: ["txt", "md", "json", "yaml", "xml", "csv", "html", "log", "swift", "py", "ts"]
+    case .audio: ["mp3", "wav", "m4a", "flac", "aac", "ogg"]
+    case .video: ["mp4", "mov", "mkv", "avi", "webm"]
+    case .archives: ["zip", "tar", "gz", "7z", "rar"]
+    }
+  }
+
+  public var matches: [FileMatch] {
+    extensions.compactMap { FileMatch(extension: $0) }
+  }
+
+  public static func category(for match: FileMatch) -> Self? {
+    let ext = match.extensionName
+    return allCases.first { $0.extensions.contains(ext) }
+  }
+}
+
+public struct FileDefaultApplication: Codable, Equatable, Sendable {
+  public let bundleIdentifier: String
+  public let applicationPath: String
+  public let displayName: String
+
+  public init(bundleIdentifier: String, applicationPath: String, displayName: String) {
+    self.bundleIdentifier = bundleIdentifier
+    self.applicationPath = applicationPath
+    self.displayName = displayName
+  }
+
+  var isValid: Bool {
+    RoutingCondition.acceptsSourceApplicationIdentifier(bundleIdentifier)
+      && applicationPath.hasPrefix("/") && !applicationPath.contains("\0")
+      && !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && displayName.utf8.count <= 256
   }
 }
 
@@ -66,10 +162,7 @@ public struct RoutedFile: Equatable, Sendable {
     else { return nil }
     self.url = url
     contentType = values.contentType
-    var keys: [FileMatch] = []
-    if let suffix = FileMatch(extension: url.pathExtension) { keys.append(suffix) }
-    if let type = contentType { keys.append(.contentType(type.identifier)) }
-    matchKeys = keys
+    matchKeys = FileMatch(extension: url.pathExtension).map { [$0] } ?? []
   }
 
   public var suggestedMatch: FileMatch? { matchKeys.first }
@@ -95,14 +188,24 @@ public struct FileHandler: Codable, Equatable, Identifiable, Sendable {
   public var applications: [FileApplicationChoice]
   public var policy: RoutingPolicy
   public var pickerOrder: [RoutedApplication.ID]?
+  public var previousDefaultApplication: FileDefaultApplication?
 
-  public init(id: UUID = UUID(), name: String, matches: [FileMatch] = [],
-    applications: [FileApplicationChoice] = [], policy: RoutingPolicy = RoutingPolicy()) {
+  public init(
+    id: UUID = UUID(),
+    name: String,
+    matches: [FileMatch] = [],
+    applications: [FileApplicationChoice] = [],
+    policy: RoutingPolicy = RoutingPolicy(),
+    pickerOrder: [RoutedApplication.ID]? = nil,
+    previousDefaultApplication: FileDefaultApplication? = nil
+  ) {
     self.id = id
     self.name = name
     self.matches = matches
     self.applications = applications
     self.policy = policy
+    self.pickerOrder = pickerOrder
+    self.previousDefaultApplication = previousDefaultApplication
   }
 
   public static func matching(_ file: RoutedFile, in handlers: [Self]) -> Self? {
@@ -112,15 +215,6 @@ public struct FileHandler: Codable, Equatable, Identifiable, Sendable {
   package static func match(_ file: RoutedFile, in handlers: [Self]) -> (handler: Self, type: FileMatch)? {
     for key in file.matchKeys {
       if let handler = handlers.first(where: { $0.matches.contains(key) }) { return (handler, key) }
-    }
-    if let type = file.contentType {
-      for handler in handlers {
-        for match in handler.matches {
-          if case .contentType(let identifier) = match, let ancestor = UTType(identifier), type.conforms(to: ancestor) {
-            return (handler, match)
-          }
-        }
-      }
     }
     return nil
   }
@@ -150,6 +244,7 @@ public struct FileHandler: Codable, Equatable, Identifiable, Sendable {
       guard !handler.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         handler.name.utf8.count <= 256, !handler.matches.isEmpty,
         PickerApplicationOrder.isValid(handler.pickerOrder),
+        handler.previousDefaultApplication.map(\.isValid) ?? true,
         Set(handler.applications.map(\.id)).count == handler.applications.count,
         handler.applications.allSatisfy({ choice in
           RoutingCondition.acceptsSourceApplicationIdentifier(choice.id)

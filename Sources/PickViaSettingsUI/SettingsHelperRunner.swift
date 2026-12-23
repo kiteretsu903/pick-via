@@ -489,7 +489,8 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
         let browsers = model?.isRescanningBrowsers ?? false
         let mail = model?.isRescanningMail ?? false
         let requestingDefault = model?.isRequestingDefault ?? false
-        return browsers || mail || requestingDefault
+        let updatingFileDefault = model?.routingPolicySettings.isUpdatingFileDefault ?? false
+        return browsers || mail || requestingDefault || updatingFileDefault
       },
       terminate: { NSApp.terminate(nil) }
     )
@@ -588,7 +589,8 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
         || model.permissionGuide.session != nil
         || model.isRescanningBrowsers
         || model.isRescanningMail
-        || model.isRequestingDefault)
+        || model.isRequestingDefault
+        || model.routingPolicySettings.isUpdatingFileDefault)
     {
       emitIPCEvent(.settingsClosed)
     }
@@ -648,8 +650,12 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       settingsWindow = window
     }
     guard let window = settingsWindow else { return }
+    let wasVisible = window.isVisible
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
+    if !wasVisible {
+      InitialWindowFocus.scheduleClearNonTextFirstResponder(in: window)
+    }
     windowSpaceCoordinator.prepareVisibleWindowsForActivation()
   }
 
@@ -673,8 +679,12 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       welcomeWindow = window
     }
     guard let window = welcomeWindow else { return }
+    let wasVisible = window.isVisible
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
+    if !wasVisible {
+      InitialWindowFocus.scheduleClearNonTextFirstResponder(in: window)
+    }
     windowSpaceCoordinator.prepareVisibleWindowsForActivation()
   }
 

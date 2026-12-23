@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import PickViaCore
 import ServiceManagement
+import UniformTypeIdentifiers
 
 public enum SchemeStatus: Equatable, Sendable {
   case isDefault, notDefault, unknown
@@ -51,7 +52,26 @@ public final class MacOSDefaultHandlerService: DefaultHandlerServicing {
 
   public init(workspace: NSWorkspace = .shared, applicationURL: URL = Bundle.main.bundleURL) {
     self.workspace = workspace
-    self.applicationURL = applicationURL
+    self.applicationURL = Self.resolveMainApplicationBundleURL(from: applicationURL)
+  }
+
+  /// Resolves the enclosing main `.app` bundle URL when invoked from a helper binary
+  /// inside `PickVia.app/Contents/...`, so Launch Services always registers `PickVia.app`.
+  public nonisolated static func resolveMainApplicationBundleURL(from url: URL) -> URL {
+    let standardized = url.standardizedFileURL
+    var candidate = standardized
+    var enclosingApp: URL?
+    while candidate.path != "/" && !candidate.path.isEmpty {
+      let parent = candidate.deletingLastPathComponent()
+      if candidate.lastPathComponent == "Contents",
+        parent.pathExtension.lowercased() == "app"
+      {
+        enclosingApp = parent
+      }
+      if parent == candidate { break }
+      candidate = parent
+    }
+    return enclosingApp ?? standardized
   }
 
   public func status() -> DefaultHandlerStatus {
@@ -81,6 +101,168 @@ public final class MacOSDefaultHandlerService: DefaultHandlerServicing {
     return handlerID == ownID ? .isDefault : .notDefault
   }
 }
+
+public enum FileDefaultStatus: Equatable, Sendable {
+  case isPickVia
+  case otherApp(FileDefaultApplication)
+  case unknown
+}
+
+public enum FileDefaultHandlerError: Error, Equatable, Sendable {
+  case unsupportedContentType
+  case invalidApplicationURL
+  case systemUpdateFailed
+}
+
+@MainActor
+public protocol FileDefaultHandlerServicing: AnyObject {
+  func status(for match: FileMatch) -> FileDefaultStatus
+  func setPickViaAsDefault(for match: FileMatch) async throws
+  func setDefaultApplication(at applicationURL: URL, for match: FileMatch) async throws
+}
+
+@MainActor
+public final class MacOSFileDefaultHandlerService: FileDefaultHandlerServicing {
+  public let applicationURL: URL
+  private let bundleIdentifierForURL: (URL) -> String?
+  private let displayNameForURL: (URL) -> String
+  private let urlForContentType: (UTType) -> URL?
+  private let applicationExists: (URL) -> Bool
+  private let applyDefaultApplication: (URL, UTType) async throws -> Void
+
+  public init(
+    workspace: NSWorkspace = .shared,
+    applicationURL: URL = Bundle.main.bundleURL
+  ) {
+    let resolvedAppURL = MacOSDefaultHandlerService.resolveMainApplicationBundleURL(from: applicationURL)
+    self.applicationURL = resolvedAppURL
+    self.bundleIdentifierForURL = { ApplicationInfoPlist.bundleIdentifier(at: $0) }
+    self.displayNameForURL = Self.defaultDisplayName(at:)
+    self.urlForContentType = { workspace.urlForApplication(toOpen: $0) }
+    self.applicationExists = { FileManager.default.fileExists(atPath: $0.path) }
+    self.applyDefaultApplication = { appURL, contentType in
+      try await workspace.setDefaultApplication(at: appURL, toOpen: contentType)
+    }
+  }
+
+  package init(
+    applicationURL: URL,
+    bundleIdentifierForURL: @escaping (URL) -> String?,
+    displayNameForURL: @escaping (URL) -> String = MacOSFileDefaultHandlerService.defaultDisplayName(at:),
+    urlForContentType: @escaping (UTType) -> URL?,
+    applicationExists: @escaping (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) },
+    applyDefaultApplication: @escaping (URL, UTType) async throws -> Void
+  ) {
+    self.applicationURL = MacOSDefaultHandlerService.resolveMainApplicationBundleURL(from: applicationURL)
+    self.bundleIdentifierForURL = bundleIdentifierForURL
+    self.displayNameForURL = displayNameForURL
+    self.urlForContentType = urlForContentType
+    self.applicationExists = applicationExists
+    self.applyDefaultApplication = applyDefaultApplication
+  }
+
+  public func status(for match: FileMatch) -> FileDefaultStatus {
+    guard let contentType = match.contentType, let handlerURL = urlForContentType(contentType) else {
+      return .unknown
+    }
+    if MacOSDefaultHandlerService.status(
+      handlerURL: handlerURL,
+      applicationURL: applicationURL,
+      bundleIdentifierForURL: bundleIdentifierForURL
+    ) == .isDefault {
+      return .isPickVia
+    }
+    let resolved = handlerURL.resolvingSymlinksInPath().standardizedFileURL
+    guard let bundleID = bundleIdentifierForURL(resolved),
+      RoutingCondition.acceptsSourceApplicationIdentifier(bundleID)
+    else { return .unknown }
+    let rawName = displayNameForURL(resolved).trimmingCharacters(in: .whitespacesAndNewlines)
+    let fallbackName = resolved.deletingPathExtension().lastPathComponent
+    let name = rawName.isEmpty ? (fallbackName.isEmpty ? bundleID : fallbackName) : rawName
+    return .otherApp(
+      FileDefaultApplication(
+        bundleIdentifier: bundleID,
+        applicationPath: resolved.path,
+        displayName: name
+      )
+    )
+  }
+
+  public func setPickViaAsDefault(for match: FileMatch) async throws {
+    guard let contentType = match.contentType, !contentType.conforms(to: .executable) else {
+      throw FileDefaultHandlerError.unsupportedContentType
+    }
+    guard applicationURL.pathExtension.lowercased() == "app" else {
+      throw FileDefaultHandlerError.invalidApplicationURL
+    }
+    do {
+      try await applyDefaultApplication(applicationURL, contentType)
+    } catch {
+      throw FileDefaultHandlerError.systemUpdateFailed
+    }
+  }
+
+  public func setDefaultApplication(at targetURL: URL, for match: FileMatch) async throws {
+    guard let contentType = match.contentType, !contentType.conforms(to: .executable) else {
+      throw FileDefaultHandlerError.unsupportedContentType
+    }
+    let resolved = targetURL.resolvingSymlinksInPath().standardizedFileURL
+    guard resolved.pathExtension.lowercased() == "app", applicationExists(resolved) else {
+      throw FileDefaultHandlerError.invalidApplicationURL
+    }
+    do {
+      try await applyDefaultApplication(resolved, contentType)
+    } catch {
+      throw FileDefaultHandlerError.systemUpdateFailed
+    }
+  }
+
+  private nonisolated static func defaultDisplayName(at url: URL) -> String {
+    if let info = ApplicationInfoPlist.read(at: url) {
+      if let displayName = info["CFBundleDisplayName"] as? String,
+        !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      {
+        return displayName
+      }
+      if let bundleName = info["CFBundleName"] as? String,
+        !bundleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      {
+        return bundleName
+      }
+    }
+    return url.deletingPathExtension().lastPathComponent
+  }
+}
+
+#if PICKVIA_E2E_AUTOMATION
+  @MainActor
+  package final class E2EFileDefaultHandlerService: FileDefaultHandlerServicing {
+    private var defaults: [String: FileDefaultStatus] = [:]
+
+    package init() {}
+
+    private func key(for match: FileMatch) -> String {
+      match.contentType?.identifier ?? "ext:\(match.extensionName)"
+    }
+
+    package func status(for match: FileMatch) -> FileDefaultStatus {
+      defaults[key(for: match)] ?? .unknown
+    }
+
+    package func setPickViaAsDefault(for match: FileMatch) async throws {
+      defaults[key(for: match)] = .isPickVia
+    }
+
+    package func setDefaultApplication(at applicationURL: URL, for match: FileMatch) async throws {
+      let resolved = applicationURL.resolvingSymlinksInPath().standardizedFileURL
+      let bundleID = ApplicationInfoPlist.bundleIdentifier(at: resolved) ?? resolved.lastPathComponent
+      let name = resolved.deletingPathExtension().lastPathComponent
+      defaults[key(for: match)] = .otherApp(
+        FileDefaultApplication(bundleIdentifier: bundleID, applicationPath: resolved.path, displayName: name)
+      )
+    }
+  }
+#endif
 
 @MainActor
 public protocol LoginItemServicing: AnyObject {
@@ -138,8 +320,15 @@ public final class MacOSLoginItemService: LoginItemServicing {
 public protocol PreferencesStoring: AnyObject {
   func bool(forKey key: String) -> Bool?
   func integer(forKey key: String) -> Int?
+  func stringArray(forKey key: String) -> [String]?
   func set(_ value: Bool, forKey key: String)
   func set(_ value: Int, forKey key: String)
+  func set(_ value: [String]?, forKey key: String)
+}
+
+extension PreferencesStoring {
+  public func stringArray(forKey key: String) -> [String]? { nil }
+  public func set(_ value: [String]?, forKey key: String) {}
 }
 
 @MainActor
@@ -160,12 +349,24 @@ public final class UserDefaultsPreferences: PreferencesStoring {
     return defaults.integer(forKey: key)
   }
 
+  public func stringArray(forKey key: String) -> [String]? {
+    defaults.stringArray(forKey: key)
+  }
+
   public func set(_ value: Bool, forKey key: String) {
     defaults.set(value, forKey: key)
   }
 
   public func set(_ value: Int, forKey key: String) {
     defaults.set(value, forKey: key)
+  }
+
+  public func set(_ value: [String]?, forKey key: String) {
+    if let value {
+      defaults.set(value, forKey: key)
+    } else {
+      defaults.removeObject(forKey: key)
+    }
   }
 }
 

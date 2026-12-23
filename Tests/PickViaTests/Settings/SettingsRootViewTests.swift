@@ -41,6 +41,7 @@ final class SettingsRootViewTests: XCTestCase {
       XCTAssertEqual(window.toolbarStyle, .unified)
       XCTAssertEqual(window.titleVisibility, .visible)
       XCTAssertNotEqual(window.toolbar?.identifier, "PickViaSettingsToolbar")
+      XCTAssertFalse(window.firstResponder is NSButton)
     }
   }
 

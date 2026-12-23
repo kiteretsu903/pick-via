@@ -125,7 +125,7 @@ final class RoutingPolicyTests: XCTestCase {
     XCTAssertEqual(try JSONDecoder().decode(PickerKeys.self, from: JSONEncoder().encode(keys)), keys)
   }
 
-  func testLoadRejectsInvalidPersistedPoliciesAndAllowsUninstalledContentType() throws {
+  func testLoadRejectsInvalidPersistedPoliciesAndPersistsFileHandlersWithPreviousDefaultAndModifiers() throws {
     let directory = URL(fileURLWithPath: "/private/tmp/PickViaPolicyValidate-\(UUID())", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -141,16 +141,87 @@ final class RoutingPolicyTests: XCTestCase {
     try JSONEncoder().encode(invalidStyle).write(to: store.file)
     XCTAssertThrowsError(try store.load())
 
-    let uninstalledTypeHandler = FileHandler(
-      name: "Vendor Doc",
-      matches: [.contentType("com.uninstalled.vendor.doc")],
-      applications: [],
-      policy: RoutingPolicy(usualAction: .ask)
+    var invalidPreviousDefault = RoutingPolicies()
+    invalidPreviousDefault.fileHandlers = [
+      FileHandler(
+        name: ".pdf",
+        matches: [.fileExtension("pdf")],
+        previousDefaultApplication: FileDefaultApplication(
+          bundleIdentifier: "com.apple.Preview",
+          applicationPath: "relative/Preview.app",
+          displayName: "Preview"
+        )
+      )
+    ]
+    try JSONEncoder().encode(invalidPreviousDefault).write(to: store.file)
+    XCTAssertThrowsError(try store.load())
+
+    let pdfHandler = FileHandler(
+      name: ".pdf",
+      matches: [.fileExtension("pdf")],
+      applications: [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true)],
+      policy: RoutingPolicy(usualAction: .ask, pickerModifiers: [.option, .shift]),
+      previousDefaultApplication: FileDefaultApplication(
+        bundleIdentifier: "com.apple.Preview",
+        applicationPath: "/System/Applications/Preview.app",
+        displayName: "Preview"
+      )
     )
     var valid = RoutingPolicies()
-    valid.fileHandlers = [uninstalledTypeHandler]
+    valid.fileHandlers = [pdfHandler]
     try JSONEncoder().encode(valid).write(to: store.file)
     let loaded = try store.load()
-    XCTAssertEqual(loaded.fileHandlers, [uninstalledTypeHandler])
+    XCTAssertEqual(loaded.fileHandlers, [pdfHandler])
+  }
+
+  func testFileModifierOverrideForcesChooserOnlyWhenExactModifiersHeldForFixedApp() {
+    let app = RoutedApplication(
+      id: "com.apple.Preview",
+      displayName: "Preview",
+      bundleIdentifier: "com.apple.Preview",
+      capabilities: [.file(isAvailable: true)],
+      applicationURL: URL(filePath: "/System/Applications/Preview.app")
+    )
+    let handlerID = UUID()
+    let targetID = FileCatalog.targetID(handlerID: handlerID, appID: app.id)
+    let target = FileCatalog.target(for: app, in: handlerID, choice: .init(bundleIdentifier: app.id, isIncluded: true))
+    let available = RoutingTargetSnapshot(applications: [app], targets: [target])
+    let fileURL = URL(filePath: "/private/tmp/sample.pdf")
+
+    let fixedWithOption = RoutingPolicy(usualAction: .open(targetID), pickerModifiers: [.option])
+
+    let matchingModifiers = RoutingRequest(kind: .file, url: fileURL, context: .init(modifiers: [.option]))
+    let overridden = RoutingPolicyEvaluator.decide(matchingModifiers, policy: fixedWithOption, available: available)
+    XCTAssertEqual(overridden.outcome, .choose)
+    XCTAssertEqual(overridden.explanation, .userRequestedChooser)
+
+    let noModifiers = RoutingRequest(kind: .file, url: fileURL, context: .init(modifiers: []))
+    XCTAssertEqual(
+      RoutingPolicyEvaluator.decide(noModifiers, policy: fixedWithOption, available: available).outcome,
+      .open(targetID)
+    )
+
+    let extraModifiers = RoutingRequest(kind: .file, url: fileURL, context: .init(modifiers: [.option, .shift]))
+    XCTAssertEqual(
+      RoutingPolicyEvaluator.decide(extraModifiers, policy: fixedWithOption, available: available).outcome,
+      .open(targetID)
+    )
+
+    let unknownModifiers = RoutingRequest(kind: .file, url: fileURL, context: .init(modifiers: nil))
+    XCTAssertEqual(
+      RoutingPolicyEvaluator.decide(unknownModifiers, policy: fixedWithOption, available: available).outcome,
+      .open(targetID)
+    )
+
+    let emptyModifierTrigger = RoutingPolicy(usualAction: .open(targetID), pickerModifiers: [])
+    XCTAssertEqual(
+      RoutingPolicyEvaluator.decide(matchingModifiers, policy: emptyModifierTrigger, available: available).outcome,
+      .open(targetID)
+    )
+
+    let askPolicy = RoutingPolicy(usualAction: .ask, pickerModifiers: [.option])
+    let askDecision = RoutingPolicyEvaluator.decide(matchingModifiers, policy: askPolicy, available: available)
+    XCTAssertEqual(askDecision.outcome, .choose)
+    XCTAssertEqual(askDecision.explanation, .configuredAction)
   }
 }

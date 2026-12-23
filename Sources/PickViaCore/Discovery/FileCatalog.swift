@@ -5,52 +5,49 @@ import UniformTypeIdentifiers
 public struct FileCatalog: Sendable {
   private let lookup: @Sendable (URL) -> [URL]
   private let lookupType: @Sendable (UTType) -> [URL]
+  private let lookupDefaultType: @Sendable (UTType) -> URL?
   private let applicationURL: @Sendable (String) -> URL?
   private let allowedPaths: Set<String>?
   private let ownBundleIDs: Set<String>
-  private let routerBundleIDs: Set<String>
   private let allowsInput: @Sendable (URL) -> Bool
 
-  public init(pickViaBundleIdentifier: String = Bundle.main.bundleIdentifier ?? "",
+  public init(
+    pickViaBundleIdentifier: String = Bundle.main.bundleIdentifier ?? "",
     lookup: @escaping @Sendable (URL) -> [URL] = { NSWorkspace.shared.urlsForApplications(toOpen: $0) },
     lookupType: @escaping @Sendable (UTType) -> [URL] = { NSWorkspace.shared.urlsForApplications(toOpen: $0) },
+    lookupDefaultType: @escaping @Sendable (UTType) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) },
     applicationURL: @escaping @Sendable (String) -> URL? = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) },
-    allowedPaths: Set<URL>? = nil, allowsInput: @escaping @Sendable (URL) -> Bool = { _ in true }) {
+    allowedPaths: Set<URL>? = nil,
+    allowsInput: @escaping @Sendable (URL) -> Bool = { _ in true }
+  ) {
     self.lookup = lookup
     self.lookupType = lookupType
+    self.lookupDefaultType = lookupDefaultType
     self.applicationURL = applicationURL
     self.allowedPaths = allowedPaths.map { Set($0.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }) }
     self.allowsInput = allowsInput
-    self.routerBundleIDs = pickViaBundleIdentifier.isEmpty ? ["dev.bozhenpeng.PickVia"] : [pickViaBundleIdentifier]
+    let routers: Set<String> = [pickViaBundleIdentifier, "dev.bozhenpeng.PickVia", "dev.bozhenpeng.PickVia.E2E"]
+    let e2eReceivers: Set<String> = [
+      "dev.bozhenpeng.PickVia.E2E.ReceiverWork",
+      "dev.bozhenpeng.PickVia.E2E.ReceiverPersonal",
+    ]
     #if PICKVIA_E2E_AUTOMATION
-      let routers: Set<String> = [pickViaBundleIdentifier, "dev.bozhenpeng.PickVia", "dev.bozhenpeng.PickVia.E2E"]
-      ownBundleIDs = allowedPaths == nil
-        ? routers.union(["dev.bozhenpeng.PickVia.E2E.ReceiverWork", "dev.bozhenpeng.PickVia.E2E.ReceiverPersonal"])
-        : routers
+      ownBundleIDs = allowedPaths == nil ? routers.union(e2eReceivers) : routers
     #else
-      ownBundleIDs = [pickViaBundleIdentifier, "dev.bozhenpeng.PickVia"]
+      ownBundleIDs = routers.union(e2eReceivers)
     #endif
   }
 
   public func acceptsInput(_ url: URL) -> Bool { allowsInput(url) }
 
-  /// Returns `true` when Launch Services lists this PickVia bundle identifier for every match in `matches`.
-  public func isListedBySystem(matches: [FileMatch]) -> Bool {
-    guard !matches.isEmpty else { return false }
-    return matches.allSatisfy { match in
-      guard let type = Self.utType(for: match) else { return false }
-      return lookupType(type).contains { url in
-        guard let bundle = Self.bundleInfo(at: url) else { return false }
-        return routerBundleIDs.contains(bundle.identifier)
-      }
-    }
+  public func applicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
+    applicationURL(bundleIdentifier)
   }
 
-  private static func utType(for match: FileMatch) -> UTType? {
-    switch match {
-    case .fileExtension(let suffix): UTType(filenameExtension: suffix)
-    case .contentType(let identifier): UTType(identifier)
-    }
+  /// Returns the current system default application for `match`, excluding PickVia and E2E apps.
+  public func defaultApplication(for match: FileMatch) -> RoutedApplication? {
+    guard let type = match.contentType, let url = lookupDefaultType(type) else { return nil }
+    return application(at: url)
   }
 
   private static func bundleInfo(at location: URL) -> (url: URL, identifier: String, info: [String: Any])? {
@@ -76,7 +73,7 @@ public struct FileCatalog: Sendable {
 
   public func applications(matches: [FileMatch], sample: RoutedFile?, choices: [FileApplicationChoice],
     pickerOrder: [RoutedApplication.ID]? = nil) -> [RoutedApplication] {
-    var locations = matches.flatMap { Self.utType(for: $0).map(lookupType) ?? [] }
+    var locations = matches.flatMap { $0.contentType.map(lookupType) ?? [] }
     if let sample {
       guard acceptsInput(sample.url) else { return [] }
       locations += lookup(sample.url)
@@ -113,7 +110,11 @@ public struct FileCatalog: Sendable {
       pickerOrder: handler?.pickerOrder)
     let targets = applications.enumerated().compactMap { index, app -> RouteTarget? in
       let choice = choices.first { $0.id == app.id }
-      guard choice?.isIncluded != false else { return nil }
+      // Configured file handlers use explicit inclusion; ad-hoc "Open With -> PickVia" (handler == nil)
+      // continues to show all compatible apps.
+      if handler != nil {
+        guard choice?.isIncluded == true else { return nil }
+      }
       return Self.target(for: app, in: handler?.id, choice: choice, sortOrder: index)
     }
     let targetIDs = Set(targets.map(\.applicationID))

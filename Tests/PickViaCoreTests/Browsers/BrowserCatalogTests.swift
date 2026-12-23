@@ -660,11 +660,11 @@ struct BrowserCatalogTests {
     #expect(browser.profiles.map(\.identifier) == ["Default", "Profile 1"])
     #expect(browser.descriptor == descriptor)
     #expect(fileSystem.readURLs == [marker])
-    #expect(reconciled.targets.count == 4)
+    #expect(reconciled.targets.count == 3)
     #expect(
       Set(reconciled.targets.map { ($0.profileIdentity ?? "default") + "|" + $0.mode.rawValue })
         == [
-          "default|normal", "default|private", "Default|normal", "Profile 1|normal",
+          "default|private", "Default|normal", "Profile 1|normal",
         ]
     )
   }
@@ -1270,13 +1270,12 @@ struct BrowserCatalogTests {
       (target.profileIdentity == nil, target.mode, target.isEnabled)
     }
 
-    #expect(values.count == 6)
-    #expect(values[0].0 && values[0].1 == .normal && values[0].2)
-    #expect(values[1].0 && values[1].1 == .private && values[1].2)
-    #expect(!values[2].0 && values[2].1 == .normal && values[2].2)
-    #expect(!values[3].0 && values[3].1 == .private && !values[3].2)
-    #expect(!values[4].0 && values[4].1 == .normal && values[4].2)
-    #expect(!values[5].0 && values[5].1 == .private && !values[5].2)
+    #expect(values.count == 5)
+    #expect(values[0].0 && values[0].1 == .private && values[0].2)
+    #expect(!values[1].0 && values[1].1 == .normal && values[1].2)
+    #expect(!values[2].0 && values[2].1 == .private && !values[2].2)
+    #expect(!values[3].0 && values[3].1 == .normal && values[3].2)
+    #expect(!values[4].0 && values[4].1 == .private && !values[4].2)
   }
 
   @Test func damagedMetadataPreservesExistingProfileButMarksItUnavailable() throws {
@@ -1342,7 +1341,9 @@ struct BrowserCatalogTests {
 
     #expect(
       multiChromeTargets.map(\.profileIdentifier)
-        == [nil, nil, "Default", "Default", "Profile 1", "Profile 1"])
+        == [nil, "Default", "Default", "Profile 1", "Profile 1"])
+    #expect(multiChromeTargets.first?.mode == .private)
+    #expect(!multiChromeTargets.contains { $0.profileIdentity == nil && $0.mode == .normal })
     #expect(multiChromeTargets.contains { $0.profileIdentity == "Default" && $0.mode == .normal && $0.isEnabled })
     #expect(multiChromeTargets.contains { $0.profileIdentity == "Default" && $0.mode == .private && !$0.isEnabled })
   }
@@ -1382,7 +1383,9 @@ struct BrowserCatalogTests {
     let afterSecondScan = BrowserCatalog.reconcile(discovered: [multiScan], with: afterFirstScan)
     let edgeTargets = afterSecondScan.targets.filter { $0.applicationID == "com.microsoft.edgemac" }
 
-    #expect(edgeTargets.map(\.profileIdentifier) == [nil, nil, "Default", "Profile 1"])
+    #expect(edgeTargets.map(\.profileIdentifier) == [nil, "Default", "Profile 1"])
+    #expect(edgeTargets.first?.mode == .private)
+    #expect(!edgeTargets.contains { $0.profileIdentity == nil && $0.mode == .normal })
     let defaultTarget = try #require(edgeTargets.first { $0.profileIdentity == "Default" })
     #expect(defaultTarget.label == "Work")
     #expect(defaultTarget.profileDisplayName == "Work")
@@ -1399,9 +1402,13 @@ struct BrowserCatalogTests {
     #expect(profileBTarget.isEnabled)
     #expect(profileBTarget.availability == .available)
 
-    // Removing the second profile keeps an already-created Default target available
-    // while marking the removed Profile 1 target unavailable.
+    // Removing the second profile restores the browser-level normal target, keeps an
+    // already-created Default target available, and marks Profile 1 unavailable.
     let afterThirdScan = BrowserCatalog.reconcile(discovered: [singleScan], with: afterSecondScan)
+    #expect(
+      afterThirdScan.targets.contains {
+        $0.id == "com.microsoft.edgemac||normal" && $0.availability == .available
+      })
     let rescannedDefault = try #require(
       afterThirdScan.targets.first { $0.id == defaultTarget.id })
     let rescannedProfileB = try #require(
@@ -1411,7 +1418,7 @@ struct BrowserCatalogTests {
     #expect(rescannedProfileB.availability == .unavailable)
   }
 
-  @Test func firefoxAbsorbsDefaultOnlyWhenTheFlagIsUnique() {
+  @Test func firefoxAbsorbsDefaultOnlyWhenItIsTheSoleProfile() {
     let root = URL(fileURLWithPath: "/Users/example/Firefox/Profiles", isDirectory: true)
     let first = DiscoveredProfile(
       identifier: "first", displayName: "First", directoryURL: root.appending(path: "first"),
@@ -1419,19 +1426,38 @@ struct BrowserCatalogTests {
     let second = DiscoveredProfile(
       identifier: "second", displayName: "Second", directoryURL: root.appending(path: "second"),
       launchIdentifier: "Second", isDefault: true)
+    let work = DiscoveredProfile(
+      identifier: "work", displayName: "Work", directoryURL: root.appending(path: "work"),
+      launchIdentifier: "Work")
 
-    let unique = BrowserCatalog.reconcile(
-      discovered: [
-        firefox(profiles: [
-          first,
-          DiscoveredProfile(
-            identifier: "work", displayName: "Work", directoryURL: root.appending(path: "work"),
-            launchIdentifier: "Work"),
-        ])
-      ],
+    let soleDefault = BrowserCatalog.reconcile(
+      discovered: [firefox(profiles: [first])],
       with: .initial
     )
-    #expect(unique.targets.filter { $0.profileIdentity == "first" }.isEmpty)
+    #expect(soleDefault.targets.filter { $0.profileIdentity == "first" }.isEmpty)
+    #expect(
+      soleDefault.targets.contains {
+        $0.profileIdentifier == nil && $0.profileIdentity == nil && $0.mode == .normal
+      })
+    #expect(
+      soleDefault.targets.contains {
+        $0.profileIdentifier == nil && $0.profileIdentity == nil && $0.mode == .private
+      })
+
+    let multiWithUniqueDefault = BrowserCatalog.reconcile(
+      discovered: [firefox(profiles: [first, work])],
+      with: .initial
+    )
+    #expect(multiWithUniqueDefault.targets.contains { $0.profileIdentity == "first" && $0.mode == .normal })
+    #expect(multiWithUniqueDefault.targets.contains { $0.profileIdentity == "work" && $0.mode == .normal })
+    #expect(
+      !multiWithUniqueDefault.targets.contains {
+        $0.profileIdentifier == nil && $0.profileIdentity == nil && $0.mode == .normal
+      })
+    #expect(
+      multiWithUniqueDefault.targets.contains {
+        $0.profileIdentifier == nil && $0.profileIdentity == nil && $0.mode == .private
+      })
 
     let ambiguous = BrowserCatalog.reconcile(
       discovered: [firefox(profiles: [first, second])],
@@ -1440,9 +1466,168 @@ struct BrowserCatalogTests {
     #expect(ambiguous.targets.contains { $0.profileIdentity == "first" })
     #expect(ambiguous.targets.contains { $0.profileIdentity == "second" })
     #expect(
-      ambiguous.targets.contains {
+      !ambiguous.targets.contains {
         $0.profileIdentifier == nil && $0.profileIdentity == nil && $0.mode == .normal
       })
+    #expect(
+      ambiguous.targets.contains {
+        $0.profileIdentifier == nil && $0.profileIdentity == nil && $0.mode == .private
+      })
+  }
+
+  @Test func safariKeepsBrowserLevelNormalTargetEvenWithMultipleProfiles() throws {
+    let safariDescriptor = try #require(
+      BrowserDescriptor.descriptor(forBundleIdentifier: "com.apple.Safari")
+    )
+    let safariApp = RoutedApplication(
+      id: safariDescriptor.bundleIdentifier,
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: safariDescriptor.bundleIdentifier,
+      applicationURL: URL(filePath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let personal = DiscoveredProfile(
+      identifier: "NewPersonalWindow?isDefaultProfile=true",
+      displayName: "Personal",
+      directoryURL: nil,
+      isDefault: false
+    )
+    let work = DiscoveredProfile(
+      identifier: "NewWorkWindow?isDefaultProfile=false",
+      displayName: "Work",
+      directoryURL: nil,
+      isDefault: false
+    )
+    let discovered = DiscoveredBrowser(
+      application: safariApp,
+      profiles: [personal, work],
+      metadataStatus: .loaded,
+      privateModeIsAvailable: false,
+      descriptor: safariDescriptor
+    )
+
+    let reconciled = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
+    #expect(
+      reconciled.targets.contains {
+        $0.id == "com.apple.Safari||normal" && $0.availability == .available
+      })
+    #expect(reconciled.targets.contains { $0.profileIdentity == personal.identifier })
+    #expect(reconciled.targets.contains { $0.profileIdentity == work.identifier })
+  }
+
+  @Test func v151UpgradeDropsDetectedBrowserLevelNormalWithTwoProfilesKeepsManualAndRoutesSafely() throws {
+    let chromeApp = chrome(profiles: []).application
+    let firefoxApp = firefox(profiles: []).application
+    let v151ChromeNormal = RouteTarget(
+      id: "com.google.Chrome||normal",
+      browserID: chromeApp.id,
+      label: "Google Chrome",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let v151ChromePrivate = RouteTarget(
+      id: "com.google.Chrome||private",
+      browserID: chromeApp.id,
+      label: "Google Chrome Private",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .private,
+      isEnabled: true,
+      sortOrder: 1,
+      origin: .detected,
+      availability: .available
+    )
+    let manualChromeNormal = unprofiledManualTarget(browserID: chromeApp.id)
+    let v151FirefoxNormal = RouteTarget(
+      id: "org.mozilla.firefox||normal",
+      browserID: firefoxApp.id,
+      label: "Firefox",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 2,
+      origin: .detected,
+      availability: .available
+    )
+    let v151Config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chromeApp, firefoxApp],
+      targets: [v151ChromeNormal, v151ChromePrivate, manualChromeNormal, v151FirefoxNormal]
+    )
+
+    let chromeMulti = chrome(profiles: [
+      DiscoveredProfile(identifier: "Default", displayName: "Personal", directoryURL: nil, isDefault: true),
+      DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil),
+    ])
+    let ffRoot = URL(fileURLWithPath: "/Users/example/Firefox/Profiles", isDirectory: true)
+    let firefoxMulti = firefox(profiles: [
+      DiscoveredProfile(
+        identifier: "default-release", displayName: "Default",
+        directoryURL: ffRoot.appending(path: "default-release"), launchIdentifier: "default-release",
+        isDefault: true),
+      DiscoveredProfile(
+        identifier: "work", displayName: "Work",
+        directoryURL: ffRoot.appending(path: "work"), launchIdentifier: "Work"),
+    ])
+
+    let upgraded = BrowserCatalog.reconcile(
+      discovered: [chromeMulti, firefoxMulti],
+      with: v151Config
+    )
+
+    #expect(!upgraded.targets.contains { $0.id == "com.google.Chrome||normal" })
+    #expect(!upgraded.targets.contains { $0.id == "org.mozilla.firefox||normal" })
+    #expect(upgraded.targets.contains { $0.id == "com.google.Chrome||private" && $0.availability == .available })
+    #expect(upgraded.targets.contains { $0.id == "org.mozilla.firefox||private" && $0.availability == .available })
+    #expect(upgraded.targets.contains { $0.id == manualChromeNormal.id && $0.origin == .manual && $0.availability == .available })
+    #expect(upgraded.targets.contains { $0.profileIdentity == "Default" && $0.mode == .normal })
+    #expect(upgraded.targets.contains { $0.profileIdentity == "Profile 1" && $0.mode == .normal })
+    #expect(upgraded.targets.contains { $0.profileIdentity == "default-release" && $0.mode == .normal })
+    #expect(upgraded.targets.contains { $0.profileIdentity == "work" && $0.mode == .normal })
+
+    // A saved routing rule targeting the removed browser-level normal ID safely falls back to chooser.
+    let snapshot = MutableTargetSnapshot()
+    snapshot.publish(upgraded)
+    let policy = RoutingPolicy(
+      usualAction: .ask,
+      rules: [
+        RoutingRule(
+          name: "Legacy Chrome",
+          conditions: [.host("example.com", includeSubdomains: false)],
+          action: .open("com.google.Chrome||normal")
+        )
+      ]
+    )
+    let request = RoutingRequest(kind: .web, url: URL(string: "https://example.com/")!)
+    let decision = RoutingPolicyEvaluator.decide(
+      request,
+      policy: policy,
+      available: snapshot.availableSnapshot(for: .web)
+    )
+    #expect(decision.outcome == .choose)
+    #expect(decision.explanation == .targetUnavailable)
+
+    // Removing the extra profile restores the browser-level normal target and the rule matches again.
+    let chromeSingle = chrome(profiles: [
+      DiscoveredProfile(identifier: "Default", displayName: "Personal", directoryURL: nil, isDefault: true)
+    ])
+    let downgraded = BrowserCatalog.reconcile(discovered: [chromeSingle, firefoxMulti], with: upgraded)
+    #expect(downgraded.targets.contains { $0.id == "com.google.Chrome||normal" && $0.availability == .available })
+    snapshot.publish(downgraded)
+    let restoredDecision = RoutingPolicyEvaluator.decide(
+      request,
+      policy: policy,
+      available: snapshot.availableSnapshot(for: .web)
+    )
+    #expect(restoredDecision.outcome == .open("com.google.Chrome||normal"))
   }
 
   @Test(arguments: ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition"])
@@ -1578,8 +1763,8 @@ struct BrowserCatalogTests {
 
     let result = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
 
-    #expect(result.targets.count == 6)
-    #expect(Set(result.targets.map(\.id)).count == 6)
+    #expect(result.targets.count == 5)
+    #expect(Set(result.targets.map(\.id)).count == 5)
     #expect(Set(result.targets.compactMap(\.profileIdentity)).count == 2)
   }
 

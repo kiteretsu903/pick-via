@@ -350,10 +350,16 @@ public struct RoutingRule: Identifiable, Codable, Equatable, Sendable {
 public struct RoutingPolicy: Codable, Equatable, Sendable {
   public var usualAction: RoutingAction
   public var rules: [RoutingRule]
+  public var pickerModifiers: Set<RoutingModifier>?
 
-  public init(usualAction: RoutingAction = .ask, rules: [RoutingRule] = []) {
+  public init(
+    usualAction: RoutingAction = .ask,
+    rules: [RoutingRule] = [],
+    pickerModifiers: Set<RoutingModifier>? = nil
+  ) {
     self.usualAction = usualAction
     self.rules = rules
+    self.pickerModifiers = pickerModifiers
   }
 
   public func validate() throws {
@@ -435,14 +441,28 @@ public enum RoutingPolicyEvaluator {
       }
       rule = matchedRule
     }
-    let action = request.intent == .choose ? RoutingAction.ask : rule?.action ?? policy.usualAction
+    let modifierForcedChooser: Bool = {
+      guard request.kind == .file, request.intent != .choose,
+        case .open = policy.usualAction,
+        let trigger = policy.pickerModifiers, !trigger.isEmpty,
+        let held = request.context.modifiers
+      else { return false }
+      return held == trigger
+    }()
+    let action = (request.intent == .choose || modifierForcedChooser)
+      ? RoutingAction.ask
+      : rule?.action ?? policy.usualAction
     func decision(_ outcome: RoutingDecision.Outcome, _ explanation: RoutingDecision.Explanation) -> RoutingDecision {
       RoutingDecision(matchedRuleName: rule?.name, matchedRuleID: rule?.id, snapshot: snapshot,
         outcome: outcome, explanation: explanation, earlierExceptions: rejected, request: request)
     }
     guard !snapshot.targets.isEmpty else { return decision(.choose, .noEligibleTargets) }
     switch action {
-    case .ask: return decision(.choose, request.intent == .choose ? .userRequestedChooser : .configuredAction)
+    case .ask:
+      return decision(
+        .choose,
+        (request.intent == .choose || modifierForcedChooser) ? .userRequestedChooser : .configuredAction
+      )
     case .open(let id):
       guard let target = snapshot.targets.first(where: { $0.id == id }) else { return decision(.choose, .targetUnavailable) }
       if case .webmail(let destination, _) = target.capability {
