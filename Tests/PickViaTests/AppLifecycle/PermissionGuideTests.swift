@@ -507,6 +507,61 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertFalse(controller.isPanelVisibleForTesting)
   }
 
+  func testPanelControllerClipsRootBackingLayerToContinuousSurfaceShapeInBothAppearanceModes() throws {
+    @MainActor final class Preference { var enabled = true }
+    let preference = Preference()
+    let visibleFrame = NSRect(x: 100, y: 80, width: 1200, height: 800)
+    var orderedPanel: NSPanel?
+    let controller = PermissionGuidePanelController(
+      usesLiquidGlassProvider: { preference.enabled },
+      reducesMotionProvider: { true },
+      screenVisibleFrameProvider: { visibleFrame },
+      orderPanelFront: { panel in
+        orderedPanel = panel
+        panel.orderFrontRegardless()
+      }
+    )
+    let coordinator = PermissionGuideCoordinator(presenter: controller)
+    let chrome = AppModelTestFixtures.chrome
+    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
+
+    coordinator.presentFilesAndFolders(browsers: [chrome, edge])
+    defer { coordinator.dismiss() }
+
+    let panel = try XCTUnwrap(orderedPanel)
+    let contentView = try XCTUnwrap(panel.contentView as? PermissionGuideContentView)
+
+    func assertClippedSurface(file: StaticString = #filePath, line: UInt = #line) throws {
+      XCTAssertFalse(panel.isOpaque, file: file, line: line)
+      XCTAssertEqual(panel.backgroundColor, .clear, file: file, line: line)
+      XCTAssertTrue(panel.hasShadow, file: file, line: line)
+      XCTAssertTrue(contentView.wantsLayer, file: file, line: line)
+      let layer = try XCTUnwrap(contentView.layer, file: file, line: line)
+      XCTAssertEqual(layer.cornerRadius, PermissionGuideContentView.cornerRadius, file: file, line: line)
+      XCTAssertEqual(layer.cornerCurve, .continuous, file: file, line: line)
+      XCTAssertTrue(layer.masksToBounds, file: file, line: line)
+    }
+
+    try assertClippedSurface()
+
+    preference.enabled = false
+    controller.refreshAppearance()
+    try assertClippedSurface()
+
+    preference.enabled = true
+    controller.refreshAppearance()
+    try assertClippedSurface()
+
+    // Resizing from waiting to completed must preserve the continuous root corner mask.
+    coordinator.syncExternalFilesAndFoldersState(
+      accessDeniedIDs: [],
+      damagedMetadataIDs: [],
+      removedCount: 0,
+      autoCleanEnabled: true
+    )
+    try assertClippedSurface()
+  }
+
   func testPreviouslyGrantedBrowserRevertsToWaitingIfRevokedBeforeCompletion() async throws {
     let chrome = AppModelTestFixtures.chrome
     let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")

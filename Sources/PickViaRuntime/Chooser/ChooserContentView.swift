@@ -13,7 +13,7 @@ final class ChooserContentView: NSView {
   }
 
   private static let iconSize: CGFloat = 22
-  private static let surfaceCornerRadius: CGFloat = 22
+  static let surfaceCornerRadius: CGFloat = 22
 
   private(set) var usesLiquidGlassForTesting = false
   private(set) var callbacksForTesting: Callbacks
@@ -220,6 +220,14 @@ final class ChooserContentView: NSView {
 
   private func setupViews() {
     wantsLayer = true
+    // Clip the root backing layer to the continuous card shape so NSGlassEffectView's
+    // rectangular internal hosting layer cannot bleed past the rounded corners or
+    // cause WindowServer to draw square key-window borders/shadows on macOS 26+.
+    if let layer {
+      layer.cornerRadius = Self.surfaceCornerRadius
+      layer.cornerCurve = .continuous
+      layer.masksToBounds = true
+    }
 
     headingLabel.font = .systemFont(ofSize: 15, weight: .semibold)
     headingLabel.textColor = .labelColor

@@ -5,7 +5,7 @@ import PickViaCore
 @MainActor
 final class PermissionGuideContentView: NSView {
   static let cardWidth: CGFloat = 392
-  private static let cornerRadius: CGFloat = 22
+  static let cornerRadius: CGFloat = 22
   private static let outerPadding: CGFloat = 18
   private static let sectionSpacing: CGFloat = 14
   private static let estimatedRowHeight: CGFloat = 38
@@ -116,6 +116,14 @@ final class PermissionGuideContentView: NSView {
 
   private func setupViews() {
     wantsLayer = true
+    // Clip the root backing layer to the continuous card shape so NSGlassEffectView's
+    // rectangular internal hosting layer cannot bleed past the rounded corners or
+    // cause WindowServer to draw square key-window borders/shadows on macOS 26+.
+    if let layer {
+      layer.cornerRadius = Self.cornerRadius
+      layer.cornerCurve = .continuous
+      layer.masksToBounds = true
+    }
     setAccessibilityIdentifier("permission-guide-card")
 
     headerIconView.imageScaling = .scaleProportionallyDown

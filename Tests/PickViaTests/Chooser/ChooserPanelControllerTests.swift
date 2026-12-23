@@ -1112,6 +1112,73 @@ final class ChooserPanelControllerTests: XCTestCase {
     XCTAssertEqual(selected, [Fixtures.personal.id])
     XCTAssertFalse(panel.firstResponder is NSButton)
   }
+
+  func testChooserPanelClipsRootBackingLayerToContinuousSurfaceShapeInBothAppearanceModes() throws {
+    @MainActor final class Preference { var enabled = true }
+    let preference = Preference()
+    var presentedPanel: NSPanel?
+    let controller = ChooserPanelController(
+      usesLiquidGlassProvider: { preference.enabled },
+      orderPanelFront: { panel in
+        presentedPanel = panel
+        panel.orderFrontRegardless()
+      },
+      makePanelKey: { panel in
+        panel.makeKey()
+      }
+    )
+    defer { controller.dismiss() }
+
+    controller.present(
+      request: Fixtures.request,
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work],
+      error: nil,
+      onSelection: { _ in },
+      onCancel: {}
+    )
+
+    let panel = try XCTUnwrap(presentedPanel)
+    let contentView = try XCTUnwrap(panel.contentView as? ChooserContentView)
+
+    func assertClippedSurface(expectedGlass: Bool, file: StaticString = #filePath, line: UInt = #line) throws {
+      XCTAssertEqual(
+        contentView.usesLiquidGlassForTesting,
+        LiquidGlassAppearance.isActive(preference: expectedGlass),
+        file: file,
+        line: line
+      )
+      XCTAssertFalse(panel.isOpaque, file: file, line: line)
+      XCTAssertEqual(panel.backgroundColor, .clear, file: file, line: line)
+      XCTAssertTrue(panel.hasShadow, file: file, line: line)
+      XCTAssertTrue(contentView.wantsLayer, file: file, line: line)
+      let layer = try XCTUnwrap(contentView.layer, file: file, line: line)
+      XCTAssertEqual(layer.cornerRadius, ChooserContentView.surfaceCornerRadius, file: file, line: line)
+      XCTAssertEqual(layer.cornerCurve, .continuous, file: file, line: line)
+      XCTAssertTrue(layer.masksToBounds, file: file, line: line)
+    }
+
+    try assertClippedSurface(expectedGlass: true)
+
+    preference.enabled = false
+    controller.refreshAppearance()
+    try assertClippedSurface(expectedGlass: false)
+
+    preference.enabled = true
+    controller.refreshAppearance()
+    try assertClippedSurface(expectedGlass: true)
+
+    // Resizing via an error rerender must preserve the continuous root corner mask.
+    controller.present(
+      request: Fixtures.request,
+      applications: [Fixtures.chrome],
+      targets: [Fixtures.work, Fixtures.personal],
+      error: LaunchFailure(message: "Safe launch error"),
+      onSelection: { _ in },
+      onCancel: {}
+    )
+    try assertClippedSurface(expectedGlass: true)
+  }
 }
 
 @MainActor

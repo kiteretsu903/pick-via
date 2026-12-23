@@ -340,6 +340,7 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, NSWindow
       )
     )
     contentView.layoutContent()
+    panel.invalidateShadow()
   }
 
   private func installKeyMonitor() {

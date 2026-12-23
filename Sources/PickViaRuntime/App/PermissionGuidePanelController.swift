@@ -57,6 +57,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
       nextFrame = initialTopRightFrame(fittedSize: fittedSize, within: visibleFrame)
     }
     panel.setFrame(nextFrame, display: true)
+    panel.invalidateShadow()
     orderPanelFront(panel)
   }
 
@@ -71,6 +72,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
       within: visibleFrame
     )
     panel.setFrame(nextFrame, display: true)
+    panel.invalidateShadow()
   }
 
   public func dismiss() {
