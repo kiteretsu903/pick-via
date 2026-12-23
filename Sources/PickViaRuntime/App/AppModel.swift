@@ -1781,6 +1781,114 @@ public final class AppModel {
     )
   }
 
+  public func moveBrowser(
+    id: RoutedApplication.ID,
+    direction: PickerApplicationOrder.Direction
+  ) throws {
+    try commitConfigTransaction { current in
+      let browserIndices = current.applications.indices.filter {
+        current.applications[$0].supports(.web)
+      }
+      guard let position = browserIndices.firstIndex(where: { current.applications[$0].id == id }) else {
+        throw TargetEditingError.invalidMove
+      }
+      let targetPosition = position + (direction == .earlier ? -1 : 1)
+      guard browserIndices.indices.contains(targetPosition) else {
+        throw TargetEditingError.invalidMove
+      }
+
+      var updatedApplications = current.applications
+      updatedApplications.swapAt(browserIndices[position], browserIndices[targetPosition])
+      let updatedWebTargets = reindexedWebTargets(
+        in: current,
+        browserOrder: updatedApplications.filter { $0.supports(.web) }
+      )
+      let otherTargets = current.targets.filter { $0.routeKind != .web }
+      return PickViaConfig(
+        schemaVersion: current.schemaVersion,
+        applications: updatedApplications,
+        targets: updatedWebTargets + otherTargets
+      )
+    }
+  }
+
+  public func moveBrowserTargets(
+    browserID: RoutedApplication.ID,
+    fromOffsets offsets: IndexSet,
+    toOffset destination: Int
+  ) throws {
+    try commitConfigTransaction { current in
+      guard current.browsers.contains(where: { $0.id == browserID }) else {
+        throw TargetEditingError.invalidMove
+      }
+      var browserTargets = current.targets
+        .filter { $0.routeKind == .web && $0.applicationID == browserID }
+        .sorted(by: targetDisplayOrder)
+      guard
+        !offsets.isEmpty,
+        offsets.allSatisfy({ browserTargets.indices.contains($0) }),
+        (0...browserTargets.count).contains(destination)
+      else { throw TargetEditingError.invalidMove }
+
+      let moved = offsets.map { browserTargets[$0] }
+      for index in offsets.reversed() {
+        browserTargets.remove(at: index)
+      }
+      let insertionIndex = destination - offsets.filter { $0 < destination }.count
+      browserTargets.insert(contentsOf: moved, at: insertionIndex)
+
+      let updatedWebTargets = reindexedWebTargets(
+        in: current,
+        browserOrder: current.browsers,
+        overridingBrowserID: browserID,
+        with: browserTargets
+      )
+      let otherTargets = current.targets.filter { $0.routeKind != .web }
+      return PickViaConfig(
+        schemaVersion: current.schemaVersion,
+        applications: current.applications,
+        targets: updatedWebTargets + otherTargets
+      )
+    }
+  }
+
+  private func reindexedWebTargets(
+    in current: PickViaConfig,
+    browserOrder: [RoutedApplication],
+    overridingBrowserID: RoutedApplication.ID? = nil,
+    with overriddenTargets: [RouteTarget]? = nil
+  ) -> [RouteTarget] {
+    let existingWebTargets = current.targets
+      .filter { $0.routeKind == .web }
+      .sorted(by: targetDisplayOrder)
+    let webTargetsByBrowser = Dictionary(grouping: existingWebTargets, by: \.applicationID)
+    var orderedWebTargets: [RouteTarget] = []
+    orderedWebTargets.reserveCapacity(existingWebTargets.count)
+    var consumedBrowserIDs = Set<RoutedApplication.ID>()
+    for browser in browserOrder where consumedBrowserIDs.insert(browser.id).inserted {
+      if browser.id == overridingBrowserID, let overriddenTargets {
+        orderedWebTargets.append(contentsOf: overriddenTargets)
+      } else if let targets = webTargetsByBrowser[browser.id] {
+        orderedWebTargets.append(contentsOf: targets)
+      }
+    }
+    for target in existingWebTargets where !consumedBrowserIDs.contains(target.applicationID) {
+      orderedWebTargets.append(target)
+    }
+    return orderedWebTargets.enumerated().map { index, target in
+      RouteTarget(
+        id: target.id,
+        applicationID: target.applicationID,
+        label: target.label,
+        isEnabled: target.isEnabled,
+        sortOrder: index,
+        origin: target.origin,
+        availability: target.availability,
+        capability: target.capability
+      )
+    }
+  }
+
   public func moveTargets(fromOffsets offsets: IndexSet, toOffset destination: Int) throws {
     var ordered = config.targets.filter { $0.routeKind == .web }.sorted(by: targetDisplayOrder)
     guard

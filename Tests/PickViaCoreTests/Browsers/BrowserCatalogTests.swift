@@ -2680,6 +2680,100 @@ struct BrowserCatalogTests {
     }
   }
 
+  @Test func reconcilePreservesSavedBrowserOrderAcrossRescansAndAppendsNewBrowsers() {
+    let safariApp = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let chromeApp = chrome(profiles: []).application
+    let firefoxApp = firefox(profiles: []).application
+    let edgeApp = RoutedApplication(
+      id: "com.microsoft.edgemac",
+      family: .chromium,
+      displayName: "Microsoft Edge",
+      bundleIdentifier: "com.microsoft.edgemac",
+      applicationURL: URL(fileURLWithPath: "/Applications/Microsoft Edge.app"),
+      executableURL: URL(fileURLWithPath: "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+      isAvailable: true
+    )
+    let braveApp = RoutedApplication(
+      id: "com.brave.Browser",
+      family: .chromium,
+      displayName: "Brave Browser",
+      bundleIdentifier: "com.brave.Browser",
+      applicationURL: URL(fileURLWithPath: "/Applications/Brave Browser.app"),
+      executableURL: URL(fileURLWithPath: "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
+      isAvailable: true
+    )
+    let mailApp = RoutedApplication(
+      id: "com.apple.mail",
+      displayName: "Mail",
+      bundleIdentifier: "com.apple.mail",
+      capabilities: [.mail(isAvailable: true)],
+      applicationURL: URL(fileURLWithPath: "/System/Applications/Mail.app")
+    )
+
+    // Saved config has custom browser order (opposite BrowserDescriptor.supported) plus an interleaved mail-only app.
+    let savedConfig = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [firefoxApp, mailApp, chromeApp, edgeApp, safariApp],
+      targets: []
+    )
+    let discoveredFirstScan = [
+      DiscoveredBrowser(application: safariApp, profiles: []),
+      DiscoveredBrowser(application: chromeApp, profiles: []),
+      DiscoveredBrowser(application: braveApp, profiles: []),
+      DiscoveredBrowser(application: firefoxApp, profiles: []),
+    ]
+
+    let afterFirstRescan = BrowserCatalog.reconcile(
+      discovered: discoveredFirstScan,
+      with: savedConfig
+    )
+    #expect(
+      afterFirstRescan.applications.map(\.id) == [
+        firefoxApp.id,
+        mailApp.id,
+        chromeApp.id,
+        edgeApp.id,
+        safariApp.id,
+        braveApp.id,
+      ]
+    )
+    #expect(
+      afterFirstRescan.browsers.map(\.id) == [
+        firefoxApp.id,
+        chromeApp.id,
+        edgeApp.id,
+        safariApp.id,
+        braveApp.id,
+      ]
+    )
+    #expect(afterFirstRescan.browsers.first { $0.id == edgeApp.id }?.isAvailable == false)
+    #expect(afterFirstRescan.browsers.first { $0.id == braveApp.id }?.isAvailable == true)
+
+    // When Edge is reinstalled on a subsequent scan, it stays in its saved position and becomes available again.
+    let afterEdgeReturns = BrowserCatalog.reconcile(
+      discovered: discoveredFirstScan + [DiscoveredBrowser(application: edgeApp, profiles: [])],
+      with: afterFirstRescan
+    )
+    #expect(
+      afterEdgeReturns.browsers.map(\.id) == [
+        firefoxApp.id,
+        chromeApp.id,
+        edgeApp.id,
+        safariApp.id,
+        braveApp.id,
+      ]
+    )
+    #expect(afterEdgeReturns.browsers.first { $0.id == edgeApp.id }?.isAvailable == true)
+  }
+
 }
 
 private struct UnusedCatalogDuckDuckGoRouter: DuckDuckGoRouting {

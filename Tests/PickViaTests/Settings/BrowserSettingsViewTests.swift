@@ -269,6 +269,53 @@ final class BrowserSettingsViewTests: XCTestCase {
     XCTAssertFalse(previewCapabilities.supportsRoute(hasProfile: true, mode: .private))
   }
 
+  func testCollapsedBrowserSectionRequiresToggleableTargetsAndMasterOff() {
+    XCTAssertTrue(
+      isBrowserSectionCollapsed(hasToggleableTargets: true, isSectionEnabled: false)
+    )
+    XCTAssertFalse(
+      isBrowserSectionCollapsed(hasToggleableTargets: true, isSectionEnabled: true)
+    )
+    // Missing browsers, empty browsers, or retired Safari targets keep status guidance visible.
+    XCTAssertFalse(
+      isBrowserSectionCollapsed(hasToggleableTargets: false, isSectionEnabled: false)
+    )
+    XCTAssertFalse(
+      isBrowserSectionCollapsed(hasToggleableTargets: false, isSectionEnabled: true)
+    )
+  }
+
+  func testBrowserReorderBoundsDisableEdgesAndSingleBrowser() {
+    let safari = settingsBrowser(bundleIdentifier: "com.apple.Safari", persistedFamily: .safari)
+    let chrome = settingsBrowser(bundleIdentifier: "com.google.Chrome", persistedFamily: .chromium)
+    let firefox = settingsBrowser(bundleIdentifier: "org.mozilla.firefox", persistedFamily: .firefox)
+
+    XCTAssertEqual(
+      browserReorderBounds(for: safari.id, in: []),
+      BrowserReorderBounds(canMoveUp: false, canMoveDown: false)
+    )
+    XCTAssertEqual(
+      browserReorderBounds(for: safari.id, in: [safari]),
+      BrowserReorderBounds(canMoveUp: false, canMoveDown: false)
+    )
+    XCTAssertEqual(
+      browserReorderBounds(for: safari.id, in: [safari, chrome, firefox]),
+      BrowserReorderBounds(canMoveUp: false, canMoveDown: true)
+    )
+    XCTAssertEqual(
+      browserReorderBounds(for: chrome.id, in: [safari, chrome, firefox]),
+      BrowserReorderBounds(canMoveUp: true, canMoveDown: true)
+    )
+    XCTAssertEqual(
+      browserReorderBounds(for: firefox.id, in: [safari, chrome, firefox]),
+      BrowserReorderBounds(canMoveUp: true, canMoveDown: false)
+    )
+    XCTAssertEqual(
+      browserReorderBounds(for: "com.example.missing", in: [safari, chrome, firefox]),
+      BrowserReorderBounds(canMoveUp: false, canMoveDown: false)
+    )
+  }
+
 }
 
 private func settingsBrowser(

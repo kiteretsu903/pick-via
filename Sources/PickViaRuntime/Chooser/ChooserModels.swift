@@ -187,9 +187,17 @@ public struct ChooserPresentation: Equatable, Sendable {
     var groups: [ChooserGroup] = []
     var rows: [ChooserRow] = []
     var seenApplications = Set<RoutedApplication.ID>()
-    let orderedApplications = sortedTargets.compactMap { target -> RoutedApplication? in
-      guard seenApplications.insert(target.applicationID).inserted else { return nil }
-      return availableApplications.first { $0.id == target.applicationID }
+    let orderedApplications: [RoutedApplication]
+    if request.kind == .web {
+      let activeApplicationIDs = Set(sortedTargets.map(\.applicationID))
+      orderedApplications = availableApplications.filter {
+        activeApplicationIDs.contains($0.id) && seenApplications.insert($0.id).inserted
+      }
+    } else {
+      orderedApplications = sortedTargets.compactMap { target -> RoutedApplication? in
+        guard seenApplications.insert(target.applicationID).inserted else { return nil }
+        return availableApplications.first { $0.id == target.applicationID }
+      }
     }
 
     for application in orderedApplications {

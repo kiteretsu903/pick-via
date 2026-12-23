@@ -108,7 +108,15 @@ public struct BrowserSettingsView: View {
           .padding(.vertical, 16)
         }
       } else {
-        ForEach(model.browsers) { browser in
+        let browsers = model.browsers
+        ForEach(browsers) { browser in
+          let hasToggleableTargets = model.hasToggleableBrowserTargets(for: browser.id)
+          let isSectionEnabled = model.isBrowserSectionEnabled(for: browser.id)
+          let isCollapsed = isBrowserSectionCollapsed(
+            hasToggleableTargets: hasToggleableTargets,
+            isSectionEnabled: isSectionEnabled
+          )
+          let reorderBounds = browserReorderBounds(for: browser.id, in: browsers)
           Section {
             let metadataStatus = model.metadataStatus(for: browser.id)
             if metadataStatus == .accessDenied {
@@ -131,38 +139,62 @@ public struct BrowserSettingsView: View {
               }
               .padding(.vertical, 2)
             }
-            let targets = browserSettingsTargets(browserID: browser.id, targets: model.targets)
-            if targets.isEmpty {
-              Text(L10n.tr(browser.isAvailable ? "No profiles discovered" : "Browser is missing"))
+            if isCollapsed {
+              Text(L10n.tr("Hidden in chooser"))
+                .font(.callout)
                 .foregroundStyle(.secondary)
+                .disabled(true)
+                .opacity(0.6)
+                .accessibilityIdentifier("browser-section-collapsed-\(browser.id)")
+            } else {
+              let targets = browserSettingsTargets(browserID: browser.id, targets: model.targets)
+              if targets.isEmpty {
+                Text(L10n.tr(browser.isAvailable ? "No profiles discovered" : "Browser is missing"))
+                  .foregroundStyle(.secondary)
+              }
+              ForEach(targets) { target in
+                TargetSettingsRow(target: target, browser: browser, metadataStatus: metadataStatus)
+              }
+              .onMove { offsets, destination in
+                try? model.moveBrowserTargets(
+                  browserID: browser.id,
+                  fromOffsets: offsets,
+                  toOffset: destination
+                )
+              }
             }
-            ForEach(targets) { target in
-              TargetSettingsRow(target: target, browser: browser, metadataStatus: metadataStatus)
-            }
-            .onMove { offsets, destination in move(targets, offsets, destination) }
           } header: {
             HStack(spacing: 8) {
               Image(nsImage: NSWorkspace.shared.icon(forFile: browser.applicationURL.path))
                 .resizable()
                 .frame(width: 18, height: 18)
+                .saturation(isCollapsed ? 0 : 1)
+                .opacity(isCollapsed ? 0.55 : 1)
               Text(browser.displayName)
+                .foregroundStyle(isCollapsed ? .secondary : .primary)
               if !browser.isAvailable {
                 Text(L10n.tr("Browser is missing"))
                   .font(.caption)
                   .foregroundStyle(.red)
               }
               Spacer()
+              BrowserOrderButtons(
+                browser: browser,
+                bounds: reorderBounds
+              ) { direction in
+                try? model.moveBrowser(id: browser.id, direction: direction)
+              }
               Toggle(
                 L10n.tr("Show {0} in the chooser", browser.displayName),
                 isOn: Binding(
-                  get: { model.isBrowserSectionEnabled(for: browser.id) },
+                  get: { isSectionEnabled },
                   set: { try? model.setBrowserTargetsEnabled(browserID: browser.id, isEnabled: $0) }
                 )
               )
               .toggleStyle(.switch)
               .controlSize(.small)
               .labelsHidden()
-              .disabled(!model.hasToggleableBrowserTargets(for: browser.id))
+              .disabled(!hasToggleableTargets)
               .accessibilityIdentifier("browser-section-toggle-\(browser.id)")
             }
           }
@@ -213,16 +245,46 @@ public struct BrowserSettingsView: View {
   private func rescan() {
     Task { _ = try? await model.userRequestedRescan() }
   }
+}
 
-  private func move(_ targets: [RouteTarget], _ offsets: IndexSet, _ destination: Int) {
-    let all = model.targets.filter { $0.routeKind == .web }.sorted {
-      $0.sortOrder == $1.sortOrder ? $0.id < $1.id : $0.sortOrder < $1.sortOrder
+private struct BrowserOrderButtons: View {
+  let browser: RoutedApplication
+  let bounds: BrowserReorderBounds
+  let move: (PickerApplicationOrder.Direction) -> Void
+
+  var body: some View {
+    HStack(spacing: 6) {
+      button(
+        .earlier,
+        icon: "arrow.up",
+        label: L10n.tr("Move {0} up", browser.displayName),
+        enabled: bounds.canMoveUp,
+        identifierSuffix: "up"
+      )
+      button(
+        .later,
+        icon: "arrow.down",
+        label: L10n.tr("Move {0} down", browser.displayName),
+        enabled: bounds.canMoveDown,
+        identifierSuffix: "down"
+      )
     }
-    let globalOffsets = IndexSet(offsets.compactMap { index in all.firstIndex { $0.id == targets[index].id } })
-    let globalDestination = destination < targets.count
-      ? all.firstIndex { $0.id == targets[destination].id } ?? all.count
-      : (targets.last.flatMap { last in all.firstIndex { $0.id == last.id } } ?? (all.count - 1)) + 1
-    try? model.moveTargets(fromOffsets: globalOffsets, toOffset: globalDestination)
+    .controlSize(.small)
+  }
+
+  private func button(
+    _ direction: PickerApplicationOrder.Direction,
+    icon: String,
+    label: String,
+    enabled: Bool,
+    identifierSuffix: String
+  ) -> some View {
+    Button { move(direction) } label: { Image(systemName: icon) }
+      .buttonStyle(.borderless)
+      .disabled(!enabled)
+      .help(label)
+      .accessibilityLabel(label)
+      .accessibilityIdentifier("browser-move-\(identifierSuffix)-\(browser.id)")
   }
 }
 
@@ -280,6 +342,8 @@ private struct TargetSettingsRow: View {
       )
   }
 
+  private var isRowDimmed: Bool { !target.isEnabled }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 10) {
@@ -293,39 +357,46 @@ private struct TargetSettingsRow: View {
           .labelsHidden()
           .textFieldStyle(.plain)
           .fontWeight(.medium)
+          .foregroundStyle(isRowDimmed ? .secondary : .primary)
+          .disabled(isRowDimmed)
+          .opacity(isRowDimmed ? 0.55 : 1)
           .accessibilityLabel(L10n.tr("Label"))
 
         Spacer(minLength: 8)
 
-        if target.origin != .manual {
-          if let profileName = target.profileDisplayName,
-            profileName.caseInsensitiveCompare(target.label) != .orderedSame
-          {
-            Text(profileName)
-              .font(.callout)
-              .foregroundStyle(.secondary)
+        Group {
+          if target.origin != .manual {
+            if let profileName = target.profileDisplayName,
+              profileName.caseInsensitiveCompare(target.label) != .orderedSame
+            {
+              Text(profileName)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
+            if target.mode == .private {
+              Label(L10n.tr("Private"), systemImage: "eye.slash")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
+          } else {
+            if !showsProfilePicker, let profileName = target.profileDisplayName,
+              profileName.caseInsensitiveCompare(target.label) != .orderedSame
+            {
+              Text(profileName)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
+            if !showsModePicker, target.mode == .private {
+              Label(L10n.tr("Private"), systemImage: "eye.slash")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
           }
-          if target.mode == .private {
-            Label(L10n.tr("Private"), systemImage: "eye.slash")
-              .font(.callout)
-              .foregroundStyle(.secondary)
-          }
-        } else {
-          if !showsProfilePicker, let profileName = target.profileDisplayName,
-            profileName.caseInsensitiveCompare(target.label) != .orderedSame
-          {
-            Text(profileName)
-              .font(.callout)
-              .foregroundStyle(.secondary)
-          }
-          if !showsModePicker, target.mode == .private {
-            Label(L10n.tr("Private"), systemImage: "eye.slash")
-              .font(.callout)
-              .foregroundStyle(.secondary)
-          }
-        }
 
-        TargetPresentationButton(target: target)
+          TargetPresentationButton(target: target)
+        }
+        .disabled(isRowDimmed)
+        .opacity(isRowDimmed ? 0.55 : 1)
 
         if target.origin == .manual {
           Button(L10n.tr("Remove"), systemImage: "trash", role: .destructive) {
@@ -398,6 +469,8 @@ private struct TargetSettingsRow: View {
         }
         .controlSize(.small)
         .padding(.leading, 48)
+        .disabled(isRowDimmed)
+        .opacity(isRowDimmed ? 0.55 : 1)
       }
 
       if retiredSafariTarget {
@@ -434,6 +507,8 @@ private struct TargetSettingsRow: View {
           .font(.subheadline)
           .foregroundStyle(.secondary)
           .padding(.leading, 48)
+          .disabled(isRowDimmed)
+          .opacity(isRowDimmed ? 0.55 : 1)
           .accessibilityLabel(L10n.tr("Open links in a new window for {0}", target.label))
       }
 
@@ -665,6 +740,31 @@ func availableProfileChoices(
       displayName: target.profileDisplayName ?? identifier
     )
   }
+}
+
+struct BrowserReorderBounds: Equatable {
+  let canMoveUp: Bool
+  let canMoveDown: Bool
+}
+
+func isBrowserSectionCollapsed(
+  hasToggleableTargets: Bool,
+  isSectionEnabled: Bool
+) -> Bool {
+  hasToggleableTargets && !isSectionEnabled
+}
+
+func browserReorderBounds(
+  for browserID: RoutedApplication.ID,
+  in browsers: [RoutedApplication]
+) -> BrowserReorderBounds {
+  guard let index = browsers.firstIndex(where: { $0.id == browserID }) else {
+    return BrowserReorderBounds(canMoveUp: false, canMoveDown: false)
+  }
+  return BrowserReorderBounds(
+    canMoveUp: index > 0,
+    canMoveDown: index < browsers.count - 1
+  )
 }
 
 func browserSettingsTargets(

@@ -1132,4 +1132,403 @@ extension AppModelTests {
     XCTAssertEqual(work.profileLaunchPath, "/Users/example/Chrome/Profile 1")
   }
 
+  func testMoveBrowserReordersBrowsersContiguousTargetsAndChooserShortcuts() throws {
+    let safari = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let appleMail = RoutedApplication(
+      id: "com.apple.mail",
+      displayName: "Mail",
+      bundleIdentifier: "com.apple.mail",
+      capabilities: [.mail(isAvailable: true)],
+      applicationURL: URL(fileURLWithPath: "/System/Applications/Mail.app")
+    )
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = RoutedApplication(
+      id: "org.mozilla.firefox",
+      family: .firefox,
+      displayName: "Firefox",
+      bundleIdentifier: "org.mozilla.firefox",
+      applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
+      executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
+      isAvailable: true
+    )
+
+    let safariNormal = RouteTarget(
+      id: "com.apple.Safari||normal",
+      browserID: safari.id,
+      label: "Safari",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let chromeWork = RouteTarget(
+      id: "com.google.Chrome|Profile 1|normal",
+      browserID: chrome.id,
+      label: "Work",
+      profileIdentifier: "Profile 1",
+      profileDisplayName: "Work",
+      profileIdentity: "Profile 1",
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 1,
+      origin: .detected,
+      availability: .available
+    )
+    let chromePersonal = RouteTarget(
+      id: "com.google.Chrome|Default|normal",
+      browserID: chrome.id,
+      label: "Personal",
+      profileIdentifier: "Default",
+      profileDisplayName: "Personal",
+      profileIdentity: "Default",
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 2,
+      origin: .detected,
+      availability: .available
+    )
+    let chromePrivate = RouteTarget(
+      id: "com.google.Chrome||private",
+      browserID: chrome.id,
+      label: "Google Chrome Private",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .private,
+      isEnabled: false,
+      sortOrder: 3,
+      origin: .detected,
+      availability: .available
+    )
+    let firefoxNormal = RouteTarget(
+      id: "org.mozilla.firefox||normal",
+      browserID: firefox.id,
+      label: "Firefox",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 4,
+      origin: .detected,
+      availability: .available
+    )
+    let mailTarget = RouteTarget(
+      id: RouteTarget.mailID(bundleIdentifier: appleMail.bundleIdentifier),
+      applicationID: appleMail.id,
+      label: "Mail",
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available,
+      capability: .mail
+    )
+
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [safari, appleMail, chrome, firefox],
+      targets: [safariNormal, chromeWork, chromePersonal, chromePrivate, firefoxNormal, mailTarget]
+    )
+    let store = AppModelTestConfigStoreStub(config: config)
+    let model = makeModel(
+      store: store,
+      mailCatalog: AppModelTestMailCatalogStub(
+        scan: MailScanResult(
+          applications: [
+            DiscoveredMailApplication(
+              bundleIdentifier: appleMail.bundleIdentifier,
+              displayName: appleMail.displayName,
+              applicationURL: appleMail.applicationURL
+            )
+          ]
+        )
+      )
+    )
+    model.load()
+
+    // Move Chrome earlier (above Safari), leaving non-web Apple Mail at index 1.
+    try model.moveBrowser(id: chrome.id, direction: .earlier)
+
+    XCTAssertEqual(store.saved.count, 1)
+    XCTAssertEqual(model.config.applications.map(\.id), [chrome.id, appleMail.id, safari.id, firefox.id])
+    XCTAssertEqual(model.browsers.map(\.id), [chrome.id, safari.id, firefox.id])
+    let webTargets = model.targets.filter { $0.routeKind == .web }
+    XCTAssertEqual(
+      webTargets.map(\.id),
+      [chromeWork.id, chromePersonal.id, chromePrivate.id, safariNormal.id, firefoxNormal.id]
+    )
+    XCTAssertEqual(webTargets.map(\.sortOrder), [0, 1, 2, 3, 4])
+    XCTAssertEqual(model.mailTargets, [mailTarget])
+
+    // Chooser reflects new browser order and assigns sequential automatic shortcuts.
+    let presentation = ChooserPresentation.make(
+      request: RoutingRequest(kind: .web, url: URL(string: "https://example.com")!),
+      applications: model.browsers,
+      targets: model.targets
+    )
+    XCTAssertEqual(presentation.groups.map(\.browserID), [chrome.id, safari.id, firefox.id])
+    XCTAssertEqual(
+      presentation.rows,
+      [
+        .target(chromeWork.id, shortcut: .number(1)),
+        .target(chromePersonal.id, shortcut: .number(2)),
+        .target(safariNormal.id, shortcut: .number(3)),
+        .target(firefoxNormal.id, shortcut: .number(4)),
+      ]
+    )
+
+    // Move Chrome back down (later).
+    try model.moveBrowser(id: chrome.id, direction: .later)
+    XCTAssertEqual(store.saved.count, 2)
+    XCTAssertEqual(model.browsers.map(\.id), [safari.id, chrome.id, firefox.id])
+    XCTAssertEqual(
+      model.targets.filter { $0.routeKind == .web }.map(\.id),
+      [safariNormal.id, chromeWork.id, chromePersonal.id, chromePrivate.id, firefoxNormal.id]
+    )
+    XCTAssertEqual(
+      model.targets.filter { $0.routeKind == .web }.map(\.sortOrder),
+      [0, 1, 2, 3, 4]
+    )
+
+    // Out-of-bounds and unknown/non-browser IDs reject without saving.
+    let savesBeforeErrors = store.saved.count
+    XCTAssertThrowsError(try model.moveBrowser(id: safari.id, direction: .earlier)) { error in
+      XCTAssertEqual(error as? TargetEditingError, .invalidMove)
+    }
+    XCTAssertThrowsError(try model.moveBrowser(id: firefox.id, direction: .later)) { error in
+      XCTAssertEqual(error as? TargetEditingError, .invalidMove)
+    }
+    XCTAssertThrowsError(try model.moveBrowser(id: appleMail.id, direction: .earlier)) { error in
+      XCTAssertEqual(error as? TargetEditingError, .invalidMove)
+    }
+    XCTAssertThrowsError(try model.moveBrowser(id: "com.example.unknown", direction: .later)) { error in
+      XCTAssertEqual(error as? TargetEditingError, .invalidMove)
+    }
+    XCTAssertEqual(store.saved.count, savesBeforeErrors)
+  }
+
+  func testBrowserOrderPersistsAcrossRescanAndRestart() async throws {
+    let safari = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = RoutedApplication(
+      id: "org.mozilla.firefox",
+      family: .firefox,
+      displayName: "Firefox",
+      bundleIdentifier: "org.mozilla.firefox",
+      applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
+      executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
+      isAvailable: true
+    )
+
+    var discovered = [
+      DiscoveredBrowser(application: safari, profiles: []),
+      DiscoveredBrowser(application: chrome, profiles: []),
+    ]
+    let catalog = AppModelTestBrowserCatalogStub(
+      discovered: discovered,
+      reconciler: { BrowserCatalog.reconcile(discovered: discovered, with: $0) }
+    )
+    let store = AppModelTestConfigStoreStub(config: .initial)
+    let model = makeModel(store: store, catalog: catalog)
+    model.load()
+
+    XCTAssertEqual(model.browsers.map(\.id), [safari.id, chrome.id])
+
+    try model.moveBrowser(id: chrome.id, direction: .earlier)
+    XCTAssertEqual(model.browsers.map(\.id), [chrome.id, safari.id])
+
+    // Rescan returns browsers in default descriptor order plus a newly installed browser.
+    discovered = [
+      DiscoveredBrowser(application: safari, profiles: []),
+      DiscoveredBrowser(application: chrome, profiles: []),
+      DiscoveredBrowser(application: firefox, profiles: []),
+    ]
+    catalog.discovered = discovered
+    _ = try await model.userRequestedRescan()
+    XCTAssertEqual(model.browsers.map(\.id), [chrome.id, safari.id, firefox.id])
+
+    // Simulate app restart loading the persisted config and running startup discovery.
+    let persisted = try XCTUnwrap(store.saved.last)
+    let restarted = makeModel(
+      store: AppModelTestConfigStoreStub(config: persisted),
+      catalog: catalog
+    )
+    restarted.load()
+    XCTAssertEqual(restarted.browsers.map(\.id), [chrome.id, safari.id, firefox.id])
+
+    let presentation = ChooserPresentation.make(
+      request: RoutingRequest(kind: .web, url: URL(string: "https://example.com")!),
+      applications: restarted.browsers,
+      targets: restarted.targets
+    )
+    XCTAssertEqual(presentation.groups.map(\.browserID), [chrome.id, safari.id, firefox.id])
+  }
+
+  func testMovingProfilesWithinOneBrowserDoesNotScrambleBrowserOrder() throws {
+    let chrome = AppModelTestFixtures.chrome
+    let safari = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    // Simulate an interleaved sortOrder (e.g., manual/newly-discovered Chrome target after Safari).
+    let chromeDefault = RouteTarget(
+      id: "com.google.Chrome|Default|normal",
+      browserID: chrome.id,
+      label: "Default",
+      profileIdentifier: "Default",
+      profileDisplayName: "Default",
+      profileIdentity: "Default",
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let safariNormal = RouteTarget(
+      id: "com.apple.Safari||normal",
+      browserID: safari.id,
+      label: "Safari",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 1,
+      origin: .detected,
+      availability: .available
+    )
+    let chromeManual = RouteTarget(
+      id: "manual-chrome",
+      browserID: chrome.id,
+      label: "Work Manual",
+      profileIdentifier: "Default",
+      profileDisplayName: "Default",
+      profileIdentity: "Default",
+      mode: .private,
+      isEnabled: true,
+      sortOrder: 2,
+      origin: .manual,
+      availability: .available
+    )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [chrome, safari],
+      targets: [chromeDefault, safariNormal, chromeManual]
+    )
+    let store = AppModelTestConfigStoreStub(config: config)
+    let model = makeModel(store: store)
+    model.load()
+
+    // Drag Chrome's first target past its second target.
+    try model.moveBrowserTargets(
+      browserID: chrome.id,
+      fromOffsets: IndexSet(integer: 0),
+      toOffset: 2
+    )
+
+    XCTAssertEqual(model.browsers.map(\.id), [chrome.id, safari.id])
+    let webTargets = model.targets.filter { $0.routeKind == .web }
+    XCTAssertEqual(webTargets.map(\.id), [chromeManual.id, chromeDefault.id, safariNormal.id])
+    XCTAssertEqual(webTargets.map(\.sortOrder), [0, 1, 2])
+
+    let presentation = ChooserPresentation.make(
+      request: RoutingRequest(kind: .web, url: URL(string: "https://example.com")!),
+      applications: model.browsers,
+      targets: model.targets
+    )
+    XCTAssertEqual(presentation.groups.map(\.browserID), [chrome.id, safari.id])
+    XCTAssertEqual(
+      presentation.rows,
+      [
+        .target(chromeManual.id, shortcut: .number(1)),
+        .target(chromeDefault.id, shortcut: .number(2)),
+        .target(safariNormal.id, shortcut: .number(3)),
+      ]
+    )
+  }
+
+  func testWebChooserFollowsBrowserOrderWhenTopBrowserOnlyHasNewerManualTargetEnabled() throws {
+    let chrome = AppModelTestFixtures.chrome
+    let safari = RoutedApplication(
+      id: "com.apple.Safari",
+      family: .safari,
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
+      executableURL: nil,
+      isAvailable: true
+    )
+    let chromeDisabled = RouteTarget(
+      id: "com.google.Chrome||normal",
+      browserID: chrome.id,
+      label: "Google Chrome",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: false,
+      sortOrder: 0,
+      origin: .detected,
+      availability: .available
+    )
+    let safariNormal = RouteTarget(
+      id: "com.apple.Safari||normal",
+      browserID: safari.id,
+      label: "Safari",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 1,
+      origin: .detected,
+      availability: .available
+    )
+    let chromeManual = RouteTarget(
+      id: "manual-chrome",
+      browserID: chrome.id,
+      label: "Custom Chrome",
+      profileIdentifier: nil,
+      profileDisplayName: nil,
+      mode: .normal,
+      isEnabled: true,
+      sortOrder: 2,
+      origin: .manual,
+      availability: .available
+    )
+
+    let presentation = ChooserPresentation.make(
+      request: RoutingRequest(kind: .web, url: URL(string: "https://example.com")!),
+      applications: [chrome, safari],
+      targets: [chromeDisabled, safariNormal, chromeManual]
+    )
+    XCTAssertEqual(presentation.groups.map(\.browserID), [chrome.id, safari.id])
+    XCTAssertEqual(
+      presentation.rows,
+      [
+        .target(chromeManual.id, shortcut: .number(1)),
+        .target(safariNormal.id, shortcut: .number(2)),
+      ]
+    )
+  }
+
 }

@@ -201,28 +201,33 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     discovered: [DiscoveredBrowser],
     with config: PickViaConfig
   ) -> PickViaConfig {
-    let discoveredApplications = discovered.map { browser in
-      replacingBrowserCapability(
-        in: config.applications.first { $0.id == browser.application.id },
-        with: browser.application
-      )
+    var seenDiscoveredIDs = Set<RoutedApplication.ID>()
+    let uniqueDiscovered = discovered.filter {
+      seenDiscoveredIDs.insert($0.application.id).inserted
     }
-    let discoveredApplicationIDs = Set(discoveredApplications.map(\.id))
-    let missingApplications = config.applications
-      .filter { !discoveredApplicationIDs.contains($0.id) }
-      .map { application in
-        guard let family = application.browserFamily else { return application }
-        let unavailableBrowser = RoutedApplication(
-          id: application.id,
-          displayName: application.displayName,
-          bundleIdentifier: application.bundleIdentifier,
-          capabilities: [.browser(family: family, isAvailable: false)],
-          applicationURL: application.applicationURL,
-          browserExecutableURL: application.browserExecutableURL
-        )
-        return replacingBrowserCapability(in: application, with: unavailableBrowser)
+    let discoveredByID = Dictionary(
+      uniqueKeysWithValues: uniqueDiscovered.map { ($0.application.id, $0) }
+    )
+    let existingApplicationIDs = Set(config.applications.map(\.id))
+    let existingApplications = config.applications.map { application in
+      if let browser = discoveredByID[application.id] {
+        return replacingBrowserCapability(in: application, with: browser.application)
       }
-    let applications = discoveredApplications + missingApplications
+      guard let family = application.browserFamily else { return application }
+      let unavailableBrowser = RoutedApplication(
+        id: application.id,
+        displayName: application.displayName,
+        bundleIdentifier: application.bundleIdentifier,
+        capabilities: [.browser(family: family, isAvailable: false)],
+        applicationURL: application.applicationURL,
+        browserExecutableURL: application.browserExecutableURL
+      )
+      return replacingBrowserCapability(in: application, with: unavailableBrowser)
+    }
+    let newlyDiscoveredApplications = uniqueDiscovered
+      .filter { !existingApplicationIDs.contains($0.application.id) }
+      .map(\.application)
+    let applications = existingApplications + newlyDiscoveredApplications
     let browserTargets = config.targets.filter { $0.routeKind == .web }
     let mailTargets = config.targets.filter { $0.routeKind == .mail }
 

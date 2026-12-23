@@ -148,6 +148,7 @@
   "Grant Access": "Grant Access",
   "Grant read-only access to each browser data folder so PickVia can find its profiles.": "Grant read-only access to each browser data folder so PickVia can find its profiles.",
   "Granted — profiles found: {0}": "Granted — profiles found: {0}",
+  "Hidden in chooser": "Hidden in chooser",
   "Hold modifier keys to show picker instead": "Hold modifier keys to show picker instead",
   "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia.": "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia.",
   "Images": "Images",
