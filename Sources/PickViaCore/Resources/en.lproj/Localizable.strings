@@ -1,4 +1,5 @@
 // Generated; edit Localization/app catalogs.
+"1 not default" = "1 not default";
 "About" = "About";
 "About PickVia" = "About PickVia";
 "Access is available until PickVia quits. To avoid granting it again, allow PickVia in Full Disk Access." = "Access is available until PickVia quits. To avoid granting it again, allow PickVia in Full Disk Access.";
@@ -99,6 +100,7 @@
 "Could not restore {0} as the system default app. Use Get Info → Open With → Change All in Finder." = "Could not restore {0} as the system default app. Use Get Info → Open With → Change All in Finder.";
 "Could not save the browser target setting." = "Could not save the browser target setting.";
 "Could not save the target choice. Try again." = "Could not save the target choice. Try again.";
+"Could not set PickVia as the default app for {0}." = "Could not set PickVia as the default app for {0}.";
 "Customize {0} in the picker" = "Customize {0} in the picker";
 "Default" = "Default";
 "Default browser" = "Default browser";
@@ -334,6 +336,7 @@
 "Select the {0} data folder containing {1}." = "Select the {0} data folder containing {1}.";
 "Selected app unavailable" = "Selected app unavailable";
 "Selected: {0}" = "Selected: {0}";
+"Set All" = "Set All";
 "Set PickVia as Default" = "Set PickVia as Default";
 "Set PickVia as the default app for added file types" = "Set PickVia as the default app for added file types";
 "Set as Default" = "Set as Default";
@@ -438,3 +441,4 @@
 "{0} Needs Attention" = "{0} Needs Attention";
 "{0} Private" = "{0} Private";
 "{0} Settings" = "{0} Settings";
+"{0} not default" = "{0} not default";

@@ -629,6 +629,190 @@ final class FileDefaultHandlerTests: XCTestCase {
     )
   }
 
+  func testSetPickViaAsDefaultSeedsPreviousDefaultIntoEmptyHandlersAndLeavesPopulatedHandlersUntouched() async throws {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let previewURL = try makeApplication(in: root, name: "Preview", id: "com.apple.Preview")
+    let acrobatURL = try makeApplication(in: root, name: "Acrobat", id: "com.adobe.Acrobat")
+    let catalog = FileCatalog(
+      lookupType: { _ in [previewURL, acrobatURL] },
+      lookupDefaultType: { _ in previewURL },
+      applicationURL: { id in
+        if id == "com.apple.Preview" { return previewURL }
+        if id == "com.adobe.Acrobat" { return acrobatURL }
+        return nil
+      }
+    )
+    let previewDefault = FileDefaultApplication(
+      bundleIdentifier: "com.apple.Preview",
+      applicationPath: previewURL.resolvingSymlinksInPath().standardizedFileURL.path,
+      displayName: "Preview"
+    )
+    let mockDefaults = MockFileDefaultHandlerService(initialStatuses: [
+      .fileExtension("png"): .otherApp(previewDefault),
+      .fileExtension("gif"): .otherApp(previewDefault),
+      .fileExtension("pdf"): .otherApp(previewDefault),
+      // .tiff intentionally omitted -> .unknown status falls back to fileCatalog.defaultApplication(for:)
+    ])
+    let settings = RoutingPolicySettings(
+      store: RoutingPolicyStore(directory: root),
+      fileCatalog: catalog,
+      fileDefaultHandler: mockDefaults
+    )
+
+    let emptyPNG = FileHandler(name: ".png", matches: [.fileExtension("png")], applications: [])
+    let disabledGIF = FileHandler(
+      name: ".gif",
+      matches: [.fileExtension("gif")],
+      applications: [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: false)]
+    )
+    let populatedPDF = FileHandler(
+      name: ".pdf",
+      matches: [.fileExtension("pdf")],
+      applications: [FileApplicationChoice(bundleIdentifier: "com.adobe.Acrobat", isIncluded: true)]
+    )
+    let unknownTIFF = FileHandler(name: ".tiff", matches: [.fileExtension("tiff")], applications: [])
+    try settings.saveFileHandlers([emptyPNG, disabledGIF, populatedPDF, unknownTIFF])
+
+    // 1. Legacy empty handler gets Preview seeded with applicationPath == nil.
+    try await settings.setPickViaAsDefault(for: emptyPNG.id)
+    let updatedPNG = try XCTUnwrap(settings.fileHandlers.first { $0.id == emptyPNG.id })
+    XCTAssertEqual(updatedPNG.previousDefaultApplication?.bundleIdentifier, "com.apple.Preview")
+    XCTAssertEqual(updatedPNG.applications, [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true)])
+    XCTAssertNil(updatedPNG.applications.first?.applicationPath)
+
+    // 2. Handler with disabled Preview flips isIncluded = true in place without duplicating.
+    try await settings.setPickViaAsDefault(for: disabledGIF.id)
+    let updatedGIF = try XCTUnwrap(settings.fileHandlers.first { $0.id == disabledGIF.id })
+    XCTAssertEqual(updatedGIF.applications, [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true)])
+
+    // 3. Handler with >=1 included app is left untouched.
+    try await settings.setPickViaAsDefault(for: populatedPDF.id)
+    let updatedPDF = try XCTUnwrap(settings.fileHandlers.first { $0.id == populatedPDF.id })
+    XCTAssertEqual(updatedPDF.previousDefaultApplication?.bundleIdentifier, "com.apple.Preview")
+    XCTAssertEqual(updatedPDF.applications, [FileApplicationChoice(bundleIdentifier: "com.adobe.Acrobat", isIncluded: true)])
+
+    // 4. Unknown status falls back to fileCatalog.defaultApplication(for:).
+    try await settings.setPickViaAsDefault(for: unknownTIFF.id)
+    let updatedTIFF = try XCTUnwrap(settings.fileHandlers.first { $0.id == unknownTIFF.id })
+    XCTAssertEqual(updatedTIFF.previousDefaultApplication?.bundleIdentifier, "com.apple.Preview")
+    XCTAssertEqual(updatedTIFF.applications, [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true)])
+  }
+
+  func testSetPickViaAsDefaultForAllNonDefaultHandlersDeduplicatesSeedsAndRollsBackFailedClaims() async throws {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let previewURL = try makeApplication(in: root, name: "Preview", id: "com.apple.Preview")
+    let acrobatURL = try makeApplication(in: root, name: "Acrobat", id: "com.adobe.Acrobat")
+    let catalog = FileCatalog(
+      lookupType: { _ in [previewURL, acrobatURL] },
+      lookupDefaultType: { _ in previewURL },
+      applicationURL: { id in
+        if id == "com.apple.Preview" { return previewURL }
+        if id == "com.adobe.Acrobat" { return acrobatURL }
+        return nil
+      }
+    )
+    let previewDefault = FileDefaultApplication(
+      bundleIdentifier: "com.apple.Preview",
+      applicationPath: previewURL.resolvingSymlinksInPath().standardizedFileURL.path,
+      displayName: "Preview"
+    )
+    let acrobatDefault = FileDefaultApplication(
+      bundleIdentifier: "com.adobe.Acrobat",
+      applicationPath: acrobatURL.resolvingSymlinksInPath().standardizedFileURL.path,
+      displayName: "Acrobat"
+    )
+    let mockDefaults = MockFileDefaultHandlerService(initialStatuses: [
+      .fileExtension("txt"): .isPickVia,
+      .fileExtension("jpg"): .otherApp(previewDefault),
+      .fileExtension("pdf"): .otherApp(acrobatDefault),
+      .fileExtension("png"): .otherApp(previewDefault),
+    ])
+    let store = RoutingPolicyStore(directory: root)
+    let settings = RoutingPolicySettings(
+      store: store,
+      fileCatalog: catalog,
+      fileDefaultHandler: mockDefaults
+    )
+
+    let alreadyDefaultTXT = FileHandler(name: ".txt", matches: [.fileExtension("txt")], applications: [])
+    let emptyJPG = FileHandler(name: ".jpg", matches: [.fileExtension("jpg")], applications: [])
+    let disabledJPEG = FileHandler(
+      name: ".jpeg",
+      matches: [.fileExtension("jpeg")],
+      applications: [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: false)]
+    )
+    let populatedPDF = FileHandler(
+      name: ".pdf",
+      matches: [.fileExtension("pdf")],
+      applications: [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true)]
+    )
+    let failingPNG = FileHandler(name: ".png", matches: [.fileExtension("png")], applications: [])
+    try settings.saveFileHandlers([alreadyDefaultTXT, emptyJPG, disabledJPEG, populatedPDF, failingPNG])
+
+    // Fail .png while letting .jpg/.jpeg (shared UTType) and .pdf succeed.
+    mockDefaults.failingSetPickViaMatches = [.fileExtension("png")]
+    var persistedJPGPreviousBeforeClaim: FileDefaultApplication?
+    mockDefaults.onSetPickViaAsDefault = { match in
+      if match == .fileExtension("jpg") {
+        let onDisk = try? store.load()
+        persistedJPGPreviousBeforeClaim = onDisk?.fileHandlers?
+          .first(where: { $0.id == emptyJPG.id })?
+          .previousDefaultApplication
+      }
+    }
+
+    let revBefore = settings.fileDefaultStatusRevision
+    let failedMatches = try await settings.setPickViaAsDefaultForAllNonDefaultHandlers()
+
+    XCTAssertEqual(failedMatches, [.fileExtension("png")])
+    XCTAssertGreaterThan(settings.fileDefaultStatusRevision, revBefore)
+    // .jpg and .jpeg deduplicated to a single claim; .txt skipped because already PickVia.
+    XCTAssertEqual(mockDefaults.claimedMatches, [.fileExtension("jpg"), .fileExtension("pdf")])
+    // Saved before await.
+    XCTAssertEqual(persistedJPGPreviousBeforeClaim?.bundleIdentifier, "com.apple.Preview")
+
+    // .jpg and .jpeg both recorded Preview and seeded Preview.
+    let updatedJPG = try XCTUnwrap(settings.fileHandlers.first { $0.id == emptyJPG.id })
+    let updatedJPEG = try XCTUnwrap(settings.fileHandlers.first { $0.id == disabledJPEG.id })
+    XCTAssertEqual(updatedJPG.previousDefaultApplication?.bundleIdentifier, "com.apple.Preview")
+    XCTAssertEqual(updatedJPG.applications, [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true)])
+    XCTAssertEqual(updatedJPEG.previousDefaultApplication?.bundleIdentifier, "com.apple.Preview")
+    XCTAssertEqual(updatedJPEG.applications, [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true)])
+
+    // .pdf kept its existing included app (Preview) untouched while recording Acrobat as previous default.
+    let updatedPDF = try XCTUnwrap(settings.fileHandlers.first { $0.id == populatedPDF.id })
+    XCTAssertEqual(updatedPDF.previousDefaultApplication?.bundleIdentifier, "com.adobe.Acrobat")
+    XCTAssertEqual(updatedPDF.applications, [FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true)])
+
+    // Failed .png rolled back previousDefaultApplication to nil.
+    let updatedPNG = try XCTUnwrap(settings.fileHandlers.first { $0.id == failingPNG.id })
+    XCTAssertNil(updatedPNG.previousDefaultApplication)
+
+    // Failing a shared-UTType claim (.jpg + .jpeg) rolls back both handlers and returns both matches.
+    let failJPG = FileHandler(name: ".jpg", matches: [.fileExtension("jpg")], applications: [])
+    let failJPEG = FileHandler(name: ".jpeg", matches: [.fileExtension("jpeg")], applications: [])
+    try settings.saveFileHandlers([failJPG, failJPEG])
+    let sharedFailDefaults = MockFileDefaultHandlerService(initialStatuses: [
+      .fileExtension("jpg"): .otherApp(previewDefault)
+    ])
+    sharedFailDefaults.shouldFailSetPickVia = true
+    let sharedSettings = RoutingPolicySettings(
+      store: RoutingPolicyStore(directory: root),
+      fileCatalog: catalog,
+      fileDefaultHandler: sharedFailDefaults
+    )
+    try sharedSettings.saveFileHandlers([failJPG, failJPEG])
+    let sharedRevBefore = sharedSettings.fileDefaultStatusRevision
+    let sharedFailed = try await sharedSettings.setPickViaAsDefaultForAllNonDefaultHandlers()
+    XCTAssertEqual(sharedFailed, [.fileExtension("jpg"), .fileExtension("jpeg")])
+    XCTAssertEqual(sharedSettings.fileDefaultStatusRevision, sharedRevBefore)
+    XCTAssertTrue(sharedSettings.fileHandlers.allSatisfy { $0.previousDefaultApplication == nil })
+  }
+
   private func makeRoot() throws -> URL {
     let root = URL(filePath: "/private/tmp", directoryHint: .isDirectory)
       .appending(path: "PickViaFileDefaultTests-\(UUID().uuidString)")
@@ -655,6 +839,7 @@ private final class MockFileDefaultHandlerService: FileDefaultHandlerServicing {
   var claimedMatches: [FileMatch] = []
   var restoredCalls: [(URL, FileMatch)] = []
   var shouldFailSetPickVia = false
+  var failingSetPickViaMatches: Set<FileMatch> = []
   var shouldFailSetApplication = false
   var onSetPickViaAsDefault: ((FileMatch) -> Void)?
   var onSetDefaultApplication: ((URL, FileMatch) -> Void)?
@@ -682,7 +867,9 @@ private final class MockFileDefaultHandlerService: FileDefaultHandlerServicing {
     if let suspendSetPickVia {
       await suspendSetPickVia()
     }
-    if shouldFailSetPickVia { throw FileDefaultHandlerError.systemUpdateFailed }
+    if shouldFailSetPickVia || failingSetPickViaMatches.contains(match) {
+      throw FileDefaultHandlerError.systemUpdateFailed
+    }
     claimedMatches.append(match)
     statusesByKey[Self.key(for: match)] = .isPickVia
   }

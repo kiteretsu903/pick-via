@@ -193,6 +193,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
   private var stdinReader: IPCStdinReader?
   private var e2eActivity: ChooserPresentationActivity?
   private var terminationWatcher: SettingsHelperTerminationWatcher!
+  private var windowReactivator: SettingsWindowReactivator!
 
   #if PICKVIA_E2E_AUTOMATION
     private let e2ePicker: ChooserPanelController?
@@ -495,6 +496,21 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       terminate: { NSApp.terminate(nil) }
     )
     terminationWatcher.start()
+    windowReactivator = SettingsWindowReactivator(
+      isEnabled: !isE2EMode,
+      isModalActive: { [weak model] in
+        let requestingDefault = model?.isRequestingDefault ?? false
+        let updatingFileDefault = model?.routingPolicySettings.isUpdatingFileDefault ?? false
+        return requestingDefault || updatingFileDefault
+      },
+      hasVisibleWindow: { [weak self] in
+        self?.settingsWindow?.isVisible == true || self?.welcomeWindow?.isVisible == true
+      },
+      reactivate: { [weak self] in
+        self?.reactivateVisibleWindow()
+      }
+    )
+    windowReactivator.start()
     openSettingsRef = { [weak self] in self?.showSettingsWindow() }
     openWelcomeRef = { [weak self] in self?.showWelcomeWindow() }
     dismissWelcomeRef = { [weak self] in self?.closeWelcomeWindow() }
@@ -692,6 +708,22 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
     welcomeWindow?.close()
   }
 
+  private func reactivateVisibleWindow() {
+    if let window = settingsWindow, window.isVisible {
+      NSApp.activate(ignoringOtherApps: true)
+      window.makeKeyAndOrderFront(nil)
+      if let sheet = window.attachedSheet {
+        sheet.makeKeyAndOrderFront(nil)
+      }
+    } else if let window = welcomeWindow, window.isVisible {
+      NSApp.activate(ignoringOtherApps: true)
+      window.makeKeyAndOrderFront(nil)
+      if let sheet = window.attachedSheet {
+        sheet.makeKeyAndOrderFront(nil)
+      }
+    }
+  }
+
   #if PICKVIA_E2E_AUTOMATION
     private func launchE2EDriver(named driverName: String) {
       guard let control = e2eControl else {
@@ -861,6 +893,54 @@ package final class SettingsHelperTerminationWatcher {
           self.evaluateTermination()
         }
       }
+    }
+  }
+}
+
+@MainActor
+package final class SettingsWindowReactivator {
+  private let isEnabled: Bool
+  private let isModalActive: @MainActor () -> Bool
+  private let hasVisibleWindow: @MainActor () -> Bool
+  private let reactivate: @MainActor () -> Void
+  private var isStarted = false
+  private var wasModalActive = false
+
+  package init(
+    isEnabled: Bool = true,
+    isModalActive: @escaping @MainActor () -> Bool,
+    hasVisibleWindow: @escaping @MainActor () -> Bool,
+    reactivate: @escaping @MainActor () -> Void
+  ) {
+    self.isEnabled = isEnabled
+    self.isModalActive = isModalActive
+    self.hasVisibleWindow = hasVisibleWindow
+    self.reactivate = reactivate
+  }
+
+  package func start() {
+    guard isEnabled, !isStarted else { return }
+    isStarted = true
+    wasModalActive = observeModalState()
+  }
+
+  @discardableResult
+  private func observeModalState() -> Bool {
+    withObservationTracking {
+      isModalActive()
+    } onChange: { [weak self] in
+      Task { @MainActor [weak self] in
+        self?.handleObservedChange()
+      }
+    }
+  }
+
+  private func handleObservedChange() {
+    let previouslyActive = wasModalActive
+    let currentlyActive = observeModalState()
+    wasModalActive = currentlyActive
+    if previouslyActive && !currentlyActive && hasVisibleWindow() {
+      reactivate()
     }
   }
 }

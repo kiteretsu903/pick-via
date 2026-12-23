@@ -846,6 +846,76 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(terminateCount, 1)
   }
 
+  func testSettingsWindowReactivatorFiresOnlyOnTrueToFalseTransitionWhenWindowIsVisible() async throws {
+    let modalState = WatcherRescanStateSpy()
+    var reactivateCount = 0
+
+    let reactivator = SettingsWindowReactivator(
+      isEnabled: true,
+      isModalActive: { modalState.isRescanning },
+      hasVisibleWindow: { modalState.windowsVisible },
+      reactivate: { reactivateCount += 1 }
+    )
+    reactivator.start()
+
+    // Initial state and false -> true transition do not reactivate.
+    try await Task.sleep(for: .milliseconds(25))
+    XCTAssertEqual(reactivateCount, 0)
+
+    modalState.isRescanning = true
+    try await Task.sleep(for: .milliseconds(25))
+    XCTAssertEqual(reactivateCount, 0)
+
+    // true -> false with a visible window reactivates exactly once.
+    modalState.windowsVisible = true
+    modalState.isRescanning = false
+    try await waitUntil { reactivateCount == 1 }
+    XCTAssertEqual(reactivateCount, 1)
+
+    // true -> false with no visible window does NOT reactivate or resurrect a window.
+    modalState.isRescanning = true
+    try await Task.sleep(for: .milliseconds(25))
+    modalState.windowsVisible = false
+    modalState.isRescanning = false
+    try await Task.sleep(for: .milliseconds(35))
+    XCTAssertEqual(reactivateCount, 1)
+  }
+
+  func testSettingsWindowReactivatorTracksRoutingPolicySettingsFileDefaultUpdates() async throws {
+    var gate: CheckedContinuation<Void, Never>?
+    let fileDefaults = SuspendedFileDefaultServiceSpy {
+      await withCheckedContinuation { continuation in
+        gate = continuation
+      }
+    }
+    let policySettings = RoutingPolicySettings(fileDefaultHandler: fileDefaults)
+    let windowState = WatcherRescanStateSpy()
+    windowState.windowsVisible = true
+    var reactivateCount = 0
+
+    let reactivator = SettingsWindowReactivator(
+      isEnabled: true,
+      isModalActive: { policySettings.isUpdatingFileDefault },
+      hasVisibleWindow: { windowState.windowsVisible },
+      reactivate: { reactivateCount += 1 }
+    )
+    reactivator.start()
+
+    let addTask = Task {
+      try await policySettings.addFileHandlers(for: [.fileExtension("pdf")], setPickViaAsDefault: true)
+    }
+    while gate == nil { await Task.yield() }
+    XCTAssertTrue(policySettings.isUpdatingFileDefault)
+    try await Task.sleep(for: .milliseconds(25))
+    XCTAssertEqual(reactivateCount, 0)
+
+    gate?.resume()
+    gate = nil
+    _ = try await addTask.value
+    try await waitUntil { reactivateCount == 1 }
+    XCTAssertEqual(reactivateCount, 1)
+  }
+
   private func makeGuideModel(
     config: PickViaConfig = AppModelTestFixtures.editableConfig,
     store: AppModelTestConfigStoreStub? = nil,

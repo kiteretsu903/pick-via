@@ -14,6 +14,9 @@ struct FileSettingsView: View {
   @State private var removalSiblingNames: [String] = []
   @State private var removalErrorMessage: String?
   @State private var failedDefaultMatchesNotice: [FileMatch] = []
+  @State private var failedDefaultNoticeFromAdd = false
+  @State private var batchSaveErrorMessage: String?
+  @State private var defaultStatusByHandlerID: [FileHandler.ID: FileDefaultStatus] = [:]
 
   private var settings: RoutingPolicySettings { model.routingPolicySettings }
 
@@ -22,12 +25,52 @@ struct FileSettingsView: View {
     return settings.fileHandlers.first { $0.id == selectedID }
   }
 
+  private var nonDefaultHandlers: [FileHandler] {
+    settings.fileHandlers.filter { defaultStatus(for: $0) != .isPickVia }
+  }
+
   var body: some View {
     let _ = localizationSelection
     @Bindable var navigation = navigation
+    let nonDefaultCount = nonDefaultHandlers.count
     HStack(spacing: 0) {
       VStack(spacing: 0) {
+        if nonDefaultCount > 0 {
+          HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+              .font(.caption)
+              .foregroundStyle(.orange)
+            Text(
+              nonDefaultCount == 1
+                ? L10n.tr("1 not default")
+                : L10n.tr("{0} not default", String(nonDefaultCount))
+            )
+            .font(.caption)
+            .fontWeight(.medium)
+            .lineLimit(1)
+            Spacer(minLength: 4)
+            if settings.isUpdatingFileDefault {
+              ProgressView()
+                .controlSize(.small)
+            }
+            Button(L10n.tr("Set All")) {
+              Task { await setAllAsDefault() }
+            }
+            .controlSize(.small)
+            .buttonStyle(.borderedProminent)
+            .disabled(settings.isUpdatingFileDefault)
+            .accessibilityIdentifier("files-set-all-default")
+          }
+          .padding(.horizontal, 10)
+          .padding(.vertical, 6)
+          .background(Color.orange.opacity(0.12))
+
+          Divider()
+        }
+
         List(settings.fileHandlers, selection: $navigation.selectedFileHandler) { handler in
+          let status = defaultStatus(for: handler)
+          let isSelected = navigation.selectedFileHandler == handler.id
           HStack(spacing: 10) {
             Image(systemName: iconName(for: handler))
               .font(.title3)
@@ -50,6 +93,15 @@ struct FileSettingsView: View {
                 .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if status != .isPickVia {
+              let tooltip = notDefaultTooltip(for: handler, status: status)
+              Image(systemName: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(isSelected ? Color.white.opacity(0.95) : .orange)
+                .help(tooltip)
+                .accessibilityLabel(tooltip)
+                .accessibilityIdentifier("file-type-warning-\(handler.id)")
+            }
           }
           .padding(.vertical, 3)
           .contentShape(Rectangle())
@@ -110,20 +162,16 @@ struct FileSettingsView: View {
       Divider()
 
       VStack(spacing: 0) {
-        if !failedDefaultMatchesNotice.isEmpty {
+        if !failedDefaultMatchesNotice.isEmpty || batchSaveErrorMessage != nil {
           HStack(alignment: .center, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
               .foregroundStyle(.orange)
-            Text(
-              L10n.tr(
-                "Added, but could not set PickVia as the default app for {0}.",
-                failedDefaultMatchesNotice.map(\.title).joined(separator: ", ")
-              )
-            )
-            .font(.callout)
+            Text(noticeBannerMessage)
+              .font(.callout)
             Spacer(minLength: 8)
             Button {
               failedDefaultMatchesNotice = []
+              batchSaveErrorMessage = nil
             } label: {
               Image(systemName: "xmark")
                 .font(.caption)
@@ -154,18 +202,33 @@ struct FileSettingsView: View {
     }
     .pickViaSettingsAppearance()
     .pickViaUnifiedToolbarPlaceholder()
-    .onAppear { selectFirstHandlerIfNeeded() }
-    .onChange(of: settings.fileHandlers.map(\.id)) { _, _ in
+    .onAppear {
       selectFirstHandlerIfNeeded()
+      refreshDefaultStatuses()
+    }
+    .onChange(of: settings.fileHandlers) { _, _ in
+      selectFirstHandlerIfNeeded()
+      refreshDefaultStatuses()
       pruneFailedDefaultNotice()
     }
     .onChange(of: settings.fileDefaultStatusRevision) { _, _ in
+      refreshDefaultStatuses()
+      pruneFailedDefaultNotice()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      refreshDefaultStatuses()
+      pruneFailedDefaultNotice()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+      refreshDefaultStatuses()
       pruneFailedDefaultNotice()
     }
     .navigationTitle(L10n.tr("Files"))
     .sheet(isPresented: $addingType) {
       AddFileTypeView { result in
         failedDefaultMatchesNotice = result.failedDefaultMatches
+        failedDefaultNoticeFromAdd = true
+        batchSaveErrorMessage = nil
         let failedSet = Set(result.failedDefaultMatches)
         let preferredHandler =
           result.addedHandlers.first { handler in
@@ -255,6 +318,71 @@ struct FileSettingsView: View {
       Button(L10n.tr("OK"), role: .cancel) {}
     } message: {
       Text(removalErrorMessage ?? "")
+    }
+  }
+
+  private var noticeBannerMessage: String {
+    if let batchSaveErrorMessage {
+      return batchSaveErrorMessage
+    }
+    let formattedMatches = failedDefaultMatchesNotice.map(\.title).joined(separator: ", ")
+    if failedDefaultNoticeFromAdd {
+      return L10n.tr("Added, but could not set PickVia as the default app for {0}.", formattedMatches)
+    }
+    return L10n.tr("Could not set PickVia as the default app for {0}.", formattedMatches)
+  }
+
+  private func defaultStatus(for handler: FileHandler) -> FileDefaultStatus {
+    if let cached = defaultStatusByHandlerID[handler.id] {
+      return cached
+    }
+    guard let match = handler.matches.first else { return .unknown }
+    return settings.fileDefaultHandler.status(for: match)
+  }
+
+  private func refreshDefaultStatuses() {
+    var statuses: [FileHandler.ID: FileDefaultStatus] = [:]
+    statuses.reserveCapacity(settings.fileHandlers.count)
+    for handler in settings.fileHandlers {
+      if let match = handler.matches.first {
+        statuses[handler.id] = settings.fileDefaultHandler.status(for: match)
+      } else {
+        statuses[handler.id] = .unknown
+      }
+    }
+    defaultStatusByHandlerID = statuses
+  }
+
+  private func notDefaultTooltip(for handler: FileHandler, status: FileDefaultStatus) -> String {
+    let matchTitle = handler.matches.map(\.title).joined(separator: " · ")
+    let displayTitle = matchTitle.isEmpty ? handler.name : matchTitle
+    switch status {
+    case .otherApp(let current):
+      return L10n.tr("PickVia is not the default app for {0} (currently {1})", displayTitle, current.displayName)
+    case .isPickVia, .unknown:
+      return L10n.tr("PickVia is not the default app for {0}", displayTitle)
+    }
+  }
+
+  private func setAllAsDefault() async {
+    failedDefaultMatchesNotice = []
+    failedDefaultNoticeFromAdd = false
+    batchSaveErrorMessage = nil
+    defer {
+      refreshDefaultStatuses()
+      pruneFailedDefaultNotice()
+    }
+    do {
+      let failed = try await settings.setPickViaAsDefaultForAllNonDefaultHandlers()
+      failedDefaultMatchesNotice = failed
+      failedDefaultNoticeFromAdd = false
+      if let firstFailed = failed.first,
+        let failedHandler = settings.fileHandlers.first(where: { $0.matches.contains(firstFailed) })
+      {
+        navigation.selectedFileHandler = failedHandler.id
+      }
+    } catch {
+      batchSaveErrorMessage = L10n.tr("File routing settings could not be saved.")
     }
   }
 
@@ -869,6 +997,7 @@ private struct FileHandlerSettings: View {
               .fontWeight(.medium)
           }
 
+          let updatingDefault = isUpdatingDefault || settings.isUpdatingFileDefault
           HStack(spacing: 8) {
             if let previous = handler.previousDefaultApplication,
               settings.resolvedApplicationURL(for: previous) != nil
@@ -877,7 +1006,7 @@ private struct FileHandlerSettings: View {
                 Task { await restorePreviousDefault() }
               }
               .buttonStyle(.bordered)
-              .disabled(isUpdatingDefault)
+              .disabled(updatingDefault)
             }
 
             if !apps.isEmpty {
@@ -890,14 +1019,15 @@ private struct FileHandlerSettings: View {
               }
               .menuStyle(.borderedButton)
               .fixedSize()
-              .disabled(isUpdatingDefault)
+              .disabled(updatingDefault)
             }
 
-            if isUpdatingDefault {
+            if updatingDefault {
               ProgressView().controlSize(.small)
             }
           }
         } else {
+          let updatingDefault = isUpdatingDefault || settings.isUpdatingFileDefault
           HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
               .foregroundStyle(.orange)
@@ -910,9 +1040,9 @@ private struct FileHandlerSettings: View {
               Task { await setPickViaAsDefault() }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(isUpdatingDefault || primaryMatch?.contentType == nil)
+            .disabled(updatingDefault || primaryMatch?.contentType == nil)
 
-            if isUpdatingDefault {
+            if updatingDefault {
               ProgressView().controlSize(.small)
             }
           }

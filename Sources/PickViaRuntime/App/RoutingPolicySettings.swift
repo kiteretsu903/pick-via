@@ -257,20 +257,23 @@ public final class RoutingPolicySettings {
 
     try await withFileDefaultUpdate {
       var originalPreviousByID: [FileHandler.ID: FileDefaultApplication?] = [:]
-      if case .otherApp(let currentApp) = currentStatus, resolvedApplication(for: currentApp) != nil {
+      if let captured = currentNonPickViaDefaultApplication(for: match, status: currentStatus) {
         var updatedHandlers = fileHandlers
         var didModify = false
         for index in updatedHandlers.indices {
           let candidate = updatedHandlers[index]
           let isTarget = candidate.id == handlerID
-          let isUnrecordedSibling =
-            !isTarget
-            && candidate.previousDefaultApplication == nil
-            && self.handler(candidate, sharesContentTypeWith: match)
+          let isSibling = !isTarget && self.handler(candidate, sharesContentTypeWith: match)
+          let isUnrecordedSibling = isSibling && candidate.previousDefaultApplication == nil
           if isTarget || isUnrecordedSibling {
             originalPreviousByID[candidate.id] = candidate.previousDefaultApplication
-            updatedHandlers[index].previousDefaultApplication = currentApp
+            updatedHandlers[index].previousDefaultApplication = captured.defaultApp
             didModify = true
+          }
+          if isTarget || isSibling {
+            if seedDefaultAppIfEmpty(captured.resolvedApp, into: &updatedHandlers[index]) {
+              didModify = true
+            }
           }
         }
         if didModify {
@@ -297,6 +300,129 @@ public final class RoutingPolicySettings {
         }
         throw error
       }
+    }
+  }
+
+  package func setPickViaAsDefaultForAllNonDefaultHandlers() async throws -> [FileMatch] {
+    struct PendingClaim {
+      let representativeMatch: FileMatch
+      var entries: [(handlerID: FileHandler.ID, match: FileMatch, originalPrevious: FileDefaultApplication?, didUpdatePrevious: Bool)]
+      var siblingOriginals: [FileHandler.ID: FileDefaultApplication?]
+    }
+
+    let initialHandlers = fileHandlers
+    var updatedHandlers = initialHandlers
+    var pendingClaims: [PendingClaim] = []
+    var pendingClaimIndexByType: [String: Int] = [:]
+    var recordedTargetIDs: Set<FileHandler.ID> = []
+    var didModifyHandlers = false
+
+    for index in updatedHandlers.indices {
+      let original = initialHandlers[index]
+      guard let match = original.matches.first else { continue }
+      let status = fileDefaultHandler.status(for: match)
+      guard status != .isPickVia else { continue }
+
+      let captured = currentNonPickViaDefaultApplication(for: match, status: status)
+      let didUpdatePrevious = captured != nil
+      if let captured {
+        updatedHandlers[index].previousDefaultApplication = captured.defaultApp
+        didModifyHandlers = true
+        if seedDefaultAppIfEmpty(captured.resolvedApp, into: &updatedHandlers[index]) {
+          didModifyHandlers = true
+        }
+      }
+      recordedTargetIDs.insert(original.id)
+
+      if let typeID = match.contentType?.identifier,
+        let existingIndex = pendingClaimIndexByType[typeID]
+      {
+        pendingClaims[existingIndex].entries.append(
+          (original.id, match, original.previousDefaultApplication, didUpdatePrevious)
+        )
+        pendingClaims[existingIndex].siblingOriginals.removeValue(forKey: original.id)
+      } else {
+        var siblingOriginals: [FileHandler.ID: FileDefaultApplication?] = [:]
+        if let captured {
+          for siblingIndex in updatedHandlers.indices {
+            let siblingOriginal = initialHandlers[siblingIndex]
+            guard siblingOriginal.id != original.id,
+              !recordedTargetIDs.contains(siblingOriginal.id),
+              self.handler(siblingOriginal, sharesContentTypeWith: match)
+            else { continue }
+            if updatedHandlers[siblingIndex].previousDefaultApplication == nil {
+              siblingOriginals[siblingOriginal.id] = siblingOriginal.previousDefaultApplication
+              updatedHandlers[siblingIndex].previousDefaultApplication = captured.defaultApp
+              didModifyHandlers = true
+            }
+            if seedDefaultAppIfEmpty(captured.resolvedApp, into: &updatedHandlers[siblingIndex]) {
+              didModifyHandlers = true
+            }
+          }
+        }
+        let claimIndex = pendingClaims.count
+        pendingClaims.append(
+          PendingClaim(
+            representativeMatch: match,
+            entries: [(original.id, match, original.previousDefaultApplication, didUpdatePrevious)],
+            siblingOriginals: siblingOriginals
+          )
+        )
+        if let typeID = match.contentType?.identifier {
+          pendingClaimIndexByType[typeID] = claimIndex
+        }
+      }
+    }
+
+    guard !pendingClaims.isEmpty else { return [] }
+
+    if didModifyHandlers {
+      try saveFileHandlers(updatedHandlers)
+    }
+
+    return await withFileDefaultUpdate {
+      var failedDefaultMatches: [FileMatch] = []
+      var previousRollbacks: [FileHandler.ID: FileDefaultApplication?] = [:]
+      var didChangeSystemDefault = false
+
+      for claim in pendingClaims {
+        do {
+          try await fileDefaultHandler.setPickViaAsDefault(for: claim.representativeMatch)
+          didChangeSystemDefault = true
+        } catch {
+          for entry in claim.entries {
+            failedDefaultMatches.append(entry.match)
+            if entry.didUpdatePrevious {
+              previousRollbacks[entry.handlerID] = entry.originalPrevious
+            }
+          }
+          for (siblingID, original) in claim.siblingOriginals {
+            if !previousRollbacks.keys.contains(siblingID) {
+              previousRollbacks[siblingID] = original
+            }
+          }
+        }
+      }
+
+      if didChangeSystemDefault {
+        fileDefaultStatusRevision &+= 1
+      }
+
+      if !previousRollbacks.isEmpty {
+        var latestHandlers = fileHandlers
+        var didRestore = false
+        for index in latestHandlers.indices {
+          if let original = previousRollbacks[latestHandlers[index].id] {
+            latestHandlers[index].previousDefaultApplication = original
+            didRestore = true
+          }
+        }
+        if didRestore {
+          try? saveFileHandlers(latestHandlers)
+        }
+      }
+
+      return failedDefaultMatches
     }
   }
 
@@ -402,6 +528,37 @@ public final class RoutingPolicySettings {
     return fileCatalog.applicationURL(forBundleIdentifier: defaultApp.bundleIdentifier)
       .flatMap { fileCatalog.application(at: $0) }
       .flatMap { $0.id == defaultApp.bundleIdentifier ? $0 : nil }
+  }
+
+  private func currentNonPickViaDefaultApplication(
+    for match: FileMatch,
+    status: FileDefaultStatus
+  ) -> (defaultApp: FileDefaultApplication, resolvedApp: RoutedApplication)? {
+    switch status {
+    case .otherApp(let currentApp):
+      guard let validApp = resolvedApplication(for: currentApp) else { return nil }
+      return (currentApp, validApp)
+    case .unknown:
+      guard let discovered = fileCatalog.defaultApplication(for: match) else { return nil }
+      let defaultApp = FileDefaultApplication(
+        bundleIdentifier: discovered.id,
+        applicationPath: discovered.applicationURL.path,
+        displayName: discovered.displayName
+      )
+      return (defaultApp, discovered)
+    case .isPickVia:
+      return nil
+    }
+  }
+
+  private func seedDefaultAppIfEmpty(_ app: RoutedApplication, into handler: inout FileHandler) -> Bool {
+    guard !handler.applications.contains(where: \.isIncluded) else { return false }
+    if let index = handler.applications.firstIndex(where: { $0.id == app.id }) {
+      handler.applications[index].isIncluded = true
+    } else {
+      handler.applications.append(FileApplicationChoice(bundleIdentifier: app.id, isIncluded: true))
+    }
+    return true
   }
 
   package func fileRouting(for request: RoutingRequest, allowingFiles: Bool = true) -> (RoutingTargetSnapshot, RoutingPolicy) {
