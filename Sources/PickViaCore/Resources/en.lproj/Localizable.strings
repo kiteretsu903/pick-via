@@ -101,6 +101,7 @@
 "Could not save the browser target setting." = "Could not save the browser target setting.";
 "Could not save the target choice. Try again." = "Could not save the target choice. Try again.";
 "Could not set PickVia as the default app for {0}." = "Could not set PickVia as the default app for {0}.";
+"Custom" = "Custom";
 "Customize {0} in the picker" = "Customize {0} in the picker";
 "Default" = "Default";
 "Default browser" = "Default browser";

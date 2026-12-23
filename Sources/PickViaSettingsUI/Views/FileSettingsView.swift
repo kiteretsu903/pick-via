@@ -455,15 +455,22 @@ struct FileSettingsView: View {
 }
 
 private struct AddFileTypeView: View {
+  private enum Mode: Hashable {
+    case quickPick
+    case custom
+  }
+
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
+  @State private var mode: Mode = .quickPick
   @State private var extensionInput = ""
   @State private var selectedCategory: FileTypeCategory = .documents
   @State private var selectedCategoryMatches: Set<FileMatch> = []
   @State private var setAsSystemDefault = true
   @State private var isAdding = false
   @State private var saveFailed = false
+  @FocusState private var isExtensionInputFocused: Bool
   let didSave: (AddFileHandlersResult) -> Void
 
   private var settings: RoutingPolicySettings { model.routingPolicySettings }
@@ -483,117 +490,140 @@ private struct AddFileTypeView: View {
   private var orderedNewMatches: [FileMatch] {
     var result: [FileMatch] = []
     var seen: Set<FileMatch> = []
-    for match in parsedInput.matches where !existingMatches.contains(match) {
-      if seen.insert(match).inserted { result.append(match) }
-    }
-    for category in FileTypeCategory.allCases {
-      for match in category.matches where selectedCategoryMatches.contains(match) && !existingMatches.contains(match) {
+    switch mode {
+    case .custom:
+      for match in parsedInput.matches where !existingMatches.contains(match) {
         if seen.insert(match).inserted { result.append(match) }
+      }
+    case .quickPick:
+      for category in FileTypeCategory.allCases {
+        for match in category.matches where selectedCategoryMatches.contains(match) && !existingMatches.contains(match) {
+          if seen.insert(match).inserted { result.append(match) }
+        }
       }
     }
     return result
+  }
+
+  private var hasInvalidInput: Bool {
+    mode == .custom && !parsedInput.invalidTokens.isEmpty
   }
 
   var body: some View {
     let _ = localizationSelection
     VStack(spacing: 0) {
       PickViaSheetHeader(title: L10n.tr("Add File Type"))
+      Picker(L10n.tr("Add File Type"), selection: $mode) {
+        Text(L10n.tr("Quick Pick")).tag(Mode.quickPick)
+        Text(L10n.tr("Custom")).tag(Mode.custom)
+      }
+      .labelsHidden()
+      .pickerStyle(.segmented)
+      .accessibilityIdentifier("add-file-type-mode")
+      .padding(.horizontal, 20)
+      .padding(.bottom, 6)
+
       Form {
-        Section {
-          TextField(L10n.tr("Extensions"), text: $extensionInput, prompt: Text("pdf, md, txt"))
-            .accessibilityIdentifier("add-file-type-extension-input")
-          if !parsedInput.invalidTokens.isEmpty {
-            Text(L10n.tr("Invalid extension: {0}", parsedInput.invalidTokens.joined(separator: ", ")))
-              .font(.caption)
-              .foregroundStyle(.red)
-          }
-          if !alreadyConfiguredFromInput.isEmpty {
-            Text(L10n.tr("Already configured: {0}", alreadyConfiguredFromInput.map(\.title).joined(separator: ", ")))
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          }
-        }
-
-        Section(L10n.tr("Quick Pick")) {
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 6)], spacing: 6) {
-            ForEach(FileTypeCategory.allCases) { category in
-              let isSelected = selectedCategory == category
-              Button {
-                selectedCategory = category
-              } label: {
-                HStack(spacing: 5) {
-                  Image(systemName: category.systemImage)
-                    .font(.caption)
-                  Text(L10n.tr(category.titleKey))
-                    .font(.callout)
-                    .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 5)
-                .padding(.horizontal, 8)
-                .background(
-                  RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08))
-                )
-                .overlay(
-                  RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 1)
-                )
-              }
-              .buttonStyle(.plain)
-              .foregroundStyle(isSelected ? Color.accentColor : .primary)
-            }
-          }
-          .padding(.vertical, 2)
-
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), spacing: 6)], spacing: 6) {
-            ForEach(selectedCategory.matches) { match in
-              let isConfigured = existingMatches.contains(match)
-              let isSelected = selectedCategoryMatches.contains(match)
-              Button {
-                toggleCategoryMatch(match)
-              } label: {
-                HStack(spacing: 4) {
-                  if isConfigured {
-                    Image(systemName: "checkmark")
-                      .font(.caption2)
-                  } else if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                      .font(.caption2)
+        switch mode {
+        case .quickPick:
+          Section {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 6)], spacing: 6) {
+              ForEach(FileTypeCategory.allCases) { category in
+                let isSelected = selectedCategory == category
+                Button {
+                  selectedCategory = category
+                } label: {
+                  HStack(spacing: 5) {
+                    Image(systemName: category.systemImage)
+                      .font(.caption)
+                    Text(L10n.tr(category.titleKey))
+                      .font(.callout)
+                      .lineLimit(1)
                   }
-                  Text(match.title)
-                    .font(.callout.monospaced())
-                    .lineLimit(1)
+                  .frame(maxWidth: .infinity)
+                  .padding(.vertical, 5)
+                  .padding(.horizontal, 8)
+                  .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                      .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08))
+                  )
+                  .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                      .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 1)
+                  )
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 5)
-                .padding(.horizontal, 6)
-                .background(
-                  RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(
-                      isConfigured
-                        ? Color.secondary.opacity(0.08)
-                        : (isSelected ? Color.accentColor : Color.secondary.opacity(0.12))
-                    )
-                )
-                .foregroundStyle(
-                  isConfigured
-                    ? Color.secondary
-                    : (isSelected ? Color.white : Color.primary)
-                )
+                .buttonStyle(.plain)
+                .foregroundStyle(isSelected ? Color.accentColor : .primary)
               }
-              .buttonStyle(.plain)
-              .disabled(isConfigured)
-              .help(isConfigured ? L10n.tr("{0} (already added)", match.title) : match.title)
-              .accessibilityLabel(isConfigured ? L10n.tr("{0} (already added)", match.title) : match.title)
+            }
+            .padding(.vertical, 2)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), spacing: 6)], spacing: 6) {
+              ForEach(selectedCategory.matches) { match in
+                let isConfigured = existingMatches.contains(match)
+                let isSelected = selectedCategoryMatches.contains(match)
+                Button {
+                  toggleCategoryMatch(match)
+                } label: {
+                  HStack(spacing: 4) {
+                    if isConfigured {
+                      Image(systemName: "checkmark")
+                        .font(.caption2)
+                    } else if isSelected {
+                      Image(systemName: "checkmark.circle.fill")
+                        .font(.caption2)
+                    }
+                    Text(match.title)
+                      .font(.callout.monospaced())
+                      .lineLimit(1)
+                  }
+                  .frame(maxWidth: .infinity)
+                  .padding(.vertical, 5)
+                  .padding(.horizontal, 6)
+                  .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                      .fill(
+                        isConfigured
+                          ? Color.secondary.opacity(0.08)
+                          : (isSelected ? Color.accentColor : Color.secondary.opacity(0.12))
+                      )
+                  )
+                  .foregroundStyle(
+                    isConfigured
+                      ? Color.secondary
+                      : (isSelected ? Color.white : Color.primary)
+                  )
+                }
+                .buttonStyle(.plain)
+                .disabled(isConfigured)
+                .help(isConfigured ? L10n.tr("{0} (already added)", match.title) : match.title)
+                .accessibilityLabel(isConfigured ? L10n.tr("{0} (already added)", match.title) : match.title)
+              }
+            }
+            .padding(.vertical, 4)
+
+            if !orderedNewMatches.isEmpty {
+              Text(L10n.tr("Selected: {0}", orderedNewMatches.map(\.title).joined(separator: ", ")))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
           }
-          .padding(.vertical, 4)
 
-          if !orderedNewMatches.isEmpty {
-            Text(L10n.tr("Selected: {0}", orderedNewMatches.map(\.title).joined(separator: ", ")))
-              .font(.caption)
-              .foregroundStyle(.secondary)
+        case .custom:
+          Section {
+            TextField(L10n.tr("Extensions"), text: $extensionInput, prompt: Text("pdf, md, txt"))
+              .focused($isExtensionInputFocused)
+              .accessibilityIdentifier("add-file-type-extension-input")
+            if !parsedInput.invalidTokens.isEmpty {
+              Text(L10n.tr("Invalid extension: {0}", parsedInput.invalidTokens.joined(separator: ", ")))
+                .font(.caption)
+                .foregroundStyle(.red)
+            }
+            if !alreadyConfiguredFromInput.isEmpty {
+              Text(L10n.tr("Already configured: {0}", alreadyConfiguredFromInput.map(\.title).joined(separator: ", ")))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
           }
         }
 
@@ -625,12 +655,16 @@ private struct AddFileTypeView: View {
         }
         .buttonStyle(.borderedProminent)
         .keyboardShortcut(.defaultAction)
-        .disabled(orderedNewMatches.isEmpty || !parsedInput.invalidTokens.isEmpty || isAdding)
+        .disabled(orderedNewMatches.isEmpty || hasInvalidInput || isAdding)
         .accessibilityIdentifier("add-file-type-confirm")
       }
     }
+    .onChange(of: mode) { _, newMode in
+      saveFailed = false
+      isExtensionInputFocused = newMode == .custom
+    }
     .pickViaSettingsAppearance()
-    .frame(width: 500, height: 480)
+    .frame(width: 500, height: 420)
   }
 
   private func toggleCategoryMatch(_ match: FileMatch) {
