@@ -356,28 +356,25 @@ final class PermissionGuideTests: XCTestCase {
   }
 
   func testPermissionGuideContentViewMatchesAllThreeMacOSEras() throws {
-    let eras: [(MacOSControlPermission.Era, String, Bool, String)] = [
+    let eras: [(MacOSControlPermission.Era, String, Bool)] = [
       (
         .systemAndAppProtectionOverride,
         "System & App Protection Override",
-        false,
-        "Only accesses Safari (you can limit access to Safari in macOS)."
+        false
       ),
       (
         .deviceControlAndDataAccess,
         "Device Control and Data Access",
-        true,
-        "Only accesses Safari."
+        true
       ),
       (
         .accessibility,
         "Accessibility",
-        true,
-        "Only accesses Safari."
+        true
       ),
     ]
 
-    for (era, expectedPaneName, expectsToggleInWaiting, expectedScopeLine) in eras {
+    for (era, expectedPaneName, expectsToggleInWaiting) in eras {
       var promptCount = 0
       var openedURLs: [URL] = []
       let coordinator = PermissionGuideCoordinator(
@@ -403,27 +400,22 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertTrue(view.hasVisibleContinueButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
       let disclosureText = view.disclosureTextsForTesting.joined(separator: "\n")
-      XCTAssertTrue(disclosureText.contains("macOS shows a broad security warning"))
-      XCTAssertTrue(disclosureText.contains("Never reads existing tabs, page content, or browsing history."))
-      XCTAssertTrue(disclosureText.contains(expectedScopeLine))
-      XCTAssertTrue(disclosureText.contains("No link history or telemetry."))
-      XCTAssertTrue(disclosureText.contains("View source on GitHub"))
+      XCTAssertTrue(disclosureText.contains("Safari has no profile API, so macOS shows a broad control warning."))
+      XCTAssertTrue(disclosureText.contains("What PickVia does"))
+      XCTAssertTrue(disclosureText.contains("Opens your link in a new window in the Safari profile you chose."))
+      XCTAssertTrue(disclosureText.contains("What PickVia never does"))
+      XCTAssertTrue(disclosureText.contains("Never reads open tabs, page content, or history. No link logs or telemetry."))
+      XCTAssertTrue(disclosureText.contains("View source"))
       let explainingHeight = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
-      XCTAssertGreaterThan(explainingHeight, 220)
+      XCTAssertGreaterThan(explainingHeight, 200)
       view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: explainingHeight)
       view.layoutSubtreeIfNeeded()
-      let referenceLinkField = NSTextField(labelWithString: "")
-      referenceLinkField.attributedStringValue = NSAttributedString(
-        string: "View source on GitHub",
-        attributes: [
-          .font: NSFont.systemFont(ofSize: 11.5),
-          .underlineStyle: NSUnderlineStyle.single.rawValue,
-        ]
-      )
+      let referenceLinkField = NSTextField(labelWithString: "View source")
+      referenceLinkField.font = .systemFont(ofSize: 12, weight: .medium)
       referenceLinkField.sizeToFit()
       XCTAssertGreaterThanOrEqual(
         view.viewSourceButtonFrameForTesting.width,
-        ceil(referenceLinkField.frame.width)
+        ceil(referenceLinkField.frame.width) + 15
       )
 
       // Phase 2: Continue -> .waiting
@@ -570,6 +562,41 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertEqual(view.titleTextForTesting, "Profile Access Allowed")
       XCTAssertEqual(view.subtitleTextForTesting, "All browser profiles are now available in PickVia.")
     }
+
+    // Waiting cue animation runs when attached with motion enabled, stops on reduce motion or dismiss.
+    let animCoordinator = PermissionGuideCoordinator(
+      sleep: { _ in try await Task.sleep(for: .seconds(86400)) }
+    )
+    animCoordinator.presentFilesAndFolders(browsers: [chrome, edge])
+    defer { animCoordinator.dismiss() }
+    let animView = PermissionGuideContentView(
+      coordinator: animCoordinator,
+      usesLiquidGlass: false,
+      reducesMotion: false,
+      maxChecklistHeight: 240,
+      controlPermissionEra: .systemAndAppProtectionOverride
+    )
+    let hostWindow = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: 320),
+      styleMask: [.borderless],
+      backing: .buffered,
+      defer: false
+    )
+    hostWindow.contentView = animView
+    XCTAssertTrue(animView.isWaitingCueAnimatingForTesting)
+
+    animView.stopAnimations()
+    XCTAssertFalse(animView.hasAnyWaitingCueAnimationForTesting)
+    animView.viewDidChangeEffectiveAppearance()
+    XCTAssertFalse(animView.hasAnyWaitingCueAnimationForTesting)
+
+    animView.update(
+      coordinator: animCoordinator,
+      usesLiquidGlass: false,
+      reducesMotion: true,
+      maxChecklistHeight: 240
+    )
+    XCTAssertFalse(animView.hasAnyWaitingCueAnimationForTesting)
 
     // Damaged metadata completion must not claim all profiles are available.
     let damagedCoordinator = PermissionGuideCoordinator(

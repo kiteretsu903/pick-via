@@ -15,6 +15,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
   private var panel: PermissionGuidePanel?
   private var contentView: PermissionGuideContentView?
   private weak var activeCoordinator: PermissionGuideCoordinator?
+  nonisolated(unsafe) private var accessibilityObserver: NSObjectProtocol?
 
   var isPanelVisibleForTesting: Bool { panel?.isVisible == true }
   var panelFrameForTesting: NSRect { panel?.frame ?? .zero }
@@ -38,6 +39,21 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
     self.screenVisibleFrameProvider = screenVisibleFrameProvider
     self.orderPanelFront = orderPanelFront
     super.init()
+    accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.refreshAppearance()
+      }
+    }
+  }
+
+  deinit {
+    if let accessibilityObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver)
+    }
   }
 
   public func show(coordinator: PermissionGuideCoordinator) {

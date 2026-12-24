@@ -9,6 +9,7 @@ final class PermissionGuideContentView: NSView {
   private static let outerPadding: CGFloat = 20
   private static let sectionSpacing: CGFloat = 14
   private static let estimatedRowHeight: CGFloat = 42
+  private static let waitingCueAnimationKey = "pickvia.permissionGuide.waitingCue"
 
   private weak var coordinator: PermissionGuideCoordinator?
   private let controlPermissionEra: MacOSControlPermission.Era
@@ -27,9 +28,12 @@ final class PermissionGuideContentView: NSView {
   private let closeButton = NSButton()
 
   private let preFramingLabel = NSTextField(wrappingLabelWithString: "")
-  private let disclosureBox = PermissionBorderedBoxView(cornerRadius: 12, fillAlpha: 0.72, borderAlpha: 0.10, useControlBackground: true)
-  private let disclosureSummaryLabel = NSTextField(wrappingLabelWithString: "")
-  private var disclosureBulletLabels: [NSTextField] = []
+  private let disclosureBox = PermissionBorderedBoxView(cornerRadius: 14, fillAlpha: 0.82, borderAlpha: 0.10, useControlBackground: true)
+  private let disclosureDoesTitleLabel = NSTextField(wrappingLabelWithString: "")
+  private let disclosureDoesBodyLabel = NSTextField(wrappingLabelWithString: "")
+  private let disclosureDivider = PermissionDividerView()
+  private let disclosureNeverTitleLabel = NSTextField(wrappingLabelWithString: "")
+  private let disclosureNeverBodyLabel = NSTextField(wrappingLabelWithString: "")
   private let viewSourceButton = PermissionQuietLinkButton()
 
   private let step1HeadingLabel = NSTextField(wrappingLabelWithString: "")
@@ -70,6 +74,7 @@ final class PermissionGuideContentView: NSView {
 
   private var isChecklistScrollable = false
   private var activeSafariID: String?
+  private var isWaitingCueStopped = false
 
   var hasToggleMockupForTesting: Bool { !toggleViews.isEmpty }
   var isDisclosureVisibleForTesting: Bool { !disclosureBox.isHidden }
@@ -78,9 +83,14 @@ final class PermissionGuideContentView: NSView {
   var breadcrumbPaneTextForTesting: String { breadcrumbPane.isHidden ? "" : breadcrumbPane.stringValue }
   var disclosureTextsForTesting: [String] {
     guard !disclosureBox.isHidden else { return [] }
-    return [preFramingLabel.stringValue, disclosureSummaryLabel.stringValue]
-      + disclosureBulletLabels.map(\.stringValue)
-      + [viewSourceButton.titleText]
+    return [
+      preFramingLabel.stringValue,
+      disclosureDoesTitleLabel.stringValue,
+      disclosureDoesBodyLabel.stringValue,
+      disclosureNeverTitleLabel.stringValue,
+      disclosureNeverBodyLabel.stringValue,
+      viewSourceButton.titleText,
+    ]
   }
   var waitingGuidanceTextsForTesting: [String] {
     var result: [String] = []
@@ -130,6 +140,23 @@ final class PermissionGuideContentView: NSView {
   var viewSourceButtonFrameForTesting: NSRect { viewSourceButton.frame }
   var breadcrumbPaneFrameForTesting: NSRect { breadcrumbPane.frame }
   var breadcrumbPrivacyFrameForTesting: NSRect { breadcrumbPrivacy.frame }
+  var hasAnyWaitingCueAnimationForTesting: Bool {
+    waitingArrowIcon.layer?.animation(forKey: Self.waitingCueAnimationKey) != nil
+      || waitingStatusLabel.layer?.animation(forKey: Self.waitingCueAnimationKey) != nil
+  }
+  var isWaitingCueAnimatingForTesting: Bool {
+    guard
+      let arrowGroup = waitingArrowIcon.layer?.animation(forKey: Self.waitingCueAnimationKey) as? CAAnimationGroup,
+      let labelGroup = waitingStatusLabel.layer?.animation(forKey: Self.waitingCueAnimationKey) as? CAAnimationGroup
+    else { return false }
+    let isValid: (CAAnimationGroup) -> Bool = { group in
+      guard group.duration > 0, group.autoreverses, group.repeatCount == .infinity,
+        let children = group.animations, !children.isEmpty
+      else { return false }
+      return children.allSatisfy { $0.duration == group.duration }
+    }
+    return isValid(arrowGroup) && isValid(labelGroup)
+  }
 
   override var isFlipped: Bool { true }
 
@@ -175,6 +202,22 @@ final class PermissionGuideContentView: NSView {
       toggle.stopAnimating()
     }
     waitingSpinner.stopAnimation(nil)
+    isWaitingCueStopped = true
+    stopWaitingCueAnimation()
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window != nil {
+      syncWaitingCueAppearanceAndAnimation()
+    } else {
+      stopWaitingCueAnimation()
+    }
+  }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    syncWaitingCueAppearanceAndAnimation()
   }
 
   func requiredHeight(forWidth width: CGFloat) -> CGFloat {
@@ -247,7 +290,7 @@ final class PermissionGuideContentView: NSView {
     closeButton.setAccessibilityIdentifier("permission-guide-close")
     bodyContainer.addSubview(closeButton)
 
-    preFramingLabel.font = .systemFont(ofSize: 12)
+    preFramingLabel.font = .systemFont(ofSize: 12.5)
     preFramingLabel.textColor = .secondaryLabelColor
     preFramingLabel.maximumNumberOfLines = 0
     bodyContainer.addSubview(preFramingLabel)
@@ -255,11 +298,30 @@ final class PermissionGuideContentView: NSView {
     disclosureBox.setAccessibilityIdentifier("permission-guide-safari-disclosure")
     bodyContainer.addSubview(disclosureBox)
 
-    disclosureSummaryLabel.font = .systemFont(ofSize: 12)
-    disclosureSummaryLabel.textColor = .labelColor
-    disclosureSummaryLabel.maximumNumberOfLines = 0
-    disclosureBox.addSubview(disclosureSummaryLabel)
-    disclosureBox.addSubview(viewSourceButton)
+    disclosureDoesTitleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+    disclosureDoesTitleLabel.textColor = .labelColor
+    disclosureDoesTitleLabel.maximumNumberOfLines = 0
+    disclosureBox.addSubview(disclosureDoesTitleLabel)
+
+    disclosureDoesBodyLabel.font = .systemFont(ofSize: 12.5)
+    disclosureDoesBodyLabel.textColor = .secondaryLabelColor
+    disclosureDoesBodyLabel.maximumNumberOfLines = 0
+    disclosureBox.addSubview(disclosureDoesBodyLabel)
+
+    disclosureBox.addSubview(disclosureDivider)
+
+    disclosureNeverTitleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+    disclosureNeverTitleLabel.textColor = .labelColor
+    disclosureNeverTitleLabel.maximumNumberOfLines = 0
+    disclosureBox.addSubview(disclosureNeverTitleLabel)
+
+    disclosureNeverBodyLabel.font = .systemFont(ofSize: 12.5)
+    disclosureNeverBodyLabel.textColor = .secondaryLabelColor
+    disclosureNeverBodyLabel.maximumNumberOfLines = 0
+    disclosureBox.addSubview(disclosureNeverBodyLabel)
+
+    viewSourceButton.isHidden = true
+    bodyContainer.addSubview(viewSourceButton)
 
     breadcrumbIcon.image = NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: nil)?
       .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .regular))
@@ -330,12 +392,18 @@ final class PermissionGuideContentView: NSView {
     waitingSpinner.isHidden = true
     bodyContainer.addSubview(waitingSpinner)
 
+    waitingArrowIcon.wantsLayer = true
+    waitingArrowIcon.clipsToBounds = false
+    waitingArrowIcon.layer?.masksToBounds = false
     waitingArrowIcon.imageScaling = .scaleProportionallyDown
-    waitingArrowIcon.contentTintColor = .secondaryLabelColor
+    waitingArrowIcon.contentTintColor = .systemBlue
     waitingArrowIcon.setAccessibilityElement(false)
     waitingArrowIcon.isHidden = true
     bodyContainer.addSubview(waitingArrowIcon)
 
+    waitingStatusLabel.wantsLayer = true
+    waitingStatusLabel.clipsToBounds = false
+    waitingStatusLabel.layer?.masksToBounds = false
     waitingStatusLabel.font = .systemFont(ofSize: 12, weight: .medium)
     waitingStatusLabel.textColor = .secondaryLabelColor
     waitingStatusLabel.lineBreakMode = .byTruncatingTail
@@ -391,8 +459,6 @@ final class PermissionGuideContentView: NSView {
     safariRowControlView = nil
     for view in completionLabels { view.removeFromSuperview() }
     completionLabels.removeAll()
-    for view in disclosureBulletLabels { view.removeFromSuperview() }
-    disclosureBulletLabels.removeAll()
 
     guard let session = coordinator?.session else {
       bodyContainer.isHidden = true
@@ -416,8 +482,9 @@ final class PermissionGuideContentView: NSView {
     let showsBreadcrumb = isSafariLegacyWaiting
     let showsStatusCard = isFilesWaiting || isSafariLegacyWaiting
 
-    headerIconView.isHidden = usesTwoStepWaiting
-    if !usesTwoStepWaiting {
+    let hidesHeaderIcon = usesTwoStepWaiting || isSafariExplaining
+    headerIconView.isHidden = hidesHeaderIcon
+    if !hidesHeaderIcon {
       let (iconName, iconColor): (String, NSColor) = switch session.phase {
       case .explaining: ("lock.shield.fill", .secondaryLabelColor)
       case .waiting: ("lock.shield.fill", .controlAccentColor)
@@ -430,10 +497,7 @@ final class PermissionGuideContentView: NSView {
     }
 
     titleLabel.stringValue = headerTitle(for: session)
-    if isSafariExplaining {
-      subtitleLabel.isHidden = false
-      subtitleLabel.stringValue = L10n.tr("Requested only when Safari profiles are enabled.")
-    } else if usesTwoStepWaiting {
+    if isSafariExplaining || usesTwoStepWaiting {
       subtitleLabel.isHidden = true
       subtitleLabel.stringValue = ""
     } else if session.kind == .filesAndFolders && session.phase == .completed {
@@ -460,31 +524,21 @@ final class PermissionGuideContentView: NSView {
 
     preFramingLabel.isHidden = !isSafariExplaining
     disclosureBox.isHidden = !isSafariExplaining
+    viewSourceButton.isHidden = !isSafariExplaining
     if isSafariExplaining {
       preFramingLabel.stringValue = L10n.tr(
-        "macOS shows a broad security warning because Safari has no direct API for opening a specific profile."
+        "Safari has no profile API, so macOS shows a broad control warning."
       )
-      disclosureSummaryLabel.stringValue = L10n.tr(
-        "PickVia opens a new window in the Safari profile you chose and enters the link you clicked."
+      disclosureDoesTitleLabel.stringValue = L10n.tr("What PickVia does")
+      disclosureDoesBodyLabel.stringValue = L10n.tr(
+        "Opens your link in a new window in the Safari profile you chose."
       )
-      let scopeLine = controlPermissionEra == .systemAndAppProtectionOverride
-        ? L10n.tr("Only accesses Safari (you can limit access to Safari in macOS).")
-        : L10n.tr("Only accesses Safari.")
-      let bullets = [
-        L10n.tr("Never reads existing tabs, page content, or browsing history."),
-        scopeLine,
-        L10n.tr("No link history or telemetry."),
-      ]
-      for text in bullets {
-        let label = NSTextField(wrappingLabelWithString: "· " + text)
-        label.font = .systemFont(ofSize: 11.5)
-        label.textColor = .secondaryLabelColor
-        label.maximumNumberOfLines = 0
-        disclosureBox.addSubview(label)
-        disclosureBulletLabels.append(label)
-      }
+      disclosureNeverTitleLabel.stringValue = L10n.tr("What PickVia never does")
+      disclosureNeverBodyLabel.stringValue = L10n.tr(
+        "Never reads open tabs, page content, or history. No link logs or telemetry."
+      )
       viewSourceButton.configure(
-        title: L10n.tr("View source on GitHub"),
+        title: L10n.tr("View source"),
         identifier: "permission-guide-view-source",
         target: self,
         action: #selector(viewSourcePressed)
@@ -790,6 +844,146 @@ final class PermissionGuideContentView: NSView {
       )
       primaryButton.isEnabled = true
     }
+    isWaitingCueStopped = false
+    syncWaitingCueAppearanceAndAnimation()
+  }
+
+  private func stopWaitingCueAnimation() {
+    waitingArrowIcon.layer?.removeAnimation(forKey: Self.waitingCueAnimationKey)
+    waitingStatusLabel.layer?.removeAnimation(forKey: Self.waitingCueAnimationKey)
+  }
+
+  private func syncWaitingCueAppearanceAndAnimation() {
+    let isShowingDirectionalCue = !waitingStatusLabel.isHidden && !waitingArrowIcon.isHidden
+    let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+
+    guard isShowingDirectionalCue else {
+      stopWaitingCueAnimation()
+      waitingStatusLabel.textColor = .secondaryLabelColor
+      clearWaitingCueGlow(on: waitingArrowIcon.layer)
+      clearWaitingCueGlow(on: waitingStatusLabel.layer)
+      return
+    }
+
+    let tint = NSColor.systemBlue
+    waitingArrowIcon.contentTintColor = tint
+    waitingStatusLabel.textColor = tint.withAlphaComponent(isDark ? 0.96 : 0.90)
+
+    let glowMinOpacity: Float = isDark ? 0.24 : 0.16
+    let glowMaxOpacity: Float = isDark ? 0.56 : 0.44
+    let glowStaticOpacity: Float = isDark ? 0.34 : 0.24
+    let glowMinRadius: CGFloat = isDark ? 4.0 : 3.5
+    let glowMaxRadius: CGFloat = isDark ? 9.0 : 8.0
+    let glowStaticRadius: CGFloat = isDark ? 5.0 : 4.5
+
+    var glowCGColor = tint.cgColor
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      glowCGColor = tint.cgColor
+    }
+
+    applyWaitingCueGlow(
+      to: waitingArrowIcon.layer,
+      color: glowCGColor,
+      radius: reducesMotion ? glowStaticRadius : glowMinRadius,
+      opacity: reducesMotion ? glowStaticOpacity : glowMinOpacity
+    )
+    applyWaitingCueGlow(
+      to: waitingStatusLabel.layer,
+      color: glowCGColor,
+      radius: reducesMotion ? glowStaticRadius : glowMinRadius,
+      opacity: reducesMotion ? glowStaticOpacity : glowMinOpacity
+    )
+
+    guard !reducesMotion, !isWaitingCueStopped, window != nil else {
+      stopWaitingCueAnimation()
+      return
+    }
+
+    let direction: CGFloat = L10n.isRightToLeft(L10n.currentCode) ? 1 : -1
+    let arrowGroup = makeWaitingCueAnimationGroup(
+      driftX: direction * 4.5,
+      minOpacity: 0.82,
+      minRadius: glowMinRadius,
+      maxRadius: glowMaxRadius,
+      minShadowOpacity: glowMinOpacity,
+      maxShadowOpacity: glowMaxOpacity
+    )
+    let labelGroup = makeWaitingCueAnimationGroup(
+      driftX: direction * 2.5,
+      minOpacity: 0.88,
+      minRadius: glowMinRadius,
+      maxRadius: glowMaxRadius,
+      minShadowOpacity: glowMinOpacity,
+      maxShadowOpacity: glowMaxOpacity
+    )
+    waitingArrowIcon.layer?.add(arrowGroup, forKey: Self.waitingCueAnimationKey)
+    waitingStatusLabel.layer?.add(labelGroup, forKey: Self.waitingCueAnimationKey)
+  }
+
+  private func applyWaitingCueGlow(
+    to layer: CALayer?,
+    color: CGColor,
+    radius: CGFloat,
+    opacity: Float
+  ) {
+    guard let layer else { return }
+    layer.masksToBounds = false
+    layer.shadowColor = color
+    layer.shadowOffset = .zero
+    layer.shadowRadius = radius
+    layer.shadowOpacity = opacity
+  }
+
+  private func clearWaitingCueGlow(on layer: CALayer?) {
+    guard let layer else { return }
+    layer.shadowColor = nil
+    layer.shadowOffset = .zero
+    layer.shadowRadius = 0
+    layer.shadowOpacity = 0
+  }
+
+  private func makeWaitingCueAnimationGroup(
+    driftX: CGFloat,
+    minOpacity: Float,
+    minRadius: CGFloat,
+    maxRadius: CGFloat,
+    minShadowOpacity: Float,
+    maxShadowOpacity: Float
+  ) -> CAAnimationGroup {
+    let cycleDuration: CFTimeInterval = 1.85
+    let timing = CAMediaTimingFunction(name: .easeInEaseOut)
+
+    let floatAnimation = CABasicAnimation(keyPath: "transform.translation.x")
+    floatAnimation.fromValue = 0.0
+    floatAnimation.toValue = driftX
+    floatAnimation.duration = cycleDuration
+    floatAnimation.timingFunction = timing
+
+    let radiusAnimation = CABasicAnimation(keyPath: "shadowRadius")
+    radiusAnimation.fromValue = minRadius
+    radiusAnimation.toValue = maxRadius
+    radiusAnimation.duration = cycleDuration
+    radiusAnimation.timingFunction = timing
+
+    let glowOpacityAnimation = CABasicAnimation(keyPath: "shadowOpacity")
+    glowOpacityAnimation.fromValue = minShadowOpacity
+    glowOpacityAnimation.toValue = maxShadowOpacity
+    glowOpacityAnimation.duration = cycleDuration
+    glowOpacityAnimation.timingFunction = timing
+
+    let opacityAnimation = CABasicAnimation(keyPath: "opacity")
+    opacityAnimation.fromValue = minOpacity
+    opacityAnimation.toValue = 1.0
+    opacityAnimation.duration = cycleDuration
+    opacityAnimation.timingFunction = timing
+
+    let group = CAAnimationGroup()
+    group.animations = [floatAnimation, radiusAnimation, glowOpacityAnimation, opacityAnimation]
+    group.duration = cycleDuration
+    group.autoreverses = true
+    group.repeatCount = .infinity
+    group.isRemovedOnCompletion = false
+    return group
   }
 
   private struct ComputedLayout {
@@ -798,9 +992,10 @@ final class PermissionGuideContentView: NSView {
     let subtitleHeight: CGFloat
     let preFramingHeight: CGFloat
     let disclosureBoxHeight: CGFloat
-    let disclosureSummaryHeight: CGFloat
-    let disclosureBulletHeights: [CGFloat]
-    let viewSourceHeight: CGFloat
+    let disclosureDoesTitleHeight: CGFloat
+    let disclosureDoesBodyHeight: CGFloat
+    let disclosureNeverTitleHeight: CGFloat
+    let disclosureNeverBodyHeight: CGFloat
     let step1HeadingHeight: CGFloat
     let findStripHeight: CGFloat
     let step2HeadingHeight: CGFloat
@@ -821,8 +1016,9 @@ final class PermissionGuideContentView: NSView {
     guard let session = coordinator?.session else {
       return ComputedLayout(
         headerHeight: 24, titleHeight: 0, subtitleHeight: 0,
-        preFramingHeight: 0, disclosureBoxHeight: 0, disclosureSummaryHeight: 0,
-        disclosureBulletHeights: [], viewSourceHeight: 0,
+        preFramingHeight: 0, disclosureBoxHeight: 0,
+        disclosureDoesTitleHeight: 0, disclosureDoesBodyHeight: 0,
+        disclosureNeverTitleHeight: 0, disclosureNeverBodyHeight: 0,
         step1HeadingHeight: 0, findStripHeight: 0, step2HeadingHeight: 0,
         stepHeights: [], breadcrumbHeight: 0,
         safari273NoteHeight: 0, privacyNoteHeight: 0,
@@ -846,22 +1042,21 @@ final class PermissionGuideContentView: NSView {
 
     var preFramingH: CGFloat = 0
     var disclosureBoxH: CGFloat = 0
-    var disclosureSummaryH: CGFloat = 0
-    var disclosureBulletHeights: [CGFloat] = []
-    var viewSourceH: CGFloat = 0
+    var disclosureDoesTitleH: CGFloat = 0
+    var disclosureDoesBodyH: CGFloat = 0
+    var disclosureNeverTitleH: CGFloat = 0
+    var disclosureNeverBodyH: CGFloat = 0
     if !disclosureBox.isHidden {
       preFramingH = measureTextHeight(preFramingLabel, width: innerW)
-      let boxInnerW = max(1, innerW - 24)
-      disclosureSummaryH = measureTextHeight(disclosureSummaryLabel, width: boxInnerW)
-      var bulletsTotalH: CGFloat = 0
-      for (idx, label) in disclosureBulletLabels.enumerated() {
-        let h = measureTextHeight(label, width: boxInnerW)
-        disclosureBulletHeights.append(h)
-        bulletsTotalH += h + (idx > 0 ? 5 : 0)
-      }
-      viewSourceH = ceil(viewSourceButton.requiredSize.height)
-      disclosureBoxH = 12 + disclosureSummaryH + 8 + bulletsTotalH + 6 + viewSourceH + 12
-      fixedHeight += gap + preFramingH + 10 + disclosureBoxH
+      let boxInnerW = max(1, innerW - 28)
+      disclosureDoesTitleH = measureTextHeight(disclosureDoesTitleLabel, width: boxInnerW)
+      disclosureDoesBodyH = measureTextHeight(disclosureDoesBodyLabel, width: boxInnerW)
+      disclosureNeverTitleH = measureTextHeight(disclosureNeverTitleLabel, width: boxInnerW)
+      disclosureNeverBodyH = measureTextHeight(disclosureNeverBodyLabel, width: boxInnerW)
+      let row1H = 12 + disclosureDoesTitleH + 3 + disclosureDoesBodyH + 12
+      let row2H = 12 + disclosureNeverTitleH + 3 + disclosureNeverBodyH + 12
+      disclosureBoxH = row1H + 0.5 + row2H
+      fixedHeight += gap + preFramingH + gap + disclosureBoxH
     }
 
     var step1HeadingH: CGFloat = 0
@@ -960,9 +1155,10 @@ final class PermissionGuideContentView: NSView {
       subtitleHeight: subH,
       preFramingHeight: preFramingH,
       disclosureBoxHeight: disclosureBoxH,
-      disclosureSummaryHeight: disclosureSummaryH,
-      disclosureBulletHeights: disclosureBulletHeights,
-      viewSourceHeight: viewSourceH,
+      disclosureDoesTitleHeight: disclosureDoesTitleH,
+      disclosureDoesBodyHeight: disclosureDoesBodyH,
+      disclosureNeverTitleHeight: disclosureNeverTitleH,
+      disclosureNeverBodyHeight: disclosureNeverBodyH,
       step1HeadingHeight: step1HeadingH,
       findStripHeight: findStripH,
       step2HeadingHeight: step2HeadingH,
@@ -1018,26 +1214,23 @@ final class PermissionGuideContentView: NSView {
     }
     y += layout.headerHeight + gap
 
-    // Safari pre-framing & quiet disclosure box
+    // Safari pre-framing & 2-row grouped disclosure card
     if !disclosureBox.isHidden {
       preFramingLabel.frame = NSRect(x: pad, y: y, width: innerW, height: layout.preFramingHeight)
-      y += layout.preFramingHeight + 10
+      y += layout.preFramingHeight + gap
 
       disclosureBox.frame = NSRect(x: pad, y: y, width: innerW, height: layout.disclosureBoxHeight)
-      let boxInnerW = max(1, innerW - 24)
+      let boxInnerW = max(1, innerW - 28)
       var dy: CGFloat = 12
-      disclosureSummaryLabel.frame = NSRect(x: 12, y: dy, width: boxInnerW, height: layout.disclosureSummaryHeight)
-      dy += layout.disclosureSummaryHeight + 8
-      for (idx, label) in disclosureBulletLabels.enumerated() {
-        let h = layout.disclosureBulletHeights[idx]
-        label.frame = NSRect(x: 12, y: dy, width: boxInnerW, height: h)
-        dy += h + (idx < disclosureBulletLabels.count - 1 ? 5 : 0)
-      }
-      dy += 6
-      let linkSize = viewSourceButton.requiredSize
-      let linkW = min(boxInnerW, ceil(linkSize.width))
-      let linkX = isRTL ? (innerW - 12 - linkW) : 12
-      viewSourceButton.frame = NSRect(x: linkX, y: dy, width: linkW, height: layout.viewSourceHeight)
+      disclosureDoesTitleLabel.frame = NSRect(x: 14, y: dy, width: boxInnerW, height: layout.disclosureDoesTitleHeight)
+      dy += layout.disclosureDoesTitleHeight + 3
+      disclosureDoesBodyLabel.frame = NSRect(x: 14, y: dy, width: boxInnerW, height: layout.disclosureDoesBodyHeight)
+      dy += layout.disclosureDoesBodyHeight + 12
+      disclosureDivider.frame = NSRect(x: 0, y: dy, width: innerW, height: 0.5)
+      dy += 0.5 + 12
+      disclosureNeverTitleLabel.frame = NSRect(x: 14, y: dy, width: boxInnerW, height: layout.disclosureNeverTitleHeight)
+      dy += layout.disclosureNeverTitleHeight + 3
+      disclosureNeverBodyLabel.frame = NSRect(x: 14, y: dy, width: boxInnerW, height: layout.disclosureNeverBodyHeight)
       y += layout.disclosureBoxHeight + gap
     }
 
@@ -1198,6 +1391,24 @@ final class PermissionGuideContentView: NSView {
           height: statusH
         )
         secondaryButton.frame = NSRect(x: pad + innerW - secW, y: y, width: secW, height: layout.footerHeight)
+      }
+    } else if !viewSourceButton.isHidden {
+      let priW = ceil(primaryButton.requiredWidth)
+      let secW = ceil(secondaryButton.requiredWidth)
+      let linkSize = viewSourceButton.requiredSize
+      let actionsW = priW + secW + 8
+      let maxLinkW = max(1, innerW - actionsW - 12)
+      let linkW = min(maxLinkW, ceil(linkSize.width))
+      let linkH = ceil(linkSize.height)
+      let linkY = y + floor((layout.footerHeight - linkH) * 0.5)
+      if isRTL {
+        primaryButton.frame = NSRect(x: pad, y: y, width: priW, height: layout.footerHeight)
+        secondaryButton.frame = NSRect(x: pad + priW + 8, y: y, width: secW, height: layout.footerHeight)
+        viewSourceButton.frame = NSRect(x: pad + innerW - linkW, y: linkY, width: linkW, height: linkH)
+      } else {
+        viewSourceButton.frame = NSRect(x: pad, y: linkY, width: linkW, height: linkH)
+        primaryButton.frame = NSRect(x: pad + innerW - priW, y: y, width: priW, height: layout.footerHeight)
+        secondaryButton.frame = NSRect(x: pad + innerW - priW - 8 - secW, y: y, width: secW, height: layout.footerHeight)
       }
     } else {
       let priW = ceil(primaryButton.requiredWidth)
@@ -2073,6 +2284,7 @@ private final class PermissionCapsuleButton: NSControl {
 
 private final class PermissionQuietLinkButton: NSControl {
   private let titleField = NSTextField(labelWithString: "")
+  private let arrowIconView = NSImageView()
   private var rawTitle = ""
   private var isHovered = false
   private var trackingAreaRef: NSTrackingArea?
@@ -2084,13 +2296,19 @@ private final class PermissionQuietLinkButton: NSControl {
     setAccessibilityElement(true)
     setAccessibilityRole(.link)
     setAccessibilityEnabled(true)
-    titleField.font = .systemFont(ofSize: 11.5)
+    titleField.font = .systemFont(ofSize: 12, weight: .medium)
     titleField.usesSingleLineMode = true
     titleField.cell?.wraps = false
     titleField.cell?.isScrollable = false
     titleField.lineBreakMode = .byTruncatingTail
     titleField.maximumNumberOfLines = 1
     addSubview(titleField)
+
+    arrowIconView.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)?
+      .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold))
+    arrowIconView.imageScaling = .scaleProportionallyDown
+    arrowIconView.setAccessibilityElement(false)
+    addSubview(arrowIconView)
   }
 
   @available(*, unavailable)
@@ -2108,10 +2326,13 @@ private final class PermissionQuietLinkButton: NSControl {
   }
 
   var requiredSize: NSSize {
-    let measured = titleField.cell?.cellSize(
+    let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+    let measuredText = ceil((rawTitle as NSString).size(withAttributes: [.font: font]).width)
+    let measuredCell = titleField.cell?.cellSize(
       forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     ) ?? titleField.intrinsicContentSize
-    return NSSize(width: ceil(measured.width) + 2, height: max(16, ceil(measured.height)))
+    let textW = max(measuredText + 2, ceil(measuredCell.width))
+    return NSSize(width: textW + 4 + 11 + 2, height: max(18, ceil(measuredCell.height)))
   }
 
   override func resetCursorRects() {
@@ -2162,21 +2383,34 @@ private final class PermissionQuietLinkButton: NSControl {
 
   override func layout() {
     super.layout()
-    titleField.frame = bounds
+    let isRTL = L10n.isRightToLeft(L10n.currentCode)
+    let iconSize: CGFloat = 11
+    let textW = max(1, bounds.width - iconSize - 4)
+    let textH = min(bounds.height, ceil(titleField.intrinsicContentSize.height))
+    let textY = floor((bounds.height - textH) * 0.5)
+    let iconY = floor((bounds.height - iconSize) * 0.5)
+    if isRTL {
+      arrowIconView.frame = NSRect(x: 0, y: iconY, width: iconSize, height: iconSize)
+      titleField.frame = NSRect(x: iconSize + 4, y: textY, width: textW, height: textH)
+    } else {
+      titleField.frame = NSRect(x: 0, y: textY, width: textW, height: textH)
+      arrowIconView.frame = NSRect(x: bounds.width - iconSize, y: iconY, width: iconSize, height: iconSize)
+    }
   }
 
   private func updateAttributedTitle() {
     let paragraph = NSMutableParagraphStyle()
     paragraph.lineBreakMode = .byTruncatingTail
     let color: NSColor = isHovered ? .labelColor : .secondaryLabelColor
-    titleField.attributedStringValue = NSAttributedString(
-      string: rawTitle,
-      attributes: [
-        .font: NSFont.systemFont(ofSize: 11.5),
-        .foregroundColor: color,
-        .underlineStyle: NSUnderlineStyle.single.rawValue,
-        .paragraphStyle: paragraph,
-      ]
-    )
+    var attrs: [NSAttributedString.Key: Any] = [
+      .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+      .foregroundColor: color,
+      .paragraphStyle: paragraph,
+    ]
+    if isHovered {
+      attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+    }
+    titleField.attributedStringValue = NSAttributedString(string: rawTitle, attributes: attrs)
+    arrowIconView.contentTintColor = color
   }
 }
