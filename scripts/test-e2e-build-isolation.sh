@@ -42,7 +42,6 @@ helper_e2e_types=(
   PickViaRuntime.E2EAutomationMarker
   PickViaSettingsUI.E2ECoreSettings
   PickViaSettingsUI.E2ECoreOnboarding
-  PickViaSettingsUI.E2EBrowserTargetEditing
   PickViaSettingsUI.E2ESafariProfiles
 )
 e2e_literals=(
@@ -74,7 +73,7 @@ assert_symbol_absent() {
 }
 
 zsh "$repo_root/scripts/build-app.sh" >/dev/null
-zsh "$repo_root/scripts/build-e2e-app.sh" >/dev/null
+zsh "$repo_root/scripts/build-app.sh" --e2e >/dev/null
 
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$normal_app/Contents/Info.plist")" = \
   "dev.bozhenpeng.PickVia"

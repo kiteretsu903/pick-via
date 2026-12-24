@@ -24,6 +24,15 @@ SITE = ROOT / 'site'
 BASE = 'https://kiteretsu903.github.io/pick-via/'
 PAGES = ('index.html', 'changelog.html', 'privacy.html', 'terms.html')
 VOID = {'br', 'wbr', 'img', 'input', 'meta', 'link', 'hr'}
+MIDDLE_DOT = '\u00b7'
+BANNED_TOKENS = (
+    'выборщик',
+    'チューザー',
+    'Dateiauswähler',
+    'PickViaSettings',
+    'Developer ID signed',
+    'Signed & notarized',
+)
 
 
 def unique_object(pairs):
@@ -123,6 +132,21 @@ def validate_numbers(locale, key, source, translated):
         raise ValueError(f'{locale}:{key}: altered number/version/date')
 
 
+def validate_copy_hygiene(label, text, *, allow_technical=False):
+    unescaped = html.unescape(text)
+    if MIDDLE_DOT in text or MIDDLE_DOT in unescaped:
+        raise ValueError(f'{label}: forbidden middle dot character')
+    if not allow_technical:
+        lowered = unescaped.casefold()
+        for token in BANNED_TOKENS:
+            if token.casefold() in lowered:
+                raise ValueError(f'{label}: forbidden token {token!r}')
+
+
+def validate_template(page, template):
+    validate_copy_hygiene(f'template:{page}', template, allow_technical=(page == 'privacy.html'))
+
+
 def validate_catalog(locale, catalog, english):
     if not isinstance(catalog, dict) or set(catalog) != set(english):
         missing = set(english) - set(catalog)
@@ -134,6 +158,7 @@ def validate_catalog(locale, catalog, english):
             raise ValueError(f'{locale}:{key}: empty or non-string translation')
         if any(0xD800 <= ord(c) <= 0xDFFF or (ord(c) < 32 and c not in '\n\t') or c in '\ufffd\ufffe\uffff' for c in value):
             raise ValueError(f'{locale}:{key}: invalid Unicode/control character')
+        validate_copy_hygiene(f'{locale}:{key}', value, allow_technical=key.startswith('privacy.'))
         original, translated = Markup(source), Markup(value)
         if original.signature != translated.signature:
             raise ValueError(f'{locale}:{key}: altered HTML tags, attributes or URLs')
@@ -240,10 +265,15 @@ def generate(*, available=False, check=False):
         catalogs[code] = catalog
     # A preview lists only actual available translations and never English filler.
     active_registry = [entry for entry in registry if entry['code'] in catalogs]
+    templates = {}
+    for page in PAGES:
+        template = (CATALOGS / 'templates' / page).read_text(encoding='utf-8')
+        validate_template(page, template)
+        templates[page] = template
     expected = {}
     for entry in active_registry:
         for page in PAGES:
-            template = (CATALOGS / 'templates' / page).read_text()
+            template = templates[page]
             expected[SITE / entry['code'] / page] = build_page(template, page, entry, active_registry, catalogs[entry['code']])
             if entry['code'] == 'en':
                 expected[SITE / page] = build_page(template, page, entry, active_registry, catalogs['en'], legacy=True)

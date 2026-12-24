@@ -24,7 +24,7 @@ Run this workflow only after the user explicitly asks for a public release. Dail
   - Avoid API/engineering jargon in user-facing copy (do not literally translate phrases like "file handler", "configured file", "registered mail app", or "browser-level private window", and avoid unnatural loanwords/mistranslations such as Russian `выборщик` or Japanese `チューザー`).
   - Keep product terminology strictly consistent across App, Website, and README within each locale (for example, `zh-Hans` uses `个人资料` and `zh-Hant` uses `設定檔`, matching macOS and `Localization/app/`).
   - Lead with user value, not distribution plumbing: keep signing/notarization, helper process names, and Sparkle/Ed25519/`appcast.xml` details in Privacy or technical sections rather than hero copy or feature headlines.
-- **12 App locales**: Localize every key present in `Localization/app/en.json` across all other 11 `Localization/app/*.json` catalogs, then regenerate `.strings` resources with `python3 scripts/generate-app-localizations.py --release`.
+- **12 App locales**: Localize every key present in `Localization/app/en.json` across all other 11 `Localization/app/*.json` catalogs, then regenerate `.strings` resources with `python3 scripts/l10n.py generate --release`.
 - **12 READMEs**: Update `Localization/readme/*.md` for user-visible changes and regenerate `README.md` + `docs/readme/` with `python3 scripts/localize-readmes.py`.
 - **12 Website locales**: Update `Localization/website/templates/*.html` and all 12 `Localization/website/*.json` catalogs if needed, then regenerate `site/` with `python3 scripts/localize-website.py`.
 
@@ -37,8 +37,8 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 - Run `python3 scripts/check.py --release` (enforces `docs`, `swift`, `swift-e2e`, `localization` with strict 12-locale parity, and `python-routing`).
 - Build and verify the E2E app bundle:
-  - `zsh scripts/build-e2e-app.sh`
-  - `zsh scripts/smoke-test-e2e.sh`
+  - `zsh scripts/build-app.sh --e2e`
+  - `zsh scripts/smoke-test.sh --e2e`
   - `zsh scripts/test-e2e-build-isolation.sh`
 - Run native E2E drivers in fresh disposable fixture roots (`python3 scripts/routing-e2e/core_chooser.py`, `python3 scripts/routing-e2e/core_settings.py` across all 12 locales, and any drivers covering changes since the previous `v*` tag).
 - Complete an independent `gpt-6.3-astra` (`xhigh`) review covering routing, persistence, or process-ownership changes since the previous `v*` tag.
@@ -51,4 +51,4 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 - Only with explicit user confirmation, publish in safe order so `appcast.xml` never points to a missing download:
   1. Push the release commit and annotated `v<version>` tag, then publish the GitHub Release attaching the 4 assets (`PickVia-v<version>.dmg`, `PickVia-v<version>.zip`, and both `.sha256` files).
   2. Verify every GitHub Release asset URL returns HTTP 302.
-  3. Commit and push the updated signed `site/appcast.xml` to `main` (and `dev`), then verify GitHub Actions (`Deploy GitHub Pages`, `Check docs`, `Check localization`) are all green and live `https://kiteretsu903.github.io/pick-via/` and `appcast.xml` return HTTP 200.
+  3. Commit and push the updated signed `site/appcast.xml` to `main` (and `dev`), then verify GitHub Actions (`Deploy GitHub Pages`, `Check docs`, `Check localization`) are all green and run `python3 scripts/release-local.py verify-published` to verify GitHub Release HTTP 302 links, live `appcast.xml` HTTP 200, and Ed25519/enclosure parity with `dist/`.

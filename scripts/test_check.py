@@ -38,12 +38,12 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(check.select({"scripts/routing-e2e/fixture.py"}), ["docs", "python-routing"])
 
     def test_review_advisory_follows_routing_and_persistence_paths(self):
-        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaCore/Config/ConfigStore.swift"})))
-        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/AppModel.swift"})))
-        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/RoutingPolicySettings.swift"})))
-        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/SettingsIPC.swift"})))
-        self.assertTrue(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaSettingsUI/SettingsHelperRunner.swift"})))
-        self.assertFalse(any("gpt-6-astra" in note for note in check.advisories({"Sources/PickViaSettingsUI/Views/AboutView.swift"})))
+        self.assertTrue(any("gpt-6.3-astra" in note for note in check.advisories({"Sources/PickViaCore/Config/ConfigStore.swift"})))
+        self.assertTrue(any("gpt-6.3-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/AppModel.swift"})))
+        self.assertTrue(any("gpt-6.3-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/RoutingPolicySettings.swift"})))
+        self.assertTrue(any("gpt-6.3-astra" in note for note in check.advisories({"Sources/PickViaRuntime/App/SettingsIPC.swift"})))
+        self.assertTrue(any("gpt-6.3-astra" in note for note in check.advisories({"Sources/PickViaSettingsUI/SettingsHelperRunner.swift"})))
+        self.assertFalse(any("gpt-6.3-astra" in note for note in check.advisories({"Sources/PickViaSettingsUI/Views/AboutView.swift"})))
         committed_only = check.advisories(
             {"Sources/PickViaCore/Routing/Example.swift"},
             uncommitted=set(),
@@ -52,7 +52,7 @@ class SelectionTests(unittest.TestCase):
         )
         self.assertEqual(
             committed_only,
-            ["Routing, persistence or process-ownership code changed: get an independent gpt-6-astra (xhigh) review of committed changes since main."],
+            ["Routing, persistence or process-ownership code changed: get an independent gpt-6.3-astra (xhigh) review of committed changes since main."],
         )
         both = check.advisories(
             {"Sources/PickViaCore/Routing/A.swift", "Sources/PickViaCore/Config/B.swift"},
@@ -62,7 +62,7 @@ class SelectionTests(unittest.TestCase):
         )
         self.assertEqual(
             both,
-            ["Routing, persistence or process-ownership code changed: get an independent gpt-6-astra (xhigh) review of committed changes since develop and uncommitted changes."],
+            ["Routing, persistence or process-ownership code changed: get an independent gpt-6.3-astra (xhigh) review of committed changes since develop and uncommitted changes."],
         )
 
     def test_unresolved_comparison_base_fails_and_deleted_e2e_file_selects_swift_e2e(self):
@@ -91,8 +91,13 @@ class SelectionTests(unittest.TestCase):
             self.assertIn("swift-e2e", check.select(paths, refs=refs, root=repo))
 
     def test_renamed_file_retains_source_path_and_build_scripts_select_and_advise(self):
-        self.assertIn("swift-e2e", check.select({"scripts/build-e2e-app.sh"}))
-        self.assertTrue(any("test-e2e-build-isolation.sh" in note for note in check.advisories({"scripts/build-e2e-app.sh"})))
+        self.assertIn("swift", check.select({"scripts/build-app.sh"}))
+        self.assertIn("swift-e2e", check.select({"scripts/build-app.sh"}))
+        self.assertIn("swift", check.select({"scripts/smoke-test.sh"}))
+        self.assertIn("swift-e2e", check.select({"scripts/smoke-test.sh"}))
+        self.assertIn("swift-e2e", check.select({"scripts/test-e2e-build-isolation.sh"}))
+        self.assertTrue(any("test-e2e-build-isolation.sh" in note for note in check.advisories({"scripts/build-app.sh"})))
+        self.assertEqual(check.select({"scripts/l10n.py"}), ["docs", "localization"])
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             git = lambda *args: subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
@@ -110,7 +115,7 @@ class SelectionTests(unittest.TestCase):
             paths, refs = check.changed_paths("main", root=repo)
             self.assertIn("Sources/PickViaCore/Routing/Thing.swift", paths)
             self.assertIn("swift", check.select(paths, refs=refs, root=repo))
-            self.assertTrue(any("gpt-6-astra" in note for note in check.advisories(paths)))
+            self.assertTrue(any("gpt-6.3-astra" in note for note in check.advisories(paths)))
 
     def test_generated_locale_registry_selects_localization(self):
         self.assertEqual(check.select({"Sources/PickViaCore/Resources/locales.json"}), ["docs", "swift", "localization"])
@@ -138,7 +143,7 @@ class SelectionTests(unittest.TestCase):
             self.assertIn("Sources/PickViaCore/Routing/Example.swift", committed)
             self.assertEqual(
                 check.advisories(paths, uncommitted=uncommitted, committed=committed, base=advisory_base),
-                ["Routing, persistence or process-ownership code changed: get an independent gpt-6-astra (xhigh) review of committed changes since origin/main."],
+                ["Routing, persistence or process-ownership code changed: get an independent gpt-6.3-astra (xhigh) review of committed changes since origin/main."],
             )
             with self.assertRaises(SystemExit):
                 check.main(["--suite", "docs", "--base", "missing-ref", "--list"], root=repo)
@@ -161,15 +166,15 @@ class SelectionTests(unittest.TestCase):
             paths, refs = check.changed_paths("main", root=repo)
             self.assertIn("Sources/PickViaCore/Routing/RoutingCoordinator.swift", paths)
             self.assertIn("swift", check.select(paths, refs=refs, root=repo))
-            self.assertTrue(any("gpt-6-astra" in note for note in check.advisories(paths)))
+            self.assertTrue(any("gpt-6.3-astra" in note for note in check.advisories(paths)))
 
     def test_release_mode_enables_all_suites_and_strict_localization_flags(self):
         dev_cmds = check.suites_for(release=False)["localization"].commands
         self.assertNotIn("--release", dev_cmds[0])
         self.assertNotIn("--release", dev_cmds[1])
         rel_cmds = check.suites_for(release=True)["localization"].commands
-        self.assertEqual(rel_cmds[0], ("python3", "scripts/validate-localizations.py", "--release"))
-        self.assertEqual(rel_cmds[1], ("python3", "scripts/generate-app-localizations.py", "--check", "--release"))
+        self.assertEqual(rel_cmds[0], ("python3", "scripts/l10n.py", "validate", "--release"))
+        self.assertEqual(rel_cmds[1], ("python3", "scripts/l10n.py", "generate", "--check", "--release"))
 
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -182,7 +187,28 @@ class SelectionTests(unittest.TestCase):
             git("commit", "-qm", "init")
             self.assertEqual(check.main(["--release", "--list"], root=repo), 0)
             self.assertEqual(check.main(["--suite", "localization", "--release", "--list"], root=repo), 0)
-            self.assertTrue(any("public-release" in note for note in check.advisories(set(), release=True)))
+            release_notes = check.advisories(set(), release=True)
+            self.assertTrue(any("public-release" in note for note in release_notes))
+            self.assertTrue(any("scripts/release-local.py" in note for note in release_notes))
+
+    def test_clean_removes_generated_outputs_and_preserves_signing_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            for rel in check.CLEAN_PATHS:
+                (repo / rel).mkdir(parents=True)
+                (repo / rel / "artifact").write_text("generated\n")
+            pycache = repo / "scripts/routing-e2e/__pycache__"
+            pycache.mkdir(parents=True)
+            (pycache / "mod.pyc").write_bytes(b"\0")
+            signing = repo / ".signing-identity"
+            signing.write_text("ABC123\n")
+
+            self.assertEqual(check.main(["--clean"], root=repo), 0)
+            for rel in check.CLEAN_PATHS:
+                self.assertFalse((repo / rel).exists(), f"Expected {rel} to be removed")
+            self.assertFalse(pycache.exists())
+            self.assertTrue(signing.is_file())
+            self.assertEqual(signing.read_text(), "ABC123\n")
 
 
 if __name__ == "__main__":

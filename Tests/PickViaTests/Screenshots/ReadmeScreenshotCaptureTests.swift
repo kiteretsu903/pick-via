@@ -15,7 +15,7 @@ import XCTest
 /// Requires a 2x Retina display and Screen Recording permission.
 /// Approved captures are encoded to WebP in `site/assets/screenshots/<locale>/` and shared by
 /// both the localized website and localized READMEs. Keep
-/// `docs/screenshots/pickvia-chooser-backdrop.png` unchanged unless changing visual direction.
+/// `docs/screenshots/pickvia-chooser-backdrop.jpg` unchanged unless changing visual direction.
 ///
 /// Capture judgment: keep fixtures synthetic (no real profiles, emails, or local paths); force
 /// Light Mode (`.aqua`) regardless of host theme; use a real active `NSWindow` with
@@ -118,7 +118,7 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
       previousFrontmostApplication?.activate()
     }
 
-    let backdropURL = repositoryScreenshotsDirectory.appending(path: "pickvia-chooser-backdrop.png")
+    let backdropURL = repositoryScreenshotsDirectory.appending(path: "pickvia-chooser-backdrop.jpg")
     let backdrop = try XCTUnwrap(NSImage(contentsOf: backdropURL))
 
     for locale in locales {

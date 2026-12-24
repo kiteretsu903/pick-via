@@ -21,9 +21,13 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parent.parent
+SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 
 
 def run(
@@ -523,6 +527,228 @@ def cmd_package(args: argparse.Namespace, config: dict) -> None:
     print(f"Generated and EdDSA-signed appcast: {appcast_path}")
 
 
+def read_sha256_file(path: Path) -> str:
+    if not path.is_file():
+        raise RuntimeError(f"Missing checksum file: {path}")
+    first_line = path.read_text(encoding="utf-8").strip().splitlines()
+    if not first_line:
+        raise RuntimeError(f"Empty checksum file: {path}")
+    parts = first_line[0].split()
+    if len(parts) < 2:
+        raise RuntimeError(f"Malformed checksum file: {path}")
+    return parts[0].lower()
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def http_head_no_redirect(url: str, *, timeout: float = 15.0) -> tuple[int, str]:
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "PickVia-Release-Verifier/1.0"})
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            return response.status, response.headers.get("Location", "")
+    except urllib.error.HTTPError as error:
+        location = error.headers.get("Location", "") if error.headers else ""
+        return error.code, location
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"Network error checking {url}: {error.reason}") from error
+
+
+def http_get_bytes(url: str, *, timeout: float = 15.0) -> tuple[int, bytes]:
+    request = urllib.request.Request(url, method="GET", headers={"User-Agent": "PickVia-Release-Verifier/1.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"Network error fetching {url}: {error.reason}") from error
+
+
+def parse_appcast_enclosure(
+    xml_bytes: bytes,
+    *,
+    expected_bundle_id: str,
+    expected_version: str,
+    require_signed_feed: bool = True,
+) -> dict[str, str | int]:
+    try:
+        xml_text = xml_bytes.decode("utf-8")
+        root = ET.fromstring(xml_bytes)
+    except (UnicodeDecodeError, ET.ParseError) as error:
+        raise RuntimeError(f"Invalid appcast.xml: {error}") from error
+
+    channel = root.find("channel")
+    if channel is None:
+        raise RuntimeError("appcast.xml is missing <channel>.")
+
+    bundle_id = (channel.findtext(f"{{{SPARKLE_NS}}}bundleIdentifier") or "").strip()
+    if bundle_id != expected_bundle_id:
+        raise RuntimeError(f"appcast.xml bundleIdentifier mismatch: {bundle_id!r} != {expected_bundle_id!r}")
+
+    if require_signed_feed:
+        if "<!-- sparkle-signatures:" not in xml_text or "edSignature:" not in xml_text:
+            raise RuntimeError("appcast.xml is missing Sparkle feed Ed25519 signature comment.")
+
+    for item in channel.findall("item"):
+        short_ver = (item.findtext(f"{{{SPARKLE_NS}}}shortVersionString") or "").strip()
+        if short_ver != expected_version:
+            continue
+        enclosure = item.find("enclosure")
+        if enclosure is None:
+            raise RuntimeError(f"appcast.xml item for v{expected_version} is missing <enclosure>.")
+        url = (enclosure.attrib.get("url") or "").strip()
+        raw_length = (enclosure.attrib.get("length") or "").strip()
+        ed_signature = (enclosure.attrib.get(f"{{{SPARKLE_NS}}}edSignature") or "").strip()
+        if not url or not raw_length.isdigit() or not ed_signature:
+            raise RuntimeError(f"appcast.xml enclosure for v{expected_version} is missing url, numeric length, or sparkle:edSignature.")
+        return {
+            "url": url,
+            "length": int(raw_length),
+            "ed_signature": ed_signature,
+            "build_number": (item.findtext(f"{{{SPARKLE_NS}}}version") or "").strip(),
+        }
+    raise RuntimeError(f"appcast.xml contains no <item> with sparkle:shortVersionString == {expected_version!r}.")
+
+
+def resolve_release_version(version_arg: str | None) -> str:
+    if version_arg:
+        return version_arg.lstrip("v").strip()
+    plist_path = ROOT / "Support/Info.plist"
+    if not plist_path.is_file():
+        raise RuntimeError("Pass --version or run from a repository containing Support/Info.plist.")
+    info = plistlib.loads(plist_path.read_bytes())
+    version = str(info.get("CFBundleShortVersionString") or "").strip()
+    if not version:
+        raise RuntimeError("Support/Info.plist is missing CFBundleShortVersionString.")
+    return version
+
+
+def verify_published(
+    config: dict,
+    *,
+    version: str,
+    output_dir: Path,
+    feed_url: str,
+    local_appcast: Path | None = None,
+    timeout: float = 15.0,
+    head_fn=http_head_no_redirect,
+    get_fn=http_get_bytes,
+    verify_eddsa_fn=None,
+) -> dict[str, str | int]:
+    app_cfg = config["app"]
+    sparkle_cfg = config["sparkle"]
+    name = app_cfg["name"]
+    dmg_name = f"{name}-v{version}.dmg"
+    zip_name = f"{name}-v{version}.zip"
+    asset_names = (dmg_name, f"{dmg_name}.sha256", zip_name, f"{zip_name}.sha256")
+
+    def asset_url(filename: str) -> str:
+        return sparkle_cfg["release_url_template"].format(version=version, build="", zip_name=filename)
+
+    # 1. Verify every GitHub Release asset URL returns HTTP 302 with a redirect target.
+    for filename in asset_names:
+        url = asset_url(filename)
+        status, location = head_fn(url, timeout=timeout)
+        if status != 302 or not location:
+            raise RuntimeError(f"Expected HTTP 302 with Location for {url}, got HTTP {status} (Location={location!r}).")
+        print(f"OK 302 {url}")
+
+    # 2. Fetch live appcast.xml and verify HTTP 200.
+    feed_status, feed_bytes = get_fn(feed_url, timeout=timeout)
+    if feed_status != 200:
+        raise RuntimeError(f"Expected HTTP 200 for {feed_url}, got HTTP {feed_status}.")
+    print(f"OK 200 {feed_url} ({len(feed_bytes)} bytes)")
+
+    require_signed_feed = bool(sparkle_cfg.get("require_signed_feed", True))
+    live_enclosure = parse_appcast_enclosure(
+        feed_bytes,
+        expected_bundle_id=app_cfg["bundle_id"],
+        expected_version=version,
+        require_signed_feed=require_signed_feed,
+    )
+
+    expected_zip_url = asset_url(zip_name)
+    if live_enclosure["url"] != expected_zip_url:
+        raise RuntimeError(f"Live appcast enclosure URL mismatch: {live_enclosure['url']!r} != {expected_zip_url!r}")
+
+    # 3. Verify local dist artifacts exist, checksums match, and enclosure matches local ZIP.
+    zip_path = output_dir / zip_name
+    dmg_path = output_dir / dmg_name
+    for artifact in (dmg_path, zip_path):
+        if not artifact.is_file():
+            raise RuntimeError(f"Missing local release artifact: {artifact}")
+        expected_sha = read_sha256_file(artifact.with_name(artifact.name + ".sha256"))
+        actual_sha = sha256_file(artifact)
+        if actual_sha != expected_sha:
+            raise RuntimeError(f"Local checksum mismatch for {artifact.name}: {actual_sha} != {expected_sha}")
+
+    local_zip_length = zip_path.stat().st_size
+    if live_enclosure["length"] != local_zip_length:
+        raise RuntimeError(
+            f"Live appcast enclosure length mismatch: {live_enclosure['length']} != local {zip_name} ({local_zip_length})"
+        )
+
+    # Compare against local appcast.xml when present (dist/appcast.xml or site/appcast.xml).
+    candidate_appcast = local_appcast
+    if candidate_appcast is None:
+        for default_candidate in (output_dir / "appcast.xml", ROOT / "site/appcast.xml"):
+            if default_candidate.is_file():
+                candidate_appcast = default_candidate
+                break
+    if candidate_appcast is not None:
+        if not candidate_appcast.is_file():
+            raise RuntimeError(f"Missing local appcast: {candidate_appcast}")
+        local_enclosure = parse_appcast_enclosure(
+            candidate_appcast.read_bytes(),
+            expected_bundle_id=app_cfg["bundle_id"],
+            expected_version=version,
+            require_signed_feed=require_signed_feed,
+        )
+        for field in ("url", "length", "ed_signature"):
+            if live_enclosure[field] != local_enclosure[field]:
+                raise RuntimeError(
+                    f"Live appcast {field} ({live_enclosure[field]!r}) does not match {candidate_appcast} ({local_enclosure[field]!r})."
+                )
+
+    # 4. Verify live Ed25519 signature cryptographically against local ZIP and live feed.
+    account = sparkle_cfg["keychain_account"]
+    if verify_eddsa_fn is not None:
+        verify_eddsa_fn(zip_path, str(live_enclosure["ed_signature"]), feed_bytes, account, require_signed_feed)
+    else:
+        sign_update = find_sparkle_tool("sign_update")
+        run([str(sign_update), "--account", account, "--verify", str(zip_path), str(live_enclosure["ed_signature"])], capture=True)
+        if require_signed_feed:
+            with tempfile.TemporaryDirectory(prefix="pickvia-verify-appcast-") as work:
+                tmp_feed = Path(work) / "appcast.xml"
+                tmp_feed.write_bytes(feed_bytes)
+                run([str(sign_update), "--account", account, "--verify", str(tmp_feed)], capture=True)
+
+    print(
+        f"Verified published v{version}: 4 GitHub Release URLs (302), live appcast (200), "
+        f"enclosure URL/length ({local_zip_length} bytes), and Ed25519 signatures match {output_dir}."
+    )
+    return live_enclosure
+
+
+def cmd_verify_published(args: argparse.Namespace, config: dict) -> None:
+    version = resolve_release_version(args.version)
+    output_dir = Path(args.output_dir).resolve() if args.output_dir else (ROOT / config["packaging"]["output_dir"])
+    feed_url = args.feed_url or config["sparkle"]["feed_url"]
+    local_appcast = Path(args.local_appcast).resolve() if args.local_appcast else None
+    verify_published(
+        config,
+        version=version,
+        output_dir=output_dir,
+        feed_url=feed_url,
+        local_appcast=local_appcast,
+        timeout=args.timeout,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=ROOT / "release.toml")
@@ -542,12 +768,24 @@ def main() -> int:
     p_pkg.add_argument("--notes", default="- Reliability and auto-update improvements.", help="Inline release notes")
     p_pkg.add_argument("--notes-file", type=Path, help="Read inline release notes from file")
 
+    p_pub = sub.add_parser(
+        "verify-published",
+        help="Verify GitHub Release asset URLs (HTTP 302), live appcast.xml (HTTP 200), and local dist parity",
+    )
+    p_pub.add_argument("--version", help="Release version (defaults to Support/Info.plist CFBundleShortVersionString)")
+    p_pub.add_argument("--output-dir", type=Path, help="Local dist directory containing DMG/ZIP/.sha256 (defaults to release.toml)")
+    p_pub.add_argument("--feed-url", help="Live appcast.xml URL (defaults to release.toml sparkle.feed_url)")
+    p_pub.add_argument("--local-appcast", type=Path, help="Optional local appcast.xml to compare against live feed")
+    p_pub.add_argument("--timeout", type=float, default=15.0, help="HTTP request timeout in seconds")
+
     args = parser.parse_args()
     config = load_config(args.config.resolve())
     if args.command == "verify-bundle":
         cmd_verify_bundle(args, config)
     elif args.command == "package":
         cmd_package(args, config)
+    elif args.command == "verify-published":
+        cmd_verify_published(args, config)
     return 0
 
 

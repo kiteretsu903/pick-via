@@ -26,6 +26,11 @@ class CheckDocsTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
+    def write_bytes(self, name, size):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\0" * size)
+
     def test_consistent_docs_pass(self):
         self.assertEqual(check_docs.check(self.root), [])
 
@@ -47,6 +52,23 @@ class CheckDocsTests(unittest.TestCase):
         self.write("docs/readme/README.ja.md", "ルーティング\n")
         self.write("Localization/readme/ja.md", "[License](LICENSE)\n")
         self.assertEqual(check_docs.check(self.root), ["ARCHITECTURE.md:1: non-English letter '路'"])
+
+    def test_media_asset_size_budgets(self):
+        self.write_bytes("site/assets/icon.png", 40 * 1024)
+        self.write_bytes("site/assets/screenshots/en/browser-chooser.webp", 200 * 1024)
+        self.write_bytes("docs/screenshots/small.png", 100 * 1024)
+        self.assertEqual(check_docs.check(self.root), [])
+
+        self.write_bytes("site/assets/icon.png", 80 * 1024 + 1)
+        self.write_bytes("site/assets/screenshots/ja/settings.webp", 250 * 1024 + 1)
+        self.write_bytes("site/assets/oversized.png", 300 * 1024 + 1)
+        self.write_bytes("docs/screenshots/backdrop.png", 300 * 1024 + 1)
+        problems = check_docs.check(self.root)
+        self.assertEqual(len(problems), 4)
+        self.assertTrue(any("site/assets/icon.png" in p for p in problems))
+        self.assertTrue(any("site/assets/screenshots/ja/settings.webp" in p for p in problems))
+        self.assertTrue(any("site/assets/oversized.png" in p for p in problems))
+        self.assertTrue(any("docs/screenshots/backdrop.png" in p for p in problems))
 
 
 if __name__ == "__main__":

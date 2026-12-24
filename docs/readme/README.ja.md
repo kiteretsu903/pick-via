@@ -34,11 +34,11 @@ PickVia には Apple Silicon 搭載 Mac 上の macOS 14 Sonoma 以降が必要�
 
 毎回確認するか、通常の開き先を決めたうえでドメイン・パス・送信元アプリ・修飾キーによる優先順位付きの例外ルールを追加できます。最初に一致した例外が適用されます。**リンクを試す** はアプリを開いたりネットワーク通信を行ったりせず、ローカルで結果を説明します。
 
-マウス、矢印キー、数字キーまたは割り当てた1キーショートカット、Return、Escape で操作できます。チューザーは中立のキーボード選択状態で開き、元の Web リンクをコピーすることもできます。
+マウス、矢印キー、数字キーまたは割り当てた1キーショートカット、Return、Escape で操作できます。選択画面は中立のキーボード選択状態で開き、元の Web リンクをコピーすることもできます。
 
 `pickvia://open?url=…` は保存済みルールを適用し、`pickvia://choose?url=…` はそのリクエストで確認を表示します。リンク先は1つのクエリ値としてパーセントエンコードしてください。クリップボードからの起動は明示的な HTTP/HTTPS リンクに対応し、通常の Web ページ Handoff も利用できます。
 
-<p align="center"><img src="../../site/assets/screenshots/ja/browser-chooser.webp" alt="架空のブラウザプロファイルを表示した PickVia ブラウザチューザー" width="900"></p>
+<p align="center"><img src="../../site/assets/screenshots/ja/browser-chooser.webp" alt="架空のブラウザプロファイルを表示した PickVia ブラウザ選択画面" width="900"></p>
 
 ## ブラウザ対応
 
@@ -56,11 +56,11 @@ DuckDuckGo プライベートは独立した使い捨ての状態を使用しま
 
 ## メールとウェブメール
 
-インストール済みの `mailto:` アプリから選択できます。チューザーはデフォルトで宛先・件名・本文を隠します。メールの選択先はアプリ単位であり、アプリ内のアカウントや差出人ではありません。
+インストール済みの `mailto:` アプリから選択できます。選択画面はデフォルトで宛先・件名・本文を隠します。メールの選択先はアプリ単位であり、アプリ内のアカウントや差出人ではありません。
 
 PickVia には、指定したブラウザやプロファイルで開く Gmail、職場または学校向け Outlook、Outlook.com、Fastmail の組み込みターゲットもあります。対応範囲は各プロバイダが正しく作成できる項目に限られ、Cc/Bcc を含む Outlook リンクには別のターゲットが必要です。送信前に下書きを確認してください。下書き URL が受信側ブラウザの履歴に残る場合があります。
 
-<p align="center"><img src="../../site/assets/screenshots/ja/mail-chooser.webp" alt="架空のメールデータを使った PickVia メールチューザー" width="900"></p>
+<p align="center"><img src="../../site/assets/screenshots/ja/mail-chooser.webp" alt="架空のメールデータを使った PickVia メール選択画面" width="900"></p>
 
 ## ファイル形式ごとにアプリを選ぶ
 

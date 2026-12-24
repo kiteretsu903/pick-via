@@ -43,7 +43,7 @@ Private mode a rule or the user selects.
   `Localization/readme/`, `Localization/website/`, `site/`, `CHANGELOG.md`,
   `docs/releases/`, screenshots, and DMG packaging untouched; add new UI strings
   only to `Localization/app/en.json` and run
-  `python3 scripts/generate-app-localizations.py` (`L10n` falls back to English
+  `python3 scripts/l10n.py generate` (`L10n` falls back to English
   at runtime). Only when the user explicitly asks for a public release, follow
   [.agents/skills/public-release/SKILL.md](.agents/skills/public-release/SKILL.md)
   and run `python3 scripts/check.py --release`.

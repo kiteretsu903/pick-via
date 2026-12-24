@@ -10,6 +10,7 @@ receiver drivers are never run here; their entry points describe themselves with
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 import time
@@ -43,8 +44,8 @@ def suites_for(*, release: bool = False) -> dict[str, Suite]:
             "-Xswiftc", f"-D{E2E_FLAG}", "--skip", "LocalizationTests",
         ),)),
         Suite("localization", (
-            ("python3", "scripts/validate-localizations.py", *release_flag),
-            ("python3", "scripts/generate-app-localizations.py", "--check", *release_flag),
+            ("python3", "scripts/l10n.py", "validate", *release_flag),
+            ("python3", "scripts/l10n.py", "generate", "--check", *release_flag),
             ("python3", "scripts/localize-website.py", "--check"),
             ("python3", "scripts/localize-readmes.py", "--check"),
             ("python3", "scripts/test_localization_validation.py"),
@@ -63,10 +64,13 @@ LOCALIZED_SURFACES = ("Localization/", "README.md", "docs/readme/", "site/", "Su
 SWIFT_INPUT_PREFIXES = ("Sources/", "Tests/", "Support/", "Localization/app/")
 SWIFT_INPUT_FILES = ("Package.swift", "scripts/generate-icons.swift")
 BUILD_PATHS = (
-    "scripts/build-app.sh", "scripts/build-e2e-app.sh", "scripts/build-app-intents.sh",
-    "scripts/smoke-test.sh", "scripts/smoke-test-e2e.sh", "scripts/package-dmg.sh", "scripts/verify-dmg.sh",
+    "scripts/build-app.sh", "scripts/build-app-intents.sh",
+    "scripts/smoke-test.sh", "scripts/package-dmg.sh", "scripts/verify-dmg.sh",
     "scripts/test-e2e-build-isolation.sh",
 )
+# Generated build, package, and cache outputs safe to delete; keeps local ignored
+# state such as .signing-identity, editor settings, and worktrees untouched.
+CLEAN_PATHS = (".build", ".build-e2e", ".build-e2e-unit", "build", "build-e2e", "dist", ".ruff_cache")
 REVIEW_PATHS = (
     "Sources/PickViaCore/Routing/", "Sources/PickViaCore/Config/", "Sources/PickViaCore/Models/",
     "Sources/PickViaCore/Launching/",
@@ -138,13 +142,13 @@ def select(paths: set[str], refs: tuple[str, ...] = ("HEAD",), root: Path = ROOT
             selected.add("swift")
         if "/E2E/" in path or uses_e2e_flag(path, refs=refs, root=root):
             selected.add("swift-e2e")
-        if path.startswith(LOCALIZED_SURFACES) or "locali" in path or path.endswith("readmes.py") or (
+        if path.startswith(LOCALIZED_SURFACES) or "locali" in path or path == "scripts/l10n.py" or path.endswith("readmes.py") or (
             path.startswith("Sources/") and path.endswith((".swift", ".strings", ".json"))
         ):
             selected.add("localization")
         if path.startswith("scripts/routing-e2e/"):
             selected.add("python-routing")
-        if path in ("scripts/build-e2e-app.sh", "scripts/smoke-test-e2e.sh", "scripts/test-e2e-build-isolation.sh"):
+        if path in ("scripts/build-app.sh", "scripts/smoke-test.sh", "scripts/test-e2e-build-isolation.sh"):
             selected.add("swift-e2e")
         if path in ("scripts/build-app.sh", "scripts/build-app-intents.sh", "scripts/smoke-test.sh"):
             selected.add("swift")
@@ -164,17 +168,17 @@ def advisories(
     committed_review = any(path.startswith(REVIEW_PATHS) for path in (committed or ()))
     if committed_review and uncommitted_review:
         notes.append(
-            f"Routing, persistence or process-ownership code changed: get an independent gpt-6-astra (xhigh) review "
+            f"Routing, persistence or process-ownership code changed: get an independent gpt-6.3-astra (xhigh) review "
             f"of committed changes since {base or 'main'} and uncommitted changes."
         )
     elif committed_review:
         notes.append(
-            f"Routing, persistence or process-ownership code changed: get an independent gpt-6-astra (xhigh) review "
+            f"Routing, persistence or process-ownership code changed: get an independent gpt-6.3-astra (xhigh) review "
             f"of committed changes since {base or 'main'}."
         )
     elif uncommitted_review:
         notes.append(
-            "Routing, persistence or process-ownership code changed: get an independent gpt-6-astra (xhigh) review "
+            "Routing, persistence or process-ownership code changed: get an independent gpt-6.3-astra (xhigh) review "
             "of uncommitted changes."
         )
     if any(path.startswith(NATIVE_PATHS) for path in paths):
@@ -190,7 +194,8 @@ def advisories(
     if release:
         notes.append(
             "Public release mode: also complete .agents/skills/public-release/SKILL.md "
-            "(native E2E drivers including core_settings.py, production build/smoke, and DMG packaging)."
+            "(native E2E drivers including core_settings.py, plus python3 scripts/release-local.py package "
+            "and verify-published)."
         )
     return notes
 
@@ -224,6 +229,25 @@ def explicit_advisory_paths(base: str | None, root: Path = ROOT) -> tuple[set[st
     return uncommitted, uncommitted, set(), None
 
 
+def clean(root: Path = ROOT) -> list[Path]:
+    removed: list[Path] = []
+    for rel in CLEAN_PATHS:
+        target = root / rel
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+            removed.append(target)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
+            removed.append(target)
+    scripts_dir = root / "scripts"
+    if scripts_dir.is_dir():
+        for pycache in sorted(scripts_dir.rglob("__pycache__")):
+            if pycache.is_dir():
+                shutil.rmtree(pycache)
+                removed.append(pycache)
+    return removed
+
+
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--all", action="store_true", help="run every suite")
@@ -231,7 +255,16 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser.add_argument("--suite", action="append", choices=SUITES, help="run only this suite (repeatable)")
     parser.add_argument("--base", help="compare committed changes against this ref instead of main")
     parser.add_argument("--list", action="store_true", help="print the selected suites without running them")
+    parser.add_argument("--clean", action="store_true", help="remove generated build, package, and cache outputs (keeps .signing-identity)")
     args = parser.parse_args(argv)
+
+    if args.clean:
+        removed = clean(root=root)
+        if removed:
+            print("Cleaned: " + ", ".join(path.relative_to(root).as_posix() for path in removed))
+        else:
+            print("Nothing to clean.")
+        return 0
 
     active_suites = suites_for(release=args.release)
     if args.all or args.release or args.suite:

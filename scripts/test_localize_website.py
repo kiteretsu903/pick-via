@@ -40,6 +40,36 @@ class CatalogValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             website.validate_numbers('test', 'date', '06 SEP 2026', '2026/08/06')
 
+    def test_rejects_middle_dot_in_catalogs_and_templates(self):
+        for key in ('index.p.001', 'privacy.p.001'):
+            english = {key: 'Fast routing'}
+            for bad in ('Fast · routing', 'Fast &middot; routing', 'Fast &#183; routing'):
+                with self.subTest(key=key, bad=bad), self.assertRaisesRegex(ValueError, 'middle dot'):
+                    website.validate_catalog('test', {key: bad}, english)
+        for page in ('index.html', 'privacy.html'):
+            for bad in ('<p>One · Two</p>', '<p>One &middot; Two</p>'):
+                with self.subTest(page=page, bad=bad), self.assertRaisesRegex(ValueError, 'middle dot'):
+                    website.validate_template(page, bad)
+
+    def test_rejects_banned_tokens_outside_privacy_keys_and_templates(self):
+        banned_samples = [
+            'выборщик',
+            'チューザー',
+            'Dateiauswähler',
+            'PickViaSettings',
+            'Developer ID signed',
+            'Signed & notarized',
+            'Signed &amp; notarized',
+        ]
+        for sample in banned_samples:
+            with self.subTest(surface='catalog', sample=sample), self.assertRaisesRegex(ValueError, 'forbidden token'):
+                website.validate_catalog('test', {'index.p.001': f'Copy {sample}'}, {'index.p.001': 'Copy text'})
+            with self.subTest(surface='template', sample=sample), self.assertRaisesRegex(ValueError, 'forbidden token'):
+                website.validate_template('index.html', f'<p>{sample}</p>')
+            # privacy.* keys and privacy.html template allow technical details.
+            website.validate_catalog('test', {'privacy.p.001': f'Copy {sample}'}, {'privacy.p.001': 'Copy text'})
+            website.validate_template('privacy.html', f'<p>{sample}</p>')
+
 
 class RenderingTests(unittest.TestCase):
     def setUp(self):

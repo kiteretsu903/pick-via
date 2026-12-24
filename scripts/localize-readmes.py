@@ -2,6 +2,7 @@
 """Generate complete translated READMEs with consistent navigation and working links."""
 import argparse
 from collections import Counter
+import html
 import json
 from pathlib import Path
 import re
@@ -9,6 +10,16 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'Localization/readme'
+MIDDLE_DOT = '\u00b7'
+BANNED_TOKENS = (
+    'выборщик',
+    'チューザー',
+    'Dateiauswähler',
+    'PickViaSettings',
+    'Developer ID signed',
+    'Signed & notarized',
+)
+EXEMPT_SECTIONS = frozenset({'privacy', 'build locally'})
 
 def contract(text):
     return {
@@ -20,6 +31,35 @@ def contract(text):
         'images': Counter(re.findall(r'\bsrc="([^"]+)"', text)),
     }
 
+def _split_h2_sections(text):
+    matches = list(re.finditer(r'^##[ \t]+(.+)$', text, re.M))
+    if not matches:
+        return [(None, text)]
+    sections = [(None, text[:matches[0].start()])]
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        sections.append((match.group(1).strip(), text[match.start():end]))
+    return sections
+
+
+def validate_copy_hygiene(code, text, english):
+    if MIDDLE_DOT in text or MIDDLE_DOT in html.unescape(text):
+        raise ValueError(f'{code}: forbidden middle dot character in README')
+    english_sections = _split_h2_sections(english)
+    exempt_indices = {
+        index
+        for index, (title, _) in enumerate(english_sections)
+        if title is not None and title.casefold() in EXEMPT_SECTIONS
+    }
+    for index, (title, body) in enumerate(_split_h2_sections(text)):
+        if index in exempt_indices or (title is not None and title.casefold() in EXEMPT_SECTIONS):
+            continue
+        lowered = html.unescape(body).casefold()
+        for token in BANNED_TOKENS:
+            if token.casefold() in lowered:
+                raise ValueError(f'{code}: forbidden README token {token!r}')
+
+
 def validate(code, text, english):
     if not text.strip() or '\ufffd' in text or any(0xD800 <= ord(c) <= 0xDFFF for c in text):
         raise ValueError(f'{code}: empty or invalid Unicode')
@@ -27,6 +67,7 @@ def validate(code, text, english):
     for field in baseline:
         if baseline[field] != actual[field]:
             raise ValueError(f'{code}: changed README {field}')
+    validate_copy_hygiene(code, text, english)
 
 def navigation(registry, current):
     links = []
@@ -64,6 +105,8 @@ def generate(available=False, check=False):
             text = relocate(text)
         first, rest = text.split('\n', 1)
         output = first + '\n\n' + navigation(ready, code) + '\n' + rest
+        if MIDDLE_DOT in output or MIDDLE_DOT in html.unescape(output):
+            raise ValueError(f'{code}: forbidden middle dot character in generated README')
         destination = ROOT/'README.md' if code == 'en' else ROOT/'docs/readme'/f'README.{code}.md'
         if check:
             if not destination.exists() or destination.read_text() != output:

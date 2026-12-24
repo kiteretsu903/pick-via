@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check tracked Markdown: local links resolve and technical docs are written in English."""
+"""Check tracked Markdown, technical-doc language, and media asset size budgets."""
 
 from __future__ import annotations
 
@@ -23,6 +23,10 @@ ENGLISH_ONLY = ("AGENTS.md", "ARCHITECTURE.md")
 # README sources are templates: localize-readmes.py writes them to README.md and
 # docs/readme/, where their links are checked.
 TEMPLATES = ("Localization/readme/",)
+
+ICON_MAX_BYTES = 80 * 1024
+SCREENSHOT_WEBP_MAX_BYTES = 250 * 1024
+STRAY_PNG_MAX_BYTES = 300 * 1024
 
 
 def tracked_markdown(root: Path) -> list[Path]:
@@ -73,10 +77,42 @@ def non_english(root: Path, files: list[Path]) -> list[str]:
     return problems
 
 
+def media_asset_budgets(root: Path) -> list[str]:
+    problems = []
+    icon = root / "site/assets/icon.png"
+    if icon.is_file():
+        size = icon.stat().st_size
+        if size > ICON_MAX_BYTES:
+            problems.append(f"site/assets/icon.png: {size} bytes exceeds {ICON_MAX_BYTES} byte budget (80 KB)")
+
+    screenshots_root = root / "site/assets/screenshots"
+    if screenshots_root.is_dir():
+        for path in sorted(screenshots_root.rglob("*.webp")):
+            if not path.is_file():
+                continue
+            size = path.stat().st_size
+            if size > SCREENSHOT_WEBP_MAX_BYTES:
+                rel = path.relative_to(root).as_posix()
+                problems.append(f"{rel}: {size} bytes exceeds {SCREENSHOT_WEBP_MAX_BYTES} byte budget (250 KB)")
+
+    for directory in (root / "site/assets", root / "docs/screenshots"):
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.rglob("*")):
+            if not path.is_file() or path.suffix.lower() != ".png" or path == icon:
+                continue
+            size = path.stat().st_size
+            if size > STRAY_PNG_MAX_BYTES:
+                rel = path.relative_to(root).as_posix()
+                problems.append(f"{rel}: {size} bytes exceeds {STRAY_PNG_MAX_BYTES} byte PNG budget (300 KB)")
+    return problems
+
+
 def check(root: Path) -> list[str]:
     files = tracked_markdown(root)
     problems = broken_links(root, files)
     problems += non_english(root, files)
+    problems += media_asset_budgets(root)
     return problems
 
 
