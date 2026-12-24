@@ -238,13 +238,17 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     window.title = title
     window.setContentSize(contentSize)
     window.center()
+    NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
+    window.makeMain()
     defer { window.orderOut(nil) }
-    NSApp.activate()
     pumpMainRunLoop(duration: 0.6)
     window.setContentSize(contentSize)
     window.title = title
     InitialWindowFocus.clearNonTextFirstResponder(in: window)
+    if let focusedTable = Self.selectedTableViews(in: window.contentView).last {
+      window.makeFirstResponder(focusedTable)
+    }
     pumpMainRunLoop(duration: 0.4)
     guard window.backingScaleFactor == 2 else {
       throw ScreenshotCaptureError.unsupportedBackingScale(window.backingScaleFactor)
@@ -298,7 +302,7 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     hostingView.appearance = appearance
     hostingView.frame = NSRect(origin: .zero, size: contentSize)
 
-    let window = NSWindow(
+    let window = ScreenshotBackdropWindow(
       contentRect: hostingView.bounds,
       styleMask: [.borderless],
       backing: .buffered,
@@ -309,9 +313,10 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     window.backgroundColor = .black
     window.contentView = hostingView
     window.center()
-    window.makeKeyAndOrderFront(nil)
-    defer { window.orderOut(nil) }
     NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+    window.makeMain()
+    defer { window.orderOut(nil) }
     pumpMainRunLoop(duration: 0.5)
     guard window.backingScaleFactor == 2 else {
       throw ScreenshotCaptureError.unsupportedBackingScale(window.backingScaleFactor)
@@ -390,6 +395,18 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     try data.write(to: outputURL, options: .atomic)
   }
 
+  private static func selectedTableViews(in view: NSView?) -> [NSTableView] {
+    guard let view else { return [] }
+    var tables: [NSTableView] = []
+    if let table = view as? NSTableView, table.selectedRow >= 0 {
+      tables.append(table)
+    }
+    for subview in view.subviews {
+      tables.append(contentsOf: selectedTableViews(in: subview))
+    }
+    return tables
+  }
+
   private func pumpMainRunLoop(duration: TimeInterval = 0.4) {
     let deadline = Date().addingTimeInterval(duration)
     while Date() < deadline {
@@ -405,6 +422,11 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
       }
     }
   }
+}
+
+private final class ScreenshotBackdropWindow: NSWindow {
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { true }
 }
 
 private enum ScreenshotCaptureError: Error, CustomStringConvertible {
