@@ -56,6 +56,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
   private struct ReconciledSessions: Sendable {
     var live: [LiveManagedProcess] = []
     var excludedProcessIdentifiers: Set<Int32> = []
+    var hasUnattributedSessions = false
   }
 
   private let compatibilityChecker: any DuckDuckGoBuildCompatibilityChecking
@@ -150,7 +151,9 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
       return !live.isEmpty
     }
     guard let reconciled = try? await reconcileSessions() else { return true }
-    return !reconciled.excludedProcessIdentifiers.isEmpty || !inMemoryRecords.isEmpty
+    return !reconciled.excludedProcessIdentifiers.isEmpty
+      || !inMemoryRecords.isEmpty
+      || reconciled.hasUnattributedSessions
   }
 
   @discardableResult
@@ -203,20 +206,26 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
       throw CancellationError()
     } catch {
       guard mode == .normal else { throw error }
-      // Unreadable ownership state never blocks ordinary routing or forces a new instance.
-      logger.error("DuckDuckGo session state unavailable; using live in-memory Fire exclusions only")
-      let fallbackExcluded = await liveInMemoryExcludedPIDs()
-      return try await openOrdinary(
+      // Unreadable ownership state never blocks ordinary routing, but never reuses an
+      // unverified running DuckDuckGo process that could be a live Fire session.
+      logger.error("DuckDuckGo session state unavailable; launching ordinary instance without reusing running processes")
+      return try await launchOrdinary(
         url: url,
         applicationURL: trustedApplicationURL,
-        executableURL: expectedExecutableURL,
-        excluding: fallbackExcluded
+        executableURL: expectedExecutableURL
       )
     }
     try Task.checkCancellation()
 
     switch mode {
     case .normal:
+      if inventory.hasUnattributedSessions {
+        return try await launchOrdinary(
+          url: url,
+          applicationURL: trustedApplicationURL,
+          executableURL: expectedExecutableURL
+        )
+      }
       return try await openOrdinary(
         url: url,
         applicationURL: trustedApplicationURL,
@@ -224,13 +233,16 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
         excluding: inventory.excludedProcessIdentifiers
       )
     case .private:
-      let reusable = inventory.live.filter {
-        Self.recordMatchesApplication(
-          $0.record.record,
-          applicationURL: trustedApplicationURL,
-          executableURL: expectedExecutableURL
-        )
-      }
+      let reusable =
+        inventory.hasUnattributedSessions
+        ? []
+        : inventory.live.filter {
+          Self.recordMatchesApplication(
+            $0.record.record,
+            applicationURL: trustedApplicationURL,
+            executableURL: expectedExecutableURL
+          )
+        }
       if let existing = Self.newestLiveManaged(reusable) {
         return try await reuseFireProcess(existing, url: url)
       } else {
@@ -265,41 +277,48 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
     let loaded = try stateStore.sessions()
     var result = ReconciledSessions()
     var seenIdentifiers: Set<UUID> = []
+    var unattributedSessions: [DuckDuckGoManagedSession] = []
 
     for entry in loaded {
       let identifier = entry.session.identifier
       seenIdentifiers.insert(identifier)
 
       let record: DuckDuckGoSessionRecord
+      let canReuseForPrivate: Bool
       switch entry {
       case .invalid(let session):
-        try Task.checkCancellation()
-        inMemoryRecords.removeValue(forKey: session.identifier)
-        try? stateStore.removeSession(identifier: session.identifier)
-        continue
+        if let cached = inMemoryRecords[identifier], cached.processIdentifier != nil {
+          record = cached
+          canReuseForPrivate = false
+        } else {
+          inMemoryRecords.removeValue(forKey: identifier)
+          unattributedSessions.append(session)
+          continue
+        }
       case .valid(let sessionRecord):
         if sessionRecord.record.processIdentifier == nil,
           let cached = inMemoryRecords[identifier],
           cached.processIdentifier != nil
         {
           record = cached
+          canReuseForPrivate = true
         } else {
           record = sessionRecord.record
+          canReuseForPrivate = true
         }
       }
 
       guard let pid = record.processIdentifier else {
-        // Expired pre-launch pending record with no active PID.
-        try Task.checkCancellation()
         inMemoryRecords.removeValue(forKey: identifier)
-        try? stateStore.removeSession(identifier: identifier)
+        unattributedSessions.append(entry.session)
         continue
       }
 
       let snapshot = await applications.snapshot(processIdentifier: pid)
       switch Self.evaluateIdentity(snapshot, record: record) {
       case .confirmed(let snapshot):
-        if record.launchDate != nil {
+        inMemoryRecords[identifier] = record
+        if canReuseForPrivate, record.launchDate != nil {
           result.live.append(
             LiveManagedProcess(
               record: DuckDuckGoManagedSessionRecord(session: entry.session, record: record),
@@ -309,6 +328,7 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
         }
         result.excludedProcessIdentifiers.insert(pid)
       case .ambiguous:
+        inMemoryRecords[identifier] = record
         result.excludedProcessIdentifiers.insert(pid)
       case .stale:
         try Task.checkCancellation()
@@ -317,17 +337,42 @@ public actor DuckDuckGoProcessCoordinator: DuckDuckGoRouting {
       }
     }
 
-    inMemoryRecords = inMemoryRecords.filter { seenIdentifiers.contains($0.key) }
+    // Preserve live Fire exclusions even if macOS cache cleanup removed the session directory.
+    let cachedExcluded = await liveInMemoryExcludedPIDs(skipping: seenIdentifiers)
+    result.excludedProcessIdentifiers.formUnion(cachedExcluded)
+
+    if !unattributedSessions.isEmpty {
+      let running = await applications.runningApplications(
+        bundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier
+      )
+      let hasUnclassifiedRunning = running.contains {
+        !$0.isTerminated && !result.excludedProcessIdentifiers.contains($0.processIdentifier)
+      }
+      if hasUnclassifiedRunning {
+        result.hasUnattributedSessions = true
+      } else {
+        for session in unattributedSessions {
+          try Task.checkCancellation()
+          try? stateStore.removeSession(identifier: session.identifier)
+        }
+      }
+    }
+
     syncTerminationObserver(
-      hasManagedSessions: !result.excludedProcessIdentifiers.isEmpty || !inMemoryRecords.isEmpty
+      hasManagedSessions: !result.excludedProcessIdentifiers.isEmpty
+        || !inMemoryRecords.isEmpty
+        || result.hasUnattributedSessions
     )
     return result
   }
 
-  private func liveInMemoryExcludedPIDs() async -> Set<Int32> {
+  private func liveInMemoryExcludedPIDs(skipping seenIdentifiers: Set<UUID> = []) async -> Set<Int32> {
     var excluded: Set<Int32> = []
-    for (identifier, record) in inMemoryRecords {
-      guard let pid = record.processIdentifier else { continue }
+    for (identifier, record) in inMemoryRecords where !seenIdentifiers.contains(identifier) {
+      guard let pid = record.processIdentifier else {
+        inMemoryRecords.removeValue(forKey: identifier)
+        continue
+      }
       let snapshot = await applications.snapshot(processIdentifier: pid)
       switch Self.evaluateIdentity(snapshot, record: record) {
       case .confirmed, .ambiguous:

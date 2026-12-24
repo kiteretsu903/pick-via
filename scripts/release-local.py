@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -289,12 +290,89 @@ def sign_archive_eddsa(zip_path: Path, account: str) -> str:
     return signature
 
 
+def _render_inline_markdown(text: str) -> str:
+    parts: list[str] = []
+    pos = 0
+    for match in re.finditer(r"`([^`]+)`", text):
+        if match.start() > pos:
+            segment = html.escape(text[pos : match.start()])
+            segment = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", segment)
+            parts.append(segment)
+        parts.append(f"<code>{html.escape(match.group(1))}</code>")
+        pos = match.end()
+    if pos < len(text):
+        segment = html.escape(text[pos:])
+        segment = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", segment)
+        parts.append(segment)
+    return "".join(parts)
+
+
 def render_inline_notes_html(notes_text: str) -> str:
-    lines = [line.strip() for line in notes_text.strip().splitlines() if line.strip()]
-    if not lines:
+    raw_lines = notes_text.strip().splitlines()
+    blocks: list[str] = []
+    list_tag: str | None = None
+    list_items: list[str] = []
+    paragraph_lines: list[str] = []
+
+    def flush_paragraph() -> None:
+        if paragraph_lines:
+            joined = " ".join(paragraph_lines)
+            blocks.append(f"<p>{_render_inline_markdown(joined)}</p>")
+            paragraph_lines.clear()
+
+    def flush_list() -> None:
+        nonlocal list_tag
+        if list_tag and list_items:
+            items_html = "".join(f"<li>{item}</li>" for item in list_items)
+            blocks.append(f"<{list_tag}>{items_html}</{list_tag}>")
+            list_items.clear()
+        list_tag = None
+
+    for raw in raw_lines:
+        line = raw.strip()
+        if not line:
+            flush_paragraph()
+            flush_list()
+            continue
+
+        heading = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if heading:
+            flush_paragraph()
+            flush_list()
+            level = len(heading.group(1))
+            if level == 1:
+                continue
+            tag = "h3" if level == 2 else "h4"
+            blocks.append(f"<{tag}>{_render_inline_markdown(heading.group(2).strip())}</{tag}>")
+            continue
+
+        unordered = re.match(r"^[-*•]\s+(.*)$", line)
+        if unordered:
+            flush_paragraph()
+            if list_tag != "ul":
+                flush_list()
+                list_tag = "ul"
+            list_items.append(_render_inline_markdown(unordered.group(1).strip()))
+            continue
+
+        ordered = re.match(r"^\d+\.\s+(.*)$", line)
+        if ordered:
+            flush_paragraph()
+            if list_tag != "ol":
+                flush_list()
+                list_tag = "ol"
+            list_items.append(_render_inline_markdown(ordered.group(1).strip()))
+            continue
+
+        flush_list()
+        paragraph_lines.append(line)
+
+    flush_paragraph()
+    flush_list()
+
+    if not blocks:
         return "<p>Bug fixes and improvements.</p>"
-    items = "".join(f"<li>{html.escape(line.lstrip('-*• ').strip())}</li>" for line in lines)
-    return f"<ul>{items}</ul>"
+    return "".join(blocks)
 
 
 def build_signed_appcast(

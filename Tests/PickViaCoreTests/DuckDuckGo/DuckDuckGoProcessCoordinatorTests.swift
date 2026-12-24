@@ -196,7 +196,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(fixture.sessionDirectoryNames().isEmpty)
   }
 
-  @Test func staleCorruptAndExpiredPendingSessionsAreDeletedOnReconcile() async throws {
+  @Test func staleCorruptAndExpiredPendingSessionsAreDeletedOnceNoUnclassifiedProcessRuns() async throws {
     let fixture = try CoordinatorFixture(
       compatibility: .fire,
       existingManagedPIDs: [7001],
@@ -230,22 +230,38 @@ struct DuckDuckGoProcessCoordinatorTests {
       for: legacyTerminatedSession
     )
 
+    // While an unclassified DuckDuckGo process (8001) is running, stale PID records are reaped
+    // immediately, while unattributed corrupt/pending directories are preserved and ordinary routes
+    // launch a fresh instance instead of reusing 8001.
     try await fixture.coordinator.waitForStartupCleanup()
+    #expect(
+      Set(fixture.sessionDirectoryNames()) == [
+        corruptSession.identifier.uuidString,
+        expiredPendingSession.identifier.uuidString,
+      ]
+    )
+    #expect(await fixture.coordinator.hasActiveManagedSessions())
 
-    #expect(fixture.sessionDirectoryNames().isEmpty)
-    // Ordinary route still uses the unmanaged running window cleanly.
     let link = URL(string: "https://example.com/normal")!
-    let pid = try await fixture.coordinator.open(
+    let launchedPID = try await fixture.coordinator.open(
       url: link,
       applicationURL: fixture.applicationURL,
       mode: .normal
     )
-    #expect(pid == 8001)
-    #expect(await fixture.applications.launches.isEmpty)
-    #expect(await fixture.events.invocations == [.init(event: .openURL(link), processIdentifier: 8001)])
+    #expect(launchedPID == fixture.nextLaunch.processIdentifier)
+    #expect(await fixture.applications.launches.count == 1)
+    #expect(await fixture.events.invocations.isEmpty)
+
+    // Once no unclassified DuckDuckGo process remains running, unattributed sessions are reaped.
+    await fixture.applications.removeSnapshotWithoutNotifying(processIdentifier: 7001)
+    await fixture.applications.removeSnapshotWithoutNotifying(processIdentifier: 8001)
+    await fixture.applications.removeSnapshotWithoutNotifying(processIdentifier: launchedPID)
+    try await fixture.coordinator.waitForStartupCleanup()
+    #expect(fixture.sessionDirectoryNames().isEmpty)
+    #expect(await !fixture.coordinator.hasActiveManagedSessions())
   }
 
-  @Test func unreadableSessionRootUsesInMemoryExclusionWithoutBlockingOrForcingNewOrdinaryInstance()
+  @Test func unreadableSessionRootLaunchesFreshOrdinaryInstanceWithoutReusingUnverifiedProcesses()
     async throws
   {
     let fixture = try CoordinatorFixture(
@@ -262,9 +278,174 @@ struct DuckDuckGoProcessCoordinatorTests {
       mode: .normal
     )
 
-    #expect(pid == 8001)
-    #expect(await fixture.applications.launches.isEmpty)
-    #expect(await fixture.events.invocations == [.init(event: .openURL(link), processIdentifier: 8001)])
+    #expect(pid == fixture.nextLaunch.processIdentifier)
+    #expect(await fixture.applications.launches.count == 1)
+    #expect(await fixture.applications.launches.only?.urls == [link])
+    #expect(await fixture.events.invocations.isEmpty)
+  }
+
+  @Test func restartWithPendingSessionPreservesLiveFireHomeAndExcludesUnclassifiedProcesses()
+    async throws
+  {
+    let firstFixture = try CoordinatorFixture(
+      compatibility: .fire,
+      storeFailure: .saveAfterFirstPending
+    )
+    defer { firstFixture.removeRoot() }
+    let privateLink = URL(string: "https://example.com/private-before-restart")!
+
+    let firePID = try await firstFixture.coordinator.open(
+      url: privateLink,
+      applicationURL: firstFixture.applicationURL,
+      mode: .private
+    )
+    let sessionID = try #require(firstFixture.sessionDirectoryNames().only)
+
+    // Simulate PickVia restart while firePID is still running with only the pending PID-less record on disk.
+    let freshOrdinaryLaunch = Self.makeSnapshot(
+      processIdentifier: 9_101,
+      applicationURL: firstFixture.applicationURL,
+      executableURL: firstFixture.executableURL,
+      launchDate: Date(timeIntervalSince1970: 2_000)
+    )
+    let restartedApps = RecordingDuckDuckGoApplicationManager(
+      snapshots: [firePID: firstFixture.nextLaunch],
+      nextLaunch: freshOrdinaryLaunch
+    )
+    let restartedEvents = RecordingDuckDuckGoAppleEventSender()
+    let restartedCoordinator = DuckDuckGoProcessCoordinator(
+      compatibilityChecker: StubDuckDuckGoCompatibility(value: .fire),
+      applications: restartedApps,
+      events: restartedEvents,
+      stateStore: firstFixture.realStore,
+      observesProcessExits: true
+    )
+
+    try await restartedCoordinator.waitForStartupCleanup()
+    #expect(firstFixture.sessionDirectoryNames() == [sessionID])
+    #expect(await restartedCoordinator.hasActiveManagedSessions())
+
+    let ordinaryLink = URL(string: "https://example.com/ordinary-after-restart")!
+    let ordinaryPID = try await restartedCoordinator.open(
+      url: ordinaryLink,
+      applicationURL: firstFixture.applicationURL,
+      mode: .normal
+    )
+    #expect(ordinaryPID == 9_101)
+    #expect(await restartedEvents.invocations.isEmpty)
+    #expect(firstFixture.sessionDirectoryNames() == [sessionID])
+
+    // Once running DuckDuckGo processes exit, cleanup removes the pending home directory.
+    await restartedApps.removeSnapshotWithoutNotifying(processIdentifier: firePID)
+    await restartedApps.removeSnapshotWithoutNotifying(processIdentifier: 9_101)
+    try await restartedCoordinator.waitForStartupCleanup()
+    #expect(firstFixture.sessionDirectoryNames().isEmpty)
+  }
+
+  @Test func deletedOrCorruptedSessionDirectoryStillExcludesLiveFireProcessFromOrdinaryRouting()
+    async throws
+  {
+    // 1. Cache cleanup deletes the session directory while its Fire process is running.
+    let deletedFixture = try CoordinatorFixture(compatibility: .fire, unmanagedPIDs: [8001])
+    defer { deletedFixture.removeRoot() }
+    let firePID = try await deletedFixture.coordinator.open(
+      url: URL(string: "https://example.com/private-deleted")!,
+      applicationURL: deletedFixture.applicationURL,
+      mode: .private
+    )
+    for name in deletedFixture.sessionDirectoryNames() {
+      if let id = UUID(uuidString: name) {
+        try deletedFixture.realStore.removeSession(identifier: id)
+      }
+    }
+    #expect(deletedFixture.sessionDirectoryNames().isEmpty)
+
+    let normalLink1 = URL(string: "https://example.com/ordinary-after-delete")!
+    let normalPID1 = try await deletedFixture.coordinator.open(
+      url: normalLink1,
+      applicationURL: deletedFixture.applicationURL,
+      mode: .normal
+    )
+    #expect(normalPID1 == 8001)
+    #expect(normalPID1 != firePID)
+    #expect(await deletedFixture.coordinator.hasActiveManagedSessions())
+
+    // 2. Session.json becomes corrupt/invalid while its Fire process is running.
+    let corruptFixture = try CoordinatorFixture(compatibility: .fire, unmanagedPIDs: [8001])
+    defer { corruptFixture.removeRoot() }
+    let corruptFirePID = try await corruptFixture.coordinator.open(
+      url: URL(string: "https://example.com/private-corrupt")!,
+      applicationURL: corruptFixture.applicationURL,
+      mode: .private
+    )
+    let corruptID = try #require(corruptFixture.sessionDirectoryNames().only)
+    let corruptSessionURL = corruptFixture.root
+      .appending(path: corruptID)
+      .appending(path: "Session.json")
+    try Data("corrupted-while-running".utf8).write(to: corruptSessionURL)
+
+    let normalLink2 = URL(string: "https://example.com/ordinary-after-corrupt")!
+    let normalPID2 = try await corruptFixture.coordinator.open(
+      url: normalLink2,
+      applicationURL: corruptFixture.applicationURL,
+      mode: .normal
+    )
+    #expect(normalPID2 == 8001)
+    #expect(normalPID2 != corruptFirePID)
+    // Live Fire home directory must not be deleted while corruptFirePID is still running.
+    #expect(corruptFixture.sessionDirectoryNames() == [corruptID])
+
+    // Once corruptFirePID exits, the corrupted session directory is cleaned up.
+    await corruptFixture.applications.removeSnapshotWithoutNotifying(processIdentifier: corruptFirePID)
+    try await corruptFixture.coordinator.waitForStartupCleanup()
+    #expect(corruptFixture.sessionDirectoryNames().isEmpty)
+  }
+
+  @Test func restartedCoordinatorCachesRecoveredFireProcessAndProtectsItOnSubsequentStoreReadError()
+    async throws
+  {
+    let fixture = try CoordinatorFixture(
+      compatibility: .fire,
+      existingManagedPIDs: [7001],
+      unmanagedPIDs: [8001]
+    )
+    defer { fixture.removeRoot() }
+
+    // First reconcile succeeds and recovers live Fire PID 7001 from disk into in-memory tracking.
+    try await fixture.coordinator.waitForStartupCleanup()
+    #expect(fixture.sessionDirectoryNames().count == 1)
+
+    // Subsequent sessions() read fails: ordinary routing must NOT send the link to Fire PID 7001
+    // (or any unverified running DuckDuckGo process).
+    fixture.store.setFailSessions(true)
+    let ordinaryLink = URL(string: "https://example.com/ordinary-after-read-error")!
+    let ordinaryPID = try await fixture.coordinator.open(
+      url: ordinaryLink,
+      applicationURL: fixture.applicationURL,
+      mode: .normal
+    )
+    #expect(ordinaryPID == fixture.nextLaunch.processIdentifier)
+    #expect(ordinaryPID != 7001)
+    #expect(await fixture.events.invocations.isEmpty)
+    #expect(await fixture.applications.launches.count == 1)
+    #expect(await fixture.applications.launches.only?.urls == [ordinaryLink])
+
+    // Even if disk reads later recover with the session directory gone (cache cleanup), the
+    // restarted coordinator still cached Fire PID 7001 in memory and keeps excluding it.
+    fixture.store.setFailSessions(false)
+    for name in fixture.sessionDirectoryNames() {
+      if let id = UUID(uuidString: name) {
+        try fixture.realStore.removeSession(identifier: id)
+      }
+    }
+    let secondNormalLink = URL(string: "https://example.com/ordinary-after-cache-wipe")!
+    let secondNormalPID = try await fixture.coordinator.open(
+      url: secondNormalLink,
+      applicationURL: fixture.applicationURL,
+      mode: .normal
+    )
+    #expect(secondNormalPID != 7001)
+    #expect(await fixture.events.invocations.allSatisfy { $0.processIdentifier != 7001 })
   }
 
   @Test func postLaunchJournalSaveFailureDoesNotTerminateDuckDuckGoAndRetainsInMemoryIsolation()
@@ -699,10 +880,17 @@ private final class FailingDuckDuckGoManagedStateStore: DuckDuckGoManagedStateSt
   let failure: Failure?
   private let lock = NSLock()
   private var failedSessionsOnce = false
+  private var failSessionsAlways = false
 
   init(underlying: DuckDuckGoManagedStateStore, failure: Failure?) {
     self.underlying = underlying
     self.failure = failure
+  }
+
+  func setFailSessions(_ shouldFail: Bool) {
+    lock.withLock {
+      failSessionsAlways = shouldFail
+    }
   }
 
   func prepareHome(identifier: UUID) throws -> DuckDuckGoManagedSession {
@@ -718,6 +906,9 @@ private final class FailingDuckDuckGoManagedStateStore: DuckDuckGoManagedStateSt
   }
 
   func sessions() throws -> [DuckDuckGoLoadedSession] {
+    if lock.withLock({ failSessionsAlways }) {
+      throw TestFailure.startup
+    }
     if failure == .sessionsOnce {
       let shouldFail = lock.withLock {
         guard !failedSessionsOnce else { return false }
@@ -740,6 +931,7 @@ private final class CoordinatorFixture: @unchecked Sendable {
   let executableURL: URL
   let nextLaunch: DuckDuckGoApplicationSnapshot
   let realStore: DuckDuckGoManagedStateStore
+  let store: FailingDuckDuckGoManagedStateStore
   let applications: RecordingDuckDuckGoApplicationManager
   let events: RecordingDuckDuckGoAppleEventSender
   let coordinator: DuckDuckGoProcessCoordinator
@@ -806,6 +998,7 @@ private final class CoordinatorFixture: @unchecked Sendable {
     )
     events = RecordingDuckDuckGoAppleEventSender()
     let store = FailingDuckDuckGoManagedStateStore(underlying: realStore, failure: storeFailure)
+    self.store = store
     coordinator = DuckDuckGoProcessCoordinator(
       compatibilityChecker: compatibilityChecker ?? StubDuckDuckGoCompatibility(value: compatibility),
       applications: applications,
