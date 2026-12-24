@@ -68,11 +68,14 @@ final class PermissionGuideContentView: NSView {
   var titleTextForTesting: String { titleLabel.stringValue }
   var subtitleTextForTesting: String { subtitleLabel.isHidden ? "" : subtitleLabel.stringValue }
   var safariStepCountForTesting: Int { safariStepViews.count }
-  var safariCueSizesForTesting: [(text: String, width: CGFloat)] {
+  var safariCueLabelsForTesting: [(text: String, width: CGFloat, font: NSFont)] {
     safariStepViews.compactMap { row in
-      guard let text = row.cueTextForTesting else { return nil }
-      return (text: text, width: row.cueWidthForTesting)
+      guard let text = row.cueTextForTesting, let font = row.cueFontForTesting else { return nil }
+      return (text: text, width: row.cueLabelWidthForTesting, font: font)
     }
+  }
+  var referenceStripAccessibilityLabelForTesting: String {
+    findPickViaStrip.actionAccessibilityLabelForTesting
   }
   var disclosureTextsForTesting: [String] {
     guard !disclosureBox.isHidden else { return [] }
@@ -113,6 +116,10 @@ final class PermissionGuideContentView: NSView {
   }
   var firstChecklistRowStatusLabelTextForTesting: String? {
     browserRowViews.first?.statusLabelTextForTesting
+  }
+  var firstChecklistRowStatusFitsViewportForTesting: Bool {
+    guard let row = browserRowViews.first else { return false }
+    return row.statusColumnMaxXForTesting <= rowsScrollView.contentView.bounds.width + 0.5
   }
   var hasVisibleContinueButtonForTesting: Bool {
     !primaryButton.isHidden && primaryButton.accessibilityIdentifier() == "permission-guide-continue"
@@ -490,7 +497,8 @@ final class PermissionGuideContentView: NSView {
       findPickViaStrip.configure(
         icon: Self.pickViaIconImage(),
         actionText: is273 ? L10n.tr("Click") : L10n.tr("Expand"),
-        actionSymbol: is273 ? "info.circle" : "chevron.right"
+        actionSymbol: is273 ? "info.circle" : (isRTL ? "chevron.left" : "chevron.right"),
+        accessibilityActionLabel: is273 ? L10n.tr("Click Info") : L10n.tr("Expand")
       )
       step2HeadingLabel.stringValue = is273
         ? L10n.tr("2. Turn on these browsers, then click Done")
@@ -1320,6 +1328,9 @@ private final class PermissionReferenceStripView: NSView {
   override var isFlipped: Bool { true }
 
   var actionSummaryForTesting: String { actionLabel.stringValue }
+  var actionAccessibilityLabelForTesting: String {
+    actionLabel.accessibilityLabel() ?? actionLabel.stringValue
+  }
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
@@ -1356,9 +1367,15 @@ private final class PermissionReferenceStripView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func configure(icon: NSImage?, actionText: String, actionSymbol: String) {
+  func configure(
+    icon: NSImage?,
+    actionText: String,
+    actionSymbol: String,
+    accessibilityActionLabel: String
+  ) {
     iconView.image = icon
     actionLabel.stringValue = actionText
+    actionLabel.setAccessibilityLabel(accessibilityActionLabel)
     actionIconView.image = NSImage(systemSymbolName: actionSymbol, accessibilityDescription: nil)?
       .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium))
     needsLayout = true
@@ -1568,7 +1585,8 @@ private final class PermissionSafariStepRowView: NSView {
     return result
   }
   var cueTextForTesting: String? { cueView.textForTesting }
-  var cueWidthForTesting: CGFloat { cueView.frame.width }
+  var cueLabelWidthForTesting: CGFloat { cueView.labelWidthForTesting }
+  var cueFontForTesting: NSFont? { cueView.labelFontForTesting }
 
   init(title: String, description: String, cue: PermissionSafariStepCue, showsDivider: Bool) {
     self.cueView = PermissionSafariStepCueView(cue: cue)
@@ -1649,6 +1667,8 @@ private final class PermissionSafariStepCueView: NSView {
   override var isFlipped: Bool { true }
 
   var textForTesting: String? { textLabel?.stringValue }
+  var labelWidthForTesting: CGFloat { textLabel?.frame.width ?? 0 }
+  var labelFontForTesting: NSFont? { textLabel?.font }
 
   init(cue: PermissionSafariStepCue) {
     self.cue = cue
@@ -1678,7 +1698,8 @@ private final class PermissionSafariStepCueView: NSView {
       plusIcon = plus
 
       let chevron = NSImageView()
-      chevron.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?
+      let chevronSymbol = L10n.isRightToLeft(L10n.currentCode) ? "chevron.left" : "chevron.right"
+      chevron.image = NSImage(systemSymbolName: chevronSymbol, accessibilityDescription: nil)?
         .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold))
       chevron.contentTintColor = .tertiaryLabelColor
       chevron.imageScaling = .scaleProportionallyDown
@@ -1926,6 +1947,7 @@ private final class PermissionGuideChecklistRowView: NSView {
 
   var statusLabelWidthForTesting: CGFloat { statusColumn.statusLabelWidthForTesting }
   var statusLabelTextForTesting: String { statusColumn.statusLabelTextForTesting }
+  var statusColumnMaxXForTesting: CGFloat { statusColumn.frame.maxX }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

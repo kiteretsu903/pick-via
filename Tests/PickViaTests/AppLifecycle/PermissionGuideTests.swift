@@ -444,9 +444,9 @@ final class PermissionGuideTests: XCTestCase {
         XCTAssertTrue(waitingText.contains("Not listed? Click + at the bottom to add it."))
         XCTAssertTrue(waitingText.contains("PickVia updates automatically once allowed."))
       }
-      for cue in view.safariCueSizesForTesting {
+      for cue in view.safariCueLabelsForTesting {
         let reference = NSTextField(labelWithString: cue.text)
-        reference.font = .systemFont(ofSize: 11.5, weight: .semibold)
+        reference.font = cue.font
         reference.sizeToFit()
         XCTAssertGreaterThanOrEqual(cue.width, ceil(reference.frame.width))
       }
@@ -505,6 +505,11 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertFalse(view.checklistHasVerticalScrollerForTesting)
       XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
+      XCTAssertEqual(
+        view.referenceStripAccessibilityLabelForTesting,
+        era == .systemAndAppProtectionOverride ? "Click Info" : "Expand"
+      )
+      XCTAssertTrue(view.firstChecklistRowStatusFitsViewportForTesting)
       if let labelWidth = view.firstChecklistRowStatusLabelWidthForTesting,
         let labelText = view.firstChecklistRowStatusLabelTextForTesting
       {
@@ -533,6 +538,7 @@ final class PermissionGuideTests: XCTestCase {
       view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: height - 20)
       view.layoutSubtreeIfNeeded()
       XCTAssertTrue(view.checklistHasVerticalScrollerForTesting)
+      XCTAssertTrue(view.firstChecklistRowStatusFitsViewportForTesting)
 
       coordinator.syncExternalFilesAndFoldersState(
         accessDeniedIDs: [],
