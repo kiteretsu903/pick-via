@@ -2,13 +2,11 @@
 
 <p align="center"><img src="Support/Icons/PickViaArtwork.png" alt="Icono de la app PickVia" width="128"></p>
 
-PickVia te ayuda a elegir la aplicación adecuada para cada enlace web, enlace de correo o archivo en macOS.
+PickVia dirige cada enlace web, correo y archivo al navegador, perfil, app de correo o editor que elijas en macOS.
 
-PickVia v2.0.0 está firmada con Apple Developer ID y notarizada, e incluye un DMG de icono único con autoinstalación al hacer doble clic, actualizaciones integradas firmadas con Sparkle 2, una interfaz nativa de macOS rediseñada, enrutamiento de archivos renovado, perfiles experimentales de Safari y 12 idiomas sincronizados. Las capturas de pantalla muestran la interfaz en inglés.
+En macOS 26 o posterior, PickVia usa Liquid Glass de forma predeterminada y puede volver a la apariencia clásica de macOS en cualquier momento en General → Comportamiento. macOS 14–15 usan la apariencia clásica.
 
-En macOS 26 o posterior, Liquid Glass está activado de forma predeterminada y puede desactivarse en General → Comportamiento para usar materiales clásicos y botones con borde. macOS 14–15 usan el aspecto clásico. Los Ajustes se ejecutan en un proceso auxiliar independiente `PickViaSettings` para mantener mínimos el uso de memoria residente y CPU en segundo plano.
-
-[Sitio web](https://kiteretsu903.github.io/pick-via/) · [Versiones públicas](https://github.com/kiteretsu903/pick-via/releases) · [Notas de la versión v2.0.0](docs/releases/v2.0.0.md)
+[Sitio web](https://kiteretsu903.github.io/pick-via/) | [Versiones públicas](https://github.com/kiteretsu903/pick-via/releases) | [Notas de la versión v2.0.0](docs/releases/v2.0.0.md)
 
 ## Idiomas
 
@@ -16,7 +14,7 @@ PickVia está localizado en 12 idiomas en la app, el sitio web y el README, incl
 
 ## Descarga
 
-[Descargar PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) · [Todas las versiones](https://github.com/kiteretsu903/pick-via/releases)
+[Descargar PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [Todas las versiones](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia requiere macOS 14 Sonoma o posterior en Apple Silicon.
 
@@ -25,8 +23,6 @@ PickVia requiere macOS 14 Sonoma o posterior en Apple Silicon.
 1. Abre `PickVia-v2.0.0.dmg` y haz doble clic en **PickVia** para instalarlo automáticamente en **Aplicaciones** y abrirlo.
 2. Sigue la orientación en 3 pasos para establecer PickVia como gestor HTTP/HTTPS y detectar los navegadores instalados.
 3. La configuración de correo, los perfiles experimentales de Safari y el enrutamiento de archivos son opcionales y pueden configurarse en cualquier momento en Ajustes.
-
-PickVia v2.0.0 está firmada con Apple Developer ID y notarizada por Apple, por lo que se abre directamente sin rodeos de Gatekeeper.
 
 ## Enlaces web y reglas sencillas
 
@@ -38,7 +34,7 @@ Usa el ratón, las flechas, los números o atajos de una sola tecla asignados, I
 
 `pickvia://open?url=…` aplica las reglas guardadas y `pickvia://choose?url=…` pregunta para esa solicitud. Codifica el destino en porcentaje como un único valor de consulta. La apertura desde el portapapeles acepta enlaces HTTP/HTTPS explícitos. El Handoff habitual de páginas web sigue siendo compatible.
 
-<p align="center"><img src="docs/screenshots/pickvia-browser-chooser-backdrop@2x.png" alt="Selector de navegadores de PickVia con perfiles ficticios" width="900"></p>
+<p align="center"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="Selector de navegadores de PickVia con perfiles ficticios" width="900"></p>
 
 ## Compatibilidad de navegadores
 
@@ -60,7 +56,7 @@ Elige entre las aplicaciones `mailto:` instaladas. El selector oculta destinatar
 
 PickVia también incluye destinos integrados para Gmail, Outlook para trabajo o escuela, Outlook.com y Fastmail en el navegador o perfil que elijas. La compatibilidad se limita a los campos que cada proveedor puede rellenar correctamente; los enlaces de Outlook con Cc/Cco requieren otro destino. Revisa el borrador antes de enviarlo; las URL de borrador pueden aparecer en el historial del navegador receptor.
 
-<p align="center"><img src="docs/screenshots/pickvia-mail-chooser-backdrop@2x.png" alt="Selector de correo de PickVia usando datos ficticios" width="900"></p>
+<p align="center"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="Selector de correo de PickVia usando datos ficticios" width="900"></p>
 
 ## Elegir apps por formato de archivo
 
@@ -68,18 +64,18 @@ En la renovada sección de **Archivos** en dos columnas, añade una extensión o
 
 Desde el Finder, usa **Abrir con → PickVia** o establece PickVia como gestor para los tipos configurados. PickVia entrega el archivo original sin cambios a la app elegida. Cancelar no envía nada; si falta el archivo o la app, puedes recuperarte o cancelar.
 
-<p align="center"><img src="docs/screenshots/pickvia-files-settings@2x.png" alt="Ajustes de Archivos de PickVia mostrando los modos Selección rápida y Personalizado" width="780"></p>
+<p align="center"><img src="site/assets/screenshots/en/files-settings.webp" alt="Ajustes de Archivos de PickVia mostrando los modos Selección rápida y Personalizado" width="780"></p>
 
 ## Actualizaciones
 
-PickVia usa Sparkle 2 (`2.11.0`) con verificación de firma Ed25519 para consultar un feed estático `appcast.xml` alojado en GitHub Pages. Las comprobaciones automáticas no recopilan telemetría ni envían datos personales, enlaces, uso ni datos del dispositivo, y pueden desactivarse en cualquier momento desde **Acerca de**. También puedes comprobar manualmente con **Buscar actualizaciones**.
+PickVia admite actualizaciones automáticas y manuales dentro de la app sin telemetría y sin enviar datos personales, enlaces, uso ni información del dispositivo. Puedes desactivar las comprobaciones automáticas en cualquier momento en los ajustes de **Acerca de** o comprobar manualmente con **Buscar actualizaciones**.
 
 ## Privacidad
 
 - El enrutamiento es local. PickVia no guarda historial de enlaces abiertos, contenido de correo ni archivos.
 - Los ajustes y permisos de acceso a perfiles permanecen en este Mac. La detección de perfiles lee solo los metadatos necesarios para identificarlos, nunca historial de navegación, cookies, contraseñas guardadas ni contenido de páginas.
 - Los enlaces y archivos seleccionados se entregan directamente a la app que elijas. El correo web queda en manos del navegador receptor y el proveedor.
-- Las comprobaciones automáticas opcionales o manuales descargan únicamente el archivo estático `appcast.xml` de GitHub Pages con notas de versión integradas. Sin cuentas, publicidad, rastreo ni telemetría.
+- Las comprobaciones opcionales automáticas o manuales de actualizaciones usan Sparkle 2 con verificación de firma Ed25519 sobre un archivo estático `appcast.xml` en GitHub Pages con notas de versión integradas únicamente. No hay cuentas, publicidad, seguimiento ni telemetría.
 
 Revoca los permisos de perfiles en Ajustes de navegadores cuando ya no los necesites. Consulta la [Política de privacidad](https://kiteretsu903.github.io/pick-via/privacy.html).
 

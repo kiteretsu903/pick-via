@@ -135,7 +135,7 @@ final class RoutingCoordinatorTests: XCTestCase {
     let url = URL(string: "https://unchanged-auto.fixture.invalid/?q=1")!
     coordinator.enqueue(url)
     coordinator.refreshCurrentPresentation()
-    for _ in 0..<100 where launcher.recorded().isEmpty {
+    for _ in 0..<100 where launcher.recorded().isEmpty || coordinator.currentRequest != nil {
       await Task.yield()
     }
     XCTAssertEqual(launcher.recorded().map(\.url), [url])

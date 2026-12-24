@@ -2,13 +2,11 @@
 
 <p align="center"><img src="Support/Icons/PickViaArtwork.png" alt="PickVia アプリアイコン" width="128"></p>
 
-PickVia は、macOS で Web リンク、メールリンク、ファイルを開く際に最適なアプリを選べるツールです。
+PickVia は、macOS で Web リンク、メール、ファイルを、選んだブラウザやプロファイル、メールアプリ、エディタへ直接振り分けます。
 
-PickVia v2.0.0 は Apple Developer ID による署名と公証に対応し、シングルアイコンのダブルクリック自動インストール DMG、内蔵 Sparkle 2 署名付き自動アップデート、刷新されたネイティブ macOS UI、全面刷新されたファイルルーティング、実験的な Safari プロファイル対応、12言語の同期ローカライズを備えています。スクリーンショットは英語UIです。
+macOS 26 以降では Liquid Glass がデフォルトで使用され、「一般 → 動作」からいつでもクラシックな macOS 外観に切り替えられます。macOS 14–15 はクラシック外観を使用します。
 
-macOS 26 以降では Liquid Glass がデフォルトで有効になり、「一般 → 動作」からいつでもクラシックな質感と枠線付きボタンに切り替えられます。macOS 14–15 はクラシック外観を使用します。設定画面は分離された `PickViaSettings` ヘルパープロセスで動作するため、バックグラウンド待機中の常駐メモリと CPU 消費を最小限に抑えます。
-
-[ウェブサイト](https://kiteretsu903.github.io/pick-via/) · [公開リリース](https://github.com/kiteretsu903/pick-via/releases) · [v2.0.0 リリースノート](docs/releases/v2.0.0.md)
+[ウェブサイト](https://kiteretsu903.github.io/pick-via/) | [公開リリース](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.0 リリースノート](docs/releases/v2.0.0.md)
 
 ## 言語
 
@@ -16,7 +14,7 @@ PickVia は、アラビア語の右から左（RTL）レイアウトを含め、
 
 ## ダウンロード
 
-[PickVia v2.0.0 をダウンロード](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) · [すべてのリリース](https://github.com/kiteretsu903/pick-via/releases)
+[PickVia v2.0.0 をダウンロード](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [すべてのリリース](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia には Apple Silicon 搭載 Mac 上の macOS 14 Sonoma 以降が必要です。
 
@@ -25,8 +23,6 @@ PickVia には Apple Silicon 搭載 Mac 上の macOS 14 Sonoma 以降が必要�
 1. `PickVia-v2.0.0.dmg` を開き、**PickVia** をダブルクリックすると **アプリケーション** に自動インストールされて起動します。
 2. 3ステップの案内に従い、PickVia を HTTP/HTTPS ハンドラに設定してインストール済みブラウザを検出します。
 3. メール設定、実験的な Safari プロファイル、ファイルルーティングは任意で、設定からいつでも構成できます。
-
-PickVia v2.0.0 は Apple Developer ID で署名され公証済みのため、Gatekeeper の検疫回避手順なしでそのまま開けます。
 
 ## Web リンクとシンプルなルール
 
@@ -38,7 +34,7 @@ PickVia v2.0.0 は Apple Developer ID で署名され公証済みのため、Gat
 
 `pickvia://open?url=…` は保存済みルールを適用し、`pickvia://choose?url=…` はそのリクエストで確認を表示します。リンク先は1つのクエリ値としてパーセントエンコードしてください。クリップボードからの起動は明示的な HTTP/HTTPS リンクに対応し、通常の Web ページ Handoff も利用できます。
 
-<p align="center"><img src="docs/screenshots/pickvia-browser-chooser-backdrop@2x.png" alt="架空のブラウザプロファイルを表示した PickVia ブラウザチューザー" width="900"></p>
+<p align="center"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="架空のブラウザプロファイルを表示した PickVia ブラウザチューザー" width="900"></p>
 
 ## ブラウザ対応
 
@@ -60,7 +56,7 @@ DuckDuckGo プライベートは独立した使い捨ての状態を使用しま
 
 PickVia には、指定したブラウザやプロファイルで開く Gmail、職場または学校向け Outlook、Outlook.com、Fastmail の組み込みターゲットもあります。対応範囲は各プロバイダが正しく作成できる項目に限られ、Cc/Bcc を含む Outlook リンクには別のターゲットが必要です。送信前に下書きを確認してください。下書き URL が受信側ブラウザの履歴に残る場合があります。
 
-<p align="center"><img src="docs/screenshots/pickvia-mail-chooser-backdrop@2x.png" alt="架空のメールデータを使った PickVia メールチューザー" width="900"></p>
+<p align="center"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="架空のメールデータを使った PickVia メールチューザー" width="900"></p>
 
 ## ファイル形式ごとにアプリを選ぶ
 
@@ -68,18 +64,18 @@ PickVia には、指定したブラウザやプロファイルで開く Gmail、
 
 Finder の **このアプリケーションで開く → PickVia** を使うか、設定済み形式のハンドラに PickVia を指定してください。PickVia は元のファイルを変更せず選択したアプリへ渡します。キャンセルすると何も送信されず、ファイルやアプリが利用できない場合は回復またはキャンセルを選べます。
 
-<p align="center"><img src="docs/screenshots/pickvia-files-settings@2x.png" alt="クイック選択とカスタムのルーティングモードを表示する PickVia ファイル設定" width="780"></p>
+<p align="center"><img src="site/assets/screenshots/en/files-settings.webp" alt="クイック選択とカスタムのルーティングモードを表示する PickVia ファイル設定" width="780"></p>
 
 ## アップデート
 
-PickVia は Ed25519 署名検証付きの Sparkle 2（`2.11.0`）を使い、GitHub Pages 上の静的 `appcast.xml` フィードを確認します。自動アップデート確認ではテレメトリを一切収集せず、個人・リンク・利用状況・デバイスデータも送信しません。**このアプリについて** 設定からいつでもオフにでき、**アップデートを確認** で手動確認も行えます。
+PickVia はテレメトリなしの自動・手動アプリ内アップデートに対応しており、個人情報、リンク、利用状況、デバイスデータは一切送信しません。自動確認は **このアプリについて** 設定からいつでもオフにでき、**アップデートを確認** から手動確認もできます。
 
 ## プライバシー
 
 - ルーティングはすべてローカルで行われます。PickVia は開いたリンク、メール内容、ファイルの履歴を保存しません。
 - 設定とプロファイルアクセス許可はこの Mac 内に留まります。プロファイル検出は識別に必要なメタデータのみを読み取り、閲覧履歴、Cookie、保存済みパスワード、ページ内容は読み取りません。
 - 選択したリンクやファイルは選んだアプリに直接渡されます。ウェブメールは受信側のブラウザとプロバイダが処理します。
-- 任意の自動または手動アップデート確認は GitHub Pages から静的 `appcast.xml` を取得し、インラインのリリースノートのみを表示します。アカウント、広告、トラッキング、テレメトリはありません。
+- 任意の自動または手動アップデート確認では、Sparkle 2 と Ed25519 署名検証を用いて GitHub Pages 上の静的 `appcast.xml` のみを取得し、インラインのリリースノートを表示します。アカウント、広告、トラッキング、テレメトリはありません。
 
 不要になったプロファイル権限はブラウザ設定から削除できます。詳しくは[プライバシーポリシー](https://kiteretsu903.github.io/pick-via/privacy.html)をご覧ください。
 

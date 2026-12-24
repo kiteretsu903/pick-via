@@ -10,12 +10,12 @@ import XCTest
 /// Opt-in product screenshot capture using PickVia's real views and synthetic fixtures.
 ///
 /// Invoke:
-/// `PICKVIA_CAPTURE_README_SCREENSHOTS=1 PICKVIA_SCREENSHOT_OUTPUT_DIR=/private/tmp/pickvia-product-captures swift test --disable-sandbox --filter ReadmeScreenshotCaptureTests/testCaptureSyntheticReadmeScreenshots`
+/// `PICKVIA_CAPTURE_README_SCREENSHOTS=1 PICKVIA_SCREENSHOT_LOCALES=all PICKVIA_SCREENSHOT_OUTPUT_DIR=/private/tmp/pickvia-product-captures swift test --disable-sandbox --filter ReadmeScreenshotCaptureTests/testCaptureSyntheticReadmeScreenshots`
 ///
 /// Requires a 2x Retina display and Screen Recording permission.
-/// Approved PNGs belong in `docs/screenshots/`; settings, files settings, plus browser and mail
-/// backdrop PNGs mirror to `site/assets/`. Keep `docs/screenshots/pickvia-chooser-backdrop.png`
-/// unchanged unless changing visual direction.
+/// Approved captures are encoded to WebP in `site/assets/screenshots/<locale>/` and shared by
+/// both the localized website and localized READMEs. Keep
+/// `docs/screenshots/pickvia-chooser-backdrop.png` unchanged unless changing visual direction.
 ///
 /// Capture judgment: keep fixtures synthetic (no real profiles, emails, or local paths); force
 /// Light Mode (`.aqua`) regardless of host theme; use a real active `NSWindow` with
@@ -64,12 +64,8 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     guard ProcessInfo.processInfo.environment["PICKVIA_CAPTURE_README_SCREENSHOTS"] == "1"
     else { throw XCTSkip("README screenshot capture is opt-in") }
 
-    let fixture = ScreenshotFixture()
-    let model = fixture.makeModel()
-    model.load()
-
     let repositoryScreenshotsDirectory = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent()
+      .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
@@ -81,12 +77,29 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     guard !outputPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       throw ScreenshotCaptureError.invalidOutputDirectory
     }
-    let outputDirectory = URL(fileURLWithPath: outputPath, isDirectory: true)
+    let outputRoot = URL(fileURLWithPath: outputPath, isDirectory: true)
     try FileManager.default.createDirectory(
-      at: outputDirectory,
+      at: outputRoot,
       withIntermediateDirectories: true
     )
 
+    let requestedLocalesRaw = ProcessInfo.processInfo.environment["PICKVIA_SCREENSHOT_LOCALES"]?
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    let locales: [String]
+    if let requestedLocalesRaw, !requestedLocalesRaw.isEmpty {
+      if requestedLocalesRaw.lowercased() == "all" {
+        locales = L10n.languages.map(\.code)
+      } else {
+        locales = requestedLocalesRaw
+          .split(separator: ",")
+          .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+          .filter { !$0.isEmpty }
+      }
+    } else {
+      locales = ["en"]
+    }
+
+    let previousLanguage = UserDefaults.standard.object(forKey: L10n.preferenceKey)
     let previousFrontmostApplication = NSWorkspace.shared.frontmostApplication
     let app = NSApplication.shared
     let previousAppAppearance = app.appearance
@@ -95,131 +108,127 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     app.finishLaunching()
     app.appearance = lightAppearance
     defer {
+      if let previousLanguage {
+        UserDefaults.standard.set(previousLanguage, forKey: L10n.preferenceKey)
+      } else {
+        UserDefaults.standard.removeObject(forKey: L10n.preferenceKey)
+      }
+      L10n.invalidateCache()
       app.appearance = previousAppAppearance
       previousFrontmostApplication?.activate()
     }
 
-    let browsersNavigation = SettingsNavigation(destination: .browsers)
-    try captureSettingsWindow(
-      rootView: SettingsRootView()
-        .pickViaLocalization()
-        .environment(model)
-        .environment(browsersNavigation)
-        .preferredColorScheme(.light),
-      contentSize: NSSize(width: 780, height: 580),
-      title: L10n.tr("Browsers"),
-      appearance: lightAppearance,
-      outputURL: outputDirectory.appending(path: "pickvia-settings@2x.png")
-    )
-
-    let filesNavigation = SettingsNavigation(destination: .files)
-    filesNavigation.selectedFileHandler = fixture.primaryFileHandlerID
-    try captureSettingsWindow(
-      rootView: SettingsRootView()
-        .pickViaLocalization()
-        .environment(model)
-        .environment(filesNavigation)
-        .preferredColorScheme(.light),
-      contentSize: NSSize(width: 780, height: 580),
-      title: L10n.tr("Files"),
-      appearance: lightAppearance,
-      outputURL: outputDirectory.appending(path: "pickvia-files-settings@2x.png")
-    )
-
-    let browserPresentation = ChooserPresentation.make(
-      request: RoutingRequest(
-        kind: .web,
-        url: URL(string: "https://example.com/projects/launch-plan")!
-      ),
-      applications: fixture.browserChooserApplications,
-      targets: fixture.browserChooserTargets
-    )
-    try captureStandaloneView(
-      ChooserView(
-        presentation: browserPresentation,
-        showsURL: true,
-        density: .spacious,
-        usesLiquidGlass: false,
-        onSelection: { _ in },
-        onCopyURL: {},
-        onOpenSettings: { _ in },
-        onCancel: {}
-      )
-      .preferredColorScheme(.light),
-      appearance: lightAppearance,
-      outputURL: outputDirectory.appending(path: "pickvia-browser-chooser@2x.png")
-    )
-
-    let mailPresentation = ChooserPresentation.make(
-      request: RoutingRequest(
-        kind: .mail,
-        url: URL(string: "mailto:hello@example.com?subject=Project%20update")!
-      ),
-      applications: fixture.mailApplications,
-      targets: fixture.mailTargets
-    )
-    try captureStandaloneView(
-      ChooserView(
-        presentation: mailPresentation,
-        showsURL: false,
-        density: .spacious,
-        usesLiquidGlass: false,
-        onSelection: { _ in },
-        onCopyURL: {},
-        onOpenSettings: { _ in },
-        onCancel: {}
-      )
-      .preferredColorScheme(.light),
-      appearance: lightAppearance,
-      outputURL: outputDirectory.appending(path: "pickvia-mail-chooser@2x.png")
-    )
-
     let backdropURL = repositoryScreenshotsDirectory.appending(path: "pickvia-chooser-backdrop.png")
     let backdrop = try XCTUnwrap(NSImage(contentsOf: backdropURL))
-    try captureBackdropWindow(
-      ZStack {
-        Image(nsImage: backdrop)
-          .resizable()
-          .scaledToFill()
-        ChooserView(
-          presentation: browserPresentation,
-          showsURL: true,
-          density: .compact,
-          onSelection: { _ in },
-          onCopyURL: {},
-          onOpenSettings: { _ in },
-          onCancel: {}
-        )
-        .shadow(color: .black.opacity(0.3), radius: 22, y: 12)
-      }
-      .frame(width: 768, height: 512)
-      .clipped()
-      .preferredColorScheme(.light),
-      appearance: lightAppearance,
-      outputURL: outputDirectory.appending(path: "pickvia-browser-chooser-backdrop@2x.png")
-    )
-    try captureBackdropWindow(
-      ZStack {
-        Image(nsImage: backdrop)
-          .resizable()
-          .scaledToFill()
-        ChooserView(
-          presentation: mailPresentation,
-          showsURL: false,
-          density: .spacious,
-          onSelection: { _ in },
-          onCopyURL: {},
-          onOpenSettings: { _ in },
-          onCancel: {}
-        )
-        .shadow(color: .black.opacity(0.3), radius: 22, y: 12)
-      }
-      .frame(width: 768, height: 512)
-      .clipped()
-      .preferredColorScheme(.light),
-      appearance: lightAppearance,
-      outputURL: outputDirectory.appending(path: "pickvia-mail-chooser-backdrop@2x.png")
-    )
+
+    for locale in locales {
+      UserDefaults.standard.set(locale, forKey: L10n.preferenceKey)
+      L10n.invalidateCache()
+      let isRTL = L10n.isRightToLeft(locale)
+
+      let localeOutputDirectory = outputRoot.appending(path: locale, directoryHint: .isDirectory)
+      try FileManager.default.createDirectory(
+        at: localeOutputDirectory,
+        withIntermediateDirectories: true
+      )
+
+      let fixture = ScreenshotFixture(locale: locale)
+      let model = fixture.makeModel()
+      model.load()
+
+      let browsersNavigation = SettingsNavigation(destination: .browsers)
+      try captureSettingsWindow(
+        rootView: SettingsRootView()
+          .pickViaLocalization()
+          .environment(model)
+          .environment(browsersNavigation)
+          .preferredColorScheme(.light),
+        contentSize: NSSize(width: 780, height: 580),
+        title: L10n.tr("Browsers"),
+        appearance: lightAppearance,
+        isRTL: isRTL,
+        outputURL: localeOutputDirectory.appending(path: "settings.png")
+      )
+
+      let filesNavigation = SettingsNavigation(destination: .files)
+      filesNavigation.selectedFileHandler = fixture.primaryFileHandlerID
+      try captureSettingsWindow(
+        rootView: SettingsRootView()
+          .pickViaLocalization()
+          .environment(model)
+          .environment(filesNavigation)
+          .preferredColorScheme(.light),
+        contentSize: NSSize(width: 780, height: 580),
+        title: L10n.tr("Files"),
+        appearance: lightAppearance,
+        isRTL: isRTL,
+        outputURL: localeOutputDirectory.appending(path: "files-settings.png")
+      )
+
+      let browserPresentation = ChooserPresentation.make(
+        request: RoutingRequest(
+          kind: .web,
+          url: URL(string: "https://example.com/projects/launch-plan")!
+        ),
+        applications: fixture.browserChooserApplications,
+        targets: fixture.browserChooserTargets
+      )
+      let mailPresentation = ChooserPresentation.make(
+        request: RoutingRequest(
+          kind: .mail,
+          url: URL(string: "mailto:hello@example.com?subject=Project%20update")!
+        ),
+        applications: fixture.mailApplications,
+        targets: fixture.mailTargets
+      )
+
+      try captureBackdropWindow(
+        ZStack {
+          Image(nsImage: backdrop)
+            .resizable()
+            .scaledToFill()
+          ChooserView(
+            presentation: browserPresentation,
+            showsURL: true,
+            density: .compact,
+            onSelection: { _ in },
+            onCopyURL: {},
+            onOpenSettings: { _ in },
+            onCancel: {}
+          )
+          .shadow(color: .black.opacity(0.3), radius: 22, y: 12)
+        }
+        .frame(width: 768, height: 512)
+        .clipped()
+        .preferredColorScheme(.light),
+        appearance: lightAppearance,
+        isRTL: isRTL,
+        outputURL: localeOutputDirectory.appending(path: "browser-chooser.png")
+      )
+      try captureBackdropWindow(
+        ZStack {
+          Image(nsImage: backdrop)
+            .resizable()
+            .scaledToFill()
+          ChooserView(
+            presentation: mailPresentation,
+            showsURL: false,
+            density: .spacious,
+            onSelection: { _ in },
+            onCopyURL: {},
+            onOpenSettings: { _ in },
+            onCancel: {}
+          )
+          .shadow(color: .black.opacity(0.3), radius: 22, y: 12)
+        }
+        .frame(width: 768, height: 512)
+        .clipped()
+        .preferredColorScheme(.light),
+        appearance: lightAppearance,
+        isRTL: isRTL,
+        outputURL: localeOutputDirectory.appending(path: "mail-chooser.png")
+      )
+    }
   }
 
   private func captureSettingsWindow<Content: View>(
@@ -227,9 +236,11 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     contentSize: NSSize,
     title: String,
     appearance: NSAppearance?,
+    isRTL: Bool,
     outputURL: URL
   ) throws {
     let hostingController = NSHostingController(rootView: rootView)
+    hostingController.view.userInterfaceLayoutDirection = isRTL ? .rightToLeft : .leftToRight
     let window = NSWindow(contentViewController: hostingController)
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
     window.toolbarStyle = .unified
@@ -264,42 +275,16 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     }
   }
 
-  private func captureStandaloneView<Content: View>(
-    _ rootView: Content,
-    appearance: NSAppearance?,
-    outputURL: URL
-  ) throws {
-    let hostingView = NSHostingView(rootView: rootView)
-    hostingView.appearance = appearance
-    let fittingSize = hostingView.fittingSize
-    hostingView.frame = NSRect(origin: .zero, size: fittingSize)
-
-    let panel = NSPanel(
-      contentRect: hostingView.bounds,
-      styleMask: [.borderless, .nonactivatingPanel],
-      backing: .buffered,
-      defer: false
-    )
-    panel.appearance = appearance
-    panel.isOpaque = false
-    panel.backgroundColor = .clear
-    panel.hasShadow = false
-    panel.contentView = hostingView
-    panel.orderFrontRegardless()
-    defer { panel.orderOut(nil) }
-    pumpMainRunLoop()
-
-    try writePNG(of: hostingView, to: outputURL)
-  }
-
   private func captureBackdropWindow<Content: View>(
     _ rootView: Content,
     appearance: NSAppearance?,
+    isRTL: Bool,
     outputURL: URL
   ) throws {
     let contentSize = NSSize(width: 768, height: 512)
     let hostingView = NSHostingView(rootView: rootView)
     hostingView.appearance = appearance
+    hostingView.userInterfaceLayoutDirection = isRTL ? .rightToLeft : .leftToRight
     hostingView.frame = NSRect(origin: .zero, size: contentSize)
 
     let window = ScreenshotBackdropWindow(
@@ -367,34 +352,6 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     }
   }
 
-  private func writePNG(of view: NSView, to outputURL: URL) throws {
-    view.layoutSubtreeIfNeeded()
-    let bounds = view.bounds
-    let scale: CGFloat = 2
-    guard
-      let representation = NSBitmapImageRep(
-        bitmapDataPlanes: nil,
-        pixelsWide: Int(bounds.width * scale),
-        pixelsHigh: Int(bounds.height * scale),
-        bitsPerSample: 8,
-        samplesPerPixel: 4,
-        hasAlpha: true,
-        isPlanar: false,
-        colorSpaceName: .deviceRGB,
-        bytesPerRow: 0,
-        bitsPerPixel: 0
-      )
-    else {
-      throw ScreenshotCaptureError.bitmapAllocationFailed
-    }
-    representation.size = bounds.size
-    view.cacheDisplay(in: bounds, to: representation)
-    guard let data = representation.representation(using: .png, properties: [:]) else {
-      throw ScreenshotCaptureError.pngEncodingFailed
-    }
-    try data.write(to: outputURL, options: .atomic)
-  }
-
   private static func selectedTableViews(in view: NSView?) -> [NSTableView] {
     guard let view else { return [] }
     var tables: [NSTableView] = []
@@ -440,8 +397,6 @@ private enum ScreenshotCaptureError: Error, CustomStringConvertible {
     expectedWidth: Int,
     expectedHeight: Int
   )
-  case bitmapAllocationFailed
-  case pngEncodingFailed
 
   var description: String {
     switch self {
@@ -463,10 +418,6 @@ private enum ScreenshotCaptureError: Error, CustomStringConvertible {
       let actual = "\(actualWidth)x\(actualHeight)"
       let expected = "\(expectedWidth)x\(expectedHeight)"
       return "Captured PNG is \(actual) pixels; expected \(expected) pixels"
-    case .bitmapAllocationFailed:
-      return "Could not allocate a Retina bitmap"
-    case .pngEncodingFailed:
-      return "Could not encode PNG"
     }
   }
 }
@@ -482,7 +433,23 @@ private struct ScreenshotFixture {
   let primaryFileHandlerID: FileHandler.ID
   let fileCatalog: FileCatalog
 
-  @MainActor init() {
+  private static let localizedProfileNames: [String: (personal: String, work: String, research: String)] = [
+    "en": ("Personal", "Work", "Research"),
+    "zh-Hans": ("个人", "工作", "研究"),
+    "zh-Hant": ("個人", "工作", "研究"),
+    "ja": ("個人", "仕事", "リサーチ"),
+    "ko": ("개인", "업무", "리서치"),
+    "es": ("Personal", "Trabajo", "Investigación"),
+    "fr": ("Personnel", "Travail", "Recherche"),
+    "de": ("Persönlich", "Arbeit", "Recherche"),
+    "pt-BR": ("Pessoal", "Trabalho", "Pesquisa"),
+    "ru": ("Личный", "Работа", "Исследования"),
+    "ar": ("شخصي", "عمل", "بحث"),
+    "hi": ("व्यक्तिगत", "कार्य", "शोध"),
+  ]
+
+  @MainActor init(locale: String = "en") {
+    let profileNames = Self.localizedProfileNames[locale] ?? ("Personal", "Work", "Research")
     let chrome = Self.browser(
       "com.google.Chrome",
       name: "Google Chrome",
@@ -534,41 +501,44 @@ private struct ScreenshotFixture {
     mailApplications = [appleMail, outlook, thunderbird]
     applications = browsers + mailApplications
 
+    let defaultLabel = L10n.tr("Default")
+    let privateLabel = L10n.tr("Private")
+
     settingsTargets = [
       Self.browserTarget(
-        application: chrome, label: "Personal", profile: "Personal", mode: .normal, order: 0),
+        application: chrome, label: profileNames.personal, profile: profileNames.personal, mode: .normal, order: 0),
       Self.browserTarget(
-        application: chrome, label: "Work", profile: "Work", mode: .normal, order: 1),
+        application: chrome, label: profileNames.work, profile: profileNames.work, mode: .normal, order: 1),
       Self.browserTarget(
-        application: chrome, label: "Private", profile: nil, mode: .private, order: 2),
+        application: chrome, label: privateLabel, profile: nil, mode: .private, order: 2),
       Self.browserTarget(
-        application: firefox, label: "Default", profile: nil, mode: .normal, order: 3),
+        application: firefox, label: defaultLabel, profile: nil, mode: .normal, order: 3),
       Self.browserTarget(
-        application: firefox, label: "Research", profile: "Research", mode: .normal, order: 4),
+        application: firefox, label: profileNames.research, profile: profileNames.research, mode: .normal, order: 4),
       Self.browserTarget(
-        application: safari, label: "Default", profile: nil, mode: .normal, order: 5),
+        application: safari, label: defaultLabel, profile: nil, mode: .normal, order: 5),
       Self.browserTarget(
-        application: brave, label: "Default", profile: nil, mode: .normal, order: 6),
+        application: brave, label: defaultLabel, profile: nil, mode: .normal, order: 6),
       Self.browserTarget(
-        application: brave, label: "Private", profile: nil, mode: .private, order: 7),
+        application: brave, label: privateLabel, profile: nil, mode: .private, order: 7),
       Self.browserTarget(
-        application: edge, label: "Default", profile: nil, mode: .normal, order: 8),
+        application: edge, label: defaultLabel, profile: nil, mode: .normal, order: 8),
     ]
 
     browserChooserApplications = [chrome, firefox, brave, safari]
     browserChooserTargets = [
       Self.browserTarget(
-        application: chrome, label: "Personal", profile: "Personal", mode: .normal, order: 0),
+        application: chrome, label: profileNames.personal, profile: profileNames.personal, mode: .normal, order: 0),
       Self.browserTarget(
-        application: chrome, label: "Work", profile: "Work", mode: .normal, order: 1),
+        application: chrome, label: profileNames.work, profile: profileNames.work, mode: .normal, order: 1),
       Self.browserTarget(
-        application: firefox, label: "Default", profile: nil, mode: .normal, order: 2),
+        application: firefox, label: defaultLabel, profile: nil, mode: .normal, order: 2),
       Self.browserTarget(
-        application: firefox, label: "Research", profile: "Research", mode: .normal, order: 3),
+        application: firefox, label: profileNames.research, profile: profileNames.research, mode: .normal, order: 3),
       Self.browserTarget(
-        application: brave, label: "Default", profile: nil, mode: .normal, order: 4),
+        application: brave, label: defaultLabel, profile: nil, mode: .normal, order: 4),
       Self.browserTarget(
-        application: brave, label: "Private", profile: nil, mode: .private, order: 5),
+        application: brave, label: privateLabel, profile: nil, mode: .private, order: 5),
       Self.browserTarget(
         application: safari, label: "Safari", profile: nil, mode: .normal, order: 6),
     ]

@@ -2,13 +2,11 @@
 
 <p align="center"><img src="Support/Icons/PickViaArtwork.png" alt="Icône de l’application PickVia" width="128"></p>
 
-PickVia vous aide à choisir la bonne application pour chaque lien web, lien e-mail ou fichier sur macOS.
+PickVia dirige chaque lien web, e-mail et fichier vers le navigateur, le profil, la messagerie ou l’éditeur de votre choix sur macOS.
 
-PickVia v2.0.0 est signée avec un Apple Developer ID et notariée par Apple, et propose un DMG à icône unique avec installation automatique par double-clic, des mises à jour signées Sparkle 2 intégrées, une interface macOS native repensée, un routage des fichiers refondu, la prise en charge expérimentale des profils Safari et 12 langues synchronisées. Les captures d’écran montrent l’interface en anglais.
+Sur macOS 26 ou ultérieur, PickVia utilise Liquid Glass par défaut et peut revenir à l’apparence macOS classique à tout moment dans Général → Comportement. macOS 14–15 utilisent l’apparence classique.
 
-Sur macOS 26 ou version ultérieure, Liquid Glass est activé par défaut et peut être désactivé dans Général → Comportement pour retrouver des matériaux classiques et des boutons bordés. macOS 14–15 utilisent l’apparence classique. Les Réglages s’exécutent dans un processus auxiliaire séparé `PickViaSettings` afin de garder une empreinte mémoire et CPU minimale en arrière-plan.
-
-[Site web](https://kiteretsu903.github.io/pick-via/) · [Versions publiques](https://github.com/kiteretsu903/pick-via/releases) · [Notes de version v2.0.0](docs/releases/v2.0.0.md)
+[Site web](https://kiteretsu903.github.io/pick-via/) | [Versions publiques](https://github.com/kiteretsu903/pick-via/releases) | [Notes de version v2.0.0](docs/releases/v2.0.0.md)
 
 ## Langues
 
@@ -16,7 +14,7 @@ PickVia est localisée en 12 langues dans l’application, le site web et le REA
 
 ## Téléchargement
 
-[Télécharger PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) · [Toutes les versions](https://github.com/kiteretsu903/pick-via/releases)
+[Télécharger PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [Toutes les versions](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia nécessite macOS 14 Sonoma ou version ultérieure sur Apple Silicon.
 
@@ -25,8 +23,6 @@ PickVia nécessite macOS 14 Sonoma ou version ultérieure sur Apple Silicon.
 1. Ouvrez `PickVia-v2.0.0.dmg` et double-cliquez sur **PickVia** pour l’installer automatiquement dans **Applications** et le lancer.
 2. Suivez la présentation en 3 étapes pour définir PickVia comme gestionnaire HTTP/HTTPS et détecter les navigateurs installés.
 3. La configuration de la messagerie, les profils Safari expérimentaux et le routage des fichiers sont facultatifs et réglables à tout moment dans les Réglages.
-
-PickVia v2.0.0 est signée avec un Developer ID et notariée par Apple : elle s’ouvre directement sans contournement de quarantaine Gatekeeper.
 
 ## Liens web et règles simples
 
@@ -38,7 +34,7 @@ Utilisez la souris, les flèches, les chiffres ou des raccourcis à une seule to
 
 `pickvia://open?url=…` applique les règles enregistrées ; `pickvia://choose?url=…` demande pour cette requête. Encodez la destination en pourcentage en une seule valeur de requête. L’ouverture depuis le presse-papiers accepte les liens HTTP/HTTPS explicites. Le Handoff habituel des pages web reste pris en charge.
 
-<p align="center"><img src="docs/screenshots/pickvia-browser-chooser-backdrop@2x.png" alt="Sélecteur de navigateur PickVia avec des profils fictifs" width="900"></p>
+<p align="center"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="Sélecteur de navigateur PickVia avec des profils fictifs" width="900"></p>
 
 ## Navigateurs pris en charge
 
@@ -60,7 +56,7 @@ Choisissez parmi les applications `mailto:` installées. Le sélecteur masque pa
 
 PickVia inclut également des destinations intégrées pour Gmail, Outlook professionnel ou scolaire, Outlook.com et Fastmail dans le navigateur ou profil choisi. La prise en charge est limitée aux champs que chaque fournisseur peut préremplir correctement ; les liens Outlook avec Cc/Cci nécessitent une autre cible. Vérifiez le brouillon avant l’envoi ; les URL de brouillon peuvent apparaître dans l’historique du navigateur récepteur.
 
-<p align="center"><img src="docs/screenshots/pickvia-mail-chooser-backdrop@2x.png" alt="Sélecteur de messagerie PickVia avec des données fictives" width="900"></p>
+<p align="center"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="Sélecteur de messagerie PickVia avec des données fictives" width="900"></p>
 
 ## Choisir une app selon le format de fichier
 
@@ -68,18 +64,18 @@ Dans les réglages **Fichiers** repensés à deux colonnes, ajoutez une extensio
 
 Depuis le Finder, utilisez **Ouvrir avec → PickVia** ou définissez PickVia comme gestionnaire des types configurés. PickVia transmet le fichier d’origine intact à l’app choisie. Annuler n’envoie rien ; si un fichier ou une app est indisponible, vous pouvez récupérer ou annuler.
 
-<p align="center"><img src="docs/screenshots/pickvia-files-settings@2x.png" alt="Réglages Fichiers de PickVia présentant les modes Sélection rapide et Personnalisé" width="780"></p>
+<p align="center"><img src="site/assets/screenshots/en/files-settings.webp" alt="Réglages Fichiers de PickVia présentant les modes Sélection rapide et Personnalisé" width="780"></p>
 
 ## Mises à jour
 
-PickVia utilise Sparkle 2 (`2.11.0`) avec vérification de signature Ed25519 pour consulter un flux statique `appcast.xml` hébergé sur GitHub Pages. Les vérifications automatiques ne collectent aucune télémétrie, n’envoient aucune donnée personnelle, aucun lien ni aucune donnée d’utilisation ou d’appareil, et peuvent être désactivées à tout moment dans **À propos**. Vous pouvez aussi vérifier manuellement via **Rechercher des mises à jour**.
+PickVia prend en charge les mises à jour automatiques et manuelles intégrées, sans aucune télémétrie ni envoi de données personnelles, liens, usages ou informations d’appareil. Vous pouvez désactiver la vérification automatique à tout moment dans les réglages **À propos** ou vérifier manuellement avec **Rechercher les mises à jour**.
 
 ## Confidentialité
 
 - Le routage est local. PickVia ne conserve aucun historique des liens ouverts, du contenu des e-mails ou des fichiers.
 - Les réglages et autorisations d’accès aux profils restent sur ce Mac. La détection de profils ne lit que les métadonnées nécessaires à leur identification, jamais l’historique de navigation, les cookies, les mots de passe enregistrés ou le contenu des pages.
 - Les liens et fichiers sélectionnés sont remis directement à l’app choisie. Le webmail est géré par le navigateur récepteur et le fournisseur.
-- Les vérifications automatiques optionnelles ou manuelles récupèrent uniquement le fichier statique `appcast.xml` depuis GitHub Pages avec des notes de version intégrées. Aucun compte, aucune publicité, aucun suivi ni télémétrie.
+- Les vérifications facultatives automatiques ou manuelles utilisent Sparkle 2 avec vérification de signature Ed25519 sur un fichier statique `appcast.xml` hébergé sur GitHub Pages, avec notes de version intégrées uniquement. Il n’y a ni compte, ni publicité, ni suivi, ni télémétrie.
 
 Supprimez les autorisations de profil dans les réglages Navigateurs lorsqu’elles ne sont plus nécessaires. Consultez la [Politique de confidentialité](https://kiteretsu903.github.io/pick-via/privacy.html).
 

@@ -178,6 +178,7 @@ def build_page(template, page, locale, registry, catalog, *, legacy=False):
                             'aria-label="' + html.escape(catalog['index.aria-label.003'], quote=True) + '"')
     result = result.replace('<html lang="en">', f'<html lang="{code}" dir="{locale["dir"]}">')
     result = re.sub(r'<link rel="canonical" href="[^"]+" />', f'<link rel="canonical" href="{url_for(code, page)}" />', result)
+    result = result.replace('src="assets/screenshots/en/', f'src="{prefix}assets/screenshots/{code}/')
     if not legacy:
         result = result.replace('src="assets/', 'src="../assets/')
     if '{{' in result:

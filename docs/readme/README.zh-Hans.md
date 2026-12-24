@@ -1,18 +1,16 @@
 # PickVia
 
 <!-- Generated language navigation -->
-[English](../../README.md) · **简体中文** · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md)
+[English](../../README.md) | **简体中文** | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [हिन्दी](README.hi.md)
 <!-- End language navigation -->
 
 <p align="center"><img src="../../Support/Icons/PickViaArtwork.png" alt="PickVia 应用图标" width="128"></p>
 
-PickVia 帮助你在 macOS 上为每个网页链接、邮件链接或文件选择合适的应用。
+PickVia 帮你在 macOS 上把每个网页链接、邮件和文件直接交给选定的浏览器、个人资料、邮件客户端或应用。
 
-PickVia v2.0.0 已通过 Apple Developer ID 签名与公证，提供单图标双击自动安装 DMG、内置 Sparkle 2 签名更新、焕新的原生 macOS 界面、重构的文件路由、实验性 Safari 配置文件支持以及 12 种同步语言。截图展示英文界面。
+在 macOS 26 及更高版本中，PickVia 默认使用液态玻璃外观，并可随时在“通用 → 行为”中切回经典 macOS 外观。macOS 14–15 使用经典外观。
 
-在 macOS 26 及更高版本中，Liquid Glass 默认开启，也可在“通用 → 行为”中随时切换回经典材质与描边按钮。macOS 14–15 使用经典外观。设置运行在独立的 `PickViaSettings` 辅助进程中，使后台常驻内存与 CPU 占用保持极低。
-
-[网站](https://kiteretsu903.github.io/pick-via/) · [公开版本](https://github.com/kiteretsu903/pick-via/releases) · [v2.0.0 版本说明](../../docs/releases/v2.0.0.md)
+[网站](https://kiteretsu903.github.io/pick-via/) | [公开版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.0 版本说明](../../docs/releases/v2.0.0.md)
 
 ## 语言
 
@@ -20,7 +18,7 @@ PickVia 在应用、网站与 README 中完整支持 12 种语言，包括对阿
 
 ## 下载
 
-[下载 PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) · [全部版本](https://github.com/kiteretsu903/pick-via/releases)
+[下载 PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [全部版本](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia 需要运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac。
 
@@ -29,8 +27,6 @@ PickVia 需要运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac。
 1. 打开 `PickVia-v2.0.0.dmg`，双击 **PickVia** 即可自动安装到 **应用程序** 并启动。
 2. 跟随 3 步入门引导将 PickVia 设为 HTTP/HTTPS 默认处理程序并扫描已安装的浏览器。
 3. 邮件设置、实验性 Safari 配置文件与文件路由均为可选项，随时可在设置中配置。
-
-PickVia v2.0.0 已通过 Apple Developer ID 签名与公证，可直接打开，无需任何 Gatekeeper 隔离绕过步骤。
 
 ## 网页链接与简单规则
 
@@ -42,7 +38,7 @@ PickVia v2.0.0 已通过 Apple Developer ID 签名与公证，可直接打开，
 
 `pickvia://open?url=…` 会套用已保存规则；`pickvia://choose?url=…` 会针对该次请求弹出选择器。请将目标地址百分号编码为单个查询参数值。剪贴板打开支持明确的 HTTP/HTTPS 链接，普通网页接力（Handoff）同样可用。
 
-<p align="center"><img src="../../docs/screenshots/pickvia-browser-chooser-backdrop@2x.png" alt="使用虚构浏览器配置文件展示的 PickVia 浏览器选择器" width="900"></p>
+<p align="center"><img src="../../site/assets/screenshots/zh-Hans/browser-chooser.webp" alt="使用虚构浏览器配置文件展示的 PickVia 浏览器选择器" width="900"></p>
 
 ## 浏览器支持
 
@@ -64,7 +60,7 @@ DuckDuckGo 隐私模式使用独立的一次性状态。PickVia 将其与常规�
 
 PickVia 还内置 Gmail、工作或学校版 Outlook、Outlook.com 与 Fastmail 目标，可在指定浏览器或配置文件中打开。支持范围受限于各服务商能正确填入的字段；包含抄送/密送的 Outlook 链接需要改选其他目标。发送前请检查草稿内容，草稿 URL 可能会出现在目标浏览器的历史记录中。
 
-<p align="center"><img src="../../docs/screenshots/pickvia-mail-chooser-backdrop@2x.png" alt="使用虚构邮件数据展示的 PickVia 邮件选择器" width="900"></p>
+<p align="center"><img src="../../site/assets/screenshots/zh-Hans/mail-chooser.webp" alt="使用虚构邮件数据展示的 PickVia 邮件选择器" width="900"></p>
 
 ## 按文件格式选择应用
 
@@ -72,18 +68,18 @@ PickVia 还内置 Gmail、工作或学校版 Outlook、Outlook.com 与 Fastmail 
 
 在访达中使用 **打开方式 → PickVia**，或将 PickVia 设为已配置类型的默认处理应用。PickVia 会将原始文件原封不动地交给所选应用。取消操作不会发送任何内容；若文件或应用不可用，可选择恢复或取消。
 
-<p align="center"><img src="../../docs/screenshots/pickvia-files-settings@2x.png" alt="展示快速选择与自定义路由模式的 PickVia 文件设置" width="780"></p>
+<p align="center"><img src="../../site/assets/screenshots/zh-Hans/files-settings.webp" alt="展示快速选择与自定义路由模式的 PickVia 文件设置" width="780"></p>
 
 ## 更新
 
-PickVia 使用 Sparkle 2（`2.11.0`）并通过 Ed25519 签名验证检查托管在 GitHub Pages 上的静态 `appcast.xml` 源。自动更新检查零遥测，不发送任何个人、链接、使用或设备数据，且随时可在 **关于** 设置中关闭。你也可以通过 **检查更新** 手动检查。
+PickVia 支持应用内自动和手动检查更新，零遥测，不发送任何个人、链接、使用或设备数据。你随时可以在 **关于** 设置中关闭自动检查，或点击 **检查更新** 手动检查。
 
 ## 隐私
 
 - 所有路由都在本地完成。PickVia 不保留打开过的链接、邮件内容或文件的历史记录。
 - 设置与配置文件访问授权仅保存在当前 Mac 上。配置文件发现仅读取识别配置文件所需的元数据，不读取浏览历史、Cookie、已保存密码或网页内容。
 - 选中的链接与文件会直接交给所选应用。网页邮箱由目标浏览器与服务商处理。
-- 可选的自动或手动更新检查仅从 GitHub Pages 获取静态 `appcast.xml`，并以内联方式显示版本说明。无账号、无广告、无追踪、零遥测。
+- 可选的自动或手动更新检查使用 Sparkle 2 与 Ed25519 签名验证，仅从 GitHub Pages 获取静态 `appcast.xml` 并以内联方式显示版本说明。无账号、无广告、无追踪、零遥测。
 
 不再需要时，可在“浏览器”设置中移除配置文件授权。详见[隐私政策](https://kiteretsu903.github.io/pick-via/privacy.html)。
 

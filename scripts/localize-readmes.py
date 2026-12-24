@@ -37,7 +37,7 @@ def navigation(registry, current):
         else:
             target = ('README.md' if code == 'en' else f'docs/readme/README.{code}.md') if current == 'en' else ('../../README.md' if code == 'en' else f'README.{code}.md')
             links.append(f'[{entry["name"]}]({target})')
-    return '<!-- Generated language navigation -->\n' + ' · '.join(links) + '\n<!-- End language navigation -->'
+    return '<!-- Generated language navigation -->\n' + ' | '.join(links) + '\n<!-- End language navigation -->'
 
 def relocate(text):
     def adjust(value):
@@ -60,6 +60,7 @@ def generate(available=False, check=False):
         text = (SOURCE/(code+'.md')).read_text()
         validate(code, text, english)
         if code != 'en':
+            text = text.replace('src="site/assets/screenshots/en/', f'src="site/assets/screenshots/{code}/')
             text = relocate(text)
         first, rest = text.split('\n', 1)
         output = first + '\n\n' + navigation(ready, code) + '\n' + rest

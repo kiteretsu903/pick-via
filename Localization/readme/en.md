@@ -2,13 +2,11 @@
 
 <p align="center"><img src="Support/Icons/PickViaArtwork.png" alt="PickVia app icon" width="128"></p>
 
-PickVia helps you choose the right app for a web link, email link, or file on macOS.
+PickVia routes every web link, email, and file to the browser, profile, mail app, or editor you choose on macOS.
 
-PickVia v2.0.0 is Developer ID signed and Apple notarized, with a single-icon double-click installer DMG, built-in Sparkle 2 signed updates, a redesigned native macOS interface, overhauled Files routing, experimental Safari profile support, and 12 synced languages. Screenshots show the English interface.
+On macOS 26 or later, PickVia uses Liquid Glass by default and can switch back to the classic macOS appearance anytime in General → Behavior. macOS 14–15 use the classic appearance.
 
-On macOS 26 or later, Liquid Glass is enabled by default and can be toggled off in General → Behavior for classic materials and bordered buttons. macOS 14–15 use the classic appearance. Settings run in a separate `PickViaSettings` helper process so resident memory and CPU stay minimal in the background.
-
-[Website](https://kiteretsu903.github.io/pick-via/) · [Public releases](https://github.com/kiteretsu903/pick-via/releases) · [v2.0.0 release notes](docs/releases/v2.0.0.md)
+[Website](https://kiteretsu903.github.io/pick-via/) | [Public releases](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.0 release notes](docs/releases/v2.0.0.md)
 
 ## Languages
 
@@ -16,7 +14,7 @@ PickVia is localized across 12 languages in the app, website, and README, includ
 
 ## Download
 
-[Download PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) · [All releases](https://github.com/kiteretsu903/pick-via/releases)
+[Download PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [All releases](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia requires macOS 14 Sonoma or later on Apple Silicon.
 
@@ -25,8 +23,6 @@ PickVia requires macOS 14 Sonoma or later on Apple Silicon.
 1. Open `PickVia-v2.0.0.dmg` and double-click **PickVia** to automatically install it into **Applications** and launch.
 2. Follow the 3-step orientation to set PickVia as your HTTP/HTTPS handler and discover installed browsers.
 3. Mail setup, experimental Safari profiles, and Files routing are optional and can be configured anytime in Settings.
-
-PickVia v2.0.0 is Developer ID signed and notarized by Apple, so it opens directly without Gatekeeper quarantine workarounds.
 
 ## Web links and simple rules
 
@@ -38,7 +34,7 @@ Use the mouse, arrow keys, number or assigned single-key shortcuts, Return, and 
 
 `pickvia://open?url=…` applies the saved rules; `pickvia://choose?url=…` asks for that request. Percent-encode the destination as one query value. Clipboard opening accepts explicit HTTP/HTTPS links. Ordinary webpage Handoff remains supported.
 
-<p align="center"><img src="docs/screenshots/pickvia-browser-chooser-backdrop@2x.png" alt="PickVia browser chooser with synthetic browser profiles" width="900"></p>
+<p align="center"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="PickVia browser chooser with synthetic browser profiles" width="900"></p>
 
 ## Browser support
 
@@ -60,7 +56,7 @@ Choose among installed `mailto:` applications. The chooser hides recipients, sub
 
 PickVia also includes built-in Gmail, Outlook for work or school, Outlook.com, and Fastmail destinations in a selected browser or profile. Support is limited to the fields each provider can compose correctly; Outlook links with Cc/Bcc need another target. Check the draft before sending. Draft URLs may appear in the receiving browser's history.
 
-<p align="center"><img src="docs/screenshots/pickvia-mail-chooser-backdrop@2x.png" alt="PickVia mail chooser using synthetic email data" width="900"></p>
+<p align="center"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="PickVia mail chooser using synthetic email data" width="900"></p>
 
 ## Choose apps by file format
 
@@ -68,18 +64,18 @@ In the redesigned two-column **Files** settings, add a file extension or common 
 
 From Finder, use **Open With → PickVia** or set PickVia as the handler for configured types. PickVia passes the original file unchanged to your chosen app. Cancelling sends nothing; an unavailable file or app lets you recover or cancel.
 
-<p align="center"><img src="docs/screenshots/pickvia-files-settings@2x.png" alt="PickVia Files settings showing Quick Pick and Custom routing modes" width="780"></p>
+<p align="center"><img src="site/assets/screenshots/en/files-settings.webp" alt="PickVia Files settings showing Quick Pick and Custom routing modes" width="780"></p>
 
 ## Updates
 
-PickVia uses Sparkle 2 (`2.11.0`) with Ed25519 signature verification to check a static `appcast.xml` feed hosted on GitHub Pages. Automatic update checks collect zero telemetry, send no personal, link, usage, or device data, and can be turned off anytime in **About** settings. You can also check manually with **Check for Updates**.
+PickVia supports automatic and manual in-app updates with zero telemetry and no personal, link, usage, or device data sent. You can turn automatic checks off anytime in **About** settings or check manually with **Check for Updates**.
 
 ## Privacy
 
 - Routing is local. PickVia keeps no history of opened links, mail content, or files.
 - Settings and profile-access grants stay on this Mac. Profile discovery reads only the metadata needed to identify profiles, not browsing history, cookies, saved passwords, or page content.
 - Selected links and files are delivered to the app you choose. Webmail is handled by the receiving browser and provider.
-- Optional automatic or manual update checks fetch static `appcast.xml` from GitHub Pages with inline release notes only. There is no account, advertising, tracking, or telemetry.
+- Optional automatic or manual update checks use Sparkle 2 with Ed25519 signature verification against a static `appcast.xml` file on GitHub Pages with inline release notes only. There is no account, advertising, tracking, or telemetry.
 
 Remove profile grants in Browser Settings when no longer needed. See the [Privacy Policy](https://kiteretsu903.github.io/pick-via/privacy.html).
 

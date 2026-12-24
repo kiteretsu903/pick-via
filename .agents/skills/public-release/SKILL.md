@@ -17,14 +17,20 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 ## 3. Complete All Localizations
 
-- **12 App locales**: Translate every key present in `Localization/app/en.json` across all other 11 `Localization/app/*.json` catalogs, then regenerate `.strings` resources with `python3 scripts/generate-app-localizations.py --release`.
+- **Transcreate for native naturalness (do not translate literally)**:
+  - Write app UI strings, website headlines, feature cards, CTAs, and README prose so each of the 12 locales reads like native macOS software copy in that language, rather than a word-for-word English calque.
+  - Place `<br />` and `<em>` breaks where each language naturally pauses (match required HTML tag counts, not English word order).
+  - Avoid API/engineering jargon in user-facing copy (do not literally translate phrases like "file handler", "configured file", "registered mail app", or "browser-level private window", and avoid unnatural loanwords/mistranslations such as Russian `выборщик` or Japanese `チューザー`).
+  - Keep product terminology strictly consistent across App, Website, and README within each locale (for example, `zh-Hans` uses `个人资料` and `zh-Hant` uses `設定檔`, matching macOS and `Localization/app/`).
+  - Lead with user value, not distribution plumbing: keep signing/notarization, helper process names, and Sparkle/Ed25519/`appcast.xml` details in Privacy or technical sections rather than hero copy or feature headlines.
+- **12 App locales**: Localize every key present in `Localization/app/en.json` across all other 11 `Localization/app/*.json` catalogs, then regenerate `.strings` resources with `python3 scripts/generate-app-localizations.py --release`.
 - **12 READMEs**: Update `Localization/readme/*.md` for user-visible changes and regenerate `README.md` + `docs/readme/` with `python3 scripts/localize-readmes.py`.
 - **12 Website locales**: Update `Localization/website/templates/*.html` and all 12 `Localization/website/*.json` catalogs if needed, then regenerate `site/` with `python3 scripts/localize-website.py`.
 
 ## 4. Release Notes and Screenshots
 
 - Update `CHANGELOG.md` and create or update `docs/releases/v<version>.md` (and `docs/releases/refocus-readiness.md` if applicable).
-- If user-facing UI changed, refresh README/website screenshots via `ReadmeScreenshotCaptureTests` before finalizing docs.
+- If user-facing UI changed, refresh all 12-locale Light Mode active-focus screenshots via `PICKVIA_CAPTURE_README_SCREENSHOTS=1 PICKVIA_SCREENSHOT_LOCALES=all` (`ReadmeScreenshotCaptureTests`), encode them as WebP under `site/assets/screenshots/<locale>/`, and inspect representative captures (including RTL `ar`) at 1:1 resolution before committing.
 
 ## 5. Run Strict Release Gates
 

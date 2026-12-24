@@ -61,8 +61,8 @@
     <link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/changelog.html" />
     <link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/changelog.html" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
-    <link rel="stylesheet" href="../assets/localization.css?v=b06050b2fff5" />
-    <script src="../assets/localization.js?v=f16d4b4f696e" defer></script>
+    <link rel="stylesheet" href="../assets/localization.css?v=5d7b4fadd7ec" />
+    <script src="../assets/localization.js?v=b6691a70899e" defer></script>
   </head>
   <body>
     <header class="shell site-header">
@@ -83,14 +83,13 @@
           <div class="release-meta"><strong>2026년 12월 23일</strong><span class="release-current">현재 릴리스</span></div>
           <div>
             <h2>버전 2.0.0</h2>
-            <p class="release-summary">Apple Developer ID 서명 및 공증, 더블 클릭 자동 설치 DMG, 서명된 Sparkle 2 업데이트, 새 macOS 네이티브 UI, 개편된 파일 라우팅, 실험적 Safari 프로필 지원, 12개 동기화 언어를 제공합니다.</p>
+            <p class="release-summary">새롭게 디자인된 네이티브 macOS 인터페이스, 개편된 파일 라우팅, 실험적 Safari 프로필 지원, 단계별 온보딩, 앱 내 자동 업데이트, 12개 언어 동기화 지원.</p>
             <ul>
-              <li>Apple Developer ID로 서명하고 공증을 완료했으며, 단일 아이콘 더블 클릭 자동 설치 DMG를 제공해 Gatekeeper 검역 우회 절차가 사라졌습니다.</li>
-              <li>GitHub Pages의 정적 appcast.xml 피드를 사용하는 Sparkle 2 (2.11.0) Ed25519 서명 업데이트를 내장했습니다. 텔레메트리가 없으며 설정에서 자동 확인을 끌 수 있습니다.</li>
-              <li>macOS 26+의 Liquid Glass, 24pt 스쿼클 설정 사이드바, 상주 메모리와 CPU 사용량을 낮추는 분리형 PickViaSettings 도우미 프로세스로 네이티브 macOS UI를 새롭게 디자인했습니다.</li>
-              <li>2열 보기, 빠른 선택 및 사용자 지정 모드, 기본 앱 자동 채우기, 일괄 모두 설정, Finder 다음으로 열기 라우팅으로 파일 라우팅을 전면 개편했습니다.</li>
-              <li>macOS 27.3 시스템 및 앱 보호 재정의 권한 안내가 포함된 선택형 실험적 Safari 프로필 라우팅, 새 3단계 안내, 개편된 파일 및 폴더 권한 HUD를 추가했습니다.</li>
-              <li>브라우저별 전체 토글, 비활성화된 섹션 접기, 순서 재정렬 기능으로 브라우저 설정을 개선하고 앱, 웹사이트, README의 12개 언어를 완전히 동기화했습니다.</li>
+              <li>macOS 26+의 Liquid Glass를 반영해 네이티브 macOS 인터페이스를 새롭게 디자인하면서도 백그라운드 메모리와 CPU 사용량을 최소화했습니다.</li>
+              <li>더 간편한 2열 보기, 자주 쓰는 파일 형식의 빠른 기본값 설정, Finder 다음으로 열기 라우팅으로 파일 라우팅을 개편했습니다.</li>
+              <li>선택형 실험적 Safari 프로필 라우팅과 권한 안내, 그리고 3단계 첫 실행 온보딩을 추가했습니다.</li>
+              <li>더블 클릭 자동 설치 DMG로 설치 과정을 단순화하고, 텔레메트리가 없는 선택형 앱 내 자동 업데이트를 추가했습니다.</li>
+              <li>브라우저별 일괄 전환과 순서 변경으로 브라우저 설정을 업그레이드하고, 앱, 웹사이트, README를 12개 언어로 동기화했습니다.</li>
             </ul>
             <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.0">전체 릴리스 노트 <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">v2.0.0 다운로드 <span aria-hidden="true">↓</span></a></div>
           </div>
@@ -101,7 +100,7 @@
             <h2>버전 1.4</h2>
             <p class="release-summary">더 많은 브라우저와 에디션을 선택할 수 있으며, Firefox 프로필은 연결된 에디션별로 묶어 표시됩니다.</p>
             <ul>
-              <li>Chrome Dev와 Canary, Edge Beta·Dev·Canary, Brave Beta와 Nightly, Vivaldi Snapshot, Firefox Developer Edition과 Nightly를 별도의 브라우저 선택지로 추가했습니다.</li>
+              <li>Chrome Dev와 Canary, Edge Beta, Dev, Canary, Brave Beta와 Nightly, Vivaldi Snapshot, Firefox Developer Edition과 Nightly를 별도의 브라우저 선택지로 추가했습니다.</li>
               <li>Opera, Arc, Orion 및 Safari Technology Preview의 일반 앱 수준 라우팅을 추가했습니다.</li>
               <li>기록된 에디션을 식별할 수 있으면 Firefox 프로필을 해당 에디션에 유지하고, 다시 검색할 때 이전에 감지된 중복 항목을 제거합니다. 신뢰할 수 있는 연결 메타데이터가 없는 프로필은 기존 대체 동작을 유지합니다.</li>
               <li>macOS의 임시 경로 정규화 후 거부되던 Firefox 프로필 경로 문제를 수정했습니다.</li>
@@ -156,6 +155,6 @@
         </article>
       </section>
     </main>
-    <footer class="shell site-footer"><span>© 2026 PickVia · MIT 라이선스</span><span><a href="index.html">홈</a> · <a href="privacy.html">개인정보 보호</a> · <a href="terms.html">이용 약관</a> · <a href="https://github.com/kiteretsu903/pick-via">GitHub 소스 코드 <span aria-hidden="true">↗</span></a></span></footer>
+    <footer class="shell site-footer"><span>© 2026 PickVia, MIT 라이선스</span><span><a href="index.html">홈</a><a href="privacy.html">개인정보 보호</a><a href="terms.html">이용 약관</a><a href="https://github.com/kiteretsu903/pick-via">GitHub 소스 코드 <span aria-hidden="true">↗</span></a></span></footer>
   </body>
 </html>

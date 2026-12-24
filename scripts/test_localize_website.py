@@ -56,7 +56,7 @@ class RenderingTests(unittest.TestCase):
         self.assertIn('<option value="../en/"', rendered)
         self.assertIn('<option value="../ar/" lang="ar" dir="rtl" selected>', rendered)
         self.assertIn('aria-label="Localized star label"', rendered)
-        self.assertIn('src="../assets/browser-chooser.png"', rendered)
+        self.assertIn('src="../assets/screenshots/ar/browser-chooser.webp"', rendered)
         self.assertNotIn('{{', rendered)
 
     def test_selector_preserves_secondary_page_and_legacy_root(self):

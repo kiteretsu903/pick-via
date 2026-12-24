@@ -5,12 +5,12 @@ header, .site-header { min-height: 82px; height: auto; padding-block: 1rem; gap:
 header nav, nav, .release-links { flex-wrap: wrap; }
 .site-footer, footer { gap: 1rem; flex-wrap: wrap; line-height: 1.7; }
 .site-footer > *, footer > * { min-width: 0; }
+.site-footer > span:last-child, footer > span:last-child { display: inline-flex; flex-wrap: wrap; gap: 16px; }
 h1, h2, h3, p, li, .button, .intro-copy, .release-meta, footer { overflow-wrap: anywhere; }
 h1, h2 { line-height: 1.12; letter-spacing: -.04em; }
 .button { text-align: center; padding-block: .65rem; }
-.screenshot-note { color: var(--muted); font-size: .85rem; line-height: 1.55; }
-.screenshot-note { margin-block-start: 2rem; }
-.screenshot-note + .product-frame { margin-top: .75rem; }
+.star-count { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(21, 21, 21, .08); color: var(--muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.star-count[hidden] { display: none; }
 figure { margin-inline: 0; }
 code { direction: ltr; unicode-bidi: isolate; }
 html[dir="rtl"] .release li { padding-left: 0; padding-right: 19px; }

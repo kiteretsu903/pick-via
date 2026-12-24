@@ -1,18 +1,16 @@
 # PickVia
 
 <!-- Generated language navigation -->
-[English](../../README.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · **हिन्दी**
+[English](../../README.md) | [简体中文](README.zh-Hans.md) | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | **हिन्दी**
 <!-- End language navigation -->
 
 <p align="center"><img src="../../Support/Icons/PickViaArtwork.png" alt="PickVia ऐप आइकन" width="128"></p>
 
-PickVia आपको macOS पर हर वेब लिंक, ईमेल लिंक या फ़ाइल के लिए सही ऐप चुनने में मदद करता है।
+PickVia macOS पर हर वेब लिंक, ईमेल और फ़ाइल को आपके चुने हुए ब्राउज़र, प्रोफ़ाइल, मेल ऐप या एडिटर में सीधे खोलता है।
 
-PickVia v2.0.0 Apple Developer ID से हस्ताक्षरित और नोटराइज़्ड है, जिसमें सिंगल-आइकन डबल-क्लिक ऑटो-इंस्टॉल DMG, अंतर्निहित Sparkle 2 हस्ताक्षरित अपडेट, नया नेटिव macOS इंटरफ़ेस, पूरी तरह नया फ़ाइल रूटिंग, प्रायोगिक Safari प्रोफ़ाइल समर्थन और 12 सिंक की गई भाषाएँ शामिल हैं। स्क्रीनशॉट अंग्रेज़ी इंटरफ़ेस दिखाते हैं।
+macOS 26 या बाद के संस्करण पर PickVia डिफ़ॉल्ट रूप से Liquid Glass का उपयोग करता है और सामान्य → व्यवहार में कभी भी क्लासिक macOS रूप में बदला जा सकता है। macOS 14–15 क्लासिक रूप का उपयोग करते हैं।
 
-macOS 26 या बाद के संस्करण पर Liquid Glass डिफ़ॉल्ट रूप से चालू रहता है और इसे सामान्य → व्यवहार में बंद करके क्लासिक मटेरियल व बॉर्डर वाले बटन चुने जा सकते हैं। macOS 14–15 क्लासिक रूप का उपयोग करते हैं। सेटिंग्स एक अलग `PickViaSettings` हेल्पर प्रोसेस में चलती हैं ताकि बैकग्राउंड में मेमोरी और CPU उपयोग न्यूनतम रहे।
-
-[वेबसाइट](https://kiteretsu903.github.io/pick-via/) · [सार्वजनिक रिलीज़](https://github.com/kiteretsu903/pick-via/releases) · [v2.0.0 रिलीज़ नोट्स](../../docs/releases/v2.0.0.md)
+[वेबसाइट](https://kiteretsu903.github.io/pick-via/) | [सार्वजनिक रिलीज़](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.0 रिलीज़ नोट्स](../../docs/releases/v2.0.0.md)
 
 ## भाषाएँ
 
@@ -20,7 +18,7 @@ PickVia ऐप, वेबसाइट और README में 12 भाषाओ
 
 ## डाउनलोड
 
-[PickVia v2.0.0 डाउनलोड करें](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) · [सभी रिलीज़](https://github.com/kiteretsu903/pick-via/releases)
+[PickVia v2.0.0 डाउनलोड करें](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [सभी रिलीज़](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia के लिए Apple Silicon पर macOS 14 Sonoma या बाद का संस्करण आवश्यक है।
 
@@ -29,8 +27,6 @@ PickVia के लिए Apple Silicon पर macOS 14 Sonoma या बाद �
 1. `PickVia-v2.0.0.dmg` खोलें और **PickVia** पर डबल-क्लिक करें ताकि यह अपने आप **Applications** में इंस्टॉल होकर लॉन्च हो जाए।
 2. PickVia को अपना HTTP/HTTPS हैंडलर सेट करने और इंस्टॉल किए गए ब्राउज़र खोजने के लिए 3-चरणीय परिचय का पालन करें।
 3. मेल सेटअप, प्रायोगिक Safari प्रोफ़ाइल और फ़ाइल रूटिंग वैकल्पिक हैं और सेटिंग्स में कभी भी कॉन्फ़िगर किए जा सकते हैं।
-
-PickVia v2.0.0 Apple Developer ID से हस्ताक्षरित और नोटराइज़्ड है, इसलिए यह Gatekeeper क्वारंटाइन के किसी भी उपाय के बिना सीधे खुलता है।
 
 ## वेब लिंक और सरल नियम
 
@@ -42,7 +38,7 @@ PickVia v2.0.0 Apple Developer ID से हस्ताक्षरित औ�
 
 `pickvia://open?url=…` सहेजे गए नियम लागू करता है; `pickvia://choose?url=…` उस अनुरोध के लिए चयनकर्ता दिखाता है। गंतव्य को एकल क्वेरी मान के रूप में प्रतिशत-एनकोड करें। क्लिपबोर्ड से खोलना स्पष्ट HTTP/HTTPS लिंक स्वीकार करता है। सामान्य वेबपेज Handoff भी समर्थित है।
 
-<p align="center"><img src="../../docs/screenshots/pickvia-browser-chooser-backdrop@2x.png" alt="काल्पनिक ब्राउज़र प्रोफ़ाइलों के साथ PickVia ब्राउज़र चयनकर्ता" width="900"></p>
+<p align="center"><img src="../../site/assets/screenshots/hi/browser-chooser.webp" alt="काल्पनिक ब्राउज़र प्रोफ़ाइलों के साथ PickVia ब्राउज़र चयनकर्ता" width="900"></p>
 
 ## ब्राउज़र समर्थन
 
@@ -64,7 +60,7 @@ DuckDuckGo प्राइवेट अलग डिस्पोज़ेबल 
 
 PickVia में चुने गए ब्राउज़र या प्रोफ़ाइल के लिए अंतर्निहित Gmail, कार्य या विद्यालय के लिए Outlook, Outlook.com और Fastmail गंतव्य भी शामिल हैं। समर्थन उन फ़ील्ड तक सीमित है जिन्हें प्रत्येक प्रदाता सही ढंग से तैयार कर सकता है; Cc/Bcc वाले Outlook लिंक के लिए दूसरा लक्ष्य चाहिए। भेजने से पहले ड्राफ़्ट जांचें। ड्राफ़्ट URL प्राप्त करने वाले ब्राउज़र के इतिहास में दिख सकते हैं।
 
-<p align="center"><img src="../../docs/screenshots/pickvia-mail-chooser-backdrop@2x.png" alt="काल्पनिक ईमेल डेटा का उपयोग करता PickVia मेल चयनकर्ता" width="900"></p>
+<p align="center"><img src="../../site/assets/screenshots/hi/mail-chooser.webp" alt="काल्पनिक ईमेल डेटा का उपयोग करता PickVia मेल चयनकर्ता" width="900"></p>
 
 ## फ़ाइल फ़ॉर्मेट के अनुसार ऐप चुनें
 
@@ -72,18 +68,18 @@ PickVia में चुने गए ब्राउज़र या प्र�
 
 Finder से **Open With → PickVia** का उपयोग करें या कॉन्फ़िगर किए गए प्रकारों के लिए PickVia को हैंडलर सेट करें। PickVia मूल फ़ाइल को बिना बदले आपके चुने हुए ऐप को भेजता है। रद्द करने पर कुछ नहीं भेजा जाता; फ़ाइल या ऐप अनुपलब्ध होने पर आप पुनर्प्राप्त या रद्द कर सकते हैं।
 
-<p align="center"><img src="../../docs/screenshots/pickvia-files-settings@2x.png" alt="त्वरित चयन और कस्टम रूटिंग मोड दिखाती PickVia फ़ाइल सेटिंग्स" width="780"></p>
+<p align="center"><img src="../../site/assets/screenshots/hi/files-settings.webp" alt="त्वरित चयन और कस्टम रूटिंग मोड दिखाती PickVia फ़ाइल सेटिंग्स" width="780"></p>
 
 ## अपडेट
 
-PickVia GitHub Pages पर होस्ट की गई स्थिर `appcast.xml` फ़ीड जाँचने के लिए Ed25519 हस्ताक्षर सत्यापन के साथ Sparkle 2 (`2.11.0`) का उपयोग करता है। स्वचालित अपडेट जाँच में शून्य टेलीमेट्री होती है, कोई व्यक्तिगत, लिंक, उपयोग या डिवाइस डेटा नहीं भेजा जाता, और इसे **के बारे में** सेटिंग्स में कभी भी बंद किया जा सकता है। आप **अपडेट के लिए जाँचें** से मैन्युअल रूप से भी जाँच सकते हैं।
+PickVia बिना किसी टेलीमेट्री और बिना कोई व्यक्तिगत, लिंक, उपयोग या डिवाइस डेटा भेजे स्वचालित और मैन्युअल इन-ऐप अपडेट का समर्थन करता है। आप **के बारे में** सेटिंग्स में कभी भी स्वचालित जाँच बंद कर सकते हैं या **अपडेट के लिए जाँचें** से मैन्युअल जाँच कर सकते हैं।
 
 ## गोपनीयता
 
 - रूटिंग स्थानीय है। PickVia खोले गए लिंक, मेल सामग्री या फ़ाइलों का कोई इतिहास नहीं रखता।
 - सेटिंग्स और प्रोफ़ाइल-पहुँच अनुमतियाँ इसी Mac पर रहती हैं। प्रोफ़ाइल खोज केवल प्रोफ़ाइल पहचानने के लिए आवश्यक मेटाडेटा पढ़ती है, ब्राउज़िंग इतिहास, कुकीज़, सहेजे गए पासवर्ड या पृष्ठ सामग्री नहीं।
 - चुने गए लिंक और फ़ाइलें सीधे आपके चुने हुए ऐप को भेजी जाती हैं। वेबमेल प्राप्त करने वाले ब्राउज़र और प्रदाता द्वारा सँभाला जाता है।
-- वैकल्पिक स्वचालित या मैन्युअल अपडेट जाँच GitHub Pages से केवल स्थिर `appcast.xml` लाती है, जिसमें केवल इनलाइन रिलीज़ नोट्स होते हैं। कोई खाता, विज्ञापन, ट्रैकिंग या टेलीमेट्री नहीं है।
+- वैकल्पिक स्वचालित या मैन्युअल अपडेट जाँच GitHub Pages पर स्थित स्थिर `appcast.xml` के लिए Ed25519 हस्ताक्षर सत्यापन के साथ Sparkle 2 का उपयोग करती है, जिसमें केवल इनलाइन रिलीज़ नोट्स होते हैं। कोई खाता, विज्ञापन, ट्रैकिंग या टेलीमेट्री नहीं है।
 
 आवश्यकता न रहने पर ब्राउज़र सेटिंग्स में प्रोफ़ाइल अनुमतियाँ हटाएँ। [गोपनीयता नीति](https://kiteretsu903.github.io/pick-via/privacy.html) देखें।
 
