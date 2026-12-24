@@ -109,6 +109,9 @@ final class PermissionGuideContentView: NSView {
   var hasVisibleOpenSettingsButtonForTesting: Bool {
     !secondaryButton.isHidden && secondaryButton.accessibilityIdentifier() == "permission-guide-open-settings"
   }
+  var viewSourceButtonFrameForTesting: NSRect { viewSourceButton.frame }
+  var breadcrumbPaneFrameForTesting: NSRect { breadcrumbPane.frame }
+  var breadcrumbPrivacyFrameForTesting: NSRect { breadcrumbPrivacy.frame }
 
   override var isFlipped: Bool { true }
 
@@ -220,21 +223,25 @@ final class PermissionGuideContentView: NSView {
     disclosureBox.addSubview(viewSourceButton)
 
     breadcrumbIcon.image = NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: nil)?
-      .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .regular))
+      .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11.5, weight: .regular))
     breadcrumbIcon.contentTintColor = .controlAccentColor
     bodyContainer.addSubview(breadcrumbIcon)
 
-    breadcrumbPrivacy.font = .systemFont(ofSize: 12, weight: .medium)
+    breadcrumbPrivacy.font = .systemFont(ofSize: 11.5, weight: .medium)
     breadcrumbPrivacy.textColor = .secondaryLabelColor
+    breadcrumbPrivacy.usesSingleLineMode = true
+    breadcrumbPrivacy.lineBreakMode = .byTruncatingTail
     bodyContainer.addSubview(breadcrumbPrivacy)
 
     breadcrumbChevron.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?
-      .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold))
+      .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9.5, weight: .semibold))
     breadcrumbChevron.contentTintColor = .tertiaryLabelColor
     bodyContainer.addSubview(breadcrumbChevron)
 
-    breadcrumbPane.font = .systemFont(ofSize: 12, weight: .semibold)
+    breadcrumbPane.font = .systemFont(ofSize: 11.5, weight: .semibold)
     breadcrumbPane.textColor = .labelColor
+    breadcrumbPane.usesSingleLineMode = true
+    breadcrumbPane.lineBreakMode = .byTruncatingTail
     bodyContainer.addSubview(breadcrumbPane)
 
     statusCard.setAccessibilityIdentifier("permission-guide-status")
@@ -793,7 +800,7 @@ final class PermissionGuideContentView: NSView {
         bulletsTotalH += h + (idx > 0 ? 5 : 0)
       }
       viewSourceH = ceil(viewSourceButton.requiredSize.height)
-      disclosureBoxH = 12 + disclosureSummaryH + 8 + bulletsTotalH + 4 + viewSourceH + 12
+      disclosureBoxH = 12 + disclosureSummaryH + 8 + bulletsTotalH + 6 + viewSourceH + 12
       fixedHeight += gap + preFramingH + 10 + disclosureBoxH
     }
 
@@ -946,10 +953,10 @@ final class PermissionGuideContentView: NSView {
         label.frame = NSRect(x: 12, y: dy, width: boxInnerW, height: h)
         dy += h + (idx < disclosureBulletLabels.count - 1 ? 5 : 0)
       }
-      dy += 4
+      dy += 6
       let linkSize = viewSourceButton.requiredSize
-      let linkW = min(boxInnerW - 8, ceil(linkSize.width))
-      let linkX = isRTL ? (innerW - 12 - 8 - linkW) : (12 + 8)
+      let linkW = min(boxInnerW, ceil(linkSize.width))
+      let linkX = isRTL ? (innerW - 12 - linkW) : 12
       viewSourceButton.frame = NSRect(x: linkX, y: dy, width: linkW, height: layout.viewSourceHeight)
       y += layout.disclosureBoxHeight + gap
     }
@@ -973,19 +980,19 @@ final class PermissionGuideContentView: NSView {
 
     // Breadcrumb
     if !breadcrumbPane.isHidden {
-      let privacyW = ceil(breadcrumbPrivacy.intrinsicContentSize.width)
-      let paneW = ceil(breadcrumbPane.intrinsicContentSize.width)
+      let privacyW = measureSingleLineWidth(breadcrumbPrivacy)
+      let paneW = measureSingleLineWidth(breadcrumbPane)
       if isRTL {
         var x = pad + innerW
-        x -= 16; breadcrumbIcon.frame = NSRect(x: x, y: y, width: 16, height: layout.breadcrumbHeight)
-        x -= 6 + privacyW; breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight)
-        x -= 6 + 10; breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight)
-        x -= 6 + paneW; breadcrumbPane.frame = NSRect(x: max(pad, x), y: y, width: min(paneW, innerW), height: layout.breadcrumbHeight)
+        x -= 15; breadcrumbIcon.frame = NSRect(x: x, y: y, width: 15, height: layout.breadcrumbHeight)
+        x -= 4 + privacyW; breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight)
+        x -= 4 + 10; breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight)
+        x -= 4 + paneW; breadcrumbPane.frame = NSRect(x: max(pad, x), y: y, width: min(paneW, max(1, (x + paneW) - pad)), height: layout.breadcrumbHeight)
       } else {
         var x = pad
-        breadcrumbIcon.frame = NSRect(x: x, y: y, width: 16, height: layout.breadcrumbHeight); x += 22
-        breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight); x += privacyW + 6
-        breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight); x += 16
+        breadcrumbIcon.frame = NSRect(x: x, y: y, width: 15, height: layout.breadcrumbHeight); x += 19
+        breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight); x += privacyW + 4
+        breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight); x += 14
         breadcrumbPane.frame = NSRect(x: x, y: y, width: min(paneW, max(1, pad + innerW - x)), height: layout.breadcrumbHeight)
       }
       y += layout.breadcrumbHeight + 8
@@ -1178,6 +1185,15 @@ final class PermissionGuideContentView: NSView {
   private func measureTextHeight(_ field: NSTextField, width: CGFloat) -> CGFloat {
     guard let cell = field.cell else { return 0 }
     return ceil(cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: max(1, width), height: .greatestFiniteMagnitude)).height)
+  }
+
+  private func measureSingleLineWidth(_ field: NSTextField) -> CGFloat {
+    let font = field.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+    let textWidth = ceil((field.stringValue as NSString).size(withAttributes: [.font: font]).width)
+    let cellWidth = field.cell.map {
+      ceil($0.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).width)
+    } ?? 0
+    return max(textWidth + 6, cellWidth + 2)
   }
 
   private static func pickViaIconImage() -> NSImage? {
@@ -1790,6 +1806,10 @@ private final class PermissionQuietLinkButton: NSControl {
     setAccessibilityElement(true)
     setAccessibilityRole(.link)
     setAccessibilityEnabled(true)
+    titleField.font = .systemFont(ofSize: 11.5)
+    titleField.usesSingleLineMode = true
+    titleField.cell?.wraps = false
+    titleField.cell?.isScrollable = false
     titleField.lineBreakMode = .byTruncatingTail
     titleField.maximumNumberOfLines = 1
     addSubview(titleField)
@@ -1810,8 +1830,10 @@ private final class PermissionQuietLinkButton: NSControl {
   }
 
   var requiredSize: NSSize {
-    let s = titleField.intrinsicContentSize
-    return NSSize(width: ceil(s.width), height: max(15, ceil(s.height)))
+    let measured = titleField.cell?.cellSize(
+      forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+    ) ?? titleField.intrinsicContentSize
+    return NSSize(width: ceil(measured.width) + 2, height: max(16, ceil(measured.height)))
   }
 
   override func resetCursorRects() {
@@ -1866,6 +1888,8 @@ private final class PermissionQuietLinkButton: NSControl {
   }
 
   private func updateAttributedTitle() {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byTruncatingTail
     let color: NSColor = isHovered ? .labelColor : .secondaryLabelColor
     titleField.attributedStringValue = NSAttributedString(
       string: rawTitle,
@@ -1873,6 +1897,7 @@ private final class PermissionQuietLinkButton: NSControl {
         .font: NSFont.systemFont(ofSize: 11.5),
         .foregroundColor: color,
         .underlineStyle: NSUnderlineStyle.single.rawValue,
+        .paragraphStyle: paragraph,
       ]
     )
   }

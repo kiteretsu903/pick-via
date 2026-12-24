@@ -683,12 +683,14 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       .environment(model)
       .environment(navigation)
       let hostingController = NSHostingController(rootView: rootView)
+      hostingController.sizingOptions = [.preferredContentSize]
       let window = NSWindow(contentViewController: hostingController)
       window.styleMask = [.titled, .closable, .miniaturizable]
       window.identifier = NSUserInterfaceItemIdentifier("welcome")
       window.title = L10n.tr("Welcome to PickVia")
       window.isReleasedWhenClosed = false
       window.delegate = self
+      window.layoutIfNeeded()
       window.center()
       welcomeWindow = window
     }

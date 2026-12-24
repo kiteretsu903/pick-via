@@ -276,6 +276,7 @@
 "PickVia could not save access to the selected browser folder." = "PickVia could not save access to the selected browser folder.";
 "PickVia couldn’t confirm that browser management settings allow a private window." = "PickVia couldn’t confirm that browser management settings allow a private window.";
 "PickVia couldn’t verify the browser using this profile. Quit that browser and try again." = "PickVia couldn’t verify the browser using this profile. Quit that browser and try again.";
+"PickVia is already set as your default browser." = "PickVia is already set as your default browser.";
 "PickVia is currently running" = "PickVia is currently running";
 "PickVia is currently the default app for {0}, which shares a macOS file type with {2}. Restoring {1} as the system default will also affect {2}." = "PickVia is currently the default app for {0}, which shares a macOS file type with {2}. Restoring {1} as the system default will also affect {2}.";
 "PickVia is currently the default app for {0}. You can restore {1} as the system default before removing this file type." = "PickVia is currently the default app for {0}. You can restore {1} as the system default before removing this file type.";

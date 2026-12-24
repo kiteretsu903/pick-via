@@ -9,6 +9,7 @@ public struct WelcomeView: View {
   @Environment(\.dismissWindow) private var dismissWindow
   @State private var targetEditFailed = false
   @State private var browserListHeight: CGFloat = 0
+  @State private var welcomeContentHeight: CGFloat = 0
   private let onDismiss: (@MainActor () -> Void)?
 
   public init(onDismiss: (@MainActor () -> Void)? = nil) {
@@ -19,12 +20,16 @@ public struct WelcomeView: View {
     let _ = localizationSelection
     Group {
       if lifecycle.shouldShowContent(isOnboardingComplete: model.isOnboardingComplete) {
-        ViewThatFits(in: .vertical) {
-          welcomeContent.fixedSize(horizontal: false, vertical: true)
-          ScrollView(.vertical) { welcomeContent }
-            .pickViaSoftScrollEdge()
+        let maxWelcomeHeight = max(280, LocalizationLayout.availableHeight - 80)
+        if welcomeContentHeight > maxWelcomeHeight {
+          ScrollView(.vertical) {
+            measuredWelcomeContent
+          }
+          .scrollBounceBehavior(.basedOnSize)
+          .frame(height: maxWelcomeHeight)
+        } else {
+          measuredWelcomeContent
         }
-        .frame(maxHeight: max(240, LocalizationLayout.availableHeight - 80))
       } else {
         CompletedWelcomeWindow(shouldClose: { [weak model] in model?.isOnboardingComplete == true })
           .frame(width: 0, height: 0)
@@ -47,6 +52,21 @@ public struct WelcomeView: View {
       onDismiss?()
       dismissWindow(id: "welcome")
     })
+  }
+
+  private var measuredWelcomeContent: some View {
+    welcomeContent
+      .fixedSize(horizontal: false, vertical: true)
+      .background {
+        GeometryReader { proxy in
+          Color.clear.preference(key: WelcomeContentHeightKey.self, value: proxy.size.height)
+        }
+      }
+      .onPreferenceChange(WelcomeContentHeightKey.self) { height in
+        if height > 0, abs(height - welcomeContentHeight) > 0.5 {
+          welcomeContentHeight = height
+        }
+      }
   }
 
   private var welcomeContent: some View {
@@ -109,7 +129,13 @@ public struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 3) {
           Text(L10n.tr("Set PickVia as your default browser"))
             .font(.title3.weight(.semibold))
-          Text(L10n.tr("macOS asks twice, once for HTTP and once for HTTPS. Choose “Use PickVia” in both prompts."))
+          Text(
+            L10n.tr(
+              ownsDefault
+                ? "PickVia is already set as your default browser."
+                : "macOS asks twice, once for HTTP and once for HTTPS. Choose “Use PickVia” in both prompts."
+            )
+          )
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -121,13 +147,15 @@ public struct WelcomeView: View {
       Divider()
 
       HStack(spacing: 10) {
-        Button(L10n.tr("Set Up Later")) {
-          model.advanceOnboarding()
+        if !ownsDefault {
+          Button(L10n.tr("Set Up Later")) {
+            model.advanceOnboarding()
+          }
+          .buttonStyle(.borderless)
+          .foregroundStyle(.secondary)
+          .disabled(model.isRequestingDefault)
+          .accessibilityIdentifier("welcome-setup-later")
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-        .disabled(model.isRequestingDefault)
-        .accessibilityIdentifier("welcome-setup-later")
 
         Spacer()
 
@@ -148,10 +176,11 @@ public struct WelcomeView: View {
   // MARK: - Step 2: Choose Browsers
 
   private var browserSelectionStep: some View {
-    let targets = model.targets.filter { $0.routeKind == .web }.sorted {
-      ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id)
-    }
-    let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: targets)
+    let sections = welcomeBrowserSections(browsers: model.browsers, targets: model.targets)
+    let allTargets = sections.flatMap(\.targets)
+    let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: allTargets)
+    let maxListHeight = max(150, min(260, LocalizationLayout.availableHeight - 360))
+    let estimatedHeight = CGFloat(sections.count) * 34 + CGFloat(allTargets.count) * 36
     return VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 4) {
         Text(L10n.tr("Choose your browsers"))
@@ -162,7 +191,7 @@ public struct WelcomeView: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 
-      if targets.isEmpty {
+      if sections.isEmpty {
         VStack(alignment: .leading, spacing: 6) {
           Text(L10n.tr("No Supported Browsers"))
             .font(.callout.weight(.semibold))
@@ -175,7 +204,7 @@ public struct WelcomeView: View {
         .welcomeInsetSurface()
       } else {
         ScrollView(.vertical) {
-          browserTargetsList(targets: targets, labels: labels)
+          browserSectionsList(sections: sections, labels: labels)
             .background {
               GeometryReader { proxy in
                 Color.clear.preference(key: BrowserListHeightKey.self, value: proxy.size.height)
@@ -186,20 +215,19 @@ public struct WelcomeView: View {
         .pickViaSoftScrollEdge()
         .frame(
           height: browserListHeight > 0
-            ? min(browserListHeight, 220)
-            : min(CGFloat(targets.count) * 36, 220)
+            ? min(browserListHeight, maxListHeight)
+            : min(estimatedHeight, maxListHeight)
         )
         .onPreferenceChange(BrowserListHeightKey.self) { height in
           if height > 0, abs(height - browserListHeight) > 0.5 {
             browserListHeight = height
           }
         }
-        .welcomeInsetSurface()
       }
 
       profileAccessGuidance
 
-      if !model.canContinueOnboardingReview && !targets.isEmpty {
+      if !model.canContinueOnboardingReview && !sections.isEmpty {
         Text(L10n.tr("Enable at least one available browser target to continue."))
           .font(.callout)
           .foregroundStyle(.secondary)
@@ -231,28 +259,45 @@ public struct WelcomeView: View {
     }
   }
 
-  private func browserTargetsList(
-    targets: [RouteTarget],
+  private func browserSectionsList(
+    sections: [WelcomeBrowserSection],
     labels: [RouteTarget.ID: String]
   ) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
-        let browser = model.browsers.first { $0.id == target.applicationID }
-        targetToggle(
-          target,
-          name: labels[target.id] ?? target.localizedLabel(applicationName: browser?.displayName ?? target.label),
-          applicationURL: browser?.applicationURL,
-          available: target.availability == .available && browser?.isAvailable(for: .web) == true
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+    VStack(alignment: .leading, spacing: 12) {
+      ForEach(sections) { section in
+        VStack(alignment: .leading, spacing: 5) {
+          HStack(spacing: 7) {
+            if let applicationURL = section.applicationURL {
+              PickerTargetIcon(applicationURL: applicationURL, size: 16)
+            }
+            Text(section.title)
+              .font(.subheadline.weight(.semibold))
+              .foregroundStyle(.secondary)
+          }
+          .padding(.horizontal, 2)
 
-        if index < targets.count - 1 {
-          Divider()
+          VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(section.targets.enumerated()), id: \.element.id) { index, target in
+              targetToggle(
+                target,
+                name: labels[target.id] ?? target.localizedLabel(applicationName: section.title),
+                available: target.availability == .available && section.isAvailable
+              )
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, 14)
+              .padding(.vertical, 8)
+
+              if index < section.targets.count - 1 {
+                Divider()
+                  .padding(.leading, 14)
+              }
+            }
+          }
+          .welcomeInsetSurface()
         }
       }
     }
+    .padding(.vertical, 1)
   }
 
   // MARK: - Step 3: Ready to Route
@@ -403,7 +448,7 @@ public struct WelcomeView: View {
   }
 
   private func targetToggle(
-    _ target: RouteTarget, name: String, applicationURL: URL?, available: Bool
+    _ target: RouteTarget, name: String, available: Bool
   ) -> some View {
     Toggle(isOn: Binding(get: { target.isEnabled }, set: { enabled in
       do {
@@ -413,13 +458,8 @@ public struct WelcomeView: View {
         targetEditFailed = true
       }
     })) {
-      HStack(spacing: 8) {
-        if let applicationURL {
-          PickerTargetIcon(applicationURL: applicationURL, size: 18)
-        }
-        Text(available ? name : L10n.tr("{0} (Unavailable)", name))
-          .font(.callout)
-      }
+      Text(available ? name : L10n.tr("{0} (Unavailable)", name))
+        .font(.callout)
     }
     .toggleStyle(.checkbox)
     .disabled(!available)
@@ -437,6 +477,68 @@ private struct BrowserListHeightKey: SwiftUI.PreferenceKey {
   static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
     value = max(value, nextValue())
   }
+}
+
+private struct WelcomeContentHeightKey: SwiftUI.PreferenceKey {
+  static let defaultValue: CGFloat = 0
+
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
+}
+
+struct WelcomeBrowserSection: Identifiable, Equatable {
+  let id: String
+  let title: String
+  let applicationURL: URL?
+  let isAvailable: Bool
+  let targets: [RouteTarget]
+}
+
+func welcomeBrowserSections(
+  browsers: [RoutedApplication],
+  targets: [RouteTarget]
+) -> [WelcomeBrowserSection] {
+  let webTargets = targets.filter { $0.routeKind == .web }
+  guard !webTargets.isEmpty else { return [] }
+
+  var grouped: [String: [RouteTarget]] = [:]
+  for target in webTargets {
+    grouped[target.applicationID, default: []].append(target)
+  }
+
+  var sections: [WelcomeBrowserSection] = []
+  var seenApplicationIDs = Set<String>()
+  for browser in browsers {
+    guard let browserTargets = grouped[browser.id], !browserTargets.isEmpty else { continue }
+    seenApplicationIDs.insert(browser.id)
+    let sorted = browserTargets.sorted { ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id) }
+    sections.append(
+      WelcomeBrowserSection(
+        id: browser.id,
+        title: browser.displayName,
+        applicationURL: browser.applicationURL,
+        isAvailable: browser.isAvailable(for: .web),
+        targets: sorted
+      )
+    )
+  }
+
+  let orphanIDs = grouped.keys.filter { !seenApplicationIDs.contains($0) }.sorted()
+  for applicationID in orphanIDs {
+    guard let orphanTargets = grouped[applicationID], !orphanTargets.isEmpty else { continue }
+    let sorted = orphanTargets.sorted { ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id) }
+    sections.append(
+      WelcomeBrowserSection(
+        id: applicationID,
+        title: sorted[0].label,
+        applicationURL: nil,
+        isAvailable: false,
+        targets: sorted
+      )
+    )
+  }
+  return sections
 }
 
 private extension View {

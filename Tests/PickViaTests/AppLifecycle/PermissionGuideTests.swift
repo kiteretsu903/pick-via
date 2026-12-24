@@ -408,7 +408,23 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertTrue(disclosureText.contains(expectedScopeLine))
       XCTAssertTrue(disclosureText.contains("No link history or telemetry."))
       XCTAssertTrue(disclosureText.contains("View source on GitHub"))
-      XCTAssertGreaterThan(view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth), 220)
+      let explainingHeight = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
+      XCTAssertGreaterThan(explainingHeight, 220)
+      view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: explainingHeight)
+      view.layoutSubtreeIfNeeded()
+      let referenceLinkField = NSTextField(labelWithString: "")
+      referenceLinkField.attributedStringValue = NSAttributedString(
+        string: "View source on GitHub",
+        attributes: [
+          .font: NSFont.systemFont(ofSize: 11.5),
+          .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
+      )
+      referenceLinkField.sizeToFit()
+      XCTAssertGreaterThanOrEqual(
+        view.viewSourceButtonFrameForTesting.width,
+        ceil(referenceLinkField.frame.width)
+      )
 
       // Phase 2: Continue -> .waiting
       coordinator.continueFromExplanation()
@@ -435,7 +451,24 @@ final class PermissionGuideTests: XCTestCase {
       } else {
         XCTAssertTrue(waitingText.contains("turn on the switch next to PickVia"))
       }
-      XCTAssertGreaterThan(view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth), 160)
+      let waitingHeight = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
+      XCTAssertGreaterThan(waitingHeight, 160)
+      view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: waitingHeight)
+      view.layoutSubtreeIfNeeded()
+      let referencePrivacyField = NSTextField(labelWithString: "Privacy & Security")
+      referencePrivacyField.font = .systemFont(ofSize: 11.5, weight: .medium)
+      referencePrivacyField.sizeToFit()
+      let referencePaneField = NSTextField(labelWithString: expectedPaneName)
+      referencePaneField.font = .systemFont(ofSize: 11.5, weight: .semibold)
+      referencePaneField.sizeToFit()
+      XCTAssertGreaterThanOrEqual(
+        view.breadcrumbPrivacyFrameForTesting.width,
+        ceil(referencePrivacyField.frame.width)
+      )
+      XCTAssertGreaterThanOrEqual(
+        view.breadcrumbPaneFrameForTesting.width,
+        ceil(referencePaneField.frame.width)
+      )
 
       // Phase 3: .completed
       coordinator.syncExternalSafariState(hasAccessibility: true, foundProfileCount: 2)

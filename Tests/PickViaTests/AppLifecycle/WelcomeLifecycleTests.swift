@@ -1,4 +1,6 @@
 import AppKit
+import PickViaCore
+import SwiftUI
 import XCTest
 
 @testable import PickViaRuntime
@@ -6,6 +8,121 @@ import XCTest
 
 @MainActor
 final class WelcomeLifecycleTests: XCTestCase {
+  func testHostedWelcomeWindowNeverCollapsesToTitlebarOnly() {
+    _ = NSApplication.shared
+    let initialConfig = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [AppModelTestFixtures.browser],
+      targets: [AppModelTestFixtures.target()]
+    )
+    let model = AppModel(
+      configStore: AppModelTestConfigStoreStub(config: initialConfig),
+      browserCatalog: AppModelTestBrowserCatalogStub(reconciled: initialConfig),
+      mailCatalog: AppModelTestMailCatalogStub(scan: MailScanResult(applications: [])),
+      preferences: AppModelTestPreferencesStub(),
+      defaultBrowser: AppModelTestDefaultBrowserSpy(),
+      loginItem: AppModelTestLoginItemStub(),
+      routing: AppModelTestRoutingSpy(),
+      targetSnapshot: MutableTargetSnapshot()
+    )
+    model.loadForFastLaunch()
+    model.ensureStartupDiscoveryCompleted()
+    let navigation = SettingsNavigation()
+    let rootView = WelcomeView()
+      .pickViaLocalization()
+      .environment(model)
+      .environment(navigation)
+    let hosting = NSHostingController(rootView: rootView)
+    hosting.sizingOptions = [.preferredContentSize]
+    let window = NSWindow(contentViewController: hosting)
+    window.styleMask = [.titled, .closable, .miniaturizable]
+    window.layoutIfNeeded()
+    defer { window.close() }
+
+    for expectedStep in [1, 2, 3] {
+      XCTAssertEqual(model.onboardingStep, expectedStep)
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+      window.layoutIfNeeded()
+      let contentSize = window.contentLayoutRect.size
+      XCTAssertGreaterThanOrEqual(contentSize.width, 480, "Step \(expectedStep) window width collapsed: \(contentSize)")
+      XCTAssertGreaterThanOrEqual(contentSize.height, 220, "Step \(expectedStep) window height collapsed: \(contentSize)")
+      XCTAssertGreaterThanOrEqual(hosting.view.frame.size.height, 220, "Step \(expectedStep) hosted view height collapsed")
+      if expectedStep < 3 {
+        model.advanceOnboarding()
+      }
+    }
+  }
+
+  func testWelcomeBrowserSectionsGroupTargetsByBrowserInOrder() {
+    let safari = RoutedApplication(
+      id: "com.apple.Safari",
+      displayName: "Safari",
+      bundleIdentifier: "com.apple.Safari",
+      capabilities: [.browser(family: .safari, isAvailable: true)],
+      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app")
+    )
+    let chrome = RoutedApplication(
+      id: "com.google.Chrome",
+      displayName: "Google Chrome",
+      bundleIdentifier: "com.google.Chrome",
+      capabilities: [.browser(family: .chromium, isAvailable: true)],
+      applicationURL: URL(fileURLWithPath: "/Applications/Google Chrome.app")
+    )
+    let targets = [
+      RouteTarget(
+        id: "chrome-work",
+        browserID: chrome.id,
+        label: "Work",
+        profileIdentifier: "Profile 2",
+        profileDisplayName: "Work",
+        mode: .normal,
+        isEnabled: true,
+        sortOrder: 2,
+        origin: .detected,
+        availability: .available
+      ),
+      RouteTarget(
+        id: "safari-default",
+        browserID: safari.id,
+        label: "Safari",
+        profileIdentifier: nil,
+        profileDisplayName: nil,
+        mode: .normal,
+        isEnabled: true,
+        sortOrder: 0,
+        origin: .detected,
+        availability: .available
+      ),
+      RouteTarget(
+        id: "chrome-personal",
+        browserID: chrome.id,
+        label: "Personal",
+        profileIdentifier: "Profile 1",
+        profileDisplayName: "Personal",
+        mode: .normal,
+        isEnabled: true,
+        sortOrder: 1,
+        origin: .detected,
+        availability: .available
+      ),
+      RouteTarget(
+        id: "mail-default",
+        applicationID: "com.apple.mail",
+        label: "Mail",
+        isEnabled: true,
+        sortOrder: 0,
+        origin: .detected,
+        availability: .available,
+        capability: .mail
+      ),
+    ]
+
+    let sections = welcomeBrowserSections(browsers: [safari, chrome], targets: targets)
+    XCTAssertEqual(sections.map(\.id), [safari.id, chrome.id])
+    XCTAssertEqual(sections[0].targets.map(\.id), ["safari-default"])
+    XCTAssertEqual(sections[1].targets.map(\.id), ["chrome-personal", "chrome-work"])
+  }
+
   func testThreeOrientationStepsMapInOrder() {
     XCTAssertEqual(welcomeStep(for: 1), .defaultBrowser)
     XCTAssertEqual(welcomeStep(for: 1)?.stepIndex, 1)
