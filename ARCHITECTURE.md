@@ -39,8 +39,8 @@ tests remain the source of truth for implementation details.
    mutable metadata update separately. Firefox targets persist opaque directory
    hashes and display names rather than transient launch paths. Published
    configurations (GitHub Releases `v*` tags) keep upgrade readers; unreleased
-   formats do not get compatibility shims. Unavailable published targets (such as
-   v1.5 Safari Private entries) remain `.unavailable` until the user explicitly
+   formats do not get compatibility shims. Unavailable legacy targets (such as
+   legacy Safari Private entries) remain `.unavailable` until the user explicitly
    replaces them.
 3. **Persistence split.** Target/application configuration (`ConfigStore`),
    web/mail/file routing rules (`RoutingPolicyStore`), and general UI/language
@@ -62,7 +62,7 @@ tests remain the source of truth for implementation details.
 - **No silent fallback or auto-retry** on ambiguous delivery, missing profiles or
   unsupported private modes.
 - **No Safari Private or Safari Web App UI automation.** Ordinary Safari
-  opening and opt-in Safari Profile routing remain supported; legacy v1.5 Safari
+  opening and opt-in Safari Profile routing remain supported; legacy Safari
   Private entries stay `.unavailable`.
 - **No inferred delivery proof.** Unit tests and launch exit codes do not prove
   that a target app received the intended URL or file; native UI and delivery
