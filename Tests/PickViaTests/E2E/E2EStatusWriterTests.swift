@@ -100,8 +100,6 @@
     func testEveryOutcomeContainsNoURLOrArbitraryTargetText() throws {
       let outcomes: [E2ESelectionOutcome] = [
         .selected,
-        .controlMissing,
-        .controlMalformed,
         .targetMissing,
         .targetAmbiguous,
         .targetDisabled,

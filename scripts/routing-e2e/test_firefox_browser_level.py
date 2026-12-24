@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from browser_fixture import DEFAULT_PROFILE_ROOT, prepare, verify_browser_home
-from firefox_private import NORMAL_SEQUENCE, beacon, check_receipts, default_profile, target
+from browser_matrix import NORMAL_SEQUENCE, beacon, check_receipts, default_profile, target
 
 
 class FirefoxBrowserLevelFixtureTests(unittest.TestCase):
@@ -66,9 +66,9 @@ class FirefoxBrowserLevelFixtureTests(unittest.TestCase):
         )
 
     def test_malformed_request_is_counted_even_when_followed_by_the_exact_link(self):
-        script = Path(__file__).with_name("firefox_private.py")
+        script = Path(__file__).with_name("browser_matrix.py")
         with subprocess.Popen(
-            [sys.executable, "-B", script, "serve", self.root, "--browser-level", "--normal-only"],
+            [sys.executable, "-B", script, "--family", "firefox", "--stage", "serve", self.root, "--browser-level", "--normal-only"],
             stdout=subprocess.DEVNULL,
         ) as server:
             try:

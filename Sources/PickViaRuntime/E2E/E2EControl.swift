@@ -43,12 +43,6 @@
       applicationSupportDirectory.appending(path: "profile-grant.json")
     }
 
-    package func simulatesBlockedChromiumPrivate(in environment: [String: String]) -> Bool {
-      environment["PICKVIA_E2E_BLOCK_CHROMIUM_PRIVATE"] == "1"
-        && expectedMode == .private
-        && BrowserDescriptor.descriptor(forBundleIdentifier: expectedBundleIdentifier)?.family == .chromium
-    }
-
     package static func load(environment: [String: String]) -> E2EControl? {
       load(
         environment: environment,
@@ -131,8 +125,6 @@
 
   package enum E2ESelectionOutcome: String, Equatable {
     case selected
-    case controlMissing = "control-missing"
-    case controlMalformed = "control-malformed"
     case targetMissing = "target-missing"
     case targetAmbiguous = "target-ambiguous"
     case targetDisabled = "target-disabled"
@@ -142,7 +134,6 @@
     case targetShapeMismatch = "target-shape-mismatch"
     case nonWebRequest = "non-web-request"
     case launchError = "launch-error"
-    case managedPrivateBrowsingBlocked = "managed-private-browsing-blocked"
   }
 
   enum E2ETargetDecision: Equatable {

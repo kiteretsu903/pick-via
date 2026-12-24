@@ -51,12 +51,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     settingsNavigationAction: settingsNavigationAction,
     aboutAction: aboutAction,
     openClipboardLinks: { [weak self] in self?.openClipboardLinks() },
-    checkForUpdates: checkForUpdates,
-    continueHandoffFixture: { [weak self] in
-      #if PICKVIA_E2E_AUTOMATION
-        self?.continueHandoffFixture()
-      #endif
-    }
+    checkForUpdates: checkForUpdates
   )
 
   package var settingsNavigationAction: SettingsNavigationAction {
@@ -288,9 +283,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       #if PICKVIA_E2E_AUTOMATION
         if let driver = Self.settingsE2EDriverName() {
           settingsProcessCoordinator.launchE2EDriver(driver)
-          return
         }
-        if ProcessInfo.processInfo.environment["PICKVIA_E2E_OPEN_CLIPBOARD"] == "1" { openClipboardLinks() }
         return
       #else
         if model.configurationRecovery != .none {
@@ -462,15 +455,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         return values?.isRegularFile == true && values?.isSymbolicLink == false && values?.fileSize == 0
       }
       if hasMarker("run-core-settings") { return "core-settings" }
-      if hasMarker("run-browser-target-editing") { return "browser-target-editing" }
       if hasMarker("run-safari-profiles") { return "safari-profiles" }
       return nil
-    }
-
-    func continueHandoffFixture() {
-      let activity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
-      activity.webpageURL = URL(string: "https://handoff.fixture.invalid/page?q=a%2Bb&tag=x&tag=y#exact")!
-      _ = application(.shared, continue: activity, restorationHandler: { _ in })
     }
   #endif
 
@@ -652,12 +638,9 @@ extension AppModel {
     #if PICKVIA_E2E_AUTOMATION
       catalog = fixtures.map { $0 as any BrowserDiscovering } ?? E2EApplicationEnvironment.browserCatalog(control: control,
         profileRootOverrides: grant.map { [$0.descriptor.bundleIdentifier: $0.root] } ?? [:])
-      let blocksPrivate = control.simulatesBlockedChromiumPrivate(in: ProcessInfo.processInfo.environment)
       let browserLauncher = BrowserLauncher(provenanceContext: E2EApplicationEnvironment.launchProvenanceContext(control: control),
         provenanceSink: E2ELaunchProvenanceWriter(fifo: control.provenanceFIFO),
-        duckDuckGoStateDirectory: directory.appending(path: "DuckDuckGo", directoryHint: .isDirectory),
-        fixturePrivateBrowsingBlockedFor: blocksPrivate ? control.expectedBundleIdentifier : nil,
-        processRunner: blocksPrivate ? E2EPrivateBrowserProcessGuard(control: control) : SystemProcessRunner())
+        duckDuckGoStateDirectory: directory.appending(path: "DuckDuckGo", directoryHint: .isDirectory))
       launcher = fixtures.map { $0 as any RouteLaunching } ?? RouteLauncher(browserLauncher: browserLauncher,
         mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
       mail = fixtures.map { $0 as any MailDiscovering } ?? MailCatalog(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!)
@@ -694,15 +677,7 @@ extension AppModel {
     #if PICKVIA_E2E_AUTOMATION
       if let coreChooser {
         Task {
-          await coreChooser.run(ordinary, settings: settings,
-            settingsAction: .init(model: model, navigation: navigation, openSettings: openSettings))
-        }
-      }
-      if !runsSettingsHelperDriver,
-        let firefoxChooser = E2EFirefoxChooser(control: control, environment: ProcessInfo.processInfo.environment)
-      {
-        Task {
-          await firefoxChooser.run(ordinary, requestSettled: { ordinary.requestIDForFixture != $0 })
+          await coreChooser.run(ordinary, settings: settings)
         }
       }
     #endif
@@ -759,8 +734,7 @@ package enum AppComposition {
         base: ordinary,
         control: e2eControl,
         profileGrant: profileGrant,
-        statusWriter: statusWriter,
-        expectsPrivateBrowsingBlock: e2eControl.simulatesBlockedChromiumPrivate(in: environment)
+        statusWriter: statusWriter
       )
     }
   #endif

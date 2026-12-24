@@ -311,7 +311,6 @@ public struct BrowserLauncher: Sendable {
       provenanceContext: BrowserLaunchProvenanceContext,
       provenanceSink: any BrowserLaunchProvenanceSinking,
       duckDuckGoStateDirectory: URL,
-      fixturePrivateBrowsingBlockedFor: String? = nil,
       processRunner: any ProcessRunning = SystemProcessRunner(),
       workspace: any WorkspaceOpening = SystemWorkspace(),
       trustedApplicationResolver: any ApplicationLocating = WorkspaceApplicationLocator(),
@@ -325,11 +324,7 @@ public struct BrowserLauncher: Sendable {
         duckDuckGoRouter: DuckDuckGoProcessCoordinator(
           stateStore: DuckDuckGoManagedStateStore(rootDirectory: duckDuckGoStateDirectory),
           startsStartupCleanup: true, observesProcessExits: true),
-        safariProfileRouter: safariProfileRouter,
-        allowsChromiumPrivateBrowsing: { bundleIdentifier in
-          bundleIdentifier != fixturePrivateBrowsingBlockedFor
-            && ChromiumProfileReceiver.allowsManagedPrivateBrowsing(bundleIdentifier: bundleIdentifier)
-        }
+        safariProfileRouter: safariProfileRouter
       )
       self.provenanceContext = provenanceContext
       self.provenanceSink = provenanceSink

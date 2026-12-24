@@ -19,8 +19,7 @@
       pasteboard = .withUniqueName()
     }
 
-    func run(_ picker: ChooserPanelController, settings: RoutingPolicySettings,
-      settingsAction: SettingsNavigationAction) async {
+    func run(_ picker: ChooserPanelController, settings: RoutingPolicySettings) async {
       defer { pasteboard.releaseGlobally() }
       do {
         let phase = try String(contentsOf: directory.appending(path: "core-chooser-phase"), encoding: .utf8)

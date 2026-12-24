@@ -196,7 +196,6 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
     private let e2ePicker: ChooserPanelController?
     private let e2eControl: E2EControl?
     private let e2eDefaults: E2EPolicySystemSettings?
-    private let e2eBrowserTargetEditing: E2EBrowserTargetEditing?
     private let e2eSafariProfiles: E2ESafariProfiles?
   #endif
 
@@ -324,17 +323,12 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       }
       self.e2eControl = control
 
-      let browserTargetEditing = parsed.e2eDriverName == "browser-target-editing"
-        ? E2EBrowserTargetEditing(directory: directory, control: control) : nil
       let safariProfilesFixture = parsed.e2eDriverName == "safari-profiles"
         ? E2ESafariProfiles(directory: directory, control: control) : nil
-      self.e2eBrowserTargetEditing = browserTargetEditing
       self.e2eSafariProfiles = safariProfilesFixture
 
       let catalog: any BrowserDiscovering
-      if let browserTargetEditing {
-        catalog = browserTargetEditing.fixture
-      } else if let safariProfilesFixture {
+      if let safariProfilesFixture {
         catalog = safariProfilesFixture.catalog
       } else {
         catalog = fixtures.map { $0 as any BrowserDiscovering }
@@ -343,13 +337,9 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
             profileRootOverrides: grant.map { [$0.descriptor.bundleIdentifier: $0.root] } ?? [:]
           )
       }
-      let blocksPrivate = control.simulatesBlockedChromiumPrivate(
-        in: ProcessInfo.processInfo.environment)
       let launcher: any RouteLaunching
       if !isE2EMode {
         launcher = NoopRouteLauncher()
-      } else if let browserTargetEditing {
-        launcher = browserTargetEditing.fixture
       } else if let safariProfilesFixture {
         launcher = RouteLauncher(
           browserLauncher: safariProfilesFixture.browserLauncher,
@@ -362,9 +352,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
         let browserLauncher = BrowserLauncher(
           provenanceContext: E2EApplicationEnvironment.launchProvenanceContext(control: control),
           provenanceSink: E2ELaunchProvenanceWriter(fifo: control.provenanceFIFO),
-          duckDuckGoStateDirectory: directory.appending(path: "DuckDuckGo", directoryHint: .isDirectory),
-          fixturePrivateBrowsingBlockedFor: blocksPrivate ? control.expectedBundleIdentifier : nil,
-          processRunner: blocksPrivate ? E2EPrivateBrowserProcessGuard(control: control) : SystemProcessRunner()
+          duckDuckGoStateDirectory: directory.appending(path: "DuckDuckGo", directoryHint: .isDirectory)
         )
         launcher = RouteLauncher(
           browserLauncher: browserLauncher,
@@ -748,14 +736,6 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       case "core-settings":
         let driver = E2ECoreSettings(directory: directory, action: action)
         Task { await driver.run() }
-      case "browser-target-editing":
-        guard let picker = e2ePicker,
-          let driver = e2eBrowserTargetEditing
-        else {
-          E2EControlFailure.terminateProcess()
-          return
-        }
-        Task { await driver.run(model: model, picker: picker, settingsAction: action) }
       case "safari-profiles":
         guard let picker = e2ePicker,
           let driver = e2eSafariProfiles

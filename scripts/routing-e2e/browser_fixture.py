@@ -7,9 +7,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
-import sys
 import tempfile
-import time
 
 from fixture import fixture_processes, verify_running_fixture
 from fixture import APP
@@ -19,8 +17,6 @@ from darwin_process import (
     _ProcessDisappeared,
     _darwin_process_identity,
     _derived_profile_target_id,
-    _terminate_exact_browser_process,
-    _validate_running_browser_code,
     process_invocation,
 )
 

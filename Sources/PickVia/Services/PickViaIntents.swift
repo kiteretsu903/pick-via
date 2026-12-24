@@ -63,10 +63,6 @@ struct PickViaShortcutDestination: AppEntity {
 struct PickViaShortcutDestinationQuery: EntityQuery {
   @Dependency private var actions: PickViaShortcutActions
 
-  #if PICKVIA_E2E_AUTOMATION
-    func setFixtureActions(_ value: PickViaShortcutActions) { _actions.wrappedValue = value }
-  #endif
-
   func entities(for identifiers: [String]) async throws -> [PickViaShortcutDestination] {
     try await actions.resolveSavedDestinations(identifiers)
   }
@@ -78,10 +74,6 @@ struct PickViaShortcutDestinationQuery: EntityQuery {
 
 struct PickViaBrowserDestinationOptions: DynamicOptionsProvider {
   @Dependency private var actions: PickViaShortcutActions
-
-  #if PICKVIA_E2E_AUTOMATION
-    func setFixtureActions(_ value: PickViaShortcutActions) { _actions.wrappedValue = value }
-  #endif
 
   func results() async throws -> [PickViaShortcutDestination] {
     try await actions.destinations(.browser)
@@ -108,10 +100,6 @@ struct PickViaOpenBrowserURL: AppIntent {
   var destination: PickViaShortcutDestination
   @Dependency private var actions: PickViaShortcutActions
 
-  #if PICKVIA_E2E_AUTOMATION
-    func setFixtureActions(_ value: PickViaShortcutActions) { _actions.wrappedValue = value }
-  #endif
-
   func perform() async throws -> some IntentResult {
     try await actions.open(.browser, destination.id, url)
     return .result()
@@ -129,10 +117,6 @@ struct PickViaOpenMailURL: AppIntent {
   @Parameter(title: "Mail App", optionsProvider: PickViaMailDestinationOptions())
   var destination: PickViaShortcutDestination
   @Dependency private var actions: PickViaShortcutActions
-
-  #if PICKVIA_E2E_AUTOMATION
-    func setFixtureActions(_ value: PickViaShortcutActions) { _actions.wrappedValue = value }
-  #endif
 
   func perform() async throws -> some IntentResult {
     try await actions.open(.mail, destination.id, url)

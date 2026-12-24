@@ -14,7 +14,6 @@ import secrets
 import shutil
 import subprocess
 import tempfile
-from urllib.parse import urlsplit
 
 
 HERE = Path(__file__).resolve().parent
@@ -56,13 +55,6 @@ def signed_candidate(path, expected_team):
             raise ValueError("The signed copy has different App Intents metadata.")
         hashes[name] = hashlib.sha256(expected).hexdigest()
     return team_app, {"team": expected_team, "executableUUIDs": [list(item) for item in uuids], "metadata": hashes}
-
-def check_receipts(root, expected):
-    actual = [json.loads(path.read_text(encoding="utf-8")) for path in (root / "receipts").glob("*.json")]
-    def canonicalize(receipts):
-        return sorted(json.dumps(receipt, sort_keys=True) for receipt in receipts)
-    if canonicalize(actual) != canonicalize(expected):
-        raise RuntimeError("The complete native receipt set differs from the expected launches.")
 
 def receipts_wait(root, expected, timeout=5):
     deadline = time.monotonic() + timeout
@@ -181,7 +173,7 @@ def validate_root(root):
         raise ValueError("Expected a private routing fixture from prepare.")
 
 
-def launch_environment(root, *, policy_fixtures=True, setup_fixture=False, open_clipboard=False):
+def launch_environment(root, *, policy_fixtures=True, setup_fixture=False):
     values = {
         "TARGET_ID": "pickvia-policy-fixture",
         "BUNDLE_ID": "dev.bozhenpeng.PickVia.E2E.ReceiverWork",
@@ -198,35 +190,18 @@ def launch_environment(root, *, policy_fixtures=True, setup_fixture=False, open_
         if not policy_fixtures:
             raise ValueError("Setup testing requires a separate isolated policy fixture.")
         values["SETUP_FIXTURE"] = "1"
-    if open_clipboard:
-        if not policy_fixtures:
-            raise ValueError("Clipboard testing requires an isolated policy fixture.")
-        values["OPEN_CLIPBOARD"] = "1"
     return {f"PICKVIA_E2E_{key}": value for key, value in values.items()}
 
 
-def launch(root, *, app=APP, documents=(), policy_fixtures=True,
-           initial_web_url=None, setup_fixture=False, open_clipboard=False):
+def launch(root, *, app=APP, policy_fixtures=True, setup_fixture=False):
     with (app / "Contents" / "Info.plist").open("rb") as f:
         info = plistlib.load(f)
     if info.get("CFBundleIdentifier") != APP_ID or not info.get("PickViaE2EAutomation"):
         raise ValueError("Build the dedicated E2E app first.")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], check=True)
     command = ["/usr/bin/open", "-n", "-a", str(app)]
-    for key, value in launch_environment(root,
-                                         policy_fixtures=policy_fixtures,
-                                         setup_fixture=setup_fixture, open_clipboard=open_clipboard).items():
+    for key, value in launch_environment(root, policy_fixtures=policy_fixtures, setup_fixture=setup_fixture).items():
         command.extend(["--env", f"{key}={value}"])
-    for document in documents:
-        if not document.is_file() or document.resolve(strict=True) != document or not document.is_relative_to(root):
-            raise ValueError("Expected an existing document inside the disposable fixture root.")
-        command.append(str(document))
-    if initial_web_url is not None:
-        url = urlsplit(initial_web_url)
-        if (not policy_fixtures or url.scheme != "https" or not url.hostname or not url.hostname.endswith(".fixture.invalid")
-                or url.username is not None or url.password is not None):
-            raise ValueError("The initial URL must be a synthetic HTTPS link in the policy fixture.")
-        command.append(initial_web_url)
     subprocess.run(command, check=True)
 
 
@@ -235,11 +210,8 @@ def receipts(root):
     print(json.dumps([json.loads(path.read_text()) for path in paths], indent=2))
 
 
-
 WORK = f"{APP_ID}.ReceiverWork"
 PERSONAL = f"{APP_ID}.ReceiverPersonal"
-WORK_TARGET = "com.google.Chrome||normal"
-PERSONAL_MAIL = f"mailto|{PERSONAL}"
 
 
 class FixtureProcessError(RuntimeError):

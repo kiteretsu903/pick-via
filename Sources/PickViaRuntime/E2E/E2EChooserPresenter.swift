@@ -8,7 +8,6 @@
     private let control: E2EControl
     private let profileGrant: E2EValidatedProfileGrant?
     private let statusWriter: any E2EStatusWriting
-    private let expectsPrivateBrowsingBlock: Bool
     private var handledRequestIDs: Set<UUID> = []
     private var reportedLaunchErrorRequestIDs: Set<UUID> = []
 
@@ -16,14 +15,12 @@
       base: any ChooserPresenting,
       control: E2EControl,
       profileGrant: E2EValidatedProfileGrant? = nil,
-      statusWriter: any E2EStatusWriting,
-      expectsPrivateBrowsingBlock: Bool = false
+      statusWriter: any E2EStatusWriting
     ) {
       self.base = base
       self.control = control
       self.profileGrant = profileGrant
       self.statusWriter = statusWriter
-      self.expectsPrivateBrowsingBlock = expectsPrivateBrowsingBlock
     }
 
     func captureChooserAnchor() -> ChooserAnchor? { base.captureChooserAnchor() }
@@ -45,11 +42,10 @@
         onCancel: {}
       )
 
-      if let error {
+      if error != nil {
         handledRequestIDs.insert(request.id)
         if reportedLaunchErrorRequestIDs.insert(request.id).inserted {
-          report(expectsPrivateBrowsingBlock && error.message == ChromiumProfileReceiverError.managedPrivateBrowsing.userMessage
-            ? .managedPrivateBrowsingBlocked : .launchError)
+          report(.launchError)
         }
         base.dismiss()
         return

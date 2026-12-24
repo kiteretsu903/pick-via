@@ -24,7 +24,6 @@ package final class StatusBarController: NSObject, NSMenuDelegate {
   private let aboutAction: AboutAction
   private let openClipboardLinks: @MainActor () -> Void
   private let checkForUpdates: @MainActor () -> Void
-  private let continueHandoffFixture: (@MainActor () -> Void)?
   private let terminateApp: @MainActor () -> Void
   private let bundle: Bundle
 
@@ -40,7 +39,6 @@ package final class StatusBarController: NSObject, NSMenuDelegate {
     aboutAction: AboutAction,
     openClipboardLinks: @escaping @MainActor () -> Void,
     checkForUpdates: @escaping @MainActor () -> Void,
-    continueHandoffFixture: (@MainActor () -> Void)? = nil,
     terminateApp: @escaping @MainActor () -> Void = { NSApp.terminate(nil) },
     bundle: Bundle = .main
   ) {
@@ -50,7 +48,6 @@ package final class StatusBarController: NSObject, NSMenuDelegate {
     self.aboutAction = aboutAction
     self.openClipboardLinks = openClipboardLinks
     self.checkForUpdates = checkForUpdates
-    self.continueHandoffFixture = continueHandoffFixture
     self.terminateApp = terminateApp
     self.bundle = bundle
     super.init()
@@ -120,25 +117,6 @@ package final class StatusBarController: NSObject, NSMenuDelegate {
 
   private func populateMenu(_ targetMenu: NSMenu) {
     targetMenu.removeAllItems()
-
-    #if PICKVIA_E2E_AUTOMATION
-      if ProcessInfo.processInfo.environment["PICKVIA_E2E_MANUAL_UI"] == "1",
-        let rawURL = ProcessInfo.processInfo.environment["PICKVIA_E2E_MANUAL_URL"],
-        let url = URL(string: rawURL),
-        url.scheme == "http", url.host == "127.0.0.1"
-      {
-        addItem(to: targetMenu, title: "Open Local E2E Test Page") { [model] in
-          model.accept(
-            url: url.appending(queryItems: [URLQueryItem(name: "request", value: UUID().uuidString)])
-          )
-        }
-      }
-      if ProcessInfo.processInfo.environment["PICKVIA_E2E_POLICY_FIXTURES"] == "1",
-        let continueHandoffFixture
-      {
-        addItem(to: targetMenu, title: "Continue Handoff Fixture", run: continueHandoffFixture)
-      }
-    #endif
 
     if model.needsProfileAccessPermission {
       addItem(

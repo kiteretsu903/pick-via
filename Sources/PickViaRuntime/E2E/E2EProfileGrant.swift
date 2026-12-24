@@ -15,7 +15,6 @@
     case descriptorMismatch
     case invalidRoot
     case invalidProfiles
-    case grantUnavailable
   }
 
   package struct E2EValidatedProfileGrant: Equatable {
@@ -48,10 +47,7 @@
 
   package enum E2EProfileGrantInstaller {
     private static let schemaVersion = 1
-    private static let chromiumPairSchemaVersion = 2
     private static let syntheticProfileName = "PickVia E2E"
-    private static let chromiumPair = ["Profile 1": syntheticProfileName, "Profile 2": "PickVia E2E Second"]
-    private static let chromiumPairTargetProfile = "Profile 2"
     private static let maximumManifestBytes = 4_096
     private static let maximumMarkerBytes = 1_048_576
 
@@ -79,20 +75,10 @@
         maximumBytes: maximumManifestBytes
       )
       let manifest = try decodeManifest(manifestData)
-      let usesChromiumPair = manifest.schemaVersion == chromiumPairSchemaVersion
       guard
-        manifest.schemaVersion == schemaVersion || usesChromiumPair,
+        manifest.schemaVersion == schemaVersion,
         manifest.bundleIdentifier == control.expectedBundleIdentifier
       else { throw E2EProfileGrantError.descriptorMismatch }
-      if usesChromiumPair {
-        guard ["com.google.Chrome", "com.brave.Browser"].contains(manifest.bundleIdentifier),
-          manifest.strategy == "chromium",
-          manifest.relativeRoot == "chromium",
-          control.targetID == BrowserCatalog.targetID(
-            bundleIdentifier: manifest.bundleIdentifier,
-            profileIdentifier: chromiumPairTargetProfile, mode: control.expectedMode)
-        else { throw E2EProfileGrantError.descriptorMismatch }
-      }
 
       let matchingDescriptors = descriptors.filter {
         $0.bundleIdentifier == manifest.bundleIdentifier
@@ -126,8 +112,7 @@
         rootURL: rootURL,
         rootDescriptor: rootDescriptor,
         rootIdentity: rootIdentity,
-        ownerUID: currentUID,
-        usesChromiumPair: usesChromiumPair
+        ownerUID: currentUID
       )
 
       _ = try validatedDirectoryIdentity(
@@ -200,8 +185,7 @@
       rootURL: URL,
       rootDescriptor: Int32,
       rootIdentity: E2EFileIdentity,
-      ownerUID: uid_t,
-      usesChromiumPair: Bool
+      ownerUID: uid_t
     ) throws -> E2EValidatedSyntheticProfile {
       guard let marker = descriptor.requiredProfileMarker else {
         throw E2EProfileGrantError.descriptorMismatch
@@ -218,7 +202,7 @@
       do {
         switch descriptor.profileStrategy {
         case .chromium:
-          try validateRawChromiumProfileCardinality(markerData, count: usesChromiumPair ? chromiumPair.count : 1)
+          try validateRawChromiumProfileCardinality(markerData)
           profiles = try ChromiumProfileParser.parse(data: markerData, baseDirectory: rootURL)
           rawFirefoxProfilePath = nil
         case .firefox:
@@ -234,20 +218,6 @@
         throw error
       } catch {
         throw E2EProfileGrantError.invalidProfiles
-      }
-
-      if usesChromiumPair {
-        guard profiles.count == chromiumPair.count,
-          Set(profiles.map(\.identifier)) == Set(chromiumPair.keys),
-          profiles.allSatisfy({ chromiumPair[$0.identifier] == $0.displayName }),
-          let decoy = profiles.first(where: { $0.identifier != chromiumPairTargetProfile })
-        else { throw E2EProfileGrantError.invalidProfiles }
-        _ = try validateProfileDirectory(
-          decoy.identifier, rootURL: rootURL, rootDescriptor: rootDescriptor,
-          rootIdentity: rootIdentity, ownerUID: ownerUID)
-        return try validateProfileDirectory(
-          chromiumPairTargetProfile, rootURL: rootURL, rootDescriptor: rootDescriptor,
-          rootIdentity: rootIdentity, ownerUID: ownerUID)
       }
 
       guard profiles.count == 1,
@@ -318,7 +288,7 @@
       }
     }
 
-    private static func validateRawChromiumProfileCardinality(_ data: Data, count: Int) throws {
+    private static func validateRawChromiumProfileCardinality(_ data: Data) throws {
       let value: Any
       do {
         value = try JSONSerialization.jsonObject(with: data)
@@ -329,7 +299,7 @@
         let root = value as? [String: Any],
         let profile = root["profile"] as? [String: Any],
         let infoCache = profile["info_cache"] as? [String: Any],
-        infoCache.count == count
+        infoCache.count == 1
       else { throw E2EProfileGrantError.invalidProfiles }
     }
 

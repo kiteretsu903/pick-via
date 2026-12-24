@@ -77,10 +77,10 @@ public final class ChooserPanelController: NSObject, ChooserPresenting, NSWindow
   var panelFrameForTesting: NSRect { panel?.frame ?? .zero }
   var listScrollHeightForTesting: CGFloat { contentView?.listScrollHeightForTesting ?? 0 }
   #if PICKVIA_E2E_AUTOMATION
-    package typealias E2EPickerState = (window: NSWindow, presentation: ChooserPresentation, styles: [RouteTarget.ID: PickerTargetStyle])
+    package typealias E2EPickerState = (window: NSWindow, presentation: ChooserPresentation)
     package var activePickerForFixture: E2EPickerState? {
       guard let presentation, let panel, panel.isVisible, keyMonitor != nil, !showsDetails else { return nil }
-      return (panel, presentation, targetStylesProvider())
+      return (panel, presentation)
     }
     package var requestIDForFixture: UUID? { presentation?.request.id }
   #endif
