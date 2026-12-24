@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="PickVia vous permet de choisir le navigateur ou le profil pour chaque lien web et l’application de messagerie pour chaque lien d’e-mail sur macOS." />
+    <meta name="description" content="PickVia vous permet de choisir le navigateur ou le profil pour chaque lien web, l’app de messagerie pour chaque lien e-mail et l’app d’ouverture pour les fichiers configurés sur macOS." />
     <link rel="canonical" href="https://kiteretsu903.github.io/pick-via/fr/" />
     <meta name="theme-color" content="#f4f3ee" />
-    <title>PickVia - Choisissez le bon navigateur ou profil pour chaque lien web</title>
+    <title>PickVia - Choisissez le bon navigateur, client de messagerie ou lecteur de fichiers sur macOS</title>
     <style>
       :root {
         --paper: #f4f3ee;
@@ -37,7 +37,7 @@
 
       .hero { padding: 46px 0 94px; }
       .hero-top { display: grid; grid-template-columns: .92fr 1.08fr; gap: 48px; align-items: start; }
-      .hero-top > *, .section-head > *, .mail-layout > *, .setup-grid > *, .download-inner > * { min-width: 0; }
+      .hero-top > *, .section-head > *, .mail-layout > *, .files-grid > *, .setup-grid > *, .download-inner > * { min-width: 0; }
       .kicker, .section-label { margin: 0; color: var(--violet); font-size: 11px; font-weight: 760; letter-spacing: .13em; text-transform: uppercase; }
       h1, h2, h3, p { margin-top: 0; }
       h1 { max-width: 650px; margin: 17px 0 0; font-size: clamp(50px, 4.4vw, 56px); line-height: .91; letter-spacing: -.08em; font-weight: 740; }
@@ -60,7 +60,9 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
-      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
+      .files-section { padding: 0 0 96px; }
+      .files-grid { display: grid; grid-template-columns: 1.18fr .82fr; gap: 54px; align-items: center; }
+      .files-copy > p:not(.section-label) { max-width: 400px; margin: 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -89,9 +91,9 @@
 
       @media (max-width: 780px) {
         .site-header { height: 72px; } nav { display: none; }
-        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
+        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .files-grid, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
         .product-frame { margin-top: 40px; border-radius: 18px; }
-        .feature-section { padding: 76px 0; } .mail-section { padding-bottom: 76px; }
+        .feature-section { padding: 76px 0; } .mail-section, .files-section { padding-bottom: 76px; }
         .mail-copy, .mail-shot img { min-height: auto; } .mail-copy { padding: 34px; }
         .setup { padding: 80px 0; }
         .download-inner { grid-template-columns: 1fr; padding: 40px 34px; } .download-inner img { width: 88px; }
@@ -133,39 +135,40 @@
     <main id="top">
       <section class="shell hero">
         <div class="hero-top">
-          <div><p class="kicker">Un sélecteur de liens natif pour macOS</p><h1>N’ouvrez plus<br />vos liens dans le<br /><em>mauvais navigateur ou profil.</em></h1></div>
-          <div class="hero-intro"><p>PickVia vous demande votre choix avant d’ouvrir chaque lien web ou d’e-mail : les liens web vont dans le navigateur ou le profil choisi, et les liens d’e-mail dans l’application de messagerie souhaitée.</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">Télécharger v1.4 <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="Ajouter une étoile à PickVia sur GitHub"><span aria-hidden="true">★</span> Ajouter une étoile sur GitHub</a></div><p class="subline">macOS 14+ · Apple Silicon · Gratuit &amp; à code source ouvert</p></div>
+          <div><p class="kicker">Un sélecteur natif de liens et de fichiers pour macOS</p><h1>N’ouvrez plus<br />vos liens dans le<br /><em>mauvais navigateur ou profil.</em></h1></div>
+          <div class="hero-intro"><p>PickVia demande avant d’ouvrir chaque lien web, lien e-mail ou fichier configuré, puis l’envoie directement au navigateur, au profil, à l’app de messagerie ou à l’app de fichiers de votre choix.</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">Télécharger v2.0.0 <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="Ajouter une étoile à PickVia sur GitHub"><span aria-hidden="true">★</span> Ajouter une étoile sur GitHub</a></div><p class="subline">macOS 14+ · Apple Silicon · Signée &amp; notariée · Gratuit &amp; à code source ouvert</p></div>
         </div>
         <p class="screenshot-note">Les captures d’écran présentent l’interface en anglais.</p>
         <div class="product-frame"><img src="../assets/browser-chooser.png" alt="Sélecteur de navigateur PickVia affichant des profils de navigateur, des destinations privées et des raccourcis clavier" /></div>
       </section>
 
       <section class="shell feature-section" id="features">
-        <div class="section-head"><div><p class="section-label">01 / Choisissez avant l’ouverture</p><h2>Le bon navigateur.<br /><em>Le bon profil.</em></h2></div><p class="section-lede">Choisissez la destination adaptée à chaque lien web ou d’e-mail.</p></div>
+        <div class="section-head"><div><p class="section-label">01 / Choisissez avant l’ouverture</p><h2>Le bon navigateur.<br /><em>Le bon profil.</em></h2></div><p class="section-lede">Choisissez la destination adaptée à chaque lien web, lien e-mail ou fichier.</p></div>
         <div class="feature-list">
           <article class="feature-row"><span class="feature-number">01</span><h3>Le bon lien, le bon profil.</h3><p>Choisissez un navigateur ou un profil activé, ou une fenêtre privée prise en charge au niveau du navigateur.</p></article>
-          <article class="feature-row"><span class="feature-number">02</span><h3>Lien d’e-mail, bonne application.</h3><p>Choisissez l’application de messagerie enregistrée que vous souhaitez au lieu d’envoyer tous les liens <code>mailto:</code> vers la même application par défaut.</p></article>
-          <article class="feature-row"><span class="feature-number">03</span><h3>Choisissez sans perdre de temps.</h3><p>Classez vos choix habituels, puis utilisez un clic ou un raccourci clavier.</p></article>
+          <article class="feature-row"><span class="feature-number">02</span><h3>Lien d’e-mail, bonne application.</h3><p>Choisissez l’app de messagerie enregistrée ou la cible webmail intégrée souhaitée au lieu d’envoyer chaque lien <code>mailto:</code> vers la même app par défaut.</p></article>
+          <article class="feature-row"><span class="feature-number">03</span><h3>Choisissez sans perdre de temps.</h3><p>Organisez vos choix habituels, ajoutez des règles de routage simples, puis ouvrez en un clic ou via un raccourci clavier.</p></article>
           <article class="feature-row"><span class="feature-number">04</span><h3>Votre édition de navigateur aussi.</h3><p>Choisissez des éditions distinctes de Chrome et Edge, Brave Beta ou Nightly, Vivaldi Snapshot et Firefox Developer Edition ou Nightly. Les profils Firefox dont l’association à une édition est connue restent rattachés à cette édition.</p></article>
-          <article class="feature-row"><span class="feature-number">05</span><h3>Plus de navigateurs au choix.</h3><p>Opera, Arc, Orion et Safari Technology Preview sont proposés pour l’ouverture normale. La prise en charge des profils et des fenêtres privées varie selon le navigateur. <a href="https://github.com/kiteretsu903/pick-via#browser-support">Voir les navigateurs pris en charge →</a></p></article>
+          <article class="feature-row"><span class="feature-number">05</span><h3>Plus de navigateurs et profils Safari expérimentaux.</h3><p>Opera, Arc, Orion et Safari Technology Preview proposent l’ouverture standard, et le routage optionnel des profils Safari inclut un guide d’autorisation ciblée sur macOS 27.3. <a href="https://github.com/kiteretsu903/pick-via#browser-support">Voir la prise en charge des navigateurs →</a></p></article>
         </div>
       </section>
 
-      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Prochaine version en développement</h2><p><strong>DuckDuckGo Privé</strong></p><p>La prochaine version conserve le choix du navigateur/profil et du mode Private, les e-mails/Webmail, les règles simples et le choix d’apps par format de fichier. Safari ouvre uniquement les liens ordinaires.</p><p>Le téléchargement actuel reste la v1.4. Ces changements ne sont pas encore publiés.</p></section>
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Choisissez l’application de messagerie</p><h2>Lien d’e-mail,<br /><em>bonne application.</em></h2><p>macOS envoie normalement les liens <code>mailto:</code> à une seule application par défaut. PickVia vous permet de choisir à chaque fois parmi les applications de messagerie enregistrées sur votre Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>CONFIDENTIALITÉ DÈS LA CONCEPTION</strong>PickVia transmet directement la demande d’origine à l’application choisie. Il ne journalise pas et ne conserve pas le contenu des e-mails.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Sélecteur de messagerie PickVia proposant les applications de messagerie installées" /></figure></div></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Choisissez l’application de messagerie</p><h2>Lien d’e-mail,<br /><em>bonne application.</em></h2><p>macOS envoie habituellement les liens <code>mailto:</code> à une seule app par défaut. PickVia vous permet de choisir à chaque fois parmi les apps de messagerie enregistrées et les webmails intégrés sur votre Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>CONFIDENTIALITÉ DÈS LA CONCEPTION</strong>PickVia transmet directement la demande d’origine à l’application choisie. Il ne journalise pas et ne conserve pas le contenu des e-mails.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="Sélecteur de messagerie PickVia proposant les applications de messagerie installées" /></figure></div></section>
 
-      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Configurez vos choix</p><h2>Configurez une fois.<br /><em>Choisissez rapidement.</em></h2><p>Configurez une fois vos profils de navigateur et applications de messagerie habituels, puis réorganisez les destinations les plus utilisées.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Réglages des navigateurs de PickVia avec des navigateurs et des exemples de profils" /></div></div></section>
+      <section class="shell files-section" id="files"><div class="files-grid"><div class="settings-window"><img src="../assets/files-settings.png" alt="Réglages Fichiers de PickVia affichant les modes Sélection rapide et Personnalisé" /></div><div class="files-copy"><p class="section-label">03 / Router les fichiers par format</p><h2>Bon fichier,<br /><em>bonne app.</em></h2><p>Gérez les PDF, images, fichiers Markdown et autres formats dans la vue Fichiers à deux colonnes. Passez entre Sélection rapide et Personnalisé, pré-remplissez les apps par défaut, appliquez Tout définir et ouvrez proprement depuis le Finder.</p></div></div></section>
 
-      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v1.4</p><h2>Ouvrez le prochain lien<br />au bon <em>endroit.</em></h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">Télécharger pour macOS <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="Icône de l’application PickVia" /></div></section>
+      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">04 / Configurez vos choix</p><h2>Configurez une fois.<br /><em>Choisissez rapidement.</em></h2><p>Configurez vos profils de navigateur, apps de messagerie et gestionnaires de fichiers dans une fenêtre Réglages macOS native avec interrupteurs principaux, réorganisation et Liquid Glass sur macOS 26+.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="Réglages des navigateurs de PickVia avec des navigateurs et des exemples de profils" /></div></div></section>
+
+      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v2.0.0</p><h2>Ouvrez le prochain lien<br />au bon <em>endroit.</em></h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">Télécharger pour macOS <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="Icône de l’application PickVia" /></div></section>
     </main>
     <dialog class="download-dialog" id="download-dialog" aria-labelledby="download-dialog-title">
       <div class="dialog-panel">
         <button class="dialog-close" type="button" data-dialog-close aria-label="Fermer" autofocus>×</button>
-        <p class="dialog-platform">PickVia v1.4 · macOS</p>
+        <p class="dialog-platform">PickVia v2.0.0 · macOS</p>
         <h2 id="download-dialog-title">Installer sur Mac</h2>
-        <ol class="install-steps"><li>Téléchargez et ouvrez le DMG.</li><li>Faites glisser <strong>PickVia</strong> dans <strong>Applications</strong>.</li><li>Essayez d’ouvrir l’application une première fois. Si macOS la bloque, ouvrez <strong>Réglages Système → Confidentialité &amp; sécurité</strong> et sélectionnez <strong>Ouvrir quand même</strong>.</li></ol>
+        <ol class="install-steps"><li>Téléchargez et ouvrez <code>PickVia-v2.0.0.dmg</code>.</li><li>Double-cliquez sur <strong>PickVia</strong> pour l’installer automatiquement dans <strong>Applications</strong> et le lancer.</li><li>Suivez la présentation en 3 étapes pour définir PickVia comme gestionnaire de liens par défaut. PickVia v2.0.0 est signée avec un Developer ID et notariée par Apple.</li></ol>
         <div class="dialog-actions">
-          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">Télécharger pour macOS <span aria-hidden="true">↓</span></a>
+          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">Télécharger pour macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">Si le projet vous aide, donnez-lui une étoile sur GitHub <span aria-hidden="true">↗</span></a>
         </div>
       </div>

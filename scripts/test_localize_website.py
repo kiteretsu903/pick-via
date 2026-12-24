@@ -34,6 +34,8 @@ class CatalogValidationTests(unittest.TestCase):
         website.validate_numbers('test', 'date', '06 SEP 2026', '٢٠٢٦/٠٩/٠٦')
         website.validate_numbers('test', 'date', 'Effective August 14, 2026', '14.08.2026')
         website.validate_numbers('test', 'date', 'Effective August 14, 2026', '2026.08.14')
+        website.validate_numbers('test', 'date', '23 DEC 2026', '2026年12月23日')
+        website.validate_numbers('test', 'date', 'Effective December 23, 2026', '23.12.2026')
         website.validate_numbers('test', 'count', 'Use one click', '1 回クリック')
         with self.assertRaises(ValueError):
             website.validate_numbers('test', 'date', '06 SEP 2026', '2026/08/06')

@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="PickVia 讓你在 macOS 上為每個網頁連結選擇瀏覽器或設定檔，並為每個電子郵件連結選擇郵件應用程式。" />
+    <meta name="description" content="PickVia 讓你在 macOS 上為每個網頁連結選擇瀏覽器或個人檔案、為每個郵件連結選擇郵件 App，並為已設定檔案選擇開啟程式。" />
     <link rel="canonical" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <meta name="theme-color" content="#f4f3ee" />
-    <title>PickVia - 為每個網頁連結選擇合適的瀏覽器或設定檔</title>
+    <title>PickVia - 在 macOS 上為每個連結、郵件與檔案選擇合適的 App</title>
     <style>
       :root {
         --paper: #f4f3ee;
@@ -37,7 +37,7 @@
 
       .hero { padding: 46px 0 94px; }
       .hero-top { display: grid; grid-template-columns: .92fr 1.08fr; gap: 48px; align-items: start; }
-      .hero-top > *, .section-head > *, .mail-layout > *, .setup-grid > *, .download-inner > * { min-width: 0; }
+      .hero-top > *, .section-head > *, .mail-layout > *, .files-grid > *, .setup-grid > *, .download-inner > * { min-width: 0; }
       .kicker, .section-label { margin: 0; color: var(--violet); font-size: 11px; font-weight: 760; letter-spacing: .13em; text-transform: uppercase; }
       h1, h2, h3, p { margin-top: 0; }
       h1 { max-width: 650px; margin: 17px 0 0; font-size: clamp(50px, 4.4vw, 56px); line-height: .91; letter-spacing: -.08em; font-weight: 740; }
@@ -60,7 +60,9 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
-      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
+      .files-section { padding: 0 0 96px; }
+      .files-grid { display: grid; grid-template-columns: 1.18fr .82fr; gap: 54px; align-items: center; }
+      .files-copy > p:not(.section-label) { max-width: 400px; margin: 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -89,9 +91,9 @@
 
       @media (max-width: 780px) {
         .site-header { height: 72px; } nav { display: none; }
-        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
+        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .files-grid, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
         .product-frame { margin-top: 40px; border-radius: 18px; }
-        .feature-section { padding: 76px 0; } .mail-section { padding-bottom: 76px; }
+        .feature-section { padding: 76px 0; } .mail-section, .files-section { padding-bottom: 76px; }
         .mail-copy, .mail-shot img { min-height: auto; } .mail-copy { padding: 34px; }
         .setup { padding: 80px 0; }
         .download-inner { grid-template-columns: 1fr; padding: 40px 34px; } .download-inner img { width: 88px; }
@@ -133,39 +135,40 @@
     <main id="top">
       <section class="shell hero">
         <div class="hero-top">
-          <div><p class="kicker">macOS 原生連結選擇器</p><h1>別再讓連結<br />開啟在錯誤的<br /><em>瀏覽器或設定檔中。</em></h1></div>
-          <div class="hero-intro"><p>PickVia 會在每個網頁或電子郵件連結開啟前詢問，讓網頁連結前往你選擇的瀏覽器或設定檔，郵件連結則交給你想用的郵件應用程式。</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">下載 v1.4 <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="在 GitHub 上給 PickVia 一顆星"><span aria-hidden="true">★</span> 在 GitHub 上給星</a></div><p class="subline">macOS 14+ · Apple Silicon · 免費且開放原始碼</p></div>
+          <div><p class="kicker">原生 macOS 連結與檔案選擇器</p><h1>別再讓連結<br />開啟在錯誤的<br /><em>瀏覽器或設定檔中。</em></h1></div>
+          <div class="hero-intro"><p>PickVia 會在每次開啟網頁連結、郵件連結或已設定檔案前詢問你，直接交給指定的瀏覽器、個人檔案、郵件 App 或檔案處理 App。</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">下載 v2.0.0 <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="在 GitHub 上給 PickVia 一顆星"><span aria-hidden="true">★</span> 在 GitHub 上給星</a></div><p class="subline">macOS 14+ · Apple Silicon · 已簽署並公證 · 免費且開放原始碼</p></div>
         </div>
         <p class="screenshot-note">螢幕截圖顯示的是英文介面。</p>
         <div class="product-frame"><img src="../assets/browser-chooser.png" alt="PickVia 瀏覽器選擇器，顯示瀏覽器設定檔、私密目標及鍵盤快速鍵" /></div>
       </section>
 
       <section class="shell feature-section" id="features">
-        <div class="section-head"><div><p class="section-label">01 / 開啟前先選擇</p><h2>合適的瀏覽器。<br /><em>合適的設定檔。</em></h2></div><p class="section-lede">為每個網頁或電子郵件連結選擇合適的目的地。</p></div>
+        <div class="section-head"><div><p class="section-label">01 / 開啟前先選擇</p><h2>合適的瀏覽器。<br /><em>合適的設定檔。</em></h2></div><p class="section-lede">為每個網頁連結、郵件連結和檔案選擇最適合的目的地。</p></div>
         <div class="feature-list">
           <article class="feature-row"><span class="feature-number">01</span><h3>連結與設定檔，恰當配對。</h3><p>選擇已啟用的瀏覽器或設定檔，或支援的瀏覽器層級私密視窗。</p></article>
-          <article class="feature-row"><span class="feature-number">02</span><h3>郵件連結，交給合適的應用程式。</h3><p>選擇你想用的已註冊郵件應用程式，不必讓每個 <code>mailto:</code> 連結都交給同一個預設程式。</p></article>
-          <article class="feature-row"><span class="feature-number">03</span><h3>快速選擇，不打斷步調。</h3><p>排好常用選項的順序，再按一下或使用鍵盤快速鍵即可。</p></article>
+          <article class="feature-row"><span class="feature-number">02</span><h3>郵件連結，交給合適的應用程式。</h3><p>選擇你想使用的已註冊郵件 App 或內建網頁郵件目標，不再把所有 <code>mailto:</code> 連結都送到同一個預設 App。</p></article>
+          <article class="feature-row"><span class="feature-number">03</span><h3>快速選擇，不打斷步調。</h3><p>依習慣排列常用選項、加入簡潔的路由規則，然後只要按一下或使用鍵盤快速鍵即可開啟。</p></article>
           <article class="feature-row"><span class="feature-number">04</span><h3>也能選擇瀏覽器版本。</h3><p>選擇獨立的 Chrome 與 Edge 版本、Brave Beta 或 Nightly、Vivaldi Snapshot，以及 Firefox Developer Edition 或 Nightly。已知版本關聯的 Firefox 設定檔會保留在該版本之下。</p></article>
-          <article class="feature-row"><span class="feature-number">05</span><h3>更多瀏覽器可供選擇。</h3><p>Opera、Arc、Orion 與 Safari Technology Preview 提供一般瀏覽器選項。設定檔與私密視窗的支援程度依瀏覽器而異。<a href="https://github.com/kiteretsu903/pick-via#browser-support">查看瀏覽器支援 →</a></p></article>
+          <article class="feature-row"><span class="feature-number">05</span><h3>更多瀏覽器選擇，外加實驗性 Safari 個人檔案。</h3><p>Opera、Arc、Orion 與 Safari Technology Preview 提供一般瀏覽器選項，選用的 Safari 個人檔案路由內建 macOS 27.3 範圍權限引導。<a href="https://github.com/kiteretsu903/pick-via#browser-support">檢視瀏覽器支援 →</a></p></article>
         </div>
       </section>
 
-      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">下一版開發中</h2><p><strong>DuckDuckGo私密</strong></p><p>下一版保留瀏覽器／設定檔與Private選擇、郵件／Webmail、簡單規則及依檔案格式選擇App。Safari僅開啟一般連結。</p><p>目前下載仍是v1.4，這些變更尚未發布。</p></section>
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / 選擇郵件應用程式</p><h2>郵件連結，<br /><em>交給合適的應用程式。</em></h2><p>macOS 通常會將 <code>mailto:</code> 連結交給同一個預設應用程式。PickVia 讓你每次都能從 Mac 上已註冊的郵件應用程式中選擇。</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>以隱私權為設計原則</strong>PickVia 會將原始請求直接交給你選擇的程式，不會記錄或永久儲存郵件內容。</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="PickVia 郵件選擇器，提供已安裝的郵件應用程式" /></figure></div></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / 選擇郵件應用程式</p><h2>郵件連結，<br /><em>交給合適的應用程式。</em></h2><p>macOS 通常只會將 <code>mailto:</code> 連結傳送到單一預設 App。PickVia 讓你每次都能在 Mac 上已註冊的郵件 App 與內建網頁郵件目標之間選擇。</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>以隱私權為設計原則</strong>PickVia 會將原始請求直接交給你選擇的程式，不會記錄或永久儲存郵件內容。</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="PickVia 郵件選擇器，提供已安裝的郵件應用程式" /></figure></div></section>
 
-      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / 設定你的選項</p><h2>一次設定。<br /><em>快速選擇。</em></h2><p>一次設定常用的瀏覽器設定檔與郵件應用程式，再將最常使用的目標重新排序。</p></div><div class="settings-window"><img src="../assets/settings.png" alt="PickVia 瀏覽器設定，顯示瀏覽器與設定檔範例" /></div></div></section>
+      <section class="shell files-section" id="files"><div class="files-grid"><div class="settings-window"><img src="../assets/files-settings.png" alt="顯示快速選擇與自訂檔案路由模式的 PickVia 檔案設定畫面" /></div><div class="files-copy"><p class="section-label">03 / 依檔案格式路由</p><h2>選對檔案，<br /><em>用對 App。</em></h2><p>在雙欄「檔案」檢視中管理 PDF、圖片、Markdown 等檔案格式。切換「快速選擇」與「自訂」模式、自動預填預設 App、批次全部設定，並從 Finder 順暢開啟。</p></div></div></section>
 
-      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v1.4</p><h2>讓下一個連結<br />開啟在合適的<em>地方。</em></h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">下載 macOS 版 <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="PickVia 應用程式圖示" /></div></section>
+      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">04 / 設定你的選項</p><h2>一次設定。<br /><em>快速選擇。</em></h2><p>在原生 macOS 設定視窗中一次設定瀏覽器個人檔案、郵件 App 與檔案處理程式，支援依瀏覽器總開關、重新排序與 macOS 26+ 上的 Liquid Glass 外觀。</p></div><div class="settings-window"><img src="../assets/settings.png" alt="PickVia 瀏覽器設定，顯示瀏覽器與設定檔範例" /></div></div></section>
+
+      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v2.0.0</p><h2>讓下一個連結<br />開啟在合適的<em>地方。</em></h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">下載 macOS 版 <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="PickVia 應用程式圖示" /></div></section>
     </main>
     <dialog class="download-dialog" id="download-dialog" aria-labelledby="download-dialog-title">
       <div class="dialog-panel">
         <button class="dialog-close" type="button" data-dialog-close aria-label="關閉" autofocus>×</button>
-        <p class="dialog-platform">PickVia v1.4 · macOS</p>
+        <p class="dialog-platform">PickVia v2.0.0 · macOS</p>
         <h2 id="download-dialog-title">在 Mac 上安裝</h2>
-        <ol class="install-steps"><li>下載並開啟 DMG。</li><li>將 <strong>PickVia</strong> 拖入<strong>應用程式</strong>。</li><li>先嘗試開啟 App 一次。如果 macOS 阻擋開啟，請前往<strong>系統設定 → 隱私權與安全性</strong>，然後選擇<strong>強制打開</strong>。</li></ol>
+        <ol class="install-steps"><li>下載並開啟 <code>PickVia-v2.0.0.dmg</code>。</li><li>雙擊 <strong>PickVia</strong> 即可自動安裝至 <strong>應用程式</strong> 並啟動。</li><li>跟隨 3 步驟導覽將 PickVia 設為預設連結處理 App。PickVia v2.0.0 已通過 Developer ID 簽署與 Apple 公證。</li></ol>
         <div class="dialog-actions">
-          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">下載 macOS 版 <span aria-hidden="true">↓</span></a>
+          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">下載 macOS 版 <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">如果對你有幫助，歡迎在 GitHub 上加星支持 <span aria-hidden="true">↗</span></a>
         </div>
       </div>

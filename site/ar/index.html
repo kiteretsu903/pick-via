@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="يتيح لك PickVia اختيار المتصفح أو الملف الشخصي لكل رابط ويب وتطبيق البريد لكل رابط بريد إلكتروني على macOS." />
+    <meta name="description" content="يتيح لك PickVia اختيار المتصفح أو الملف الشخصي لكل رابط ويب، وتطبيق البريد لكل رابط بريد إلكتروني، والتطبيق المناسب للملفات المهيأة على macOS." />
     <link rel="canonical" href="https://kiteretsu903.github.io/pick-via/ar/" />
     <meta name="theme-color" content="#f4f3ee" />
-    <title>PickVia - اختر المتصفح أو الملف الشخصي المناسب لكل رابط ويب</title>
+    <title>PickVia - اختر المتصفح أو تطبيق البريد أو تطبيق الملفات المناسب على macOS</title>
     <style>
       :root {
         --paper: #f4f3ee;
@@ -37,7 +37,7 @@
 
       .hero { padding: 46px 0 94px; }
       .hero-top { display: grid; grid-template-columns: .92fr 1.08fr; gap: 48px; align-items: start; }
-      .hero-top > *, .section-head > *, .mail-layout > *, .setup-grid > *, .download-inner > * { min-width: 0; }
+      .hero-top > *, .section-head > *, .mail-layout > *, .files-grid > *, .setup-grid > *, .download-inner > * { min-width: 0; }
       .kicker, .section-label { margin: 0; color: var(--violet); font-size: 11px; font-weight: 760; letter-spacing: .13em; text-transform: uppercase; }
       h1, h2, h3, p { margin-top: 0; }
       h1 { max-width: 650px; margin: 17px 0 0; font-size: clamp(50px, 4.4vw, 56px); line-height: .91; letter-spacing: -.08em; font-weight: 740; }
@@ -60,7 +60,9 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
-      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
+      .files-section { padding: 0 0 96px; }
+      .files-grid { display: grid; grid-template-columns: 1.18fr .82fr; gap: 54px; align-items: center; }
+      .files-copy > p:not(.section-label) { max-width: 400px; margin: 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -89,9 +91,9 @@
 
       @media (max-width: 780px) {
         .site-header { height: 72px; } nav { display: none; }
-        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
+        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .files-grid, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
         .product-frame { margin-top: 40px; border-radius: 18px; }
-        .feature-section { padding: 76px 0; } .mail-section { padding-bottom: 76px; }
+        .feature-section { padding: 76px 0; } .mail-section, .files-section { padding-bottom: 76px; }
         .mail-copy, .mail-shot img { min-height: auto; } .mail-copy { padding: 34px; }
         .setup { padding: 80px 0; }
         .download-inner { grid-template-columns: 1fr; padding: 40px 34px; } .download-inner img { width: 88px; }
@@ -133,39 +135,40 @@
     <main id="top">
       <section class="shell hero">
         <div class="hero-top">
-          <div><p class="kicker">أداة أصلية لاختيار وجهة الروابط على macOS</p><h1>توقّف عن فتح<br />الروابط في<br /><em>المتصفح أو الملف الشخصي الخطأ.</em></h1></div>
-          <div class="hero-intro"><p>يسألك PickVia قبل فتح كل رابط ويب أو بريد إلكتروني، فتنتقل روابط الويب إلى المتصفح أو الملف الشخصي الذي تختاره، وروابط البريد إلى تطبيق البريد الذي تقصده.</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">تنزيل v1.4 <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="أضف نجمة إلى PickVia على GitHub"><span aria-hidden="true">★</span> أضف نجمة على GitHub</a></div><p class="subline">macOS 14+ · Apple Silicon · مجاني ومفتوح المصدر</p></div>
+          <div><p class="kicker">مُختار أصلي للروابط والملفات على macOS</p><h1>توقّف عن فتح<br />الروابط في<br /><em>المتصفح أو الملف الشخصي الخطأ.</em></h1></div>
+          <div class="hero-intro"><p>يسألك PickVia قبل فتح كل رابط ويب أو رابط بريد أو ملف مهيأ، ليرسله مباشرة إلى المتصفح أو الملف الشخصي أو تطبيق البريد أو تطبيق الملفات الذي تختاره.</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">تنزيل v2.0.0 <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="أضف نجمة إلى PickVia على GitHub"><span aria-hidden="true">★</span> أضف نجمة على GitHub</a></div><p class="subline">macOS 14+ · Apple Silicon · موقّع وموثّق · مجاني ومفتوح المصدر</p></div>
         </div>
         <p class="screenshot-note">تعرض لقطات الشاشة الواجهة الإنجليزية.</p>
         <div class="product-frame"><img src="../assets/browser-chooser.png" alt="نافذة اختيار المتصفح في PickVia تعرض ملفات المتصفحات الشخصية والوجهات الخاصة واختصارات لوحة المفاتيح" /></div>
       </section>
 
       <section class="shell feature-section" id="features">
-        <div class="section-head"><div><p class="section-label">01 / اختر قبل الفتح</p><h2>المتصفح المناسب.<br /><em>الملف الشخصي المناسب.</em></h2></div><p class="section-lede">اختر الوجهة المناسبة لكل رابط ويب أو بريد إلكتروني.</p></div>
+        <div class="section-head"><div><p class="section-label">01 / اختر قبل الفتح</p><h2>المتصفح المناسب.<br /><em>الملف الشخصي المناسب.</em></h2></div><p class="section-lede">اختر الوجهة المناسبة لكل رابط ويب أو رابط بريد إلكتروني أو ملف.</p></div>
         <div class="feature-list">
           <article class="feature-row"><span class="feature-number">01</span><h3>الرابط المناسب، والملف الشخصي المناسب.</h3><p>اختر متصفحًا أو ملفًا شخصيًا مفعّلًا، أو نافذة خاصة مدعومة على مستوى المتصفح.</p></article>
-          <article class="feature-row"><span class="feature-number">02</span><h3>رابط البريد، والتطبيق المناسب.</h3><p>اختر تطبيق البريد المسجّل الذي تريده بدلًا من إرسال كل رابط <code>mailto:</code> إلى التطبيق الافتراضي نفسه.</p></article>
-          <article class="feature-row"><span class="feature-number">03</span><h3>اختر دون إبطاء عملك.</h3><p>رتّب خياراتك المعتادة، ثم استخدم نقرة واحدة أو اختصار لوحة مفاتيح.</p></article>
+          <article class="feature-row"><span class="feature-number">02</span><h3>رابط البريد، والتطبيق المناسب.</h3><p>اختر تطبيق البريد المسجل أو خدمة بريد الويب المدمجة التي تريدها بدلاً من إرسال كل رابط <code>mailto:</code> إلى التطبيق الافتراضي نفسه.</p></article>
+          <article class="feature-row"><span class="feature-number">03</span><h3>اختر دون إبطاء عملك.</h3><p>رتّب خياراتك المعتادة، وأضف قواعد توجيه بسيطة، ثم افتح بنقرة واحدة أو اختصار لوحة مفاتيح.</p></article>
           <article class="feature-row"><span class="feature-number">04</span><h3>إصدار متصفحك أيضًا.</h3><p>اختر إصدارات Chrome وEdge المنفصلة، أو Brave Beta أو Nightly، أو Vivaldi Snapshot، أو Firefox Developer Edition أو Nightly. تظل ملفات Firefox الشخصية المرتبطة بإصدار معروف ضمن ذلك الإصدار.</p></article>
-          <article class="feature-row"><span class="feature-number">05</span><h3>المزيد من المتصفحات للاختيار منها.</h3><p>تتيح Opera وArc وOrion وSafari Technology Preview خيارات تصفح عادي. يختلف دعم الملفات الشخصية والنوافذ الخاصة حسب المتصفح. <a href="https://github.com/kiteretsu903/pick-via#browser-support">اطّلع على دعم المتصفحات →</a></p></article>
+          <article class="feature-row"><span class="feature-number">05</span><h3>متصفحات أكثر، وملفات تعريف Safari تجريبية.</h3><p>يوفر Opera وArc وOrion وSafari Technology Preview خيارات متصفح عادية، ويتضمن توجيه ملفات تعريف Safari الاختياري إرشادات إذن مخصصة على macOS 27.3. <a href="https://github.com/kiteretsu903/pick-via#browser-support">عرض دعم المتصفحات →</a></p></article>
         </div>
       </section>
 
-      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">الإصدار التالي قيد التطوير</h2><p><strong>DuckDuckGo الخاص</strong></p><p>يحتفظ الإصدار التالي بخيارات المتصفح/الملف الشخصي و Private والبريد/Webmail والقواعد البسيطة واختيار التطبيقات حسب تنسيق الملف. يفتح Safari الروابط العادية فقط.</p><p>التنزيل الحالي ما زال v1.4. لم تُصدر هذه التغييرات بعد.</p></section>
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / اختر تطبيق البريد</p><h2>رابط البريد،<br /><em>والتطبيق المناسب.</em></h2><p>يرسل macOS عادةً روابط <code>mailto:</code> إلى تطبيق افتراضي واحد. يتيح لك PickVia الاختيار من بين تطبيقات البريد المسجّلة على Mac في كل مرة.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>الخصوصية أساس التصميم</strong>يوجّه PickVia الطلب الأصلي مباشرةً إلى اختيارك. ولا يسجّل محتوى البريد أو يحتفظ به.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="نافذة اختيار البريد في PickVia تعرض تطبيقات البريد المثبّتة" /></figure></div></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / اختر تطبيق البريد</p><h2>رابط البريد،<br /><em>والتطبيق المناسب.</em></h2><p>يرسل macOS عادةً روابط <code>mailto:</code> إلى تطبيق افتراضي واحد. يتيح لك PickVia الاختيار في كل مرة بين تطبيقات البريد المسجلة وخدمات بريد الويب المدمجة على جهاز Mac.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>الخصوصية أساس التصميم</strong>يوجّه PickVia الطلب الأصلي مباشرةً إلى اختيارك. ولا يسجّل محتوى البريد أو يحتفظ به.</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="نافذة اختيار البريد في PickVia تعرض تطبيقات البريد المثبّتة" /></figure></div></section>
 
-      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / اضبط خياراتك</p><h2>اضبط مرة واحدة.<br /><em>واختر بسرعة.</em></h2><p>اضبط ملفات المتصفح الشخصية وتطبيقات البريد المعتادة مرة واحدة، ثم أعد ترتيب الوجهات التي تستخدمها أكثر.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="إعدادات المتصفح في PickVia مع متصفحات وأمثلة لملفات شخصية" /></div></div></section>
+      <section class="shell files-section" id="files"><div class="files-grid"><div class="settings-window"><img src="../assets/files-settings.png" alt="إعدادات الملفات في PickVia تعرض وضعي التوجيه السريع والمخصص للملفات" /></div><div class="files-copy"><p class="section-label">03 / توجيه الملفات حسب النوع</p><h2>الملف الصحيح،<br /><em>التطبيق الصحيح.</em></h2><p>أدر ملفات PDF والصور وMarkdown وغيرها في واجهة الملفات ذات العمودين. بدّل بين الاختيار السريع والمخصص، وعبّئ التطبيقات الافتراضية، وطبّق التعيين الجماعي وافتح الملفات بسلاسة من Finder.</p></div></div></section>
 
-      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v1.4</p><h2>افتح الرابط التالي<br />في <em>المكان</em> المناسب.</h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">تنزيل لنظام macOS <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="أيقونة تطبيق PickVia" /></div></section>
+      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">04 / اضبط خياراتك</p><h2>اضبط مرة واحدة.<br /><em>واختر بسرعة.</em></h2><p>اضبط ملفات تعريف المتصفحات وتطبيقات البريد ومعالجات الملفات في نافذة إعدادات macOS أصلية مع مفاتيح رئيسية وإعادة ترتيب وتصميم Liquid Glass على macOS 26+.</p></div><div class="settings-window"><img src="../assets/settings.png" alt="إعدادات المتصفح في PickVia مع متصفحات وأمثلة لملفات شخصية" /></div></div></section>
+
+      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v2.0.0</p><h2>افتح الرابط التالي<br />في <em>المكان</em> المناسب.</h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">تنزيل لنظام macOS <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="أيقونة تطبيق PickVia" /></div></section>
     </main>
     <dialog class="download-dialog" id="download-dialog" aria-labelledby="download-dialog-title">
       <div class="dialog-panel">
         <button class="dialog-close" type="button" data-dialog-close aria-label="إغلاق" autofocus>×</button>
-        <p class="dialog-platform">PickVia v1.4 · macOS</p>
+        <p class="dialog-platform">PickVia v2.0.0 · macOS</p>
         <h2 id="download-dialog-title">التثبيت على Mac</h2>
-        <ol class="install-steps"><li>نزّل ملف DMG وافتحه.</li><li>اسحب <strong>PickVia</strong> إلى <strong>التطبيقات</strong>.</li><li>حاول فتح التطبيق مرة واحدة. إذا منعه macOS، فافتح <strong>إعدادات النظام → الخصوصية &amp; الأمن</strong> واختر <strong>فتح على أي حال</strong>.</li></ol>
+        <ol class="install-steps"><li>نزّل ملف <code>PickVia-v2.0.0.dmg</code> وافتحه.</li><li>انقر نقراً مزدوجاً على <strong>PickVia</strong> لتثبيته تلقائياً في <strong>التطبيقات</strong> وتشغيله.</li><li>اتبع الجولة التعريفية من 3 خطوات لتعيين PickVia كمعالج افتراضي للروابط. إصدار PickVia v2.0.0 موقّع بمعرف مطور وموثّق من Apple.</li></ol>
         <div class="dialog-actions">
-          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">تنزيل لنظام macOS <span aria-hidden="true">↓</span></a>
+          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">تنزيل لنظام macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">إذا أفادك المشروع، أضف له نجمة على GitHub <span aria-hidden="true">↗</span></a>
         </div>
       </div>

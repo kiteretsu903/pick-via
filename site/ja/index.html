@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="PickViaなら、macOSでウェブリンクごとにブラウザやプロファイルを、メールリンクごとにメールアプリを選べます。" />
+    <meta name="description" content="PickVia は、macOS で Webリンクごとにブラウザやプロファイル、メールリンクごとにメールアプリ、設定済みファイルごとに開くアプリを選べるネイティブアプリです。" />
     <link rel="canonical" href="https://kiteretsu903.github.io/pick-via/ja/" />
     <meta name="theme-color" content="#f4f3ee" />
-    <title>PickVia - ウェブリンクごとに、開くブラウザやプロファイルを選択</title>
+    <title>PickVia - macOSでリンク・メール・ファイルごとに最適なアプリを選択</title>
     <style>
       :root {
         --paper: #f4f3ee;
@@ -37,7 +37,7 @@
 
       .hero { padding: 46px 0 94px; }
       .hero-top { display: grid; grid-template-columns: .92fr 1.08fr; gap: 48px; align-items: start; }
-      .hero-top > *, .section-head > *, .mail-layout > *, .setup-grid > *, .download-inner > * { min-width: 0; }
+      .hero-top > *, .section-head > *, .mail-layout > *, .files-grid > *, .setup-grid > *, .download-inner > * { min-width: 0; }
       .kicker, .section-label { margin: 0; color: var(--violet); font-size: 11px; font-weight: 760; letter-spacing: .13em; text-transform: uppercase; }
       h1, h2, h3, p { margin-top: 0; }
       h1 { max-width: 650px; margin: 17px 0 0; font-size: clamp(50px, 4.4vw, 56px); line-height: .91; letter-spacing: -.08em; font-weight: 740; }
@@ -60,7 +60,9 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
-      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
+      .files-section { padding: 0 0 96px; }
+      .files-grid { display: grid; grid-template-columns: 1.18fr .82fr; gap: 54px; align-items: center; }
+      .files-copy > p:not(.section-label) { max-width: 400px; margin: 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -89,9 +91,9 @@
 
       @media (max-width: 780px) {
         .site-header { height: 72px; } nav { display: none; }
-        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
+        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .files-grid, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
         .product-frame { margin-top: 40px; border-radius: 18px; }
-        .feature-section { padding: 76px 0; } .mail-section { padding-bottom: 76px; }
+        .feature-section { padding: 76px 0; } .mail-section, .files-section { padding-bottom: 76px; }
         .mail-copy, .mail-shot img { min-height: auto; } .mail-copy { padding: 34px; }
         .setup { padding: 80px 0; }
         .download-inner { grid-template-columns: 1fr; padding: 40px 34px; } .download-inner img { width: 88px; }
@@ -133,39 +135,40 @@
     <main id="top">
       <section class="shell hero">
         <div class="hero-top">
-          <div><p class="kicker">macOS用のネイティブリンク選択アプリ</p><h1>リンクを<br />意図しないブラウザや<br /><em>プロファイルで開かないために。</em></h1></div>
-          <div class="hero-intro"><p>PickViaはウェブリンクやメールリンクを開く前に確認します。ウェブリンクは選んだブラウザやプロファイルへ、メールリンクは使いたいメールアプリへ。</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">v1.4をダウンロード <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="GitHubでPickViaにスターを付ける"><span aria-hidden="true">★</span> GitHubでスターを付ける</a></div><p class="subline">macOS 14+ · Apple Silicon · 無料・オープンソース</p></div>
+          <div><p class="kicker">macOS向けネイティブリンク・ファイルチューザー</p><h1>リンクを<br />意図しないブラウザや<br /><em>プロファイルで開かないために。</em></h1></div>
+          <div class="hero-intro"><p>PickVia は、Webリンク、メールリンク、設定済みファイルを開く前に確認し、選んだブラウザ、プロファイル、メールアプリ、またはファイル対応アプリへ直接渡します。</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">v2.0.0をダウンロード <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="GitHubでPickViaにスターを付ける"><span aria-hidden="true">★</span> GitHubでスターを付ける</a></div><p class="subline">macOS 14+ · Apple Silicon · 署名・公証済み · 無料・オープンソース</p></div>
         </div>
         <p class="screenshot-note">スクリーンショットは英語の画面です。</p>
         <div class="product-frame"><img src="../assets/browser-chooser.png" alt="ブラウザプロファイル、プライベートモードの選択肢、キーボードショートカットを表示するPickViaのブラウザ選択画面" /></div>
       </section>
 
       <section class="shell feature-section" id="features">
-        <div class="section-head"><div><p class="section-label">01 / 開く前に選ぶ</p><h2>使いたいブラウザへ。<br /><em>使いたいプロファイルへ。</em></h2></div><p class="section-lede">ウェブリンクやメールリンクに合った、開き先を選びましょう。</p></div>
+        <div class="section-head"><div><p class="section-label">01 / 開く前に選ぶ</p><h2>使いたいブラウザへ。<br /><em>使いたいプロファイルへ。</em></h2></div><p class="section-lede">Webリンク、メールリンク、ファイルごとに最適な開き先を選べます。</p></div>
         <div class="feature-list">
           <article class="feature-row"><span class="feature-number">01</span><h3>リンクに合うプロファイルを。</h3><p>有効にしたブラウザやプロファイル、または対応するブラウザ単位のプライベートウインドウを選べます。</p></article>
-          <article class="feature-row"><span class="feature-number">02</span><h3>メールリンクを、使いたいアプリへ。</h3><p>すべての<code>mailto:</code>リンクを同じデフォルトアプリに送る代わりに、登録済みのメールアプリから使いたいものを選べます。</p></article>
-          <article class="feature-row"><span class="feature-number">03</span><h3>作業を止めずに選択。</h3><p>いつもの選択肢を並べて、ワンクリックやキーボードショートカットで選べます。</p></article>
+          <article class="feature-row"><span class="feature-number">02</span><h3>メールリンクを、使いたいアプリへ。</h3><p>すべての <code>mailto:</code> リンクを同じ既定アプリに送るのではなく、登録済みメールアプリや内蔵ウェブメールから選べます。</p></article>
+          <article class="feature-row"><span class="feature-number">03</span><h3>作業を止めずに選択。</h3><p>よく使う選択肢を並べ替え、シンプルなルーティングルールを追加して、1回のクリックやショートカットキーですばやく開けます。</p></article>
           <article class="feature-row"><span class="feature-number">04</span><h3>ブラウザのエディションも選べます。</h3><p>ChromeやEdgeの各エディション、Brave BetaやNightly、Vivaldi Snapshot、Firefox Developer EditionやNightlyを個別に選択できます。関連するエディションが判明しているFirefoxプロファイルは、そのエディションに表示されます。</p></article>
-          <article class="feature-row"><span class="feature-number">05</span><h3>選べるブラウザが増えました。</h3><p>Opera、Arc、Orion、Safari Technology Previewは通常モードのブラウザとして選べます。プロファイルとプライベートウインドウの対応状況はブラウザによって異なります。<a href="https://github.com/kiteretsu903/pick-via#browser-support">対応ブラウザを見る →</a></p></article>
+          <article class="feature-row"><span class="feature-number">05</span><h3>さらに多くのブラウザと、実験的なSafariプロファイル。</h3><p>Opera、Arc、Orion、Safari Technology Preview の通常起動に対応し、オプトインの Safari プロファイルルーティングには macOS 27.3 向けの権限ガイドを備えています。<a href="https://github.com/kiteretsu903/pick-via#browser-support">ブラウザ対応状況を見る →</a></p></article>
         </div>
       </section>
 
-      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">次のバージョンを開発中</h2><p><strong>DuckDuckGoプライベート</strong></p><p>次のバージョンでは、ブラウザ／プロファイルとPrivateの選択、メール／Webmail、シンプルなルール、ファイル形式ごとのアプリ選択を維持します。Safariは通常のリンクのみ開きます。</p><p>現在のダウンロードはv1.4です。これらの変更はまだリリースされていません。</p></section>
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / メールアプリを選ぶ</p><h2>メールリンクを、<br /><em>使いたいアプリへ。</em></h2><p>通常、macOSは<code>mailto:</code>リンクを1つのデフォルトアプリに送ります。PickViaなら、Macに登録されたメールアプリから毎回選べます。</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>プライバシーに配慮した設計</strong>PickViaは元のリクエストを選択したアプリに直接渡します。メールの内容をログに記録したり、永続保存したりしません。</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="インストール済みメールアプリを選べるPickViaのメール選択画面" /></figure></div></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / メールアプリを選ぶ</p><h2>メールリンクを、<br /><em>使いたいアプリへ。</em></h2><p>通常の macOS では <code>mailto:</code> リンクは1つの既定アプリに送られます。PickVia なら、登録済みメールアプリや内蔵ウェブメールから毎回選べます。</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>プライバシーに配慮した設計</strong>PickViaは元のリクエストを選択したアプリに直接渡します。メールの内容をログに記録したり、永続保存したりしません。</div></div></article><figure class="mail-shot"><img src="../assets/mail-chooser.png" alt="インストール済みメールアプリを選べるPickViaのメール選択画面" /></figure></div></section>
 
-      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / 選択肢を設定する</p><h2>最初に設定。<br /><em>あとはすばやく選択。</em></h2><p>いつも使うブラウザプロファイルとメールアプリを一度設定したら、よく使う選択肢を並べ替えましょう。</p></div><div class="settings-window"><img src="../assets/settings.png" alt="ブラウザとプロファイルの例を表示するPickViaのブラウザ設定" /></div></div></section>
+      <section class="shell files-section" id="files"><div class="files-grid"><div class="settings-window"><img src="../assets/files-settings.png" alt="クイック選択とカスタムのファイルルーティングモードを表示するPickViaファイル設定画面" /></div><div class="files-copy"><p class="section-label">03 / ファイル形式ごとに振り分け</p><h2>正しいファイルに、<br /><em>正しいアプリを。</em></h2><p>2カラムのファイル設定で PDF、画像、Markdown などの形式を整理。クイック選択とカスタムモードを切り替え、既定アプリを自動追加し、一括設定で Finder から迷わず開けます。</p></div></div></section>
 
-      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v1.4</p><h2>次のリンクを<br />開きたい<em>場所へ。</em></h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">macOS用をダウンロード <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="PickViaのアプリアイコン" /></div></section>
+      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">04 / 選択肢を設定する</p><h2>最初に設定。<br /><em>あとはすばやく選択。</em></h2><p>ブラウザごとの一括トグル、並び替え、macOS 26+ の Liquid Glass に対応したネイティブ設定ウィンドウで、ブラウザプロファイル、メールアプリ、ファイル形式をまとめて管理できます。</p></div><div class="settings-window"><img src="../assets/settings.png" alt="ブラウザとプロファイルの例を表示するPickViaのブラウザ設定" /></div></div></section>
+
+      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v2.0.0</p><h2>次のリンクを<br />開きたい<em>場所へ。</em></h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">macOS用をダウンロード <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="PickViaのアプリアイコン" /></div></section>
     </main>
     <dialog class="download-dialog" id="download-dialog" aria-labelledby="download-dialog-title">
       <div class="dialog-panel">
         <button class="dialog-close" type="button" data-dialog-close aria-label="閉じる" autofocus>×</button>
-        <p class="dialog-platform">PickVia v1.4 · macOS</p>
+        <p class="dialog-platform">PickVia v2.0.0 · macOS</p>
         <h2 id="download-dialog-title">Mac にインストール</h2>
-        <ol class="install-steps"><li>DMG をダウンロードして開きます。</li><li><strong>PickVia</strong> を <strong>アプリケーション</strong> にドラッグします。</li><li>まず一度アプリを開いてみてください。macOS にブロックされた場合は、<strong>システム設定 → プライバシーとセキュリティ</strong>を開き、<strong>このまま開く</strong>を選択します。</li></ol>
+        <ol class="install-steps"><li><code>PickVia-v2.0.0.dmg</code> をダウンロードして開きます。</li><li><strong>PickVia</strong> をダブルクリックすると、<strong>アプリケーション</strong> へ自動的にインストールされて起動します。</li><li>3ステップの案内に従って PickVia をデフォルトのリンクハンドラに設定します。PickVia v2.0.0 は Developer ID で署名され、Apple の公証済みです。</li></ol>
         <div class="dialog-actions">
-          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">macOS用をダウンロード <span aria-hidden="true">↓</span></a>
+          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">macOS用をダウンロード <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">役に立ったら GitHub でスターを付けてください <span aria-hidden="true">↗</span></a>
         </div>
       </div>

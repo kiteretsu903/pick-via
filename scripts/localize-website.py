@@ -89,15 +89,29 @@ def numeric_tokens(value):
 
 
 def validate_numbers(locale, key, source, translated):
+    months = {
+        'jan': '1', 'january': '1',
+        'feb': '2', 'february': '2',
+        'mar': '3', 'march': '3',
+        'apr': '4', 'april': '4',
+        'may': '5',
+        'jun': '6', 'june': '6',
+        'jul': '7', 'july': '7',
+        'aug': '8', 'august': '8',
+        'sep': '9', 'sept': '9', 'september': '9',
+        'oct': '10', 'october': '10',
+        'nov': '11', 'november': '11',
+        'dec': '12', 'december': '12',
+    }
+    month_pattern = r'\b(?:' + '|'.join(months) + r')\b'
     # A dotted three-part calendar date is a date here, not a software version.
-    if re.search(r'\b(?:aug|august|sep|september)\b', source, re.I):
+    if re.search(month_pattern, source, re.I):
         translated = re.sub(r'(?<!\d)(\d{1,4})\.(\d{1,2})\.(\d{1,4})(?!\d)', r'\1 \2 \3', translated)
     original, target = numeric_tokens(source), numeric_tokens(translated)
     # Month names may become numeric months (for example 14 August -> 8/14),
     # and the words one/first may legitimately become a digit. These permitted
     # additions are semantic, not arbitrary placeholder-count exemptions.
     optional = Counter()
-    months = {'aug': '8', 'august': '8', 'sep': '9', 'september': '9'}
     for month, number in months.items():
         if re.search(r'\b' + month + r'\b', source, re.I):
             optional[number] += 1

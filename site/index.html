@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="PickVia lets you choose the browser or profile for each web link and the mail app for each email link on macOS." />
+    <meta name="description" content="PickVia lets you choose the browser or profile for each web link, the mail app for each email link, and the handler for configured files on macOS." />
     <link rel="canonical" href="https://kiteretsu903.github.io/pick-via/en/" />
     <meta name="theme-color" content="#f4f3ee" />
-    <title>PickVia - Choose the right browser or profile for each web link</title>
+    <title>PickVia - Choose the right browser, mail app, or file handler on macOS</title>
     <style>
       :root {
         --paper: #f4f3ee;
@@ -37,7 +37,7 @@
 
       .hero { padding: 46px 0 94px; }
       .hero-top { display: grid; grid-template-columns: .92fr 1.08fr; gap: 48px; align-items: start; }
-      .hero-top > *, .section-head > *, .mail-layout > *, .setup-grid > *, .download-inner > * { min-width: 0; }
+      .hero-top > *, .section-head > *, .mail-layout > *, .files-grid > *, .setup-grid > *, .download-inner > * { min-width: 0; }
       .kicker, .section-label { margin: 0; color: var(--violet); font-size: 11px; font-weight: 760; letter-spacing: .13em; text-transform: uppercase; }
       h1, h2, h3, p { margin-top: 0; }
       h1 { max-width: 650px; margin: 17px 0 0; font-size: clamp(50px, 4.4vw, 56px); line-height: .91; letter-spacing: -.08em; font-weight: 740; }
@@ -60,7 +60,9 @@
       .feature-row p { max-width: 400px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
 
       .mail-section { padding: 0 0 96px; }
-      .next-version { padding: 0 0 72px; } .next-version h2 { margin: 0 0 16px; font-size: 30px; } .next-version p { max-width: 760px; color: var(--muted); font-size: 17px; line-height: 1.55; }
+      .files-section { padding: 0 0 96px; }
+      .files-grid { display: grid; grid-template-columns: 1.18fr .82fr; gap: 54px; align-items: center; }
+      .files-copy > p:not(.section-label) { max-width: 400px; margin: 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.55; }
       .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
       .mail-copy { display: flex; flex-direction: column; justify-content: space-between; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
       .mail-copy h2 { margin-top: 13px; color: white; font-size: clamp(43px, 4.8vw, 64px); }
@@ -89,9 +91,9 @@
 
       @media (max-width: 780px) {
         .site-header { height: 72px; } nav { display: none; }
-        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
+        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .files-grid, .setup-grid { grid-template-columns: 1fr; gap: 30px; } .hero-intro { padding-top: 0; }
         .product-frame { margin-top: 40px; border-radius: 18px; }
-        .feature-section { padding: 76px 0; } .mail-section { padding-bottom: 76px; }
+        .feature-section { padding: 76px 0; } .mail-section, .files-section { padding-bottom: 76px; }
         .mail-copy, .mail-shot img { min-height: auto; } .mail-copy { padding: 34px; }
         .setup { padding: 80px 0; }
         .download-inner { grid-template-columns: 1fr; padding: 40px 34px; } .download-inner img { width: 88px; }
@@ -133,39 +135,40 @@
     <main id="top">
       <section class="shell hero">
         <div class="hero-top">
-          <div><p class="kicker">A native link chooser for macOS</p><h1>Stop opening<br />links in the<br /><em>wrong browser or profile.</em></h1></div>
-          <div class="hero-intro"><p>PickVia asks before each web or email link opens, so web links go to the browser or profile you choose and mail links go to the email app you intended.</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">Download v1.4 <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="Give PickVia a star on GitHub"><span aria-hidden="true">★</span> Star on GitHub</a></div><p class="subline">macOS 14+ · Apple Silicon · Free &amp; open source</p></div>
+          <div><p class="kicker">A native link and file chooser for macOS</p><h1>Stop opening<br />links in the<br /><em>wrong browser or profile.</em></h1></div>
+          <div class="hero-intro"><p>PickVia asks before each web link, email link, or configured file opens, sending it directly to the browser, profile, mail app, or file handler you choose.</p><div class="hero-actions"><a class="button button-dark" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">Download v2.0.0 <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="Give PickVia a star on GitHub"><span aria-hidden="true">★</span> Star on GitHub</a></div><p class="subline">macOS 14+ · Apple Silicon · Signed &amp; notarized · Free &amp; open source</p></div>
         </div>
         <p class="screenshot-note">Screenshots show the English interface.</p>
         <div class="product-frame"><img src="assets/browser-chooser.png" alt="PickVia browser chooser displaying browser profiles, private targets, and keyboard shortcuts" /></div>
       </section>
 
       <section class="shell feature-section" id="features">
-        <div class="section-head"><div><p class="section-label">01 / Choose before it opens</p><h2>Right browser.<br /><em>Right profile.</em></h2></div><p class="section-lede">Choose the destination that fits each web or email link.</p></div>
+        <div class="section-head"><div><p class="section-label">01 / Choose before it opens</p><h2>Right browser.<br /><em>Right profile.</em></h2></div><p class="section-lede">Choose the destination that fits each web link, email link, or file.</p></div>
         <div class="feature-list">
           <article class="feature-row"><span class="feature-number">01</span><h3>Right link, right profile.</h3><p>Choose an enabled browser or profile, or a supported browser-level private window.</p></article>
-          <article class="feature-row"><span class="feature-number">02</span><h3>Mail link, right app.</h3><p>Choose the registered mail app you want instead of sending every <code>mailto:</code> link to the same default.</p></article>
-          <article class="feature-row"><span class="feature-number">03</span><h3>Choose without slowing down.</h3><p>Put your usual choices in order, then use one click or a keyboard shortcut.</p></article>
+          <article class="feature-row"><span class="feature-number">02</span><h3>Mail link, right app.</h3><p>Choose the registered mail app or built-in webmail target you want instead of sending every <code>mailto:</code> link to the same default.</p></article>
+          <article class="feature-row"><span class="feature-number">03</span><h3>Choose without slowing down.</h3><p>Put your usual choices in order, add simple routing rules, and use one click or a keyboard shortcut.</p></article>
           <article class="feature-row"><span class="feature-number">04</span><h3>Your browser edition, too.</h3><p>Choose separate Chrome and Edge editions, Brave Beta or Nightly, Vivaldi Snapshot, and Firefox Developer Edition or Nightly. Firefox profiles with a known edition association stay with that edition.</p></article>
-          <article class="feature-row"><span class="feature-number">05</span><h3>More browsers to choose from.</h3><p>Opera, Arc, Orion, and Safari Technology Preview offer normal browser choices. Profile and private-window support varies by browser. <a href="https://github.com/kiteretsu903/pick-via#browser-support">See browser support →</a></p></article>
+          <article class="feature-row"><span class="feature-number">05</span><h3>More browsers, plus experimental Safari profiles.</h3><p>Opera, Arc, Orion, and Safari Technology Preview offer normal browser choices, and opt-in Safari profile routing includes macOS 27.3 scoped permission guidance. <a href="https://github.com/kiteretsu903/pick-via#browser-support">See browser support →</a></p></article>
         </div>
       </section>
 
-      <section class="shell next-version" aria-labelledby="next-version-title"><h2 id="next-version-title">Next version in development</h2><p><strong>DuckDuckGo Private</strong></p><p>The next version keeps browser/profile and Private choices, mail/Webmail, simple rules, and file-format app choosers. Safari opens ordinary links only.</p><p>The current download is v1.4. These changes are not released.</p></section>
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Choose the mail app</p><h2>Mail link,<br /><em>right app.</em></h2><p>macOS normally sends <code>mailto:</code> links to one default app. PickVia lets you choose among the registered mail apps on your Mac each time.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRIVATE BY DESIGN</strong>PickVia routes the original request directly to your choice. It does not log or persist mail content.</div></div></article><figure class="mail-shot"><img src="assets/mail-chooser.png" alt="PickVia email chooser offering installed mail applications" /></figure></div></section>
+      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><p class="section-label">02 / Choose the mail app</p><h2>Mail link,<br /><em>right app.</em></h2><p>macOS normally sends <code>mailto:</code> links to one default app. PickVia lets you choose among the registered mail apps and built-in webmail targets on your Mac each time.</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>PRIVATE BY DESIGN</strong>PickVia routes the original request directly to your choice. It does not log or persist mail content.</div></div></article><figure class="mail-shot"><img src="assets/mail-chooser.png" alt="PickVia email chooser offering installed mail applications" /></figure></div></section>
 
-      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">03 / Set up your choices</p><h2>Configure once.<br /><em>Choose quickly.</em></h2><p>Configure your usual browser profiles and mail apps once, then reorder the targets you use most.</p></div><div class="settings-window"><img src="assets/settings.png" alt="PickVia browser settings with browsers and profile examples" /></div></div></section>
+      <section class="shell files-section" id="files"><div class="files-grid"><div class="settings-window"><img src="assets/files-settings.png" alt="PickVia Files settings displaying Quick Pick and Custom file routing modes" /></div><div class="files-copy"><p class="section-label">03 / Route files by format</p><h2>Right file,<br /><em>right app.</em></h2><p>Manage PDFs, images, Markdown, and other file formats in the two-column Files view. Switch between Quick Pick and Custom modes, seed default apps, apply batch Set All, and open files cleanly from Finder.</p></div></div></section>
 
-      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v1.4</p><h2>Open the next link<br />in the right <em>place.</em></h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">Download for macOS <span aria-hidden="true">↓</span></a></div><img src="assets/icon.png" alt="PickVia app icon" /></div></section>
+      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><p class="section-label">04 / Set up your choices</p><h2>Configure once.<br /><em>Choose quickly.</em></h2><p>Configure browser profiles, mail apps, and file handlers in a native macOS Settings window with per-browser master toggles, reordering, and Liquid Glass on macOS 26+.</p></div><div class="settings-window"><img src="assets/settings.png" alt="PickVia browser settings with browsers and profile examples" /></div></div></section>
+
+      <section class="shell download" id="download"><div class="download-inner"><div><p class="section-label">PickVia v2.0.0</p><h2>Open the next link<br />in the right <em>place.</em></h2><a class="button" data-download-dialog href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">Download for macOS <span aria-hidden="true">↓</span></a></div><img src="assets/icon.png" alt="PickVia app icon" /></div></section>
     </main>
     <dialog class="download-dialog" id="download-dialog" aria-labelledby="download-dialog-title">
       <div class="dialog-panel">
         <button class="dialog-close" type="button" data-dialog-close aria-label="Close" autofocus>×</button>
-        <p class="dialog-platform">PickVia v1.4 · macOS</p>
+        <p class="dialog-platform">PickVia v2.0.0 · macOS</p>
         <h2 id="download-dialog-title">Install on Mac</h2>
-        <ol class="install-steps"><li>Download and open the DMG.</li><li>Drag <strong>PickVia</strong> into <strong>Applications</strong>.</li><li>Try to open the app once. If macOS blocks it, open <strong>System Settings → Privacy &amp; Security</strong> and select <strong>Open Anyway</strong>.</li></ol>
+        <ol class="install-steps"><li>Download and open <code>PickVia-v2.0.0.dmg</code>.</li><li>Double-click <strong>PickVia</strong> to automatically install it into <strong>Applications</strong> and launch.</li><li>Follow the 3-step orientation to set PickVia as your default link handler. PickVia v2.0.0 is Developer ID signed and Apple notarized.</li></ol>
         <div class="dialog-actions">
-          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">Download for macOS <span aria-hidden="true">↓</span></a>
+          <a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">Download for macOS <span aria-hidden="true">↓</span></a>
           <a class="dialog-star" href="https://github.com/kiteretsu903/pick-via">If it helps, star the project on GitHub <span aria-hidden="true">↗</span></a>
         </div>
       </div>
