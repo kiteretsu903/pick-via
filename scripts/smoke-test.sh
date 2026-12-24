@@ -263,8 +263,8 @@ assert info["SURequireSignedFeed"] is True
 assert info["SURequireFeedBundleIdentifier"] is True
 ' "$plist"
 
-  # Production bundles must not contain the manual E2E chooser controls.
-  if /usr/bin/strings "$executable" "$helper_executable" | /usr/bin/grep -E 'Open Local E2E Test Page|Continue Handoff Fixture' >/dev/null; then
+  # Production bundles must not contain E2E automation hooks or markers.
+  if /usr/bin/strings "$executable" "$helper_executable" | /usr/bin/grep -E 'PICKVIA_E2E_AUTOMATION_ENABLED|E2ECoreChooser|E2EControl' >/dev/null; then
     fail "Unexpected E2E controls in production app"
   fi
   print -r -- "Production bundle smoke checks passed"

@@ -259,6 +259,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     args = parser.parse_args(argv)
 
     if args.clean:
+        if args.all or args.release or args.suite or args.base or args.list:
+            parser.error("--clean cannot be combined with check selection flags (--all, --release, --suite, --base, --list)")
         removed = clean(root=root)
         if removed:
             print("Cleaned: " + ", ".join(path.relative_to(root).as_posix() for path in removed))

@@ -210,6 +210,17 @@ class SelectionTests(unittest.TestCase):
             self.assertTrue(signing.is_file())
             self.assertEqual(signing.read_text(), "ABC123\n")
 
+    def test_clean_rejects_conflicting_check_flags_without_deleting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            build_dir = repo / ".build"
+            build_dir.mkdir()
+            for argv in (["--clean", "--release"], ["--clean", "--list"], ["--clean", "--all"], ["--clean", "--suite", "docs"]):
+                with self.subTest(argv=argv), self.assertRaises(SystemExit) as ctx:
+                    check.main(argv, root=repo)
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertTrue(build_dir.is_dir())
+
 
 if __name__ == "__main__":
     unittest.main()

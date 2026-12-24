@@ -603,13 +603,16 @@ def parse_appcast_enclosure(
         url = (enclosure.attrib.get("url") or "").strip()
         raw_length = (enclosure.attrib.get("length") or "").strip()
         ed_signature = (enclosure.attrib.get(f"{{{SPARKLE_NS}}}edSignature") or "").strip()
-        if not url or not raw_length.isdigit() or not ed_signature:
-            raise RuntimeError(f"appcast.xml enclosure for v{expected_version} is missing url, numeric length, or sparkle:edSignature.")
+        build_number = (item.findtext(f"{{{SPARKLE_NS}}}version") or "").strip()
+        if not url or not raw_length.isdigit() or not ed_signature or not build_number:
+            raise RuntimeError(
+                f"appcast.xml enclosure for v{expected_version} is missing url, numeric length, sparkle:version, or sparkle:edSignature."
+            )
         return {
             "url": url,
             "length": int(raw_length),
             "ed_signature": ed_signature,
-            "build_number": (item.findtext(f"{{{SPARKLE_NS}}}version") or "").strip(),
+            "build_number": build_number,
         }
     raise RuntimeError(f"appcast.xml contains no <item> with sparkle:shortVersionString == {expected_version!r}.")
 
@@ -692,6 +695,16 @@ def verify_published(
             f"Live appcast enclosure length mismatch: {live_enclosure['length']} != local {zip_name} ({local_zip_length})"
         )
 
+    plist_path = ROOT / "Support/Info.plist"
+    if plist_path.is_file():
+        plist_info = plistlib.loads(plist_path.read_bytes())
+        if str(plist_info.get("CFBundleShortVersionString") or "").strip() == version:
+            expected_build = str(plist_info.get("CFBundleVersion") or "").strip()
+            if expected_build and live_enclosure["build_number"] != expected_build:
+                raise RuntimeError(
+                    f"Live appcast sparkle:version ({live_enclosure['build_number']!r}) != Support/Info.plist CFBundleVersion ({expected_build!r})."
+                )
+
     # Compare against local appcast.xml when present (dist/appcast.xml or site/appcast.xml).
     candidate_appcast = local_appcast
     if candidate_appcast is None:
@@ -708,7 +721,7 @@ def verify_published(
             expected_version=version,
             require_signed_feed=require_signed_feed,
         )
-        for field in ("url", "length", "ed_signature"):
+        for field in ("url", "length", "ed_signature", "build_number"):
             if live_enclosure[field] != local_enclosure[field]:
                 raise RuntimeError(
                     f"Live appcast {field} ({live_enclosure[field]!r}) does not match {candidate_appcast} ({local_enclosure[field]!r})."
