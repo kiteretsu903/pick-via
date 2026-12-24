@@ -443,12 +443,13 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
       let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
-      XCTAssertTrue(waitingText.contains("Allow Safari in System Settings"))
       if era == .systemAndAppProtectionOverride {
+        XCTAssertTrue(waitingText.contains("Allow Safari in System Settings"))
         XCTAssertTrue(waitingText.contains("click (i) next to PickVia"))
         XCTAssertTrue(waitingText.contains("allow Safari"))
         XCTAssertFalse(waitingText.contains("turn on the switch"))
       } else {
+        XCTAssertTrue(waitingText.contains("Turn on PickVia in System Settings"))
         XCTAssertTrue(waitingText.contains("turn on the switch next to PickVia"))
       }
       let waitingHeight = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
@@ -532,6 +533,28 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertEqual(view.titleTextForTesting, "Profile Access Allowed")
       XCTAssertEqual(view.subtitleTextForTesting, "All browser profiles are now available in PickVia.")
     }
+
+    // Damaged metadata completion must not claim all profiles are available.
+    let damagedCoordinator = PermissionGuideCoordinator(
+      sleep: { _ in try await Task.sleep(for: .seconds(86400)) }
+    )
+    damagedCoordinator.presentFilesAndFolders(browsers: [chrome, edge])
+    defer { damagedCoordinator.dismiss() }
+    damagedCoordinator.syncExternalFilesAndFoldersState(
+      accessDeniedIDs: [],
+      damagedMetadataIDs: [edge.id],
+      removedCount: 0,
+      autoCleanEnabled: true
+    )
+    let damagedView = PermissionGuideContentView(
+      coordinator: damagedCoordinator,
+      usesLiquidGlass: false,
+      reducesMotion: true,
+      maxChecklistHeight: 240,
+      controlPermissionEra: .systemAndAppProtectionOverride
+    )
+    XCTAssertEqual(damagedView.titleTextForTesting, "Profile Access Allowed")
+    XCTAssertEqual(damagedView.subtitleTextForTesting, "")
   }
 
   func testSafariRefreshFailureEntersFailedStateAndCheckNowRetries() async throws {

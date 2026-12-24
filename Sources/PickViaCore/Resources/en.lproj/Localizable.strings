@@ -35,6 +35,7 @@
 "Allow Safari Access" = "Allow Safari Access";
 "Allow Safari Profile Access" = "Allow Safari Profile Access";
 "Allow Safari in System Settings" = "Allow Safari in System Settings";
+"Allow folder access to read profiles." = "Allow folder access to read profiles.";
 "Allow folder access to show profiles for {0} browsers." = "Allow folder access to show profiles for {0} browsers.";
 "Allow {0}" = "Allow {0}";
 "Allowed" = "Allowed";
@@ -319,7 +320,6 @@
 "Profile metadata unreadable" = "Profile metadata unreadable";
 "Profile missing" = "Profile missing";
 "Profile needs confirmation" = "Profile needs confirmation";
-"Profiles hidden until folder access is allowed." = "Profiles hidden until folder access is allowed.";
 "Provider" = "Provider";
 "Quick Pick" = "Quick Pick";
 "Quit PickVia" = "Quit PickVia";
@@ -456,6 +456,7 @@
 "Try a link" = "Try a link";
 "Try the chooser once, or start using PickVia right away." = "Try the chooser once, or start using PickVia right away.";
 "Turn on" = "Turn on";
+"Turn on PickVia in System Settings" = "Turn on PickVia in System Settings";
 "Turn on in System Settings" = "Turn on in System Settings";
 "URL" = "URL";
 "URL path" = "URL path";

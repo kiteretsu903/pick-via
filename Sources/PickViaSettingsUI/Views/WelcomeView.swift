@@ -299,7 +299,7 @@ public struct WelcomeView: View {
 
             if isAccessDenied {
               Divider()
-              Text(L10n.tr("Profiles hidden until folder access is allowed."))
+              Text(L10n.tr("Allow folder access to read profiles."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

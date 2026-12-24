@@ -410,8 +410,13 @@ final class PermissionGuideContentView: NSView {
         "Reads only your profile list locally. No browsing history, cookies, or uploads."
       )
     } else if session.kind == .filesAndFolders && session.phase == .completed {
-      subtitleLabel.isHidden = false
-      subtitleLabel.stringValue = L10n.tr("All browser profiles are now available in PickVia.")
+      if case .filesAndFolders(_, _, let unreadable, _) = session.completionSummary, unreadable.isEmpty {
+        subtitleLabel.isHidden = false
+        subtitleLabel.stringValue = L10n.tr("All browser profiles are now available in PickVia.")
+      } else {
+        subtitleLabel.isHidden = true
+        subtitleLabel.stringValue = ""
+      }
     } else if session.phase == .waiting {
       subtitleLabel.isHidden = false
       subtitleLabel.stringValue = L10n.tr("Follow these steps in System Settings")
@@ -646,9 +651,13 @@ final class PermissionGuideContentView: NSView {
         waitingSpinner.isHidden = false
         waitingSpinner.startAnimation(nil)
       } else {
-        waitingStatusLabel.stringValue = session.kind == .safariAccessibility
-          ? L10n.tr("Allow Safari in System Settings")
-          : L10n.tr("Turn on in System Settings")
+        if session.kind == .safariAccessibility {
+          waitingStatusLabel.stringValue = controlPermissionEra == .systemAndAppProtectionOverride
+            ? L10n.tr("Allow Safari in System Settings")
+            : L10n.tr("Turn on PickVia in System Settings")
+        } else {
+          waitingStatusLabel.stringValue = L10n.tr("Turn on in System Settings")
+        }
         waitingSpinner.stopAnimation(nil)
         waitingSpinner.isHidden = true
         waitingArrowIcon.image = NSImage(

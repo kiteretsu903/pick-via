@@ -254,7 +254,7 @@ public final class PermissionGuideCoordinator {
     openURL(kind.systemSettingsURL)
   }
 
-  /// Manually triggers an immediate permission check.
+  /// Manually triggers an immediate retry for Safari recovery.
   public func checkNow() {
     guard session != nil else { return }
     Task { @MainActor [weak self] in
@@ -262,43 +262,32 @@ public final class PermissionGuideCoordinator {
     }
   }
 
-  /// Awaits a manual permission check; exposed internally for deterministic tests.
+  /// Awaits a manual Safari retry check; exposed internally for deterministic tests.
   func checkNowAsync() async {
-    guard let session, !session.isChecking else { return }
+    guard let session,
+      !session.isChecking,
+      session.kind == .safariAccessibility,
+      session.phase != .completed,
+      session.phase != .explaining
+    else { return }
     let generation = sessionGeneration
 
-    switch session.kind {
-    case .filesAndFolders:
-      guard session.phase == .waiting else { return }
-      self.session?.isChecking = true
-      presenter.update(coordinator: self)
-      defer {
-        if generation == sessionGeneration {
-          self.session?.isChecking = false
-          presenter.update(coordinator: self)
-        }
+    self.session?.isChecking = true
+    presenter.update(coordinator: self)
+    defer {
+      if generation == sessionGeneration {
+        self.session?.isChecking = false
+        presenter.update(coordinator: self)
       }
-      _ = performFilesAndFoldersRecovery(generation: generation)
-
-    case .safariAccessibility:
-      guard session.phase != .completed, session.phase != .explaining else { return }
-      self.session?.isChecking = true
-      presenter.update(coordinator: self)
-      defer {
-        if generation == sessionGeneration {
-          self.session?.isChecking = false
-          presenter.update(coordinator: self)
-        }
-      }
-      guard hasSafariAccessibility() else { return }
-      stopPolling()
-      updateSafariItemStatus(.granted)
-      presenter.update(coordinator: self)
-      _ = await performSafariRecovery(
-        generation: generation,
-        restartPollingIfStillDenied: true
-      )
     }
+    guard hasSafariAccessibility() else { return }
+    stopPolling()
+    updateSafariItemStatus(.granted)
+    presenter.update(coordinator: self)
+    _ = await performSafariRecovery(
+      generation: generation,
+      restartPollingIfStillDenied: true
+    )
   }
 
   /// Updates an open Files & Folders session after an external browser scan/rescan.
