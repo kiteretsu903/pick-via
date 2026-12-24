@@ -438,38 +438,39 @@ final class PermissionGuideTests: XCTestCase {
       )
 
       XCTAssertFalse(view.isDisclosureVisibleForTesting)
-      XCTAssertEqual(view.breadcrumbPaneTextForTesting, expectedPaneName)
       XCTAssertEqual(view.hasToggleMockupForTesting, expectsToggleInWaiting)
       XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
       let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
-      if era == .systemAndAppProtectionOverride {
-        XCTAssertTrue(waitingText.contains("Allow Safari in System Settings"))
-        XCTAssertTrue(waitingText.contains("click (i) next to PickVia"))
-        XCTAssertTrue(waitingText.contains("allow Safari"))
-        XCTAssertFalse(waitingText.contains("turn on the switch"))
-      } else {
-        XCTAssertTrue(waitingText.contains("Turn on PickVia in System Settings"))
-        XCTAssertTrue(waitingText.contains("turn on the switch next to PickVia"))
-      }
       let waitingHeight = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
       XCTAssertGreaterThan(waitingHeight, 160)
       view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: waitingHeight)
       view.layoutSubtreeIfNeeded()
-      let referencePrivacyField = NSTextField(labelWithString: "Privacy & Security")
-      referencePrivacyField.font = .systemFont(ofSize: 12, weight: .medium)
-      referencePrivacyField.sizeToFit()
-      let referencePaneField = NSTextField(labelWithString: expectedPaneName)
-      referencePaneField.font = .systemFont(ofSize: 12, weight: .semibold)
-      referencePaneField.sizeToFit()
-      XCTAssertGreaterThanOrEqual(
-        view.breadcrumbPrivacyFrameForTesting.width,
-        ceil(referencePrivacyField.frame.width)
-      )
-      XCTAssertGreaterThanOrEqual(
-        view.breadcrumbPaneFrameForTesting.width,
-        ceil(referencePaneField.frame.width)
-      )
+      if era == .systemAndAppProtectionOverride {
+        XCTAssertTrue(waitingText.contains("1. Find PickVia in System & App Protection Override"))
+        XCTAssertTrue(waitingText.contains("Click"))
+        XCTAssertTrue(waitingText.contains("2. Choose Apps, allow Safari, then click Done"))
+        XCTAssertTrue(waitingText.contains("Change in System Settings"))
+        XCTAssertFalse(waitingText.contains("turn on the switch"))
+      } else {
+        XCTAssertEqual(view.breadcrumbPaneTextForTesting, expectedPaneName)
+        XCTAssertTrue(waitingText.contains("Turn on PickVia in System Settings"))
+        XCTAssertTrue(waitingText.contains("turn on the switch next to PickVia"))
+        let referencePrivacyField = NSTextField(labelWithString: "Privacy & Security")
+        referencePrivacyField.font = .systemFont(ofSize: 12, weight: .medium)
+        referencePrivacyField.sizeToFit()
+        let referencePaneField = NSTextField(labelWithString: expectedPaneName)
+        referencePaneField.font = .systemFont(ofSize: 12, weight: .semibold)
+        referencePaneField.sizeToFit()
+        XCTAssertGreaterThanOrEqual(
+          view.breadcrumbPrivacyFrameForTesting.width,
+          ceil(referencePrivacyField.frame.width)
+        )
+        XCTAssertGreaterThanOrEqual(
+          view.breadcrumbPaneFrameForTesting.width,
+          ceil(referencePaneField.frame.width)
+        )
+      }
 
       // Phase 3: .completed
       coordinator.syncExternalSafariState(hasAccessibility: true, foundProfileCount: 2)
@@ -492,17 +493,17 @@ final class PermissionGuideTests: XCTestCase {
     let cases: [(MacOSControlPermission.Era, String, String)] = [
       (
         .systemAndAppProtectionOverride,
-        "Find PickVia in the list and click (i).",
-        "Turn on each browser below, then click Done."
+        "Click",
+        "2. Turn on these browsers, then click Done"
       ),
       (
         .accessibility,
-        "Find PickVia in the list and expand it (>).",
-        "Turn on each browser below."
+        "Expand",
+        "2. Turn on these browsers"
       ),
     ]
 
-    for (era, expectedStep1, expectedStep2) in cases {
+    for (era, expectedAction, expectedStep2) in cases {
       let coordinator = PermissionGuideCoordinator(
         sleep: { _ in try await Task.sleep(for: .seconds(86400)) }
       )
@@ -525,18 +526,34 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertFalse(view.checklistHasVerticalScrollerForTesting)
       XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
-      XCTAssertEqual(view.breadcrumbPaneTextForTesting, "Files & Folders")
-      XCTAssertTrue(view.subtitleTextForTesting.contains("Reads only your profile list locally."))
-      if let rightEdge = view.firstChecklistRowStatusRightEdgeForTesting {
-        XCTAssertLessThanOrEqual(rightEdge, view.checklistVisibleWidthForTesting)
+      if let labelWidth = view.firstChecklistRowStatusLabelWidthForTesting,
+        let labelText = view.firstChecklistRowStatusLabelTextForTesting
+      {
+        let referenceStatus = NSTextField(labelWithString: labelText)
+        referenceStatus.font = .systemFont(ofSize: 12.5, weight: .regular)
+        referenceStatus.sizeToFit()
+        XCTAssertGreaterThanOrEqual(labelWidth, ceil(referenceStatus.frame.width))
       } else {
-        XCTFail("Expected checklist row status badge frame")
+        XCTFail("Expected checklist row status label")
       }
       let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
-      XCTAssertTrue(waitingText.contains(expectedStep1))
+      XCTAssertTrue(waitingText.contains("1. Find PickVia in Files & Folders"))
+      XCTAssertTrue(waitingText.contains(expectedAction))
       XCTAssertTrue(waitingText.contains(expectedStep2))
-      XCTAssertTrue(waitingText.contains("Inside PickVia:"))
-      XCTAssertTrue(waitingText.contains("Turn on in System Settings"))
+      XCTAssertTrue(waitingText.contains("Reads only your profile list locally."))
+      XCTAssertTrue(waitingText.contains("Change in System Settings"))
+
+      // Clamping card height below natural list height must re-enable the vertical scroller.
+      view.update(
+        coordinator: coordinator,
+        usesLiquidGlass: false,
+        reducesMotion: true,
+        maxChecklistHeight: 240,
+        maxCardHeight: height - 20
+      )
+      view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: height - 20)
+      view.layoutSubtreeIfNeeded()
+      XCTAssertTrue(view.checklistHasVerticalScrollerForTesting)
 
       coordinator.syncExternalFilesAndFoldersState(
         accessDeniedIDs: [],

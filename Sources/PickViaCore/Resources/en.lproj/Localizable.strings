@@ -1,5 +1,10 @@
 // Generated; edit Localization/app catalogs.
 "1 not default" = "1 not default";
+"1. Find PickVia in Files & Folders" = "1. Find PickVia in Files & Folders";
+"1. Find PickVia in System & App Protection Override" = "1. Find PickVia in System & App Protection Override";
+"2. Choose Apps, allow Safari, then click Done" = "2. Choose Apps, allow Safari, then click Done";
+"2. Turn on these browsers" = "2. Turn on these browsers";
+"2. Turn on these browsers, then click Done" = "2. Turn on these browsers, then click Done";
 "A newer version of PickVia is already installed" = "A newer version of PickVia is already installed";
 "About" = "About";
 "About PickVia" = "About PickVia";
@@ -34,7 +39,6 @@
 "Allow Profile Access…" = "Allow Profile Access…";
 "Allow Safari Access" = "Allow Safari Access";
 "Allow Safari Profile Access" = "Allow Safari Profile Access";
-"Allow Safari in System Settings" = "Allow Safari in System Settings";
 "Allow folder access to read profiles." = "Allow folder access to read profiles.";
 "Allow folder access to show profiles for {0} browsers." = "Allow folder access to show profiles for {0} browsers.";
 "Allow {0}" = "Allow {0}";
@@ -74,6 +78,7 @@
 "Bundle Identifiers" = "Bundle Identifiers";
 "Cancel" = "Cancel";
 "Change Default…" = "Change Default…";
+"Change in System Settings" = "Change in System Settings";
 "Check Now" = "Check Now";
 "Check for Updates" = "Check for Updates";
 "Check for Updates…" = "Check for Updates…";
@@ -92,6 +97,7 @@
 "Choose which profiles and modes should appear when you open a link." = "Choose which profiles and modes should appear when you open a link.";
 "Choose your browsers" = "Choose your browsers";
 "Chooser size" = "Chooser size";
+"Click" = "Click";
 "Click + to add a file extension." = "Click + to add a file extension.";
 "Close" = "Close";
 "Command" = "Command";
@@ -147,6 +153,7 @@
 "Enter one letter from A to Z or digit from 0 to 9." = "Enter one letter from A to Z or digit from 0 to 9.";
 "Exception" = "Exception";
 "Exceptions" = "Exceptions";
+"Expand" = "Expand";
 "Extension" = "Extension";
 "Extension rules take priority over common file types." = "Extension rules take priority over common file types.";
 "Extensions" = "Extensions";
@@ -158,8 +165,6 @@
 "File types" = "File types";
 "Files" = "Files";
 "Files & Folders" = "Files & Folders";
-"Find PickVia in the list and click (i)." = "Find PickVia in the list and click (i).";
-"Find PickVia in the list and expand it (>)." = "Find PickVia in the list and expand it (>).";
 "Finish & Rescan" = "Finish & Rescan";
 "Finish setting up browser profiles in PickVia and try again." = "Finish setting up browser profiles in PickVia and try again.";
 "Finish the open request in PickVia, then try again." = "Finish the open request in PickVia, then try again.";
@@ -173,11 +178,9 @@
 "Hold modifier keys to show picker instead" = "Hold modifier keys to show picker instead";
 "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia." = "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia.";
 "Images" = "Images";
-"In System & App Protection Override, click (i) next to PickVia, then choose Apps and allow Safari." = "In System & App Protection Override, click (i) next to PickVia, then choose Apps and allow Safari.";
 "In System Settings, expand PickVia and turn on each browser below." = "In System Settings, expand PickVia and turn on each browser below.";
 "In System Settings, turn on the switch next to PickVia." = "In System Settings, turn on the switch next to PickVia.";
 "Include subdomains" = "Include subdomains";
-"Inside PickVia:" = "Inside PickVia:";
 "Install a mail application, then rescan." = "Install a mail application, then rescan.";
 "Install a supported browser, then rescan." = "Install a supported browser, then rescan.";
 "Invalid extension: {0}" = "Invalid extension: {0}";
@@ -327,7 +330,7 @@
 "Quit PickVia" = "Quit PickVia";
 "Quit and Install" = "Quit and Install";
 "Quit the running copy of PickVia to finish installing?" = "Quit the running copy of PickVia to finish installing?";
-"Reads only your profile list locally. No browsing history, cookies, or uploads." = "Reads only your profile list locally. No browsing history, cookies, or uploads.";
+"Reads only your profile list locally. No history, cookies, or uploads." = "Reads only your profile list locally. No history, cookies, or uploads.";
 "Ready to route" = "Ready to route";
 "Reassign Key" = "Reassign Key";
 "Reduce picker animation" = "Reduce picker animation";
@@ -459,9 +462,6 @@
 "Try the chooser once, or start using PickVia right away." = "Try the chooser once, or start using PickVia right away.";
 "Turn on" = "Turn on";
 "Turn on PickVia in System Settings" = "Turn on PickVia in System Settings";
-"Turn on each browser below, then click Done." = "Turn on each browser below, then click Done.";
-"Turn on each browser below." = "Turn on each browser below.";
-"Turn on in System Settings" = "Turn on in System Settings";
 "URL" = "URL";
 "URL path" = "URL path";
 "URL path pattern" = "URL path pattern";
@@ -497,7 +497,7 @@
 "When opening a file" = "When opening a file";
 "When these conditions match" = "When these conditions match";
 "With no conditions, this exception matches every request." = "With no conditions, this exception matches every request.";
-"You do not need to enable full Mac control. PickVia updates automatically once Safari is allowed." = "You do not need to enable full Mac control. PickVia updates automatically once Safari is allowed.";
+"You do not need full Mac control. PickVia updates automatically once Safari is allowed." = "You do not need full Mac control. PickVia updates automatically once Safari is allowed.";
 "macOS asks for permission to handle mail links." = "macOS asks for permission to handle mail links.";
 "macOS asks separately for permission to handle HTTP and HTTPS links." = "macOS asks separately for permission to handle HTTP and HTTPS links.";
 "macOS asks twice, once for HTTP and once for HTTPS. Choose “Use PickVia” in both prompts." = "macOS asks twice, once for HTTP and once for HTTPS. Choose “Use PickVia” in both prompts.";
