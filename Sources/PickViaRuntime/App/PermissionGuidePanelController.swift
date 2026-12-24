@@ -5,7 +5,7 @@ import PickViaCore
 @MainActor
 public final class PermissionGuidePanelController: NSObject, PermissionGuidePresenting {
   private static let screenInset: CGFloat = 24
-  private static let contentWidth: CGFloat = 392
+  private static let contentWidth: CGFloat = PermissionGuideContentView.cardWidth
 
   private let usesLiquidGlassProvider: @MainActor () -> Bool
   private let reducesMotionProvider: @MainActor () -> Bool

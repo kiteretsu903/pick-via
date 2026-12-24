@@ -176,12 +176,14 @@ public struct WelcomeView: View {
   // MARK: - Step 2: Choose Browsers
 
   private var browserSelectionStep: some View {
-    let sections = welcomeBrowserSections(browsers: model.browsers, targets: model.targets)
-    let allTargets = sections.flatMap(\.targets)
-    let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: allTargets)
-    let maxListHeight = max(150, min(260, LocalizationLayout.availableHeight - 360))
-    let estimatedHeight = CGFloat(sections.count) * 34 + CGFloat(allTargets.count) * 36
-    return VStack(alignment: .leading, spacing: 16) {
+    let globalWebTargets = model.targets.filter { $0.routeKind == .web }.sorted {
+      ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id)
+    }
+    let sections = welcomeBrowserSections(browsers: model.browsers, targets: globalWebTargets)
+    let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: globalWebTargets)
+    let maxListHeight = max(160, min(264, LocalizationLayout.availableHeight - 360))
+    let estimatedHeight = CGFloat(sections.count) * 44 + CGFloat(globalWebTargets.count) * 36 + 20
+    return VStack(alignment: .leading, spacing: 14) {
       VStack(alignment: .leading, spacing: 4) {
         Text(L10n.tr("Choose your browsers"))
           .font(.title3.weight(.semibold))
@@ -190,6 +192,8 @@ public struct WelcomeView: View {
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
+
+      profileAccessBanner
 
       if sections.isEmpty {
         VStack(alignment: .leading, spacing: 6) {
@@ -205,14 +209,15 @@ public struct WelcomeView: View {
       } else {
         ScrollView(.vertical) {
           browserSectionsList(sections: sections, labels: labels)
+            .padding(10)
             .background {
               GeometryReader { proxy in
                 Color.clear.preference(key: BrowserListHeightKey.self, value: proxy.size.height)
               }
             }
         }
+        .scrollIndicators(.visible)
         .scrollBounceBehavior(.basedOnSize)
-        .pickViaSoftScrollEdge()
         .frame(
           height: browserListHeight > 0
             ? min(browserListHeight, maxListHeight)
@@ -223,20 +228,14 @@ public struct WelcomeView: View {
             browserListHeight = height
           }
         }
+        .welcomeScrollWell()
       }
-
-      profileAccessGuidance
 
       if !model.canContinueOnboardingReview && !sections.isEmpty {
         Text(L10n.tr("Enable at least one available browser target to continue."))
           .font(.callout)
           .foregroundStyle(.secondary)
       }
-
-      Text(L10n.tr("Safari profiles require an extra permission and can be turned on later in Browser Settings."))
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
 
       Divider()
 
@@ -265,14 +264,19 @@ public struct WelcomeView: View {
   ) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       ForEach(sections) { section in
+        let isAccessDenied = model.metadataStatus(for: section.id) == .accessDenied
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 7) {
-            if let applicationURL = section.applicationURL {
-              PickerTargetIcon(applicationURL: applicationURL, size: 16)
-            }
+            PickerTargetIcon(applicationURL: section.applicationURL, size: 16)
             Text(section.title)
               .font(.subheadline.weight(.semibold))
               .foregroundStyle(.secondary)
+            Spacer()
+            if isAccessDenied {
+              Text(L10n.tr("Folder access needed"))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.orange)
+            }
           }
           .padding(.horizontal, 2)
 
@@ -284,20 +288,29 @@ public struct WelcomeView: View {
                 available: target.availability == .available && section.isAvailable
               )
               .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.horizontal, 14)
+              .padding(.horizontal, 13)
               .padding(.vertical, 8)
 
               if index < section.targets.count - 1 {
                 Divider()
-                  .padding(.leading, 14)
+                  .padding(.leading, 13)
               }
+            }
+
+            if isAccessDenied {
+              Divider()
+              Text(L10n.tr("Profiles hidden until folder access is allowed."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7)
             }
           }
           .welcomeInsetSurface()
         }
       }
     }
-    .padding(.vertical, 1)
   }
 
   // MARK: - Step 3: Ready to Route
@@ -328,22 +341,28 @@ public struct WelcomeView: View {
       .padding(.vertical, 10)
       .welcomeInsetSurface()
 
-      VStack(alignment: .leading, spacing: 14) {
-        featureRow(
-          systemImage: "globe",
-          title: L10n.tr("Web rules"),
-          detail: L10n.tr("Send specific domains or source apps straight to a profile or Private window.")
-        )
-        featureRow(
-          systemImage: "envelope",
-          title: L10n.tr("Mail links"),
-          detail: L10n.tr("Route mailto links to Apple Mail, third-party mail apps, or webmail.")
-        )
-        featureRow(
-          systemImage: "doc",
-          title: L10n.tr("File types"),
-          detail: L10n.tr("Choose which app opens PDFs, images, code, and other files in Settings.")
-        )
+      VStack(alignment: .leading, spacing: 12) {
+        Text(L10n.tr("PickVia can also help you:"))
+          .font(.callout.weight(.semibold))
+          .foregroundStyle(.secondary)
+
+        VStack(alignment: .leading, spacing: 13) {
+          featureRow(
+            systemImage: "globe",
+            title: L10n.tr("Route by rule"),
+            detail: L10n.tr("Send specific domains or apps straight to a profile or Private window.")
+          )
+          featureRow(
+            systemImage: "envelope",
+            title: L10n.tr("Route Mail links"),
+            detail: L10n.tr("Open mailto links in Apple Mail, third-party clients, or webmail.")
+          )
+          featureRow(
+            systemImage: "doc",
+            title: L10n.tr("Route file types"),
+            detail: L10n.tr("Choose which app opens PDFs, images, code, and other files.")
+          )
+        }
       }
       .padding(.top, 2)
 
@@ -410,33 +429,37 @@ public struct WelcomeView: View {
   }
 
   @ViewBuilder
-  private var profileAccessGuidance: some View {
-    if !model.accessDeniedBrowsers.isEmpty {
-      let names = model.accessDeniedBrowsers.map(\.displayName).joined(separator: ", ")
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(alignment: .top, spacing: 8) {
-          Image(systemName: "lock.shield")
-            .foregroundStyle(.secondary)
-            .padding(.top, 1)
-            .accessibilityHidden(true)
-          Text(
-            L10n.tr(
-              "Allow PickVia in System Settings → Privacy & Security → Files & Folders to read profiles for {0}.",
-              names
-            )
-          )
-          .font(.callout)
-          .foregroundStyle(.secondary)
+  private var profileAccessBanner: some View {
+    let denied = model.accessDeniedBrowsers
+    if !denied.isEmpty {
+      let message = denied.count == 1
+        ? L10n.tr("{0} profiles need folder access.", denied[0].displayName)
+        : L10n.tr("Allow folder access to show profiles for {0} browsers.", String(denied.count))
+      let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+      HStack(spacing: 10) {
+        Image(systemName: "lock.shield.fill")
+          .font(.system(size: 15, weight: .medium))
+          .foregroundStyle(.orange)
+          .accessibilityHidden(true)
+        Text(message)
+          .font(.callout.weight(.medium))
           .fixedSize(horizontal: false, vertical: true)
-        }
-        Button(L10n.tr("Open Files & Folders Settings")) {
+        Spacer(minLength: 6)
+        Button(L10n.tr("Allow…")) {
           model.openFilesAndFoldersSettings()
         }
         .buttonStyle(.bordered)
+        .controlSize(.small)
+        .accessibilityIdentifier("welcome-allow-folder-access")
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(12)
-      .welcomeInsetSurface()
+      .padding(.horizontal, 12)
+      .padding(.vertical, 9)
+      .background(Color.orange.opacity(0.09), in: shape)
+      .overlay {
+        shape
+          .strokeBorder(Color.orange.opacity(0.24), lineWidth: 0.5)
+          .allowsHitTesting(false)
+      }
     }
   }
 
@@ -490,7 +513,7 @@ private struct WelcomeContentHeightKey: SwiftUI.PreferenceKey {
 struct WelcomeBrowserSection: Identifiable, Equatable {
   let id: String
   let title: String
-  let applicationURL: URL?
+  let applicationURL: URL
   let isAvailable: Bool
   let targets: [RouteTarget]
 }
@@ -507,38 +530,17 @@ func welcomeBrowserSections(
     grouped[target.applicationID, default: []].append(target)
   }
 
-  var sections: [WelcomeBrowserSection] = []
-  var seenApplicationIDs = Set<String>()
-  for browser in browsers {
-    guard let browserTargets = grouped[browser.id], !browserTargets.isEmpty else { continue }
-    seenApplicationIDs.insert(browser.id)
+  return browsers.compactMap { browser in
+    guard let browserTargets = grouped[browser.id], !browserTargets.isEmpty else { return nil }
     let sorted = browserTargets.sorted { ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id) }
-    sections.append(
-      WelcomeBrowserSection(
-        id: browser.id,
-        title: browser.displayName,
-        applicationURL: browser.applicationURL,
-        isAvailable: browser.isAvailable(for: .web),
-        targets: sorted
-      )
+    return WelcomeBrowserSection(
+      id: browser.id,
+      title: browser.displayName,
+      applicationURL: browser.applicationURL,
+      isAvailable: browser.isAvailable(for: .web),
+      targets: sorted
     )
   }
-
-  let orphanIDs = grouped.keys.filter { !seenApplicationIDs.contains($0) }.sorted()
-  for applicationID in orphanIDs {
-    guard let orphanTargets = grouped[applicationID], !orphanTargets.isEmpty else { continue }
-    let sorted = orphanTargets.sorted { ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id) }
-    sections.append(
-      WelcomeBrowserSection(
-        id: applicationID,
-        title: sorted[0].label,
-        applicationURL: nil,
-        isAvailable: false,
-        targets: sorted
-      )
-    )
-  }
-  return sections
 }
 
 private extension View {
@@ -546,6 +548,18 @@ private extension View {
     let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
     return self
       .background(Color(nsColor: .controlBackgroundColor), in: shape)
+      .clipShape(shape)
+      .overlay {
+        shape
+          .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+          .allowsHitTesting(false)
+      }
+  }
+
+  func welcomeScrollWell() -> some View {
+    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+    return self
+      .background(Color(nsColor: .underPageBackgroundColor), in: shape)
       .clipShape(shape)
       .overlay {
         shape

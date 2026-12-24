@@ -443,7 +443,7 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
       let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
-      XCTAssertTrue(waitingText.contains("Waiting for Safari permission…"))
+      XCTAssertTrue(waitingText.contains("Allow Safari in System Settings"))
       if era == .systemAndAppProtectionOverride {
         XCTAssertTrue(waitingText.contains("click (i) next to PickVia"))
         XCTAssertTrue(waitingText.contains("allow Safari"))
@@ -456,10 +456,10 @@ final class PermissionGuideTests: XCTestCase {
       view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: waitingHeight)
       view.layoutSubtreeIfNeeded()
       let referencePrivacyField = NSTextField(labelWithString: "Privacy & Security")
-      referencePrivacyField.font = .systemFont(ofSize: 11.5, weight: .medium)
+      referencePrivacyField.font = .systemFont(ofSize: 12, weight: .medium)
       referencePrivacyField.sizeToFit()
       let referencePaneField = NSTextField(labelWithString: expectedPaneName)
-      referencePaneField.font = .systemFont(ofSize: 11.5, weight: .semibold)
+      referencePaneField.font = .systemFont(ofSize: 12, weight: .semibold)
       referencePaneField.sizeToFit()
       XCTAssertGreaterThanOrEqual(
         view.breadcrumbPrivacyFrameForTesting.width,
@@ -482,6 +482,55 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertFalse(view.hasToggleMockupForTesting)
       XCTAssertEqual(view.titleTextForTesting, "Safari Profiles Ready")
       XCTAssertEqual(view.subtitleTextForTesting, "Permission detected automatically.")
+    }
+  }
+
+  func testFilesAndFoldersGuideUsesReadOnlyStatusAndMacOS273Copy() {
+    let chrome = AppModelTestFixtures.chrome
+    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
+    let cases: [(MacOSControlPermission.Era, String)] = [
+      (.systemAndAppProtectionOverride, "click PickVia, turn on each browser below, then click Done."),
+      (.accessibility, "expand PickVia and turn on each browser below."),
+    ]
+
+    for (era, expectedInstruction) in cases {
+      let coordinator = PermissionGuideCoordinator(
+        sleep: { _ in try await Task.sleep(for: .seconds(86400)) }
+      )
+      coordinator.presentFilesAndFolders(browsers: [chrome, edge])
+      defer { coordinator.dismiss() }
+
+      let view = PermissionGuideContentView(
+        coordinator: coordinator,
+        usesLiquidGlass: false,
+        reducesMotion: true,
+        maxChecklistHeight: 240,
+        controlPermissionEra: era
+      )
+
+      XCTAssertFalse(view.hasToggleMockupForTesting)
+      XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
+      XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
+      XCTAssertEqual(view.breadcrumbPaneTextForTesting, "Files & Folders")
+      XCTAssertTrue(view.subtitleTextForTesting.contains("Reads only your profile list locally."))
+      let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
+      XCTAssertTrue(waitingText.contains(expectedInstruction))
+      XCTAssertTrue(waitingText.contains("Turn on in System Settings"))
+
+      coordinator.syncExternalFilesAndFoldersState(
+        accessDeniedIDs: [],
+        damagedMetadataIDs: [],
+        removedCount: 0,
+        autoCleanEnabled: true
+      )
+      view.update(
+        coordinator: coordinator,
+        usesLiquidGlass: false,
+        reducesMotion: true,
+        maxChecklistHeight: 240
+      )
+      XCTAssertEqual(view.titleTextForTesting, "Profile Access Allowed")
+      XCTAssertEqual(view.subtitleTextForTesting, "All browser profiles are now available in PickVia.")
     }
   }
 
@@ -673,8 +722,8 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertTrue(panel.collectionBehavior.contains(.fullScreenAuxiliary))
 
     let initialFrame = controller.panelFrameForTesting
-    XCTAssertEqual(initialFrame.width, 392, accuracy: 1)
-    XCTAssertLessThan(initialFrame.height, 420)
+    XCTAssertEqual(initialFrame.width, PermissionGuideContentView.cardWidth, accuracy: 1)
+    XCTAssertLessThan(initialFrame.height, 440)
     XCTAssertEqual(initialFrame.maxX, visibleFrame.maxX - 24, accuracy: 2)
     XCTAssertEqual(initialFrame.maxY, visibleFrame.maxY - 24, accuracy: 2)
 
