@@ -489,12 +489,20 @@ final class PermissionGuideTests: XCTestCase {
   func testFilesAndFoldersGuideUsesReadOnlyStatusAndMacOS273Copy() {
     let chrome = AppModelTestFixtures.chrome
     let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
-    let cases: [(MacOSControlPermission.Era, String)] = [
-      (.systemAndAppProtectionOverride, "click PickVia, turn on each browser below, then click Done."),
-      (.accessibility, "expand PickVia and turn on each browser below."),
+    let cases: [(MacOSControlPermission.Era, String, String)] = [
+      (
+        .systemAndAppProtectionOverride,
+        "Find PickVia in the list and click (i).",
+        "Turn on each browser below, then click Done."
+      ),
+      (
+        .accessibility,
+        "Find PickVia in the list and expand it (>).",
+        "Turn on each browser below."
+      ),
     ]
 
-    for (era, expectedInstruction) in cases {
+    for (era, expectedStep1, expectedStep2) in cases {
       let coordinator = PermissionGuideCoordinator(
         sleep: { _ in try await Task.sleep(for: .seconds(86400)) }
       )
@@ -509,13 +517,25 @@ final class PermissionGuideTests: XCTestCase {
         controlPermissionEra: era
       )
 
+      let height = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
+      view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: height)
+      view.layoutSubtreeIfNeeded()
+
       XCTAssertFalse(view.hasToggleMockupForTesting)
+      XCTAssertFalse(view.checklistHasVerticalScrollerForTesting)
       XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
       XCTAssertEqual(view.breadcrumbPaneTextForTesting, "Files & Folders")
       XCTAssertTrue(view.subtitleTextForTesting.contains("Reads only your profile list locally."))
+      if let rightEdge = view.firstChecklistRowStatusRightEdgeForTesting {
+        XCTAssertLessThanOrEqual(rightEdge, view.checklistVisibleWidthForTesting)
+      } else {
+        XCTFail("Expected checklist row status badge frame")
+      }
       let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
-      XCTAssertTrue(waitingText.contains(expectedInstruction))
+      XCTAssertTrue(waitingText.contains(expectedStep1))
+      XCTAssertTrue(waitingText.contains(expectedStep2))
+      XCTAssertTrue(waitingText.contains("Inside PickVia:"))
       XCTAssertTrue(waitingText.contains("Turn on in System Settings"))
 
       coordinator.syncExternalFilesAndFoldersState(

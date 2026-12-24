@@ -32,7 +32,7 @@ final class PermissionGuideContentView: NSView {
   private var disclosureBulletLabels: [NSTextField] = []
   private let viewSourceButton = PermissionQuietLinkButton()
 
-  private let filesInstructionLabel = NSTextField(wrappingLabelWithString: "")
+  private let checklistCaptionLabel = NSTextField(labelWithString: "")
   private var stepBadges: [PermissionStepBadgeView] = []
   private var stepLabels: [NSTextField] = []
 
@@ -82,14 +82,14 @@ final class PermissionGuideContentView: NSView {
   }
   var waitingGuidanceTextsForTesting: [String] {
     var result: [String] = []
-    if !filesInstructionLabel.isHidden {
-      result.append(filesInstructionLabel.stringValue)
-    }
     if !stepLabels.isEmpty {
-      result.append(contentsOf: stepLabels.map(\.stringValue))
+      result.append(contentsOf: stepLabels.map { Self.plainGuidanceText($0.stringValue) })
+    }
+    if !checklistCaptionLabel.isHidden {
+      result.append(checklistCaptionLabel.stringValue)
     }
     if !safari273PrimaryLabel.isHidden {
-      result.append(safari273PrimaryLabel.stringValue)
+      result.append(Self.plainGuidanceText(safari273PrimaryLabel.stringValue))
     }
     if !safari273NoteLabel.isHidden {
       result.append(safari273NoteLabel.stringValue)
@@ -98,6 +98,11 @@ final class PermissionGuideContentView: NSView {
       result.append(waitingStatusLabel.stringValue)
     }
     return result
+  }
+  var checklistHasVerticalScrollerForTesting: Bool { rowsScrollView.hasVerticalScroller }
+  var checklistVisibleWidthForTesting: CGFloat { rowsScrollView.contentView.bounds.width }
+  var firstChecklistRowStatusRightEdgeForTesting: CGFloat? {
+    browserRowViews.first?.statusColumnRightEdgeForTesting
   }
   var hasVisibleContinueButtonForTesting: Bool {
     !primaryButton.isHidden && primaryButton.accessibilityIdentifier() == "permission-guide-continue"
@@ -202,11 +207,10 @@ final class PermissionGuideContentView: NSView {
     subtitleLabel.maximumNumberOfLines = 0
     bodyContainer.addSubview(subtitleLabel)
 
-    filesInstructionLabel.font = .systemFont(ofSize: 13.5, weight: .regular)
-    filesInstructionLabel.textColor = .labelColor
-    filesInstructionLabel.maximumNumberOfLines = 0
-    filesInstructionLabel.isHidden = true
-    bodyContainer.addSubview(filesInstructionLabel)
+    checklistCaptionLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+    checklistCaptionLabel.textColor = .secondaryLabelColor
+    checklistCaptionLabel.isHidden = true
+    bodyContainer.addSubview(checklistCaptionLabel)
 
     closeButton.isBordered = false
     closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)?
@@ -277,7 +281,7 @@ final class PermissionGuideContentView: NSView {
 
     rowsScrollView.drawsBackground = false
     rowsScrollView.borderType = .noBorder
-    rowsScrollView.hasVerticalScroller = true
+    rowsScrollView.hasVerticalScroller = false
     rowsScrollView.hasHorizontalScroller = false
     rowsScrollView.autohidesScrollers = true
     rowsScrollView.scrollerStyle = .overlay
@@ -464,16 +468,34 @@ final class PermissionGuideContentView: NSView {
       )
     }
 
-    filesInstructionLabel.isHidden = !isFilesWaiting
-    if isFilesWaiting {
-      filesInstructionLabel.stringValue = controlPermissionEra == .systemAndAppProtectionOverride
-        ? L10n.tr("In System Settings, click PickVia, turn on each browser below, then click Done.")
-        : L10n.tr("In System Settings, expand PickVia and turn on each browser below.")
-    } else {
-      filesInstructionLabel.stringValue = ""
-    }
+    checklistCaptionLabel.isHidden = !isFilesWaiting
+    checklistCaptionLabel.stringValue = isFilesWaiting ? L10n.tr("Inside PickVia:") : ""
 
-    if isSafariLegacyWaiting {
+    if isFilesWaiting {
+      let steps = filesAndFoldersStepStrings()
+      let stepFont = NSFont.systemFont(ofSize: 13, weight: .regular)
+      for (index, text) in steps.enumerated() {
+        let badge = PermissionStepBadgeView(number: index + 1)
+        let label = NSTextField(wrappingLabelWithString: "")
+        label.font = stepFont
+        label.textColor = .labelColor
+        label.maximumNumberOfLines = 0
+        if index == 0 {
+          label.attributedStringValue = Self.attributedTextWithPickViaIcon(
+            text,
+            font: stepFont,
+            color: .labelColor
+          )
+          label.setAccessibilityValue(text)
+        } else {
+          label.stringValue = text
+        }
+        bodyContainer.addSubview(badge)
+        bodyContainer.addSubview(label)
+        stepBadges.append(badge)
+        stepLabels.append(label)
+      }
+    } else if isSafariLegacyWaiting {
       for (index, text) in legacySafariStepStrings().enumerated() {
         let badge = PermissionStepBadgeView(number: index + 1)
         let label = NSTextField(wrappingLabelWithString: text)
@@ -527,18 +549,27 @@ final class PermissionGuideContentView: NSView {
         }
         let maxVisible = max(2, Int(maxChecklistHeight / Self.estimatedRowHeight))
         isChecklistScrollable = session.items.count > maxVisible
+        rowsScrollView.hasVerticalScroller = isChecklistScrollable
 
       case .safariAccessibility:
         rowsScrollView.isHidden = true
+        rowsScrollView.hasVerticalScroller = false
         isChecklistScrollable = false
         if isSafari273Waiting {
           pickViaAppIcon.isHidden = true
           pickViaTitle.isHidden = true
           safari273PrimaryLabel.isHidden = false
           safari273NoteLabel.isHidden = false
-          safari273PrimaryLabel.stringValue = L10n.tr(
+          let primaryFont = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+          let primaryText = L10n.tr(
             "In System & App Protection Override, click (i) next to PickVia, then choose Apps and allow Safari."
           )
+          safari273PrimaryLabel.attributedStringValue = Self.attributedTextWithPickViaIcon(
+            primaryText,
+            font: primaryFont,
+            color: .labelColor
+          )
+          safari273PrimaryLabel.setAccessibilityValue(primaryText)
           safari273NoteLabel.stringValue = L10n.tr(
             "You do not need to enable full Mac control. PickVia updates automatically once Safari is allowed."
           )
@@ -764,9 +795,9 @@ final class PermissionGuideContentView: NSView {
     let disclosureSummaryHeight: CGFloat
     let disclosureBulletHeights: [CGFloat]
     let viewSourceHeight: CGFloat
-    let filesInstructionHeight: CGFloat
     let stepHeights: [CGFloat]
     let breadcrumbHeight: CGFloat
+    let checklistCaptionHeight: CGFloat
     let safari273PrimaryHeight: CGFloat
     let safari273NoteHeight: CGFloat
     let cardHeight: CGFloat
@@ -784,8 +815,7 @@ final class PermissionGuideContentView: NSView {
         headerHeight: 24, titleHeight: 0, subtitleHeight: 0,
         preFramingHeight: 0, disclosureBoxHeight: 0, disclosureSummaryHeight: 0,
         disclosureBulletHeights: [], viewSourceHeight: 0,
-        filesInstructionHeight: 0,
-        stepHeights: [], breadcrumbHeight: 0,
+        stepHeights: [], breadcrumbHeight: 0, checklistCaptionHeight: 0,
         safari273PrimaryHeight: 0, safari273NoteHeight: 0,
         cardHeight: 0, naturalListHeight: 0, checklistHeight: 0,
         completionHeight: 0, errorHeight: 0, footerHeight: 30, totalHeight: 120
@@ -824,10 +854,10 @@ final class PermissionGuideContentView: NSView {
       fixedHeight += gap + preFramingH + 10 + disclosureBoxH
     }
 
-    var filesInstructionH: CGFloat = 0
-    if !filesInstructionLabel.isHidden {
-      filesInstructionH = measureTextHeight(filesInstructionLabel, width: innerW)
-      fixedHeight += gap + filesInstructionH
+    var crumbH: CGFloat = 0
+    if !breadcrumbPane.isHidden {
+      crumbH = max(16, ceil(breadcrumbPane.intrinsicContentSize.height))
+      fixedHeight += gap + crumbH + (stepLabels.isEmpty ? 8 : 10)
     }
 
     var stepHeights: [CGFloat] = []
@@ -839,13 +869,13 @@ final class PermissionGuideContentView: NSView {
         stepHeights.append(h)
         totalStepsH += h + (idx > 0 ? 8 : 0)
       }
-      fixedHeight += gap + totalStepsH
+      fixedHeight += totalStepsH + (breadcrumbPane.isHidden ? gap : 0)
     }
 
-    var crumbH: CGFloat = 0
-    if !breadcrumbPane.isHidden {
-      crumbH = max(16, ceil(breadcrumbPane.intrinsicContentSize.height))
-      fixedHeight += gap + crumbH + 8
+    var checklistCaptionH: CGFloat = 0
+    if !checklistCaptionLabel.isHidden {
+      checklistCaptionH = max(15, ceil(checklistCaptionLabel.intrinsicContentSize.height))
+      fixedHeight += gap + checklistCaptionH + 6
     }
 
     var safari273PrimaryH: CGFloat = 0
@@ -866,7 +896,9 @@ final class PermissionGuideContentView: NSView {
     }
 
     if !statusCard.isHidden {
-      if breadcrumbPane.isHidden {
+      if checklistCaptionLabel.isHidden && !stepLabels.isEmpty {
+        fixedHeight += gap
+      } else if checklistCaptionLabel.isHidden && breadcrumbPane.isHidden {
         fixedHeight += gap
       }
       fixedHeight += baseCardChromeH
@@ -917,9 +949,9 @@ final class PermissionGuideContentView: NSView {
       disclosureSummaryHeight: disclosureSummaryH,
       disclosureBulletHeights: disclosureBulletHeights,
       viewSourceHeight: viewSourceH,
-      filesInstructionHeight: filesInstructionH,
       stepHeights: stepHeights,
       breadcrumbHeight: crumbH,
+      checklistCaptionHeight: checklistCaptionH,
       safari273PrimaryHeight: safari273PrimaryH,
       safari273NoteHeight: safari273NoteH,
       cardHeight: cardH,
@@ -988,10 +1020,24 @@ final class PermissionGuideContentView: NSView {
       y += layout.disclosureBoxHeight + gap
     }
 
-    // Files & Folders concise instruction
-    if !filesInstructionLabel.isHidden {
-      filesInstructionLabel.frame = NSRect(x: pad, y: y, width: innerW, height: layout.filesInstructionHeight)
-      y += layout.filesInstructionHeight + gap
+    // Breadcrumb
+    if !breadcrumbPane.isHidden {
+      let privacyW = measureSingleLineWidth(breadcrumbPrivacy)
+      let paneW = measureSingleLineWidth(breadcrumbPane)
+      if isRTL {
+        var x = pad + innerW
+        x -= 15; breadcrumbIcon.frame = NSRect(x: x, y: y, width: 15, height: layout.breadcrumbHeight)
+        x -= 4 + privacyW; breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight)
+        x -= 4 + 10; breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight)
+        x -= 4 + paneW; breadcrumbPane.frame = NSRect(x: max(pad, x), y: y, width: min(paneW, max(1, (x + paneW) - pad)), height: layout.breadcrumbHeight)
+      } else {
+        var x = pad
+        breadcrumbIcon.frame = NSRect(x: x, y: y, width: 15, height: layout.breadcrumbHeight); x += 19
+        breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight); x += privacyW + 4
+        breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight); x += 14
+        breadcrumbPane.frame = NSRect(x: x, y: y, width: min(paneW, max(1, pad + innerW - x)), height: layout.breadcrumbHeight)
+      }
+      y += layout.breadcrumbHeight + (stepLabels.isEmpty ? 8 : 10)
     }
 
     // Steps
@@ -1011,37 +1057,25 @@ final class PermissionGuideContentView: NSView {
       y += gap
     }
 
-    // Breadcrumb
-    if !breadcrumbPane.isHidden {
-      let privacyW = measureSingleLineWidth(breadcrumbPrivacy)
-      let paneW = measureSingleLineWidth(breadcrumbPane)
-      if isRTL {
-        var x = pad + innerW
-        x -= 15; breadcrumbIcon.frame = NSRect(x: x, y: y, width: 15, height: layout.breadcrumbHeight)
-        x -= 4 + privacyW; breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight)
-        x -= 4 + 10; breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight)
-        x -= 4 + paneW; breadcrumbPane.frame = NSRect(x: max(pad, x), y: y, width: min(paneW, max(1, (x + paneW) - pad)), height: layout.breadcrumbHeight)
-      } else {
-        var x = pad
-        breadcrumbIcon.frame = NSRect(x: x, y: y, width: 15, height: layout.breadcrumbHeight); x += 19
-        breadcrumbPrivacy.frame = NSRect(x: x, y: y, width: privacyW, height: layout.breadcrumbHeight); x += privacyW + 4
-        breadcrumbChevron.frame = NSRect(x: x, y: y, width: 10, height: layout.breadcrumbHeight); x += 14
-        breadcrumbPane.frame = NSRect(x: x, y: y, width: min(paneW, max(1, pad + innerW - x)), height: layout.breadcrumbHeight)
-      }
-      y += layout.breadcrumbHeight + 8
+    // Checklist section caption ("Inside PickVia:")
+    if !checklistCaptionLabel.isHidden {
+      checklistCaptionLabel.frame = NSRect(x: pad, y: y, width: innerW, height: layout.checklistCaptionHeight)
+      y += layout.checklistCaptionHeight + 6
     }
 
     // Status Card
     if !statusCard.isHidden {
       statusCard.frame = NSRect(x: pad, y: y, width: innerW, height: layout.cardHeight)
       if session.kind == .filesAndFolders {
+        rowsScrollView.hasVerticalScroller = isChecklistScrollable
         rowsScrollView.frame = NSRect(x: 0, y: 0, width: innerW, height: layout.checklistHeight)
+        let rowW = max(1, rowsScrollView.contentSize.width)
         var ry: CGFloat = 0
         for row in browserRowViews {
-          row.frame = NSRect(x: 0, y: ry, width: innerW, height: Self.estimatedRowHeight)
+          row.frame = NSRect(x: 0, y: ry, width: rowW, height: Self.estimatedRowHeight)
           ry += Self.estimatedRowHeight
         }
-        rowsDocumentView.frame = NSRect(x: 0, y: 0, width: innerW, height: max(layout.naturalListHeight, layout.checklistHeight))
+        rowsDocumentView.frame = NSRect(x: 0, y: 0, width: rowW, height: max(layout.naturalListHeight, layout.checklistHeight))
       } else if !safari273PrimaryLabel.isHidden {
         let cardInnerW = max(1, innerW - 24)
         safari273PrimaryLabel.frame = NSRect(x: 12, y: 12, width: cardInnerW, height: layout.safari273PrimaryHeight)
@@ -1176,6 +1210,19 @@ final class PermissionGuideContentView: NSView {
     }
   }
 
+  private func filesAndFoldersStepStrings() -> [String] {
+    if controlPermissionEra == .systemAndAppProtectionOverride {
+      return [
+        L10n.tr("Find PickVia in the list and click (i)."),
+        L10n.tr("Turn on each browser below, then click Done."),
+      ]
+    }
+    return [
+      L10n.tr("Find PickVia in the list and expand it (>)."),
+      L10n.tr("Turn on each browser below."),
+    ]
+  }
+
   private func legacySafariStepStrings() -> [String] {
     [
       L10n.tr("In System Settings, turn on the switch next to PickVia."),
@@ -1210,6 +1257,44 @@ final class PermissionGuideContentView: NSView {
       return icon
     }
     return NSImage(systemSymbolName: "app.badge.checkmark.fill", accessibilityDescription: nil)
+  }
+
+  private static func plainGuidanceText(_ text: String) -> String {
+    text.replacingOccurrences(of: "\u{FFFC}\u{2009}", with: "")
+  }
+
+  private static func attributedTextWithPickViaIcon(
+    _ text: String,
+    font: NSFont,
+    color: NSColor
+  ) -> NSAttributedString {
+    let baseAttributes: [NSAttributedString.Key: Any] = [
+      .font: font,
+      .foregroundColor: color,
+    ]
+    let result = NSMutableAttributedString(string: text, attributes: baseAttributes)
+    let nsText = text as NSString
+    let range = nsText.range(of: "PickVia")
+    guard range.location != NSNotFound else { return result }
+
+    let boldFont = NSFont.systemFont(ofSize: font.pointSize, weight: .semibold)
+    result.addAttribute(.font, value: boldFont, range: range)
+
+    if let rawIcon = pickViaIconImage() {
+      let iconSize: CGFloat = 15
+      let attachment = NSTextAttachment()
+      let resized = NSImage(size: NSSize(width: iconSize, height: iconSize))
+      resized.lockFocus()
+      rawIcon.draw(in: NSRect(x: 0, y: 0, width: iconSize, height: iconSize))
+      resized.unlockFocus()
+      attachment.image = resized
+      let yOffset = round((font.capHeight - iconSize) * 0.5)
+      attachment.bounds = NSRect(x: 0, y: yOffset, width: iconSize, height: iconSize)
+      let prefix = NSMutableAttributedString(attachment: attachment)
+      prefix.append(NSAttributedString(string: "\u{2009}", attributes: baseAttributes))
+      result.insert(prefix, at: range.location)
+    }
+    return result
   }
 
   @objc private func closePressed() { coordinator?.dismiss() }
@@ -1422,6 +1507,8 @@ private final class PermissionGuideChecklistRowView: NSView {
     if let divider { addSubview(divider) }
   }
 
+  var statusColumnRightEdgeForTesting: CGFloat { statusColumn.frame.maxX }
+
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -1490,8 +1577,15 @@ private final class PermissionGuideStatusBadgeView: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   var requiredWidth: CGFloat {
-    let textW = ceil(statusLabel.intrinsicContentSize.width)
+    let textW = measuredTextWidth
     return 14 + 6 + textW
+  }
+
+  private var measuredTextWidth: CGFloat {
+    let font = statusLabel.font ?? NSFont.systemFont(ofSize: 12.5)
+    let stringW = ceil((statusLabel.stringValue as NSString).size(withAttributes: [.font: font]).width)
+    let intrinsicW = ceil(statusLabel.intrinsicContentSize.width)
+    return max(stringW + 6, intrinsicW + 2)
   }
 
   override func layout() {
@@ -1499,7 +1593,7 @@ private final class PermissionGuideStatusBadgeView: NSView {
     let isRTL = L10n.isRightToLeft(L10n.currentCode)
     let h = bounds.height
     let textSize = statusLabel.intrinsicContentSize
-    let textW = ceil(textSize.width)
+    let textW = measuredTextWidth
     let textH = ceil(textSize.height)
     let textY = floor((h - textH) * 0.5)
     let iconY = floor((h - 14) * 0.5)
