@@ -356,25 +356,13 @@ final class PermissionGuideTests: XCTestCase {
   }
 
   func testPermissionGuideContentViewMatchesAllThreeMacOSEras() throws {
-    let eras: [(MacOSControlPermission.Era, String, Bool)] = [
-      (
-        .systemAndAppProtectionOverride,
-        "System & App Protection Override",
-        false
-      ),
-      (
-        .deviceControlAndDataAccess,
-        "Device Control and Data Access",
-        true
-      ),
-      (
-        .accessibility,
-        "Accessibility",
-        true
-      ),
+    let eras: [(MacOSControlPermission.Era, Int)] = [
+      (.systemAndAppProtectionOverride, 3),
+      (.deviceControlAndDataAccess, 1),
+      (.accessibility, 1),
     ]
 
-    for (era, expectedPaneName, expectsToggleInWaiting) in eras {
+    for (era, expectedStepCount) in eras {
       var promptCount = 0
       var openedURLs: [URL] = []
       let coordinator = PermissionGuideCoordinator(
@@ -395,7 +383,7 @@ final class PermissionGuideTests: XCTestCase {
 
       // Phase 1: .explaining disclosure
       XCTAssertTrue(view.isDisclosureVisibleForTesting)
-      XCTAssertFalse(view.hasToggleMockupForTesting)
+      XCTAssertEqual(view.safariStepCountForTesting, 0)
       XCTAssertTrue(view.hasVisibleCancelButtonForTesting)
       XCTAssertTrue(view.hasVisibleContinueButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
@@ -430,7 +418,7 @@ final class PermissionGuideTests: XCTestCase {
       )
 
       XCTAssertFalse(view.isDisclosureVisibleForTesting)
-      XCTAssertEqual(view.hasToggleMockupForTesting, expectsToggleInWaiting)
+      XCTAssertEqual(view.safariStepCountForTesting, expectedStepCount)
       XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
       let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
@@ -438,30 +426,29 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertGreaterThan(waitingHeight, 160)
       view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: waitingHeight)
       view.layoutSubtreeIfNeeded()
+      XCTAssertTrue(waitingText.contains("Change in System Settings"))
       if era == .systemAndAppProtectionOverride {
-        XCTAssertTrue(waitingText.contains("1. Find PickVia in System & App Protection Override"))
-        XCTAssertTrue(waitingText.contains("Click"))
-        XCTAssertTrue(waitingText.contains("2. Choose Apps, allow Safari, then click Done"))
-        XCTAssertTrue(waitingText.contains("Change in System Settings"))
-        XCTAssertFalse(waitingText.contains("turn on the switch"))
+        XCTAssertTrue(waitingText.contains("1. Add PickVia"))
+        XCTAssertTrue(waitingText.contains("Recently Requested"))
+        XCTAssertTrue(waitingText.contains("2. Choose specific apps"))
+        XCTAssertTrue(waitingText.contains("Choose Apps"))
+        XCTAssertTrue(waitingText.contains("3. Add Safari, set to Always"))
+        XCTAssertTrue(waitingText.contains("Always"))
+        XCTAssertTrue(waitingText.contains("Already in the list? Click (i) next to PickVia instead."))
+      } else if era == .deviceControlAndDataAccess {
+        XCTAssertTrue(waitingText.contains("Turn on PickVia in Device Control and Data Access"))
+        XCTAssertTrue(waitingText.contains("Not listed? Click + at the bottom to add it."))
+        XCTAssertTrue(waitingText.contains("PickVia updates automatically once allowed."))
       } else {
-        XCTAssertEqual(view.breadcrumbPaneTextForTesting, expectedPaneName)
-        XCTAssertTrue(waitingText.contains("Turn on PickVia in System Settings"))
-        XCTAssertTrue(waitingText.contains("turn on the switch next to PickVia"))
-        let referencePrivacyField = NSTextField(labelWithString: "Privacy & Security")
-        referencePrivacyField.font = .systemFont(ofSize: 12, weight: .medium)
-        referencePrivacyField.sizeToFit()
-        let referencePaneField = NSTextField(labelWithString: expectedPaneName)
-        referencePaneField.font = .systemFont(ofSize: 12, weight: .semibold)
-        referencePaneField.sizeToFit()
-        XCTAssertGreaterThanOrEqual(
-          view.breadcrumbPrivacyFrameForTesting.width,
-          ceil(referencePrivacyField.frame.width)
-        )
-        XCTAssertGreaterThanOrEqual(
-          view.breadcrumbPaneFrameForTesting.width,
-          ceil(referencePaneField.frame.width)
-        )
+        XCTAssertTrue(waitingText.contains("Turn on PickVia in Accessibility"))
+        XCTAssertTrue(waitingText.contains("Not listed? Click + at the bottom to add it."))
+        XCTAssertTrue(waitingText.contains("PickVia updates automatically once allowed."))
+      }
+      for cue in view.safariCueSizesForTesting {
+        let reference = NSTextField(labelWithString: cue.text)
+        reference.font = .systemFont(ofSize: 11.5, weight: .semibold)
+        reference.sizeToFit()
+        XCTAssertGreaterThanOrEqual(cue.width, ceil(reference.frame.width))
       }
 
       // Phase 3: .completed
@@ -473,7 +460,7 @@ final class PermissionGuideTests: XCTestCase {
         maxChecklistHeight: 240
       )
       XCTAssertFalse(view.isDisclosureVisibleForTesting)
-      XCTAssertFalse(view.hasToggleMockupForTesting)
+      XCTAssertEqual(view.safariStepCountForTesting, 0)
       XCTAssertEqual(view.titleTextForTesting, "Safari Profiles Ready")
       XCTAssertEqual(view.subtitleTextForTesting, "Permission detected automatically.")
     }
@@ -514,7 +501,7 @@ final class PermissionGuideTests: XCTestCase {
       view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: height)
       view.layoutSubtreeIfNeeded()
 
-      XCTAssertFalse(view.hasToggleMockupForTesting)
+      XCTAssertEqual(view.safariStepCountForTesting, 0)
       XCTAssertFalse(view.checklistHasVerticalScrollerForTesting)
       XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
       XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
