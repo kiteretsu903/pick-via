@@ -9,11 +9,12 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 ## 1. Confirm Release Scope
 
-- Confirm the target `CFBundleShortVersionString` (e.g. `1.6.0`), `CFBundleVersion` integer, and user-facing release highlights with the user.
+- Confirm the target `CFBundleShortVersionString` (e.g. `2.1.0`), `CFBundleVersion` integer, and user-facing release highlights with the user.
 
-## 2. Bump Version and Build
+## 2. Bump Version, Build, and Download Links
 
 - Update `CFBundleShortVersionString` and `CFBundleVersion` in `Support/Info.plist`.
+- Update version strings and DMG download URLs (`v<version>`, `PickVia-v<version>.dmg`) in `Localization/website/templates/index.html`, all 12 `Localization/website/*.json` catalogs, and all 12 `Localization/readme/*.md` sources.
 
 ## 3. Complete All Localizations
 
@@ -29,7 +30,7 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 ## 4. Release Notes and Screenshots
 
-- Update `CHANGELOG.md` and create or update `docs/releases/v<version>.md` (and `docs/releases/refocus-readiness.md` if applicable).
+- Update `CHANGELOG.md` and create or update `docs/releases/v<version>.md` **before** running `scripts/release-local.py package`, because Sparkle inline release notes in `site/appcast.xml` are rendered from `docs/releases/v<version>.md`.
 - If user-facing UI changed, refresh all 12-locale Light Mode active-focus screenshots via `PICKVIA_CAPTURE_README_SCREENSHOTS=1 PICKVIA_SCREENSHOT_LOCALES=all` (`ReadmeScreenshotCaptureTests`), encode them as WebP under `site/assets/screenshots/<locale>/`, and inspect representative captures (including RTL `ar`) at 1:1 resolution before committing.
 
 ## 5. Run Strict Release Gates
@@ -40,13 +41,14 @@ Run this workflow only after the user explicitly asks for a public release. Dail
   - `zsh scripts/smoke-test-e2e.sh`
   - `zsh scripts/test-e2e-build-isolation.sh`
 - Run native E2E drivers in fresh disposable fixture roots (`python3 scripts/routing-e2e/core_chooser.py`, `python3 scripts/routing-e2e/core_settings.py` across all 12 locales, and any drivers covering changes since the previous `v*` tag).
-- Complete an independent `gpt-6-astra` (`xhigh`) review covering routing, persistence, or process-ownership changes since the previous `v*` tag.
+- Complete an independent `gpt-6.3-astra` (`xhigh`) review covering routing, persistence, or process-ownership changes since the previous `v*` tag.
 
-## 6. Package, Sign, Verify, and Publish
+## 6. Package, Sign, Notarize, and Publish
 
-- Build and verify the production app bundle:
-  - `zsh scripts/build-app.sh`
-  - `zsh scripts/smoke-test.sh`
-- Package and verify the DMG:
-  - `zsh scripts/package-dmg.sh` (calls `scripts/verify-dmg.sh`)
-- Only with explicit user confirmation: submit/notarize/staple the DMG, create and push the `v<version>` tag, publish the GitHub Release, and update any public download links.
+- Keep Developer ID keys, App Store Connect API / `notarytool` credentials, Sparkle Ed25519 private keys, and `.signing-identity` strictly local (never commit secrets).
+- Run the config-driven local release pipeline defined by `release.toml`:
+  - `python3 scripts/release-local.py package` builds and smoke-tests the production app (`scripts/build-app.sh`, `scripts/smoke-test.sh`), verifies Developer ID signing and Sparkle/privacy defaults (`verify-bundle`), notarizes and staples the app and double-click DMG (`scripts/package-dmg.sh` / `scripts/verify-dmg.sh`), produces `dist/PickVia-v<version>.dmg`, `dist/PickVia-v<version>.zip`, and both `.sha256` files, and signs `site/appcast.xml` with the Sparkle Ed25519 key in macOS Keychain.
+- Only with explicit user confirmation, publish in safe order so `appcast.xml` never points to a missing download:
+  1. Push the release commit and annotated `v<version>` tag, then publish the GitHub Release attaching the 4 assets (`PickVia-v<version>.dmg`, `PickVia-v<version>.zip`, and both `.sha256` files).
+  2. Verify every GitHub Release asset URL returns HTTP 302.
+  3. Commit and push the updated signed `site/appcast.xml` to `main` (and `dev`), then verify GitHub Actions (`Deploy GitHub Pages`, `Check docs`, `Check localization`) are all green and live `https://kiteretsu903.github.io/pick-via/` and `appcast.xml` return HTTP 200.
