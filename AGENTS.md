@@ -39,7 +39,7 @@ Private mode a rule or the user selects.
   boundary changes, and turn recurring failures into tests or lints instead of
   adding standalone wiki or archive Markdown.
 - Daily development vs. public release: during normal development, leave
-  `Support/Info.plist` version/build, the other 79 app locales,
+  `Support/Info.plist` version/build, the other 11 app locales,
   `Localization/readme/`, `Localization/website/`, `site/`, `CHANGELOG.md`,
   `docs/releases/`, screenshots, and DMG packaging untouched; add new UI strings
   only to `Localization/app/en.json` and run

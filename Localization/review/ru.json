@@ -26,40 +26,5 @@
     "finalAppSourceSHA256": "0cd22676a1b434b5abc5d1a74c4c15a8eac8190f92e92fc052233fad34bedb88",
     "finalAppOutputSHA256": "993aa953603124a0ebb1f9ffe8fa9cead4a8cd04d4039d3d38eb5fd729a03e03",
     "finalAppKeyCount": 137
-  },
-  "release15Review": {
-    "translator": "AI",
-    "reviewer": "AI self-review",
-    "sourceSHA256": {
-      "website": "cd16469990dfee4d6dbe36a898a1d5c0df0468be023b69d833eb655d923702df",
-      "readme": "817cf2b6851b49c79e2078e258478b7666ce2d1d13942de55be811980ae246cc"
-    },
-    "outputSHA256": {
-      "website": "2433ab5f018feba33bd2451618dfd074162ae31d1712d4b94696d5c1c9e59d42",
-      "readme": "7c5cd6a9e8da32ef55c23d55a56ce43874a36ab18a7369b650679c4c63f6ee70"
-    },
-    "checks": [
-      "Website key parity, exact HTML tags and attributes, placeholders passed",
-      "README inline code, commands, links, heading count and table rows passed",
-      "Release meaning and modified Russian prose reviewed; public test-report links and validation claims removed as requested"
-    ],
-    "unresolvedIssues": []
-  },
-  "release151Review": {
-    "translator": "AI",
-    "reviewer": "AI self-review",
-    "sourceSHA256": {
-      "website": "c85a6fe8fcab49c05ca3cbeea756d76689b68ba87f00cc297d70b2001fb61721",
-      "readme": "8114dfa56538038c919c7273ddce14a851fa2fa24862272d73042668d64fd81c"
-    },
-    "outputSHA256": {
-      "website": "7921e99bace4de99b1541b2e5154553bd861e111c8ab40a4835abc8b42c33673",
-      "readme": "fa103d8c05441df024779942740bf16c030940f14fcd667949039334e37d54b2"
-    },
-    "checks": [
-      "Reviewed new Russian release summary and scoped README changes for final release meaning",
-      "Website validate_catalog and README validate passed"
-    ],
-    "unresolvedIssues": []
   }
 }

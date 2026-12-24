@@ -56,7 +56,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--allow-incomplete', action='store_true', help='Development bootstrap only; never release validation.')
-    parser.add_argument('--release', action='store_true', help='Require complete 80-locale parity for public release.')
+    parser.add_argument('--release', action='store_true', help='Require complete 12-locale parity for public release.')
     args = parser.parse_args()
     generate(check=args.check, allow_incomplete=args.allow_incomplete, release=args.release)
 

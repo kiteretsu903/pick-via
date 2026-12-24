@@ -1,8 +1,8 @@
 # Changelog
 
-The refocused next version is in development. The latest public release is v1.5.1.
-The v1.5 and v1.5.1 downloads use an Apple Development certificate and are not notarized;
-earlier downloads were ad-hoc signed. See each release’s notes for its actual scope.
+The refocused next version is in development. The latest public release is v1.4.
+Public downloads through v1.4 were ad-hoc signed and are not notarized. See each
+release’s notes for its actual scope.
 
 ## Next version — in development
 
@@ -11,18 +11,6 @@ session, native mail/Webmail, simple routing rules and custom file-format choose
 Remove advanced automation, histories, backups, extensions and Safari Profile/Private
 and Web App automation. Existing Safari Profile destinations will remain unavailable
 until the user explicitly chooses another supported target.
-
-## v1.5.1
-
-Remove the DuckDuckGo Private version restriction while keeping compatible
-unsandboxed-build checks and isolated state. Move the website language selector
-into the top bar and refresh all app/website and README language resources.
-
-## v1.5
-
-Add 80 app and website languages, 12 README languages and experimental Safari
-profiles. Improve DuckDuckGo Private recovery and use a fixed signing identity.
-These are historical release facts; the next version is retiring Safari automation.
 
 ## v1.4
 

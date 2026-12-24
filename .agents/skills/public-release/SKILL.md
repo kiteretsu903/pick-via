@@ -5,7 +5,7 @@ description: Checklist and release gates for a PickVia public release. Use ONLY 
 
 # Public Release Checklist
 
-Run this workflow only after the user explicitly asks for a public release. Daily development leaves versions, the other 79 app locales, READMEs, website translations, release notes, screenshots, and DMG packaging untouched.
+Run this workflow only after the user explicitly asks for a public release. Daily development leaves versions, the other 11 app locales, READMEs, website translations, release notes, screenshots, and DMG packaging untouched.
 
 ## 1. Confirm Release Scope
 
@@ -17,9 +17,9 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 ## 3. Complete All Localizations
 
-- **80 App locales**: Translate every key present in `Localization/app/en.json` across all other 79 `Localization/app/*.json` catalogs, then regenerate `.strings` resources with `python3 scripts/generate-app-localizations.py --release`.
+- **12 App locales**: Translate every key present in `Localization/app/en.json` across all other 11 `Localization/app/*.json` catalogs, then regenerate `.strings` resources with `python3 scripts/generate-app-localizations.py --release`.
 - **12 READMEs**: Update `Localization/readme/*.md` for user-visible changes and regenerate `README.md` + `docs/readme/` with `python3 scripts/localize-readmes.py`.
-- **80 Website locales**: Update `Localization/website/templates/*.html` and all 80 `Localization/website/*.json` catalogs if needed, then regenerate `site/` with `python3 scripts/localize-website.py`.
+- **12 Website locales**: Update `Localization/website/templates/*.html` and all 12 `Localization/website/*.json` catalogs if needed, then regenerate `site/` with `python3 scripts/localize-website.py`.
 
 ## 4. Release Notes and Screenshots
 
@@ -28,12 +28,12 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 ## 5. Run Strict Release Gates
 
-- Run `python3 scripts/check.py --release` (enforces `docs`, `swift`, `swift-e2e`, `localization` with strict 80-locale parity, and `python-routing`).
+- Run `python3 scripts/check.py --release` (enforces `docs`, `swift`, `swift-e2e`, `localization` with strict 12-locale parity, and `python-routing`).
 - Build and verify the E2E app bundle:
   - `zsh scripts/build-e2e-app.sh`
   - `zsh scripts/smoke-test-e2e.sh`
   - `zsh scripts/test-e2e-build-isolation.sh`
-- Run native E2E drivers in fresh disposable fixture roots (`python3 scripts/routing-e2e/core_chooser.py`, `python3 scripts/routing-e2e/core_settings.py` across all 80 locales, and any drivers covering changes since the previous `v*` tag).
+- Run native E2E drivers in fresh disposable fixture roots (`python3 scripts/routing-e2e/core_chooser.py`, `python3 scripts/routing-e2e/core_settings.py` across all 12 locales, and any drivers covering changes since the previous `v*` tag).
 - Complete an independent `gpt-6-astra` (`xhigh`) review covering routing, persistence, or process-ownership changes since the previous `v*` tag.
 
 ## 6. Package, Sign, Verify, and Publish

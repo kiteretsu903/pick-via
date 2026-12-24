@@ -8,7 +8,7 @@
 
 PickVia helps you choose the right app for a web link, email link, or file.
 
-**The refocused next version is in development on this branch.** The public download remains [v1.5.1](https://github.com/kiteretsu903/pick-via/releases/tag/v1.5.1); it does not include all the changes described below. Screenshots show the English interface.
+**The refocused next version is in development on this branch.** The public download remains [v1.4](https://github.com/kiteretsu903/pick-via/releases/tag/v1.4); it does not include all the changes described below. Screenshots show the English interface.
 
 In the next version, Liquid Glass is enabled by default on macOS 26 or later. Turn it off in General → Behavior to use classic materials and bordered buttons. The choice applies immediately; macOS 14–15 use the classic appearance.
 
@@ -16,7 +16,7 @@ In the next version, Liquid Glass is enabled by default on macOS 26 or later. Tu
 
 ## Languages
 
-The existing app and website resources cover 80 languages, including right-to-left layouts. This README is available in 12 languages. New and retained screens are being checked as part of the next version.
+The existing app and website resources cover 12 languages, including right-to-left layouts. This README is available in the same 12 languages. New and retained screens are being checked as part of the next version.
 
 ## Download
 
@@ -32,7 +32,7 @@ PickVia targets macOS 14 Sonoma or later on Apple Silicon.
 
 The next version also supports selecting PickVia from Finder’s **Open With** menu for a file; that addition is not part of the current public download.
 
-The current v1.5.1 download uses an Apple Development certificate and is not notarized. If macOS blocks it, review its release page and use the system’s **Privacy & Security → Open Anyway** control only if you trust the source. The next version is not yet a notarized public release.
+The current v1.4 download is ad-hoc signed and not notarized. If macOS blocks it, review its release page and use the system’s **Privacy & Security → Open Anyway** control only if you trust the source. The next version is not yet a notarized public release.
 
 ## Web links and simple rules
 

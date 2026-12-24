@@ -52,9 +52,9 @@ def validate_app(code, catalog, english, *, allow_missing=False):
 def validate(available=False, release=False):
     registry = read(ROOT/'Localization/locales.json')
     codes = [x['code'] for x in registry]
-    if len(codes) != 80 or len(set(codes)) != 80 or sum(x['readme'] for x in registry) != 12:
-        raise ValueError('Expected 80 unique app/website locales and 12 README locales')
-    if {x['code'] for x in registry if x['dir'] == 'rtl'} != {'ar','he','fa','ur'}:
+    if len(codes) != 12 or len(set(codes)) != 12 or sum(x['readme'] for x in registry) != 12:
+        raise ValueError('Expected 12 unique app/website locales and 12 README locales')
+    if {x['code'] for x in registry if x['dir'] == 'rtl'} != {'ar'}:
         raise ValueError('Incorrect RTL registry')
     for entry in registry:
         if not entry['name'].strip() or entry['dir'] not in ('ltr','rtl'):
@@ -94,7 +94,7 @@ def validate(available=False, release=False):
             done += 1
         totals[surface] = done
         note = f' ({pending_keys} pending non-English keys; run with --release for strict parity)' if pending_keys else ''
-        print(f'{surface}: {done}/80 catalogs; {len(english)} keys; structural validation PASS{note}')
+        print(f'{surface}: {done}/12 catalogs; {len(english)} keys; structural validation PASS{note}')
     baseline = (ROOT/'Localization/readme/en.md').read_text()
     count = 0
     for entry in registry:
@@ -111,7 +111,7 @@ def validate(available=False, release=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--available', action='store_true', help='Interim only; report partial coverage truthfully')
-    parser.add_argument('--release', action='store_true', help='Require complete 80-locale app key parity for public release')
+    parser.add_argument('--release', action='store_true', help='Require complete 12-locale app key parity for public release')
     args = parser.parse_args()
     try:
         validate(args.available, release=args.release)

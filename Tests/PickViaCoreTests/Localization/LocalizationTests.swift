@@ -5,11 +5,16 @@ import Testing
 
 @Suite("Localization runtime")
 struct LocalizationTests {
-  @Test func registryHasEightyUniqueAutonymsAndFourRTLLanguages() {
-    #expect(L10n.languages.count == 80)
-    #expect(Set(L10n.languages.map(\.code)).count == 80)
+  @Test func registryHasTwelveUniqueAutonymsAndArabicRTL() {
+    let expectedCodes: Set<String> = [
+      "ar", "de", "en", "es", "fr", "hi", "ja", "ko", "pt-BR", "ru", "zh-Hans", "zh-Hant",
+    ]
+    #expect(L10n.languages.count == 12)
+    #expect(Set(L10n.languages.map(\.code)) == expectedCodes)
     #expect(L10n.languages.allSatisfy { !$0.name.isEmpty })
-    #expect(Set(L10n.languages.filter(\.isRightToLeft).map(\.code)) == ["ar", "he", "fa", "ur"])
+    #expect(Set(L10n.languages.filter(\.isRightToLeft).map(\.code)) == ["ar"])
+    #expect(L10n.isRightToLeft("ar"))
+    #expect(!L10n.isRightToLeft("en"))
   }
 
   @Test func explicitSelectionWinsAndSystemUsesPrimaryOnly() {
@@ -20,16 +25,19 @@ struct LocalizationTests {
   }
 
   @Test(arguments: [
-    ("no-NO", "nb"), ("tl-PH", "fil"), ("iw-IL", "he"), ("in-ID", "id"),
     ("zh-Hant-CN", "zh-Hant"), ("zh-Hans-TW", "zh-Hans"), ("zh-HK", "zh-Hant"),
     ("zh-Latn-TW", "en"), ("zh-TW-u-ca-hans", "zh-Hant"),
-    ("pt-BR", "pt-BR"), ("pt", "pt-PT"), ("pt-Latn-BR", "pt-BR"), ("pt-Cyrl-BR", "en"),
-    ("sr-Cyrl", "sr"), ("sr-Latn", "en"), ("uz-Latn", "uz"), ("uz-Cyrl", "en"),
-    ("mn-Cyrl", "mn"), ("mn-Mong", "en"), ("pa-Guru", "pa"), ("pa-Arab", "en"),
-    ("az-Latn", "az"), ("az-Arab", "en"), ("kk-Cyrl", "kk"), ("kk-Latn", "en"),
+    ("pt-BR", "pt-BR"), ("pt", "pt-BR"), ("pt-PT", "pt-BR"),
+    ("pt-Latn-BR", "pt-BR"), ("pt-Cyrl-BR", "en"),
+    ("ja-Jpan", "ja"), ("ja-Latn", "en"),
+    ("ko-Kore", "ko"), ("ko-Latn", "en"),
+    ("ru-Cyrl", "ru"), ("ru-Latn", "en"),
+    ("ar-Arab", "ar"), ("ar-Latn", "en"),
+    ("hi-Deva", "hi"), ("hi-Latn", "en"),
     ("de_DE_u_co_phonebk", "de"), ("fr-Arab", "en"),
+    ("it-IT", "en"), ("he-IL", "en"),
   ])
-  func aliasesScriptsAndExtensions(pair: (String, String)) {
+  func scriptsRegionsAndExtensions(pair: (String, String)) {
     #expect(L10n.match(pair.0) == pair.1)
   }
 

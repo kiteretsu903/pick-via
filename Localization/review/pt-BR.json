@@ -32,42 +32,5 @@
     "finalAppSourceSHA256": "0cd22676a1b434b5abc5d1a74c4c15a8eac8190f92e92fc052233fad34bedb88",
     "finalAppOutputSHA256": "df9e7ed7a48ebc078a03ad37b05f00698c692192d785d8a7bd3ed3ecb13e37ce",
     "finalAppKeyCount": 137
-  },
-  "release15Review": {
-    "translator": "AI",
-    "reviewer": "AI self-review",
-    "sourceSHA256": {
-      "website": "cd16469990dfee4d6dbe36a898a1d5c0df0468be023b69d833eb655d923702df",
-      "readme": "817cf2b6851b49c79e2078e258478b7666ce2d1d13942de55be811980ae246cc"
-    },
-    "outputSHA256": {
-      "website": "6b151f4e0b1b0401e92669c7c56da67236777217f3a1672bffd680760b2873a6",
-      "readme": "080d88206b088e0dfc94e898f70451e0b3e991ca666923264c0345db573efd93"
-    },
-    "checks": [
-      "Release v1.5 meanings reviewed",
-      "Website key parity and HTML preserved",
-      "README code spans, command blocks, links and heading count match latest English",
-      "Safari experimental scope, opt-in permissions, fixed Apple Development signing and no notarization preserved"
-    ],
-    "unresolvedIssues": []
-  },
-  "release151Review": {
-    "translator": "AI",
-    "reviewer": "AI self-review",
-    "sourceSHA256": {
-      "website": "c85a6fe8fcab49c05ca3cbeea756d76689b68ba87f00cc297d70b2001fb61721",
-      "readme": "8114dfa56538038c919c7273ddce14a851fa2fa24862272d73042668d64fd81c"
-    },
-    "outputSHA256": {
-      "website": "31de453376d1d9fc75c02130219180cb6ec222dddb7744621ba450a0ef6e5daf",
-      "readme": "9db7f75ef5fafd427cba95037e04a71638a07e1d6e5673dacc2b27d68f36e297"
-    },
-    "checks": [
-      "Release v1.5.1 meaning reviewed in Brazilian Portuguese",
-      "Website validate_catalog and README validate passed",
-      "No version restriction accurately replaces old DuckDuckGo limit; other README text preserved"
-    ],
-    "unresolvedIssues": []
   }
 }

@@ -46,15 +46,8 @@ public enum L10n {
 
   private static let supportedCodes = Set(languages.map(\.code))
   private static let rtlCodes = Set(languages.lazy.filter(\.isRightToLeft).map(\.code))
-  private static let languageAliases = ["no": "nb", "tl": "fil", "iw": "he", "in": "id"]
   private static let nonLatinScripts = [
     "ja": "jpan", "ko": "kore", "ru": "cyrl", "ar": "arab", "hi": "deva",
-    "bg": "cyrl", "uk": "cyrl", "sr": "cyrl", "mk": "cyrl", "el": "grek",
-    "he": "hebr", "fa": "arab", "ur": "arab", "bn": "beng", "ta": "taml",
-    "te": "telu", "mr": "deva", "gu": "gujr", "kn": "knda", "ml": "mlym",
-    "pa": "guru", "ne": "deva", "si": "sinh", "th": "thai", "km": "khmr",
-    "lo": "laoo", "my": "mymr", "mn": "cyrl", "ka": "geor", "hy": "armn",
-    "kk": "cyrl", "am": "ethi",
   ]
   private static let cache = L10nCache(resourceRootURL: resourceRootURL, supportedCodes: supportedCodes)
 
@@ -85,8 +78,7 @@ public enum L10n {
       parts.append(part)
     }
     guard let first = parts.first else { return "en" }
-    let lowerFirst = first.lowercased()
-    let language = languageAliases[lowerFirst] ?? lowerFirst
+    let language = first.lowercased()
     let script = parts.dropFirst().first { $0.count == 4 }?.lowercased()
     let region = parts.dropFirst().first { $0.count == 2 || $0.count == 3 }?.uppercased()
     if language == "zh" {
@@ -97,7 +89,7 @@ public enum L10n {
     }
     if language == "pt" {
       guard script == nil || script == "latn" else { return "en" }
-      return region == "BR" ? "pt-BR" : "pt-PT"
+      return "pt-BR"
     }
     if let script {
       let candidate = language + "-" + script.prefix(1).uppercased() + script.dropFirst()

@@ -3,7 +3,7 @@
 
 Source: Localization/website/templates/*.html and <locale>.json.
 Use --available only for development previews while translations are in progress.
-The default requires all 80 catalogs; --check additionally rejects stale output.
+The default requires all 12 catalogs; --check additionally rejects stale output.
 """
 from __future__ import annotations
 import argparse
@@ -211,8 +211,8 @@ def validate_references(expected):
 
 def generate(*, available=False, check=False):
     registry = read_json(ROOT / 'Localization/locales.json')
-    if len(registry) != 80 or len({entry['code'] for entry in registry}) != 80:
-        raise ValueError('registry must contain exactly 80 unique locale codes')
+    if len(registry) != 12 or len({entry['code'] for entry in registry}) != 12:
+        raise ValueError('registry must contain exactly 12 unique locale codes')
     english = read_json(CATALOGS / 'en.json')
     catalogs = {}
     for entry in registry:
@@ -250,7 +250,7 @@ def generate(*, available=False, check=False):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding='utf-8')
-    print(f'Website: {len(catalogs)}/80 complete catalogs; {len(english)} keys each; {len(catalogs) * len(PAGES)} locale pages; deterministic output {"checked" if check else "generated"}.')
+    print(f'Website: {len(catalogs)}/12 complete catalogs; {len(english)} keys each; {len(catalogs) * len(PAGES)} locale pages; deterministic output {"checked" if check else "generated"}.')
 
 
 if __name__ == '__main__':

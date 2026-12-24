@@ -1,7 +1,7 @@
 # Release preparation
 
 This is an unreleased development build. The latest public download remains
-v1.5.1. The local candidate is version 1.6.0, build 8; it is not a published release. A development build, a signed local app and a notarized public download
+v1.4. The local candidate is version 1.6.0, build 8; it is not a published release. A development build, a signed local app and a notarized public download
 are separate artifacts; do not update the public download links until a new
 release is actually available.
 
@@ -32,10 +32,10 @@ Glass switches immediately to classic materials and bordered buttons. macOS
 14–15 keep the classic appearance and hide this setting. The native menu-bar
 menu is unchanged. The minimum system version remains macOS 14.
 
-The new setting is translated into all 80 app locales. Translations are
+The new setting is translated into all 12 app locales. Translations are
 AI-authored and self-reviewed; no native-speaker review is claimed.
 
-Verification on 2026-12-05: `python3 scripts/check.py` (`docs`, `swift`, `swift-e2e`, `localization`), `scripts/build-e2e-app.sh` (with `-warnings-as-errors`), `scripts/routing-e2e/core_chooser.py`, and `scripts/routing-e2e/core_settings.py` (80 locales) all passed on macOS 27.2.1 (Apple Silicon). Native macOS 14–15 runtime behavior and interactive visual inspection of Liquid Glass toggle transitions remain to be verified by the user.
+Verification on 2026-12-05 passed on macOS 27.2.1 (Apple Silicon) before trimming to the 12 core locales. Native macOS 14–15 runtime behavior, interactive visual inspection of Liquid Glass toggle transitions, and 12-locale re-verification of `scripts/routing-e2e/core_settings.py` remain to be verified.
 
 ## Local checks
 
@@ -71,9 +71,9 @@ the normal suite and the localized native fixture cover those separately.
 
 Fresh native chooser verification passed six exact web/mail/file deliveries,
 two original-file byte checks, two zero-delivery cancellations and restart
-persistence. Native Settings exercised all 80 language selections and restored
+persistence. Native Settings exercised all language selections and restored
 the original preference; representative German, Arabic and Traditional Chinese
-captures were inspected. Welcome controls passed denied/accepted and already-owned
+captures were inspected (re-run `core_settings.py` after trimming to 12 locales). Welcome controls passed denied/accepted and already-owned
 scenarios using isolated simulated handlers, without changing OS defaults.
 
 Chrome named-Profile/Private first, warm and reopen checks passed after ordinary
@@ -197,9 +197,9 @@ and [custom notarization workflow](https://developer.apple.com/documentation/sec
 
 Keep README, the support table, privacy text and release notes aligned with the
 final verified behavior. Preserve old changelog entries as historical release
-facts. New development content must not claim that v1.5.1 acquired new features.
+facts. New development content must not claim that v1.4 acquired new features.
 
-Website sources are `Localization/website/templates/` and its 80 locale
+Website sources are `Localization/website/templates/` and its 12 locale
 catalogs; `scripts/localize-website.py` generates `site/` and its sitemap.
 The GitHub Pages workflow publishes changes pushed to `main` under `site/` and
 the related source paths. Local generation and preview do not deploy the site.
@@ -207,20 +207,20 @@ Prepare the final package, notes, checksums and site locally before any release
 or publication approval. Download/install, minimum-system and small-user-group
 usability checks remain explicit evidence items rather than assumed results.
 
-## Documentation verification on 2026-12-02
+## Documentation verification
 
-The website generator verified 80 complete locale catalogs with 158 keys each and
-generated 320 locale pages. Its five focused tests and JavaScript syntax check
-passed. No website was deployed.
+The website generator verifies 12 complete locale catalogs with 147 keys each and
+generates 48 locale pages. Its focused tests and JavaScript syntax check pass.
+No website was deployed.
 
-A real headless Chrome instance used a separate temporary profile and a loopback
-static server. It checked English at 1280×900 and Arabic, German, Burmese and
-Simplified Chinese at 390×844: no horizontal overflow, functioning download-dialog
-open/close, no quarantine command, and the next-version/public-v1.5.1 distinction.
-Language switching preserved query and fragment while localStorage access was
-blocked. No uncaught JavaScript exception was observed. Representative Arabic
-and German captures were inspected. These are browser-rendering/interaction
-results, not native-app layout results.
+An earlier headless Chrome check on 2026-12-02 used a separate temporary profile
+and a loopback static server at 1280×900 and 390×844 (English, Arabic, German
+and Simplified Chinese): no horizontal overflow, functioning download-dialog
+open/close, no quarantine command, and the next-version/public-v1.4 distinction
+(updated from the prior unreleased catalog state). Language switching preserved
+query and fragment while localStorage access was blocked. No uncaught JavaScript
+exception was observed. Representative Arabic and German captures were inspected.
+These are browser-rendering/interaction results, not native-app layout results.
 
 The first temporary server attempt failed while handling a missing favicon after
 sending response headers. The server was corrected and the checks rerun; that

@@ -25,42 +25,5 @@
     "finalAppSourceSHA256": "0cd22676a1b434b5abc5d1a74c4c15a8eac8190f92e92fc052233fad34bedb88",
     "finalAppOutputSHA256": "d404c3ed20fc9fdd9743bd799a25ef21277bb712e08a898d53e03341b47916fc",
     "finalAppKeyCount": 137
-  },
-  "release15Review": {
-    "translator": "AI",
-    "reviewer": "AI self-review",
-    "sourceSHA256": {
-      "Localization/website/en.json": "cd16469990dfee4d6dbe36a898a1d5c0df0468be023b69d833eb655d923702df",
-      "Localization/readme/en.md": "817cf2b6851b49c79e2078e258478b7666ce2d1d13942de55be811980ae246cc"
-    },
-    "outputSHA256": {
-      "Localization/website/ar.json": "8c8c886ff68a18c9d4143241c17150de2027031199e5a103c4f9f536c5b831cc",
-      "Localization/readme/ar.md": "c73b730a6e9c6c85344b9677190860d808d29af9824010127cfa875f26cf7929"
-    },
-    "checks": [
-      "All release delta meaning reviewed in Arabic",
-      "Website keys and exact HTML tags match English",
-      "README commands unchanged; language release, signing and Safari coverage synchronized",
-      "Final README removes testing/prototype report links and verification claims; simple support and experimental scope retained"
-    ],
-    "unresolvedIssues": []
-  },
-  "release151Review": {
-    "translator": "AI",
-    "reviewer": "AI self-review",
-    "sourceSHA256": {
-      "Localization/website/en.json": "c85a6fe8fcab49c05ca3cbeea756d76689b68ba87f00cc297d70b2001fb61721",
-      "Localization/readme/en.md": "8114dfa56538038c919c7273ddce14a851fa2fa24862272d73042668d64fd81c"
-    },
-    "outputSHA256": {
-      "Localization/website/ar.json": "e2e0f7d410f8009b6e5a6a8661208e9896b04cab291b199e9108acb8c7bc5ecd",
-      "Localization/readme/ar.md": "5cf2f8b5861f0a5c94eca4dc23470ee08159e7a3a77d77acdee73b8a7b0ceaf4"
-    },
-    "checks": [
-      "Release summary translated and reviewed",
-      "README v1.5.1 and unrestricted compatible unsandboxed DuckDuckGo wording synchronized",
-      "Official locale-specific website and README validators passed"
-    ],
-    "unresolvedIssues": []
   }
 }

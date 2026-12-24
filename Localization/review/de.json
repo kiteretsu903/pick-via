@@ -33,42 +33,5 @@
     "finalAppSourceSHA256": "0cd22676a1b434b5abc5d1a74c4c15a8eac8190f92e92fc052233fad34bedb88",
     "finalAppOutputSHA256": "1813d2e21cb2388e7036d11f2773601f5f70b8efd300a2abe111293de51d1aa1",
     "finalAppKeyCount": 137
-  },
-  "release15Review": {
-    "translator": "AI",
-    "reviewer": "AI self-review",
-    "sourceSHA256": {
-      "website": "cd16469990dfee4d6dbe36a898a1d5c0df0468be023b69d833eb655d923702df",
-      "readme": "817cf2b6851b49c79e2078e258478b7666ce2d1d13942de55be811980ae246cc"
-    },
-    "outputSHA256": {
-      "website": "1ca1a9e847b15c1acaebc787062a05b0bd2af180d3b7826e6307c2f8a51182ad",
-      "readme": "ca667c2c42d5fd5e2384bd5feaf9b3479c8e5f741ec56a8aa0337b2fbe937e6e"
-    },
-    "checks": [
-      "Website exact keys, HTML attributes and placeholders",
-      "README release meaning, Safari table split, permissions and new-window behavior, Apple Development signing and non-notarized status reviewed",
-      "Historical website v1.4 entries unchanged",
-      "Final README omits all test/prototype report links and pass/pending coverage prose, matching English"
-    ],
-    "unresolvedIssues": []
-  },
-  "release151Review": {
-    "translator": "AI",
-    "reviewer": "AI self-review",
-    "sourceSHA256": {
-      "website": "c85a6fe8fcab49c05ca3cbeea756d76689b68ba87f00cc297d70b2001fb61721",
-      "readme": "8114dfa56538038c919c7273ddce14a851fa2fa24862272d73042668d64fd81c"
-    },
-    "outputSHA256": {
-      "website": "bcba9ef17ee03ccd0990e9db43e076e83f0cd1fb8d332c27a30509e3c41eef3a",
-      "readme": "da220aeddd1fa1786c4ee8f857553ce5f11ae88816ee70824d305bab2d1343c0"
-    },
-    "checks": [
-      "New v1.5.1 summary translated and reviewed",
-      "README current version and removal of DuckDuckGo version restriction synchronized",
-      "Website validate_catalog and README validate passed"
-    ],
-    "unresolvedIssues": []
   }
 }

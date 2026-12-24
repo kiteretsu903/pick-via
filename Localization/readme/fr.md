@@ -4,7 +4,7 @@
 
 PickVia vous aide à choisir la bonne application pour un lien web, un lien de messagerie ou un fichier.
 
-**La prochaine version, recentrée sur les fonctions essentielles, est en développement sur cette branche.** Le téléchargement public reste la [v1.5.1](https://github.com/kiteretsu903/pick-via/releases/tag/v1.5.1) ; il ne comprend pas toutes les modifications décrites ci-dessous. Les captures montrent l’interface anglaise.
+**La prochaine version, recentrée sur les fonctions essentielles, est en développement sur cette branche.** Le téléchargement public reste la [v1.4](https://github.com/kiteretsu903/pick-via/releases/tag/v1.4) ; il ne comprend pas toutes les modifications décrites ci-dessous. Les captures montrent l’interface anglaise.
 
 Dans la prochaine version, Liquid Glass est activé par défaut à partir de macOS 26. Désactivez-le dans Général → Comportement pour utiliser les matériaux classiques et les boutons à bordure. Le choix prend effet immédiatement ; macOS 14–15 utilisent l’apparence classique.
 
@@ -12,7 +12,7 @@ Dans la prochaine version, Liquid Glass est activé par défaut à partir de mac
 
 ## Langues
 
-Les ressources existantes de l’application et du site couvrent 80 langues, avec les dispositions de droite à gauche correspondantes. Ce README est disponible en 12 langues. Les nouveaux écrans et les écrans conservés sont en cours de vérification pour la prochaine version.
+Les ressources existantes de l’application et du site couvrent 12 langues, avec les dispositions de droite à gauche correspondantes. Ce README est disponible dans les mêmes 12 langues. Les nouveaux écrans et les écrans conservés sont en cours de vérification pour la prochaine version.
 
 ## Téléchargement
 
@@ -28,7 +28,7 @@ PickVia cible macOS 14 Sonoma ou une version ultérieure sur Apple Silicon.
 
 La prochaine version permet aussi de sélectionner PickVia dans le menu **Ouvrir avec** du Finder pour un fichier ; cette nouveauté ne fait pas partie du téléchargement public actuel.
 
-Le téléchargement actuel, la v1.5.1, utilise un certificat Apple Development et n’est pas notarié. Si macOS le bloque, consultez sa page de publication et utilisez **Confidentialité et sécurité → Ouvrir quand même** uniquement si vous faites confiance à la source. La prochaine version n’est pas encore une version publique notariée.
+Le téléchargement actuel, la v1.4, utilise une signature ad hoc et n’est pas notarié. Si macOS le bloque, consultez sa page de publication et utilisez **Confidentialité et sécurité → Ouvrir quand même** uniquement si vous faites confiance à la source. La prochaine version n’est pas encore une version publique notariée.
 
 ## Liens web et règles simples
 

@@ -38,7 +38,7 @@ def run(root):
                 value = json.loads(complete.read_text())
                 if value["pid"] != helper_pid or verify_running_settings_helper(root, app=app) != helper_pid:
                     raise RuntimeError("A different fixture process reported the Settings result.")
-                if len(value["locales"]) != 80 or value.get("persistentDomainUnchanged") is not True:
+                if len(value["locales"]) != 12 or value.get("persistentDomainUnchanged") is not True:
                     raise RuntimeError("Not every language passed, or persistent preferences changed.")
                 for code in value["locales"]:
                     row = json.loads((root / f"core-settings-locale-{code}.json").read_text())
@@ -50,7 +50,7 @@ def run(root):
                         raise RuntimeError(f"Missing native content capture for {code}.")
                 if any((root / "receipts").iterdir()):
                     raise RuntimeError("Settings language testing unexpectedly routed a request.")
-                print("All 80 native popup selections refreshed the five Settings sidebar labels and preserved unrelated controls.")
+                print("All 12 native popup selections refreshed the five Settings sidebar labels and preserved unrelated controls.")
                 print("German, Arabic and Traditional Chinese passed sidebar direction checks and native NSView captures.")
                 print("The original language was restored; the persistent app preference domain is unchanged. Language persistence was not tested.")
                 return

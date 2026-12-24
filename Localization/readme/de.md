@@ -4,7 +4,7 @@
 
 PickVia hilft dir, die passende App für einen Weblink, E-Mail-Link oder eine Datei zu wählen.
 
-**Die auf die wesentlichen Funktionen konzentrierte nächste Version wird auf diesem Branch entwickelt.** Der öffentliche Download bleibt [v1.5.1](https://github.com/kiteretsu903/pick-via/releases/tag/v1.5.1); er enthält nicht alle unten beschriebenen Änderungen. Die Bildschirmfotos zeigen die englische Oberfläche.
+**Die auf die wesentlichen Funktionen konzentrierte nächste Version wird auf diesem Branch entwickelt.** Der öffentliche Download bleibt [v1.4](https://github.com/kiteretsu903/pick-via/releases/tag/v1.4); er enthält nicht alle unten beschriebenen Änderungen. Die Bildschirmfotos zeigen die englische Oberfläche.
 
 In der nächsten Version ist Liquid Glass ab macOS 26 standardmäßig aktiviert. Unter Allgemein → Verhalten lässt es sich für klassische Materialien und umrandete Tasten ausschalten. Die Änderung gilt sofort; macOS 14–15 verwenden das klassische Erscheinungsbild.
 
@@ -12,7 +12,7 @@ In der nächsten Version ist Liquid Glass ab macOS 26 standardmäßig aktiviert.
 
 ## Sprachen
 
-Die vorhandenen App- und Website-Ressourcen decken 80 Sprachen ab, einschließlich der entsprechenden Rechts-nach-links-Layouts. Diese README ist in 12 Sprachen verfügbar. Neue und beibehaltene Ansichten werden für die nächste Version geprüft.
+Die vorhandenen App- und Website-Ressourcen decken 12 Sprachen ab, einschließlich der entsprechenden Rechts-nach-links-Layouts. Diese README ist in denselben 12 Sprachen verfügbar. Neue und beibehaltene Ansichten werden für die nächste Version geprüft.
 
 ## Download
 
@@ -28,7 +28,7 @@ PickVia richtet sich an macOS 14 Sonoma oder neuer auf Apple Silicon.
 
 Die nächste Version unterstützt auch die Auswahl von PickVia im Finder-Menü **Öffnen mit** für eine Datei; diese neue Funktion ist im aktuellen öffentlichen Download nicht enthalten.
 
-Der aktuelle Download v1.5.1 verwendet ein Apple Development-Zertifikat und ist nicht notarisiert. Falls macOS ihn blockiert, prüfe die Veröffentlichungsseite und verwende **Datenschutz & Sicherheit → Dennoch öffnen** nur, wenn du der Quelle vertraust. Die nächste Version ist noch keine notarisierte öffentliche Veröffentlichung.
+Der aktuelle Download v1.4 ist Ad-hoc-signiert und nicht notarisiert. Falls macOS ihn blockiert, prüfe die Veröffentlichungsseite und verwende **Datenschutz & Sicherheit → Dennoch öffnen** nur, wenn du der Quelle vertraust. Die nächste Version ist noch keine notarisierte öffentliche Veröffentlichung.
 
 ## Weblinks und einfache Regeln
 

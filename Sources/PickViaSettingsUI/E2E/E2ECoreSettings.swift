@@ -25,7 +25,7 @@
       do {
         try PropertyListSerialization.data(fromPropertyList: baseline, format: .binary, options: 0)
           .write(to: directory.appending(path: "core-settings-preferences-before.plist"), options: .atomic)
-        guard L10n.languages.count == 80, action.open(.general) else { throw Failure("open localized Settings") }
+        guard L10n.languages.count == 12, action.open(.general) else { throw Failure("open localized Settings") }
         let window = try await wait("Settings window") {
           self.action.navigation.settingsWindow.flatMap { $0.isVisible ? $0 : nil }
         }

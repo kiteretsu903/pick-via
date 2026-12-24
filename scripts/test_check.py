@@ -14,7 +14,7 @@ SPEC.loader.exec_module(check)
 class SelectionTests(unittest.TestCase):
     def test_docs_always_run(self):
         self.assertEqual(check.select(set()), ["docs"])
-        self.assertEqual(check.select({"docs/releases/v1.5.md"}), ["docs"])
+        self.assertEqual(check.select({"docs/releases/v1.4.md"}), ["docs"])
 
     def test_core_swift_change_runs_swift_and_localization(self):
         self.assertEqual(check.select({"Sources/PickViaCore/Routing/WebmailCompose.swift"}),
