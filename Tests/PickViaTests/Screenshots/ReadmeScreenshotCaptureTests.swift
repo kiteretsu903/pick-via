@@ -1,6 +1,7 @@
 import AppKit
 import PickViaCore
 import SwiftUI
+import UniformTypeIdentifiers
 import XCTest
 
 @testable import PickViaRuntime
@@ -12,14 +13,15 @@ import XCTest
 /// `PICKVIA_CAPTURE_README_SCREENSHOTS=1 PICKVIA_SCREENSHOT_OUTPUT_DIR=/private/tmp/pickvia-product-captures swift test --disable-sandbox --filter ReadmeScreenshotCaptureTests/testCaptureSyntheticReadmeScreenshots`
 ///
 /// Requires a 2x Retina display and Screen Recording permission.
-/// Approved PNGs belong in `docs/screenshots/`; settings plus browser and mail backdrop PNGs
-/// mirror to `site/assets/`. Keep `docs/screenshots/pickvia-chooser-backdrop.png` unchanged
-/// unless changing visual direction.
+/// Approved PNGs belong in `docs/screenshots/`; settings, files settings, plus browser and mail
+/// backdrop PNGs mirror to `site/assets/`. Keep `docs/screenshots/pickvia-chooser-backdrop.png`
+/// unchanged unless changing visual direction.
 ///
-/// Capture judgment: keep fixtures synthetic (no real profiles, emails, or local paths); use a
-/// real active `NSWindow` with `/usr/sbin/screencapture -l` for backdrop scenes rather than
-/// `cacheDisplay` (which flattens live `.regularMaterial` blur); inspect every PNG at 1:1
-/// resolution before replacing tracked assets.
+/// Capture judgment: keep fixtures synthetic (no real profiles, emails, or local paths); force
+/// Light Mode (`.aqua`) regardless of host theme; use a real active `NSWindow` with
+/// `/usr/sbin/screencapture -l` for window and backdrop scenes rather than `cacheDisplay` (which
+/// flattens live blur and Liquid Glass); inspect every PNG at 1:1 resolution before replacing
+/// tracked assets.
 @MainActor
 final class ReadmeScreenshotCaptureTests: XCTestCase {
   func testBackdropPNGValidationRejectsNonRetinaDimensions() throws {
@@ -85,12 +87,43 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
       withIntermediateDirectories: true
     )
 
-    try captureWindow(
-      rootView: ScreenshotSettingsRoot()
-        .environment(model),
-      contentSize: NSSize(width: 1080, height: 790),
-      title: "PickVia Settings",
+    let previousFrontmostApplication = NSWorkspace.shared.frontmostApplication
+    let app = NSApplication.shared
+    let previousAppAppearance = app.appearance
+    let lightAppearance = NSAppearance(named: .aqua)
+    app.setActivationPolicy(.regular)
+    app.finishLaunching()
+    app.appearance = lightAppearance
+    defer {
+      app.appearance = previousAppAppearance
+      previousFrontmostApplication?.activate()
+    }
+
+    let browsersNavigation = SettingsNavigation(destination: .browsers)
+    try captureSettingsWindow(
+      rootView: SettingsRootView()
+        .pickViaLocalization()
+        .environment(model)
+        .environment(browsersNavigation)
+        .preferredColorScheme(.light),
+      contentSize: NSSize(width: 780, height: 580),
+      title: L10n.tr("Browsers"),
+      appearance: lightAppearance,
       outputURL: outputDirectory.appending(path: "pickvia-settings@2x.png")
+    )
+
+    let filesNavigation = SettingsNavigation(destination: .files)
+    filesNavigation.selectedFileHandler = fixture.primaryFileHandlerID
+    try captureSettingsWindow(
+      rootView: SettingsRootView()
+        .pickViaLocalization()
+        .environment(model)
+        .environment(filesNavigation)
+        .preferredColorScheme(.light),
+      contentSize: NSSize(width: 780, height: 580),
+      title: L10n.tr("Files"),
+      appearance: lightAppearance,
+      outputURL: outputDirectory.appending(path: "pickvia-files-settings@2x.png")
     )
 
     let browserPresentation = ChooserPresentation.make(
@@ -106,11 +139,14 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
         presentation: browserPresentation,
         showsURL: true,
         density: .spacious,
+        usesLiquidGlass: false,
         onSelection: { _ in },
         onCopyURL: {},
         onOpenSettings: { _ in },
         onCancel: {}
-      ),
+      )
+      .preferredColorScheme(.light),
+      appearance: lightAppearance,
       outputURL: outputDirectory.appending(path: "pickvia-browser-chooser@2x.png")
     )
 
@@ -127,11 +163,14 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
         presentation: mailPresentation,
         showsURL: false,
         density: .spacious,
+        usesLiquidGlass: false,
         onSelection: { _ in },
         onCopyURL: {},
         onOpenSettings: { _ in },
         onCancel: {}
-      ),
+      )
+      .preferredColorScheme(.light),
+      appearance: lightAppearance,
       outputURL: outputDirectory.appending(path: "pickvia-mail-chooser@2x.png")
     )
 
@@ -154,7 +193,9 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
         .shadow(color: .black.opacity(0.3), radius: 22, y: 12)
       }
       .frame(width: 768, height: 512)
-      .clipped(),
+      .clipped()
+      .preferredColorScheme(.light),
+      appearance: lightAppearance,
       outputURL: outputDirectory.appending(path: "pickvia-browser-chooser-backdrop@2x.png")
     )
     try captureBackdropWindow(
@@ -174,33 +215,37 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
         .shadow(color: .black.opacity(0.3), radius: 22, y: 12)
       }
       .frame(width: 768, height: 512)
-      .clipped(),
+      .clipped()
+      .preferredColorScheme(.light),
+      appearance: lightAppearance,
       outputURL: outputDirectory.appending(path: "pickvia-mail-chooser-backdrop@2x.png")
     )
   }
 
-  private func captureWindow<Content: View>(
+  private func captureSettingsWindow<Content: View>(
     rootView: Content,
     contentSize: NSSize,
     title: String,
+    appearance: NSAppearance?,
     outputURL: URL
   ) throws {
-    let window = NSWindow(
-      contentRect: NSRect(origin: .zero, size: contentSize),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable],
-      backing: .buffered,
-      defer: false
-    )
+    let hostingController = NSHostingController(rootView: rootView)
+    let window = NSWindow(contentViewController: hostingController)
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+    window.toolbarStyle = .unified
+    window.titleVisibility = .visible
+    window.appearance = appearance
     window.title = title
-    window.contentView = NSHostingView(rootView: rootView)
     window.setContentSize(contentSize)
     window.center()
     window.makeKeyAndOrderFront(nil)
     defer { window.orderOut(nil) }
-    NSApp.activate(ignoringOtherApps: true)
-    pumpMainRunLoop()
+    NSApp.activate()
+    pumpMainRunLoop(duration: 0.6)
+    window.setContentSize(contentSize)
     window.title = title
-    pumpMainRunLoop()
+    InitialWindowFocus.clearNonTextFirstResponder(in: window)
+    pumpMainRunLoop(duration: 0.4)
     guard window.backingScaleFactor == 2 else {
       throw ScreenshotCaptureError.unsupportedBackingScale(window.backingScaleFactor)
     }
@@ -217,9 +262,11 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
 
   private func captureStandaloneView<Content: View>(
     _ rootView: Content,
+    appearance: NSAppearance?,
     outputURL: URL
   ) throws {
     let hostingView = NSHostingView(rootView: rootView)
+    hostingView.appearance = appearance
     let fittingSize = hostingView.fittingSize
     hostingView.frame = NSRect(origin: .zero, size: fittingSize)
 
@@ -229,6 +276,7 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
       backing: .buffered,
       defer: false
     )
+    panel.appearance = appearance
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.hasShadow = false
@@ -242,10 +290,12 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
 
   private func captureBackdropWindow<Content: View>(
     _ rootView: Content,
+    appearance: NSAppearance?,
     outputURL: URL
   ) throws {
     let contentSize = NSSize(width: 768, height: 512)
     let hostingView = NSHostingView(rootView: rootView)
+    hostingView.appearance = appearance
     hostingView.frame = NSRect(origin: .zero, size: contentSize)
 
     let window = NSWindow(
@@ -254,6 +304,7 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
       backing: .buffered,
       defer: false
     )
+    window.appearance = appearance
     window.isOpaque = true
     window.backgroundColor = .black
     window.contentView = hostingView
@@ -261,7 +312,7 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     window.makeKeyAndOrderFront(nil)
     defer { window.orderOut(nil) }
     NSApp.activate(ignoringOtherApps: true)
-    pumpMainRunLoop()
+    pumpMainRunLoop(duration: 0.5)
     guard window.backingScaleFactor == 2 else {
       throw ScreenshotCaptureError.unsupportedBackingScale(window.backingScaleFactor)
     }
@@ -339,10 +390,19 @@ final class ReadmeScreenshotCaptureTests: XCTestCase {
     try data.write(to: outputURL, options: .atomic)
   }
 
-  private func pumpMainRunLoop() {
-    let deadline = Date().addingTimeInterval(0.4)
+  private func pumpMainRunLoop(duration: TimeInterval = 0.4) {
+    let deadline = Date().addingTimeInterval(duration)
     while Date() < deadline {
-      RunLoop.main.run(mode: .default, before: deadline)
+      if let event = NSApp?.nextEvent(
+        matching: .any,
+        until: deadline,
+        inMode: .default,
+        dequeue: true
+      ) {
+        NSApp.sendEvent(event)
+      } else {
+        RunLoop.main.run(mode: .default, before: deadline)
+      }
     }
   }
 }
@@ -389,24 +449,6 @@ private enum ScreenshotCaptureError: Error, CustomStringConvertible {
   }
 }
 
-private struct ScreenshotSettingsRoot: View {
-  @State private var selection: SettingsDestination? = .browsers
-
-  var body: some View {
-    HStack(spacing: 0) {
-      List(SettingsDestination.allCases, selection: $selection) { destination in
-        Label(destination.title, systemImage: destination.systemImage)
-          .tag(destination)
-      }
-      .frame(width: 180)
-
-      Divider()
-      BrowserSettingsView()
-    }
-    .frame(minWidth: 720, minHeight: 480)
-  }
-}
-
 private struct ScreenshotFixture {
   let applications: [RoutedApplication]
   let settingsTargets: [RouteTarget]
@@ -414,37 +456,16 @@ private struct ScreenshotFixture {
   let browserChooserTargets: [RouteTarget]
   let mailApplications: [RoutedApplication]
   let mailTargets: [RouteTarget]
+  let fileHandlers: [FileHandler]
+  let primaryFileHandlerID: FileHandler.ID
+  let fileCatalog: FileCatalog
 
   @MainActor init() {
-    let safari = Self.browser(
-      "com.apple.Safari",
-      name: "Safari",
-      family: .safari,
-      path: "/Applications/Safari.app"
-    )
     let chrome = Self.browser(
       "com.google.Chrome",
       name: "Google Chrome",
       family: .chromium,
       path: "/Applications/Google Chrome.app"
-    )
-    let edge = Self.browser(
-      "com.microsoft.edgemac",
-      name: "Microsoft Edge",
-      family: .chromium,
-      path: "/Applications/Microsoft Edge.app"
-    )
-    let brave = Self.browser(
-      "com.brave.Browser",
-      name: "Brave Browser",
-      family: .chromium,
-      path: "/Applications/Brave Browser.app"
-    )
-    let vivaldi = Self.browser(
-      "com.vivaldi.Vivaldi",
-      name: "Vivaldi",
-      family: .chromium,
-      path: "/Applications/Vivaldi.app"
     )
     let firefox = Self.browser(
       "org.mozilla.firefox",
@@ -452,7 +473,24 @@ private struct ScreenshotFixture {
       family: .firefox,
       path: "/Applications/Firefox.app"
     )
-
+    let safari = Self.browser(
+      "com.apple.Safari",
+      name: "Safari",
+      family: .safari,
+      path: "/Applications/Safari.app"
+    )
+    let brave = Self.browser(
+      "com.brave.Browser",
+      name: "Brave Browser",
+      family: .chromium,
+      path: "/Applications/Brave Browser.app"
+    )
+    let edge = Self.browser(
+      "com.microsoft.edgemac",
+      name: "Microsoft Edge",
+      family: .chromium,
+      path: "/Applications/Microsoft Edge.app"
+    )
 
     let appleMail = Self.mail(
       "com.apple.mail",
@@ -470,27 +508,30 @@ private struct ScreenshotFixture {
       path: "/Applications/Thunderbird.app"
     )
 
-    let browsers = [safari, chrome, edge, brave, vivaldi, firefox]
+    let browsers = [chrome, firefox, safari, brave, edge]
     mailApplications = [appleMail, outlook, thunderbird]
     applications = browsers + mailApplications
 
-    let samples: [(RoutedApplication, String, String?)] = [
-      (safari, "Default", nil),
-      (chrome, "Default", nil),
-      (edge, "Default", nil),
-      (brave, "Default", nil),
-      (vivaldi, "Default", nil),
-      (firefox, "Default", nil),
-    ]
-    settingsTargets = samples.enumerated().map { index, sample in
+    settingsTargets = [
       Self.browserTarget(
-        application: sample.0,
-        label: sample.1,
-        profile: sample.2,
-        mode: .normal,
-        order: index
-      )
-    }
+        application: chrome, label: "Personal", profile: "Personal", mode: .normal, order: 0),
+      Self.browserTarget(
+        application: chrome, label: "Work", profile: "Work", mode: .normal, order: 1),
+      Self.browserTarget(
+        application: chrome, label: "Private", profile: nil, mode: .private, order: 2),
+      Self.browserTarget(
+        application: firefox, label: "Default", profile: nil, mode: .normal, order: 3),
+      Self.browserTarget(
+        application: firefox, label: "Research", profile: "Research", mode: .normal, order: 4),
+      Self.browserTarget(
+        application: safari, label: "Default", profile: nil, mode: .normal, order: 5),
+      Self.browserTarget(
+        application: brave, label: "Default", profile: nil, mode: .normal, order: 6),
+      Self.browserTarget(
+        application: brave, label: "Private", profile: nil, mode: .private, order: 7),
+      Self.browserTarget(
+        application: edge, label: "Default", profile: nil, mode: .normal, order: 8),
+    ]
 
     browserChooserApplications = [chrome, firefox, brave, safari]
     browserChooserTargets = [
@@ -521,6 +562,137 @@ private struct ScreenshotFixture {
         capability: .mail
       )
     }
+
+    let previewURL = URL(fileURLWithPath: "/System/Applications/Preview.app")
+    let booksURL = URL(fileURLWithPath: "/System/Applications/Books.app")
+    let textEditURL = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+    let safariURL = URL(fileURLWithPath: "/Applications/Safari.app")
+    let chromeURL = URL(fileURLWithPath: "/Applications/Google Chrome.app")
+    let firefoxURL = URL(fileURLWithPath: "/Applications/Firefox.app")
+    let vscodeURL = URL(fileURLWithPath: "/Applications/Visual Studio Code.app")
+    let sublimeURL = URL(fileURLWithPath: "/Applications/Sublime Text.app")
+
+    let appURLsByBundleID: [String: URL] = [
+      "com.apple.Preview": previewURL,
+      "com.apple.iBooksX": booksURL,
+      "com.apple.TextEdit": textEditURL,
+      "com.apple.Safari": safariURL,
+      "com.google.Chrome": chromeURL,
+      "org.mozilla.firefox": firefoxURL,
+      "com.microsoft.VSCode": vscodeURL,
+      "com.sublimetext.4": sublimeURL,
+    ]
+    let urlsByTypeID: [String: [URL]] = [
+      UTType.pdf.identifier: [previewURL, safariURL, chromeURL, booksURL, firefoxURL],
+      UTType.png.identifier: [previewURL, safariURL, chromeURL],
+      (FileMatch(extension: "md")?.contentType?.identifier ?? "net.daringfireball.markdown"): [
+        vscodeURL, textEditURL, sublimeURL,
+      ],
+      UTType.json.identifier: [vscodeURL, sublimeURL, textEditURL],
+      UTType.svg.identifier: [safariURL, chromeURL, previewURL, vscodeURL],
+    ]
+    let defaultURLByTypeID: [String: URL] = [
+      UTType.pdf.identifier: previewURL,
+      UTType.png.identifier: previewURL,
+      (FileMatch(extension: "md")?.contentType?.identifier ?? "net.daringfireball.markdown"): textEditURL,
+      UTType.json.identifier: textEditURL,
+      UTType.svg.identifier: previewURL,
+    ]
+
+    fileCatalog = FileCatalog(
+      lookup: { _ in [] },
+      lookupType: { type in urlsByTypeID[type.identifier] ?? [] },
+      lookupDefaultType: { type in defaultURLByTypeID[type.identifier] },
+      applicationURL: { bundleID in appURLsByBundleID[bundleID] }
+    )
+
+    let pdfID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+    let pngID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+    let mdID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+    let jsonID = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+    let svgID = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
+
+    let previewDefault = FileDefaultApplication(
+      bundleIdentifier: "com.apple.Preview",
+      applicationPath: previewURL.path,
+      displayName: "Preview"
+    )
+    let textEditDefault = FileDefaultApplication(
+      bundleIdentifier: "com.apple.TextEdit",
+      applicationPath: textEditURL.path,
+      displayName: "TextEdit"
+    )
+
+    primaryFileHandlerID = pdfID
+    fileHandlers = [
+      FileHandler(
+        id: pdfID,
+        name: ".pdf",
+        matches: [FileMatch(extension: "pdf")!],
+        applications: [
+          FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.apple.Safari", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.google.Chrome", isIncluded: true),
+        ],
+        policy: RoutingPolicy(usualAction: .ask),
+        pickerOrder: ["com.apple.Preview", "com.apple.Safari", "com.google.Chrome"],
+        previousDefaultApplication: previewDefault
+      ),
+      FileHandler(
+        id: pngID,
+        name: ".png",
+        matches: [FileMatch(extension: "png")!],
+        applications: [
+          FileApplicationChoice(bundleIdentifier: "com.apple.Preview", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.apple.Safari", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.google.Chrome", isIncluded: true),
+        ],
+        policy: RoutingPolicy(
+          usualAction: .open(FileCatalog.targetID(handlerID: pngID, appID: "com.apple.Preview")),
+          pickerModifiers: [.option]
+        ),
+        previousDefaultApplication: previewDefault
+      ),
+      FileHandler(
+        id: mdID,
+        name: ".md",
+        matches: [FileMatch(extension: "md")!],
+        applications: [
+          FileApplicationChoice(bundleIdentifier: "com.sublimetext.4", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.microsoft.VSCode", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.apple.TextEdit", isIncluded: true),
+        ],
+        policy: RoutingPolicy(
+          usualAction: .open(FileCatalog.targetID(handlerID: mdID, appID: "com.sublimetext.4")),
+          pickerModifiers: [.option]
+        ),
+        previousDefaultApplication: textEditDefault
+      ),
+      FileHandler(
+        id: jsonID,
+        name: ".json",
+        matches: [FileMatch(extension: "json")!],
+        applications: [
+          FileApplicationChoice(bundleIdentifier: "com.microsoft.VSCode", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.sublimetext.4", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.apple.TextEdit", isIncluded: true),
+        ],
+        policy: RoutingPolicy(usualAction: .ask),
+        previousDefaultApplication: textEditDefault
+      ),
+      FileHandler(
+        id: svgID,
+        name: ".svg",
+        matches: [FileMatch(extension: "svg")!],
+        applications: [
+          FileApplicationChoice(bundleIdentifier: "com.apple.Safari", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.google.Chrome", isIncluded: true),
+          FileApplicationChoice(bundleIdentifier: "com.microsoft.VSCode", isIncluded: true),
+        ],
+        policy: RoutingPolicy(usualAction: .ask),
+        previousDefaultApplication: previewDefault
+      ),
+    ]
   }
 
   @MainActor
@@ -530,6 +702,12 @@ private struct ScreenshotFixture {
       applications: applications,
       targets: settingsTargets + mailTargets
     )
+    let policySettings = RoutingPolicySettings(
+      store: nil,
+      fileCatalog: fileCatalog,
+      fileDefaultHandler: ScreenshotFileDefaultHandler()
+    )
+    try? policySettings.saveFileHandlers(fileHandlers)
     return AppModel(
       configStore: ScreenshotConfigStore(config: config),
       browserCatalog: ScreenshotBrowserCatalog(config: config),
@@ -537,7 +715,8 @@ private struct ScreenshotFixture {
       preferences: ScreenshotPreferences(),
       defaultBrowser: ScreenshotDefaultHandler(),
       loginItem: ScreenshotLoginItem(),
-      routing: ScreenshotRouting()
+      routing: ScreenshotRouting(),
+      routingPolicySettings: policySettings
     )
   }
 
@@ -650,6 +829,13 @@ private final class ScreenshotDefaultHandler: DefaultHandlerServicing {
 private final class ScreenshotLoginItem: LoginItemServicing {
   var isEnabled: Bool { true }
   func setEnabled(_ enabled: Bool) throws {}
+}
+
+@MainActor
+private final class ScreenshotFileDefaultHandler: FileDefaultHandlerServicing {
+  func status(for match: FileMatch) -> FileDefaultStatus { .isPickVia }
+  func setPickViaAsDefault(for match: FileMatch) async throws {}
+  func setDefaultApplication(at applicationURL: URL, for match: FileMatch) async throws {}
 }
 
 @MainActor
