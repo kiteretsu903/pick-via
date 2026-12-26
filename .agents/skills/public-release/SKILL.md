@@ -7,6 +7,10 @@ description: Checklist and release gates for a PickVia public release. Use ONLY 
 
 Run this workflow only after the user explicitly asks for a public release. Daily development leaves versions, the other 11 app locales, READMEs, website translations, release notes, screenshots, and DMG packaging untouched.
 
+## Pause on findings
+
+If review, testing, or release preparation reveals a new issue at any severity, pause before fixing it or starting another release step. Tell the user what was found, its impact, what has already run, and whether anything is still in flight. Ask whether to fix it, defer it, or stop. Wait for the user's decision. An earlier decision covers the same finding. After a fix, rerun the affected checks and rebuild any outdated artifacts before proceeding. Never publish with a failed required check.
+
 ## 1. Confirm Release Scope
 
 - Confirm the target `CFBundleShortVersionString` (e.g. `2.1.0`), `CFBundleVersion` integer, and user-facing release highlights with the user.
