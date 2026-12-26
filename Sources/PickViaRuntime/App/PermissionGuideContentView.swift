@@ -8,13 +8,12 @@ final class PermissionGuideContentView: NSView {
   static let cardWidth: CGFloat = 330
   static let cornerRadius: CGFloat = 22
   private static let inset: CGFloat = 18
-  private static let headerHeight: CGFloat = 49
+  private static let headerHeight: CGFloat = 43
 
   private weak var coordinator: PermissionGuideCoordinator?
   private let controlPermissionEra: MacOSControlPermission.Era
   private var usesLiquidGlass: Bool
   private var reducesMotion: Bool
-  private var maxChecklistHeight: CGFloat
   private var maxCardHeight: CGFloat?
   private var step = 0
 
@@ -34,7 +33,6 @@ final class PermissionGuideContentView: NSView {
   private let list = PermissionList()
   private var profiles: [PermissionProfileRow] = []
   private let closeButton = NSButton()
-  private let progress = NSProgressIndicator()
   private let scroll = NSScrollView()
   private let document = PermissionFlippedView()
   private let title = NSTextField(wrappingLabelWithString: "")
@@ -51,7 +49,6 @@ final class PermissionGuideContentView: NSView {
     coordinator: PermissionGuideCoordinator,
     usesLiquidGlass: Bool,
     reducesMotion: Bool,
-    maxChecklistHeight: CGFloat,
     maxCardHeight: CGFloat? = nil,
     controlPermissionEra: MacOSControlPermission.Era = MacOSControlPermission.currentEra
   ) {
@@ -59,7 +56,6 @@ final class PermissionGuideContentView: NSView {
     self.controlPermissionEra = controlPermissionEra
     self.usesLiquidGlass = usesLiquidGlass
     self.reducesMotion = reducesMotion
-    self.maxChecklistHeight = maxChecklistHeight
     self.maxCardHeight = maxCardHeight
     super.init(frame: NSRect(x: 0, y: 0, width: Self.cardWidth, height: 300))
     setupViews()
@@ -73,13 +69,11 @@ final class PermissionGuideContentView: NSView {
     coordinator: PermissionGuideCoordinator,
     usesLiquidGlass: Bool,
     reducesMotion: Bool,
-    maxChecklistHeight: CGFloat,
     maxCardHeight: CGFloat? = nil
   ) {
     self.coordinator = coordinator
     self.usesLiquidGlass = usesLiquidGlass
     self.reducesMotion = reducesMotion
-    self.maxChecklistHeight = maxChecklistHeight
     self.maxCardHeight = maxCardHeight
     applyState()
   }
@@ -123,9 +117,6 @@ final class PermissionGuideContentView: NSView {
     closeButton.target = self
     closeButton.action = #selector(closePressed)
     closeButton.setAccessibilityIdentifier("permission-guide-close")
-    progress.style = .bar
-    progress.isIndeterminate = false
-    progress.controlSize = .small
     scroll.drawsBackground = false
     scroll.documentView = document
     document.wantsLayer = true
@@ -142,7 +133,7 @@ final class PermissionGuideContentView: NSView {
     document.addSubview(subject, positioned: .below, relativeTo: resultIcon)
     document.addSubview(spinner)
     document.addSubview(list)
-    for control in [icon, brand, closeButton, progress, scroll, primary, secondary] {
+    for control in [icon, brand, closeButton, scroll, primary, secondary] {
       bodyContainer.addSubview(control)
     }
   }
@@ -209,7 +200,6 @@ final class PermissionGuideContentView: NSView {
     let rtl = L10n.isRightToLeft(L10n.currentCode)
     userInterfaceLayoutDirection = rtl ? .rightToLeft : .leftToRight
     bodyContainer.userInterfaceLayoutDirection = userInterfaceLayoutDirection
-    progress.userInterfaceLayoutDirection = userInterfaceLayoutDirection
     for field in [title, detail, instruction] { field.alignment = rtl ? .right : .left }
     let safari = session.kind == .safariAccessibility
     title.stringValue = L10n.tr(safari ? "Safari profiles" : "Folder access")
@@ -222,7 +212,7 @@ final class PermissionGuideContentView: NSView {
     closeButton.setAccessibilityLabel(closeButton.toolTip)
     secondary.isHidden = true
     primary.isHidden = true
-    progress.isHidden = true
+    detail.setAccessibilityHelp(nil)
     resultIcon.isHidden = true
     let previousDetail = detail.stringValue
     detail.stringValue = ""
@@ -303,10 +293,9 @@ final class PermissionGuideContentView: NSView {
     let pages = steps(for: kind)
     detail.stringValue = pages[step].title
     instruction.stringValue = pages[step].instruction
-    progress.isHidden = pages.count == 1
-    progress.maxValue = Double(pages.count)
-    progress.doubleValue = Double(step + 1)
-    progress.setAccessibilityLabel(L10n.tr("{0} of {1}", String(step + 1), String(pages.count)))
+    if pages.count > 1 {
+      detail.setAccessibilityHelp(L10n.tr("{0} of {1}", String(step + 1), String(pages.count)))
+    }
     if step > 0 {
       configure(secondary, L10n.tr("Back"), "back", #selector(backPressed))
     }
@@ -426,7 +415,7 @@ final class PermissionGuideContentView: NSView {
     let main = size(of: primary)
     let other = size(of: secondary)
     let stacked = !secondary.isHidden && other.width + main.width + 10 > Self.cardWidth - 2 * Self.inset
-    return 16 + main.height + (stacked ? other.height + 8 : 0)
+    return 27 + main.height + (stacked ? other.height + 8 : 0)
   }
 
   private func listHeight(width: CGFloat) -> CGFloat {
@@ -439,7 +428,7 @@ final class PermissionGuideContentView: NSView {
     let innerWidth = width - Self.inset * 2
     let rowsHeight = listHeight(width: innerWidth)
     let measured = Self.headerHeight + textHeight(width: innerWidth)
-      + min(rowsHeight, maxChecklistHeight) + footerHeight
+      + rowsHeight + footerHeight
     return min(measured, maxCardHeight ?? measured)
   }
 
@@ -464,7 +453,6 @@ final class PermissionGuideContentView: NSView {
     brand.frame = NSRect(
       x: rtl ? icon.frame.minX - 5 - brandWidth : icon.frame.maxX + 5, y: 15, width: brandWidth, height: 19)
     closeButton.frame = NSRect(x: rtl ? inset - 2 : bounds.width - inset - 21, y: 12, width: 23, height: 24)
-    progress.frame = NSRect(x: inset, y: 37, width: width, height: 10)
 
     let main = size(of: primary)
     let other = size(of: secondary)
@@ -642,7 +630,10 @@ private final class PermissionBrowserRow: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  private var statusWidth: CGFloat { ceil(status.intrinsicContentSize.width) }
+  private var statusWidth: CGFloat {
+    let margins = status.alignmentRectInsets
+    return ceil(status.intrinsicContentSize.width + margins.left + margins.right)
+  }
 
   func requiredHeight(width: CGFloat) -> CGFloat {
     max(40, name.height(forGuideWidth: width - statusWidth - 40) + 14) + actionHeight

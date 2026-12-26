@@ -18,7 +18,7 @@ final class PermissionGuideScrollTests: XCTestCase {
     coordinator.presentFilesAndFolders(browsers: browsers)
     defer { coordinator.dismiss() }
     let view = PermissionGuideContentView(
-      coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 140)
+      coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxCardHeight: 360)
     view.setFrameSize(NSSize(width: view.frame.width, height: view.requiredHeight(forWidth: view.frame.width)))
     view.layoutSubtreeIfNeeded()
 
@@ -41,7 +41,7 @@ final class PermissionGuideScrollTests: XCTestCase {
     statuses[browsers[0].id] = .loaded
     coordinator.syncExternalFilesAndFoldersState(
       .init(statuses: statuses, removedCount: 0, autoCleanEnabled: true))
-    view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 140)
+    view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxCardHeight: 360)
     view.layoutSubtreeIfNeeded()
     let updated = try target()
     XCTAssertEqual(updated.convert(updated.bounds, to: view).minY, before.minY, accuracy: 1)

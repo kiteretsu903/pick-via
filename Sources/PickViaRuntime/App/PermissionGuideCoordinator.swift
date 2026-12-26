@@ -374,9 +374,14 @@ public final class PermissionGuideCoordinator {
     let waitingIDs = current.items.filter { $0.status == .waiting }.map(\.id)
     guard !waitingIDs.isEmpty else { return }
 
-    var scanned = await probeBrowserAccess(waitingIDs)
+    // A grant can be revoked while every outstanding request stays denied.
+    let grantedIDs = current.items.filter { $0.status == .granted }.map(\.id)
+    let ids = waitingIDs + grantedIDs
+    var scanned = await probeBrowserAccess(ids)
     guard !Task.isCancelled, generation == sessionGeneration,
-      scanned.count != waitingIDs.count || scanned.contains(where: { $0.metadataStatus != .accessDenied })
+      scanned.count != ids.count || scanned.contains(where: {
+        $0.metadataStatus != (grantedIDs.contains($0.application.id) ? .loaded : .accessDenied)
+      })
     else { return }
 
     self.session?.isChecking = true
@@ -387,13 +392,12 @@ public final class PermissionGuideCoordinator {
         presenter.update(coordinator: self)
       }
     }
-    // Recheck earlier grants only on a transition, since the user can also turn them off.
-    let resolvedIDs = current.items.filter { $0.status != .waiting }.map(\.id)
-    if !resolvedIDs.isEmpty {
-      scanned += await probeBrowserAccess(resolvedIDs)
+    let unreadableIDs = current.items.filter { $0.status == .metadataUnreadable }.map(\.id)
+    if !unreadableIDs.isEmpty {
+      scanned += await probeBrowserAccess(unreadableIDs)
       guard !Task.isCancelled, generation == sessionGeneration else { return }
     }
-    if let result = recoverFilesAndFolders(waitingIDs + resolvedIDs, scanned) {
+    if let result = recoverFilesAndFolders(ids + unreadableIDs, scanned) {
       applyFilesAndFoldersResult(result, generation: generation)
     }
   }

@@ -100,7 +100,7 @@ final class PermissionGuideTests: XCTestCase {
     await coordinator.checkNowAsync()
     let view = PermissionGuideContentView(
       coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true,
-      maxChecklistHeight: 240, controlPermissionEra: .accessibility)
+      controlPermissionEra: .accessibility)
     XCTAssertNotEqual(L10n.tr(message), message)
     XCTAssertTrue(guideSubviews(view, NSTextField.self).contains { $0.stringValue == L10n.tr(message) })
   }
@@ -218,7 +218,7 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(session.items.map(\.id), [edge.id])
     let view = PermissionGuideContentView(
       coordinator: model.permissionGuide, usesLiquidGlass: false, reducesMotion: true,
-      maxChecklistHeight: 240, controlPermissionEra: .systemAndAppProtectionOverride)
+      controlPermissionEra: .systemAndAppProtectionOverride)
     view.isSettingsFrontmost = true
     try XCTUnwrap(guideButton(view, "next")).performClick(nil)
     let texts = guideSubviews(view, NSTextField.self).map(\.stringValue).joined()
@@ -278,7 +278,7 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertNil(model.permissionGuide.session)
   }
 
-  func testFilesAndFoldersPollingProbesOnlyWaitingAndAccumulatesPartialRecovery() async throws {
+  func testFilesAndFoldersPollingAccumulatesPartialRecoveryWithoutWritingUnchangedState() async throws {
     try await runFilesAndFoldersPollingTest(autoClean: true)
     try await runFilesAndFoldersPollingTest(autoClean: false)
   }
@@ -350,7 +350,22 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(midSession.items.first(where: { $0.id == edge.id })?.status, .waiting)
     XCTAssertEqual(midSession.accumulatedRemovedCount, autoClean ? 1 : 0)
 
-    // Tick 3: probe Edge first and revalidate the earlier Chrome grant before completing.
+    let savesAfterGrant = store.saveAttemptCount
+    await gate.advanceNext()
+    await gate.waitForWaiters(count: 4)
+    XCTAssertEqual(store.saveAttemptCount, savesAfterGrant)
+
+    // Revoking Chrome must update the HUD even while Edge stays denied.
+    catalog.discovered = [
+      DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
+      DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied),
+    ]
+    await gate.advanceNext()
+    await gate.waitForWaiters(count: 5)
+    XCTAssertEqual(model.permissionGuide.session?.items.map(\.status), [.waiting, .waiting])
+    XCTAssertEqual(model.metadataStatus(for: chrome.id), .accessDenied)
+
+    // Both browsers are now granted.
     catalog.resetScanCounts()
     catalog.discovered = [
       DiscoveredBrowser(
@@ -367,7 +382,7 @@ final class PermissionGuideTests: XCTestCase {
     await gate.advanceNext()
     try await waitUntil { model.permissionGuide.session?.phase == .completed }
 
-    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [edge.id, chrome.id])
+    XCTAssertEqual(Set(catalog.targetedScanBundleIdentifiers), [chrome.id, edge.id])
     let finalSession = try XCTUnwrap(model.permissionGuide.session)
     XCTAssertEqual(finalSession.items.map(\.status), [.granted, .granted])
     XCTAssertEqual(
@@ -718,7 +733,7 @@ final class PermissionGuideTests: XCTestCase {
 
       let view = PermissionGuideContentView(
         coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true,
-        maxChecklistHeight: 240, controlPermissionEra: era)
+        controlPermissionEra: era)
       view.isSettingsFrontmost = true
       func texts() -> [String] { guideSubviews(view, NSTextField.self).map(\.stringValue) }
       XCTAssertNil(guideButton(view, "open-settings"))
@@ -752,7 +767,7 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertEqual(prompts, 1)
 
       coordinator.syncExternalSafariState(hasAccessibility: true, profileNames: ["Personal", "Work VM"])
-      view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 240)
+      view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true)
       XCTAssertNil(guideButton(view, "open-settings"))
       XCTAssertNil(guideButton(view, "next"))
       XCTAssertTrue(texts().contains(L10n.tr("{0} profiles found", "2")))
@@ -869,7 +884,7 @@ final class PermissionGuideTests: XCTestCase {
       defer { coordinator.dismiss() }
       let view = PermissionGuideContentView(
         coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true,
-        maxChecklistHeight: 240, controlPermissionEra: era)
+        controlPermissionEra: era)
       view.isSettingsFrontmost = true
       func texts() -> [String] { guideSubviews(view, NSTextField.self).map(\.stringValue) }
       func layout() throws -> NSScrollView {
@@ -894,7 +909,7 @@ final class PermissionGuideTests: XCTestCase {
       coordinator.syncExternalFilesAndFoldersState(
         .init(statuses: [chrome.id: .loaded, edge.id: .accessDenied], removedCount: 0, autoCleanEnabled: true))
       view.update(
-        coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 240, maxCardHeight: 235)
+        coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxCardHeight: 235)
       let scroll = try layout()
       XCTAssertTrue(scroll.hasVerticalScroller)
       XCTAssertNil(guideButton(view, "folder-" + chrome.id))
@@ -909,7 +924,7 @@ final class PermissionGuideTests: XCTestCase {
 
       coordinator.syncExternalFilesAndFoldersState(
         .init(statuses: [chrome.id: .loaded, edge.id: .metadataDamaged], removedCount: 0, autoCleanEnabled: true))
-      view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 240)
+      view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true)
       XCTAssertTrue(texts().contains(L10n.tr("Couldn’t read profiles for {0}.", edge.displayName)))
       XCTAssertTrue(texts().contains(L10n.tr("Unreadable")))
       XCTAssertFalse(texts().contains(L10n.tr("Not allowed")))
@@ -1380,6 +1395,45 @@ final class PermissionGuideTests: XCTestCase {
     model.recheckBlockedPermissionsOnActivation()
     try await waitUntil { model.safariFoundProfileCount == 1 }
     XCTAssertNil(model.safariRefreshErrorMessage)
+  }
+
+  func testFourBrowserBatchFitsAboveFooterWithoutScrolling() throws {
+    let browsers = ["Google Chrome", "Microsoft Edge", "Brave Browser", "Firefox"].enumerated().map {
+      browserApplication(id: "com.example.browser.\($0.offset)", name: $0.element)
+    }
+    let coordinator = PermissionGuideCoordinator()
+    coordinator.presentFilesAndFolders(browsers: browsers)
+    defer { coordinator.dismiss() }
+    let view = PermissionGuideContentView(
+      coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true,
+      maxCardHeight: 700, controlPermissionEra: .systemAndAppProtectionOverride)
+    view.isSettingsFrontmost = true
+    try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+    let width = PermissionGuideContentView.cardWidth
+    view.setFrameSize(NSSize(width: width, height: view.requiredHeight(forWidth: width)))
+    view.layoutSubtreeIfNeeded()
+
+    let scroll = try XCTUnwrap(guideSubviews(view, NSScrollView.self).first)
+    XCTAssertFalse(scroll.hasVerticalScroller)
+    let last = try XCTUnwrap(guideButton(view, "folder-" + browsers[3].id))
+    XCTAssertTrue(scroll.visibleRect.contains(last.convert(last.bounds, to: scroll)))
+    let back = try XCTUnwrap(guideButton(view, "back"))
+    XCTAssertLessThan(scroll.frame.maxY, back.frame.minY)
+
+    let fullHeight = view.frame.height
+    var statuses = Dictionary(uniqueKeysWithValues: browsers.map { ($0.id, ProfileMetadataStatus.accessDenied) })
+    for status in [ProfileMetadataStatus.loaded, .accessDenied] {
+      statuses[browsers[2].id] = status
+      coordinator.syncExternalFilesAndFoldersState(
+        .init(statuses: statuses, removedCount: 0, autoCleanEnabled: true))
+      view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxCardHeight: 700)
+      let height = view.requiredHeight(forWidth: width)
+      if status == .loaded {
+        XCTAssertLessThan(height, fullHeight)
+      } else {
+        XCTAssertEqual(height, fullHeight)
+      }
+    }
   }
 
   func testPanelControllerBoundsOversizedChecklistWithinShortVisibleFrame() {

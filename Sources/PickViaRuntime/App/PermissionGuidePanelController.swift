@@ -173,7 +173,6 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
     let reducesMotion =
       reducesMotionProvider() || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     let availableCardHeight = max(240, visibleFrame.height - Self.screenInset * 2)
-    let maxChecklistHeight = max(84, min(240, availableCardHeight - 280))
 
     let view: PermissionGuideContentView
     let panel: PermissionGuidePanel
@@ -182,7 +181,6 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
         coordinator: coordinator,
         usesLiquidGlass: usesLiquidGlass,
         reducesMotion: reducesMotion,
-        maxChecklistHeight: maxChecklistHeight,
         maxCardHeight: availableCardHeight
       )
       view = existingView
@@ -192,7 +190,6 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
         coordinator: coordinator,
         usesLiquidGlass: usesLiquidGlass,
         reducesMotion: reducesMotion,
-        maxChecklistHeight: maxChecklistHeight,
         maxCardHeight: availableCardHeight
       )
       createdView.onSizeChange = { [weak self] in self?.refreshAppearance() }
