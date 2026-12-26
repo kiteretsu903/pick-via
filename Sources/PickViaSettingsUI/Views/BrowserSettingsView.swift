@@ -490,7 +490,9 @@ private struct TargetSettingsRow: View {
           .font(.subheadline)
           .foregroundStyle(.red)
           .padding(.leading, 48)
-      } else if target.availability == .unavailable {
+      } else if target.availability == .unavailable,
+        browser.bundleIdentifier != MacOSControlPermission.safariBundleIdentifier || model.safariProfilesVerified
+      {
         Group {
           if hasProfile && metadataStatus == .notRequested {
             Text(L10n.tr("Profiles haven’t been checked yet.")).foregroundStyle(.secondary)
@@ -823,6 +825,15 @@ private struct SafariProfileSettings: View {
         set: { model.setSafariProfilesEnabled($0) }
       ))
       .accessibilityIdentifier("safari-profiles-toggle")
+      .task {
+        // Observe only while this setting is shown. The guide owns its own recovery.
+        while !Task.isCancelled {
+          if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences" {
+            await model.checkSafariPermissionChange()
+          }
+          do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+        }
+      }
     } else {
       LabeledContent(L10n.tr("Safari profiles")) {
         SafariProfileButton(request: $request)

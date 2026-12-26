@@ -71,7 +71,7 @@ public enum PermissionGuideCompletionSummary: Equatable, Sendable {
     unreadableBrowserNames: [String],
     autoCleanEnabled: Bool
   )
-  case safariAccessibility(foundProfileCount: Int)
+  case safariAccessibility(profileNames: [String])
 }
 
 /// Snapshot of state rendered by the floating permission guide HUD.
@@ -110,7 +110,7 @@ public struct FilesAndFoldersRecoveryResult: Equatable, Sendable {
 
 /// Outcome of refreshing Safari profiles after control permission is granted.
 public enum SafariPermissionRecoveryResult: Equatable, Sendable {
-  case succeeded(foundProfileCount: Int)
+  case succeeded(profileNames: [String])
   case stillDenied
   case failed(String)
 }
@@ -217,16 +217,18 @@ public final class PermissionGuideCoordinator {
     )
   }
 
-  /// Continues from the Safari disclosure stage: triggers the targeted Safari Accessibility prompt,
-  /// opens Privacy & Security settings, transitions to `.waiting`, and begins polling.
-  public func continueFromExplanation() {
+  public func continueFromExplanation(era: MacOSControlPermission.Era = MacOSControlPermission.currentEra) {
     guard let current = session,
       current.kind == .safariAccessibility,
       current.phase == .explaining
     else { return }
 
+    // The legacy alert has its own Open System Settings action. Launching Settings
+    // alongside the asynchronous request obscures that alert. Scoped AX can be silent.
     requestSafariAccessibilityPrompt()
-    openURL(PermissionGuideKind.safariAccessibility.systemSettingsURL)
+    if era == .systemAndAppProtectionOverride {
+      openURL(PermissionGuideKind.safariAccessibility.systemSettingsURL)
+    }
     session?.phase = .waiting
     presenter.show(coordinator: self)
     startPollingIfNeeded()
@@ -259,29 +261,7 @@ public final class PermissionGuideCoordinator {
       session.phase != .completed,
       session.phase != .explaining
     else { return }
-    let generation = sessionGeneration
-
-    self.session?.isChecking = true
-    presenter.update(coordinator: self)
-    defer {
-      if generation == sessionGeneration {
-        self.session?.isChecking = false
-        presenter.update(coordinator: self)
-      }
-    }
-    guard hasSafariAccessibility() else {
-      updateSafariItemStatus(.waiting)
-      self.session?.phase = .waiting
-      startPollingIfNeeded()
-      return
-    }
-    stopPolling()
-    updateSafariItemStatus(.granted)
-    presenter.update(coordinator: self)
-    _ = await performSafariRecovery(
-      generation: generation,
-      restartPollingIfStillDenied: true
-    )
+    await checkSafariAccess(retry: true)
   }
 
   func chooseProfileFolder(for id: String) async {
@@ -306,15 +286,14 @@ public final class PermissionGuideCoordinator {
   }
 
   /// Updates an open Safari guide session after an external Safari profile refresh.
-  public func syncExternalSafariState(hasAccessibility: Bool, foundProfileCount: Int?) {
+  public func syncExternalSafariState(hasAccessibility: Bool, profileNames: [String]?) {
     guard let current = session, current.kind == .safariAccessibility else { return }
-    guard current.phase != .completed else { return }
-    guard hasAccessibility, let foundProfileCount else { return }
+    guard current.phase != .completed, current.phase != .explaining else { return }
+    guard hasAccessibility, let profileNames else { return }
 
-    stopPolling()
     updateSafariItemStatus(.granted)
     session?.phase = .completed
-    session?.completionSummary = .safariAccessibility(foundProfileCount: foundProfileCount)
+    session?.completionSummary = .safariAccessibility(profileNames: profileNames)
     presenter.update(coordinator: self)
   }
 
@@ -361,32 +340,30 @@ public final class PermissionGuideCoordinator {
     let activePollGeneration = pollGeneration
     let kind = session.kind
 
-    pollTask = Task { @MainActor [weak self] in
+    pollTask = Task { @MainActor [weak self, sleep, pollInterval] in
       defer {
         if let self, activePollGeneration == self.pollGeneration {
           self.pollTask = nil
         }
       }
       while !Task.isCancelled {
-        guard let self, generation == self.sessionGeneration else { return }
         do {
-          try await self.sleep(self.pollInterval)
+          try await sleep(pollInterval)
         } catch {
           return
         }
-        guard !Task.isCancelled, generation == self.sessionGeneration else { return }
-        guard let current = self.session, current.kind == kind, current.phase == .waiting else {
+        guard let self, !Task.isCancelled, generation == self.sessionGeneration else { return }
+        guard let current = self.session, current.kind == kind else {
           return
         }
         if current.isChecking { continue }
 
         switch kind {
         case .filesAndFolders:
+          guard current.phase == .waiting else { return }
           await self.runFilesAndFoldersPollTick(generation: generation)
         case .safariAccessibility:
-          if await self.runSafariPollTick(generation: generation) {
-            return
-          }
+          await self.checkSafariAccess(retry: false)
         }
       }
     }
@@ -421,22 +398,46 @@ public final class PermissionGuideCoordinator {
     }
   }
 
-  private func runSafariPollTick(generation: UInt64) async -> Bool {
-    guard generation == sessionGeneration, hasSafariAccessibility() else { return false }
-    // Mark granted and finish recovery inside this task without self-cancelling mid-await.
+  // Keep observing the grant while results are visible. Only a new grant or an
+  // explicit retry should read Safari's menu again.
+  private func checkSafariAccess(retry: Bool) async {
+    guard hasSafariAccessibility() else {
+      guard session?.phase != .waiting else { return }
+      updateSafariItemStatus(.waiting)
+      session?.phase = .waiting
+      session?.completionSummary = nil
+      presenter.update(coordinator: self)
+      return
+    }
+    guard session?.phase == .waiting || retry else { return }
+    let generation = sessionGeneration
     updateSafariItemStatus(.granted)
+    session?.phase = .waiting
     session?.isChecking = true
     presenter.update(coordinator: self)
     defer {
       if generation == sessionGeneration {
-        self.session?.isChecking = false
+        session?.isChecking = false
         presenter.update(coordinator: self)
       }
     }
-    return await performSafariRecovery(
-      generation: generation,
-      restartPollingIfStillDenied: false
-    )
+    let outcome = await recoverSafariProfiles()
+    guard !Task.isCancelled, generation == sessionGeneration else { return }
+
+    switch outcome {
+    case .succeeded(let profileNames):
+      updateSafariItemStatus(.granted)
+      session?.phase = .completed
+      session?.completionSummary = .safariAccessibility(profileNames: profileNames)
+    case .stillDenied:
+      updateSafariItemStatus(.waiting)
+      session?.phase = .waiting
+      session?.completionSummary = nil
+    case .failed(let message):
+      updateSafariItemStatus(.granted)
+      session?.phase = .failed(message)
+      session?.completionSummary = nil
+    }
   }
 
   private func applyFilesAndFoldersResult(
@@ -500,38 +501,6 @@ public final class PermissionGuideCoordinator {
     )
     session = updated
     presenter.update(coordinator: self)
-  }
-
-  private func performSafariRecovery(
-    generation: UInt64,
-    restartPollingIfStillDenied: Bool
-  ) async -> Bool {
-    let outcome = await recoverSafariProfiles()
-    guard !Task.isCancelled, generation == sessionGeneration else { return true }
-
-    let resolved: Bool
-    switch outcome {
-    case .succeeded(let foundProfileCount):
-      updateSafariItemStatus(.granted)
-      session?.phase = .completed
-      session?.completionSummary = .safariAccessibility(foundProfileCount: foundProfileCount)
-      resolved = true
-    case .stillDenied:
-      updateSafariItemStatus(.waiting)
-      session?.phase = .waiting
-      session?.completionSummary = nil
-      if restartPollingIfStillDenied {
-        startPollingIfNeeded()
-      }
-      resolved = false
-    case .failed(let message):
-      updateSafariItemStatus(.granted)
-      session?.phase = .failed(message)
-      session?.completionSummary = nil
-      resolved = true
-    }
-    presenter.update(coordinator: self)
-    return resolved
   }
 
   private func updateSafariItemStatus(_ status: PermissionGuideItemStatus) {

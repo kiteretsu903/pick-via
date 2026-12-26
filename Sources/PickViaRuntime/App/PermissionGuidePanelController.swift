@@ -14,7 +14,6 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
 
   package var onVisibilityChange: ((Bool) -> Void)?
   private var panel: PermissionGuidePanel?
-  private var cue: NSPanel?
   private var contentView: PermissionGuideContentView?
   private weak var activeCoordinator: PermissionGuideCoordinator?
   nonisolated(unsafe) private var accessibilityObserver: NSObjectProtocol?
@@ -117,18 +116,16 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
     if let settings = placement?.window {
       let frame = Self.companionFrame(
         beside: settings, size: size, within: visible, rightToLeft: L10n.isRightToLeft(L10n.currentCode))
-      showCue(between: settings, and: frame)
-      return frame
+      if panel?.isVisible != true || panel?.frame.minX != frame.minX { return frame }
     }
-    removeCue()
     if let panel, panel.isVisible {
       return resizedFramePreservingTopEdge(oldFrame: panel.frame, fittedSize: size, within: visible)
     }
-    return initialTopRightFrame(fittedSize: size, within: visible)
+    return initialCompanionFrame(fittedSize: size, within: visible)
   }
 
   static func companionFrame(beside settings: NSRect, size: NSSize, within screen: NSRect, rightToLeft: Bool) -> NSRect {
-    let gap: CGFloat = 36
+    let gap: CGFloat = 18
     let right = screen.maxX - settings.maxX
     let left = settings.minX - screen.minX
     let width = min(screen.width, size.width)
@@ -139,7 +136,8 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
       : (rightToLeft ? left >= fits || left > right && right < fits : right < fits && left > right)
     let x = useLeft ? max(screen.minX, settings.minX - fits) : min(screen.maxX - width, settings.maxX + gap)
     let height = min(size.height, screen.height)
-    let y = max(screen.minY, min(screen.maxY - height, settings.midY - height / 2))
+    // Window bounds do not identify a switch. Stay beside the pane and below banners.
+    let y = max(screen.minY, min(screen.maxY - 120 - height, settings.midY - height / 2))
     return NSRect(x: x, y: y, width: width, height: height)
   }
 
@@ -150,17 +148,10 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
     let changed = panel.frame.size != nextFrame.size
     panel.setFrame(nextFrame, display: true, animate: changed && panel.animationBehavior != .none)
     panel.invalidateShadow()
-    if changed && panel.animationBehavior != .none {
-      let fade = CATransition()
-      fade.type = .fade
-      fade.duration = 0.2
-      contentView?.layer?.add(fade, forKey: "permissionPhase")
-    }
   }
 
   public func dismiss() {
     activeCoordinator = nil
-    removeCue()
     contentView?.stopAnimations()
     if panel?.isVisible == true {
       panel?.orderOut(nil)
@@ -234,57 +225,6 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
     return NSSize(width: Self.contentWidth, height: max(1, min(availableCardHeight, fittingHeight)))
   }
 
-  private func removeCue() {
-    guard let cue else { return }
-    cue.contentView?.layer?.removeAllAnimations()
-    panel?.removeChildWindow(cue)
-    cue.orderOut(nil)
-    self.cue = nil
-  }
-
-  // The arrow is outside the glass surface, in the gap between windows. Never cover a Settings control.
-  private func showCue(between settings: NSRect, and frame: NSRect) {
-    let pointsRight = frame.maxX <= settings.minX
-    let gap = pointsRight ? settings.minX - frame.maxX : frame.minX - settings.maxX
-    guard let panel, gap >= 32 else {
-      removeCue()
-      return
-    }
-    let arrow = cue ?? NSPanel(
-      contentRect: NSRect(x: 0, y: 0, width: 32, height: 32),
-      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    if cue == nil {
-      cue = arrow
-      arrow.isOpaque = false
-      arrow.backgroundColor = .clear
-      arrow.hasShadow = false
-      arrow.ignoresMouseEvents = true
-      arrow.hidesOnDeactivate = false
-      arrow.level = .floating
-      arrow.isReleasedWhenClosed = false
-      arrow.contentView = NSImageView(frame: NSRect(x: 0, y: 0, width: 32, height: 32))
-      panel.addChildWindow(arrow, ordered: .above)
-    }
-    let x = pointsRight ? frame.width + 2 : -34
-    arrow.setFrameOrigin(NSPoint(x: panel.frame.minX + x, y: panel.frame.maxY - 104))
-    guard let icon = arrow.contentView as? NSImageView else { return }
-    icon.image = NSImage(systemSymbolName: pointsRight ? "arrow.right" : "arrow.left", accessibilityDescription: nil)
-    icon.symbolConfiguration = .init(pointSize: 19, weight: .bold)
-    icon.contentTintColor = .systemBlue
-    icon.wantsLayer = true
-    icon.layer?.removeAnimation(forKey: "point")
-    if panel.animationBehavior != .none {
-      let drift = CABasicAnimation(keyPath: "transform.translation.x")
-      drift.fromValue = 0
-      drift.toValue = pointsRight ? 4 : -4
-      drift.duration = 0.75
-      drift.autoreverses = true
-      drift.repeatCount = .infinity
-      drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-      icon.layer?.add(drift, forKey: "point")
-    }
-  }
-
   private func resolvedVisibleFrame(for panel: NSPanel?, preferCurrentScreen: Bool) -> NSRect {
     if preferCurrentScreen, let screenFrame = panel?.screen?.visibleFrame {
       return screenFrame
@@ -292,10 +232,10 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
     return screenVisibleFrameProvider()
   }
 
-  private func initialTopRightFrame(fittedSize: NSSize, within visibleFrame: NSRect) -> NSRect {
+  private func initialCompanionFrame(fittedSize: NSSize, within visibleFrame: NSRect) -> NSRect {
     let rawOrigin = NSPoint(
       x: visibleFrame.maxX - fittedSize.width - Self.screenInset,
-      y: visibleFrame.maxY - fittedSize.height - Self.screenInset
+      y: visibleFrame.midY - fittedSize.height / 2
     )
     return clampedFrame(
       NSRect(origin: rawOrigin, size: fittedSize),

@@ -37,6 +37,7 @@ public struct BrowserSettingsIssueSummary: Equatable, Sendable {
 
 package func makeBrowserSettingsIssueSummary(
   authoritativeScan: BrowserScanResult?,
+  safariProfilesVerified: Bool,
   config: PickViaConfig
 ) -> BrowserSettingsIssueSummary {
   guard let authoritativeScan else {
@@ -55,6 +56,7 @@ package func makeBrowserSettingsIssueSummary(
     guard target.routeKind == .web,
       target.isEnabled, target.availability == .unavailable,
       let browser = installedByID[target.applicationID], browser.isAvailable(for: .web),
+      browser.bundleIdentifier != MacOSControlPermission.safariBundleIdentifier || safariProfilesVerified,
       BrowserDescriptor.descriptor(
         forBundleIdentifier: browser.bundleIdentifier
       ) != nil,

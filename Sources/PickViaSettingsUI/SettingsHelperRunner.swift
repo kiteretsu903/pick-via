@@ -481,6 +481,30 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
         if !success { throw CocoaError(.fileWriteUnknown) }
       }
     }
+    // A system consent alert can open behind either window after the sheet detaches.
+    permissionGuide.onVisibilityChange = { [weak self] showing in
+      guard let self else { return }
+      let reduced = model.reducesPickerMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      for case let window? in [settingsWindow, welcomeWindow] {
+        guard showing ? window.isVisible : window.ignoresMouseEvents else { continue }
+        if !showing { window.orderFront(nil) }
+        window.ignoresMouseEvents = showing
+        let alpha: CGFloat = showing ? 0 : 1
+        if reduced {
+          window.alphaValue = alpha
+          if showing { window.orderOut(nil) }
+        } else {
+          NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.18
+            window.animator().alphaValue = alpha
+          } completionHandler: { [weak window] in
+            MainActor.assumeIsolated {
+              if window?.ignoresMouseEvents == true { window?.orderOut(nil) }
+            }
+          }
+        }
+      }
+    }
     terminationWatcher = SettingsHelperTerminationWatcher(
       permissionGuide: model.permissionGuide,
       isEnabled: !isE2EMode,
@@ -626,7 +650,6 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       settingsWindow = nil
       model.settingsDidClose()
     } else if closed === welcomeWindow {
-      permissionGuide.onVisibilityChange = nil
       welcomeWindow = nil
     }
 
@@ -698,6 +721,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       settingsWindow = window
     }
     guard let window = settingsWindow else { return }
+    if window.ignoresMouseEvents { model.permissionGuide.dismiss() }
     let wasVisible = window.isVisible
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
@@ -732,26 +756,6 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       window.setContentSize(hostingController.view.fittingSize)
       window.center()
       welcomeWindow = window
-      permissionGuide.onVisibilityChange = { [weak window, weak model] showing in
-        guard let window, let model else { return }
-        let reduced = model.reducesPickerMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if !showing { window.orderFront(nil) }
-        window.ignoresMouseEvents = showing
-        let alpha: CGFloat = showing ? 0 : 1
-        if reduced {
-          window.alphaValue = alpha
-          if showing { window.orderOut(nil) }
-        } else {
-          NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.18
-            window.animator().alphaValue = alpha
-          } completionHandler: { [weak window] in
-            MainActor.assumeIsolated {
-              if window?.ignoresMouseEvents == true { window?.orderOut(nil) }
-            }
-          }
-        }
-      }
     }
     guard let window = welcomeWindow else { return }
     if window.ignoresMouseEvents { model.permissionGuide.dismiss() }

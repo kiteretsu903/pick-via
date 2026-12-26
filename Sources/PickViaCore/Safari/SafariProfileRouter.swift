@@ -320,18 +320,20 @@ public final class SafariProfileRouter: SafariProfileRouting {
       (attribute(matches[0], kAXEnabledAttribute) as? Bool) == true
     else { throw SafariProfileError.ambiguousMenu }
 
-    let beforeWindows = try windowSnapshot(ax)
+    guard let beforeWindows = try windowSnapshot(ax) else { throw SafariProfileError.windowNotVerified }
     try Task.checkCancellation()
     logger.notice("Pressing Safari profile menu item")
     guard AXUIElementPerformAction(matches[0], kAXPressAction as CFString) == .success else {
       throw SafariProfileError.ambiguousMenu
     }
 
-    for _ in 0..<80 {
+    let deadline = ContinuousClock.now + .seconds(6)
+    while ContinuousClock.now < deadline {
       try await Task.sleep(for: .milliseconds(75))
       guard !app.isTerminated else { throw SafariProfileError.windowNotVerified }
 
-      let windows = try windowSnapshot(ax)
+      // Safari can be busy building the window. Only repeat the read, never the menu press.
+      guard let windows = try windowSnapshot(ax) else { continue }
       let added = windows.subtracting(beforeWindows)
       guard added.count <= 1 else { throw SafariProfileError.windowNotVerified }
       guard let window = added.first,
@@ -436,8 +438,12 @@ public final class SafariProfileRouter: SafariProfileRouting {
     throw SafariProfileError.menuUnavailable
   }
 
-  private func windowSnapshot(_ app: AXUIElement) throws -> Set<AXUIElement> {
-    guard let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] else {
+  private func windowSnapshot(_ app: AXUIElement) throws -> Set<AXUIElement>? {
+    var value: CFTypeRef?
+    let status = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+    if status == .cannotComplete { return nil }
+    if status == .apiDisabled { throw SafariProfileError.accessibilityRequired }
+    guard status == .success, let windows = value as? [AXUIElement] else {
       throw SafariProfileError.windowNotVerified
     }
     return Set(windows)

@@ -100,7 +100,9 @@ struct ProfilePermissionSheet: ViewModifier {
           Button(L10n.tr("Cancel")) { request = nil }
             .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
             .keyboardShortcut(.cancelAction)
-          Button(L10n.tr(firstRead ? "Find Profiles" : "Open Settings")) {
+          let showsAlert = item.id == MacOSControlPermission.safariBundleIdentifier
+            && MacOSControlPermission.currentEra != .systemAndAppProtectionOverride
+          Button(L10n.tr(showsAlert ? "Continue" : firstRead ? "Find Profiles" : "Open Settings")) {
             confirmed = item
             request = nil
           }

@@ -536,14 +536,11 @@ final class PermissionGuideTests: XCTestCase {
     let pollCallsWhileExplaining = await gate.sleepCallCount()
     XCTAssertEqual(pollCallsWhileExplaining, 0)
 
-    // Continue triggers Safari AX prompt + opens Privacy_Accessibility + transitions to .waiting and polls.
-    model.permissionGuide.continueFromExplanation()
+    // On older systems the alert owns navigation to Settings.
+    model.permissionGuide.continueFromExplanation(era: .accessibility)
     XCTAssertEqual(presenter.showCount, 1)
     XCTAssertEqual(promptCount, 1)
-    XCTAssertEqual(
-      openedURLs,
-      [URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!]
-    )
+    XCTAssertTrue(openedURLs.isEmpty)
     XCTAssertEqual(model.permissionGuide.session?.phase, .waiting)
 
     await gate.waitForWaiters(count: 1)
@@ -559,8 +556,85 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(router.refreshCallCount, 1)
     XCTAssertEqual(
       model.permissionGuide.session?.completionSummary,
-      .safariAccessibility(foundProfileCount: 1)
+      .safariAccessibility(profileNames: ["Work"])
     )
+  }
+
+  func testVisibleSafariResultsTrackRevokeAndRegrantWithoutRetryingFailure() async throws {
+    let suite = "guide-results-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    final class TrustBox: @unchecked Sendable { var trusted = false }
+    let trust = TrustBox()
+    let prefs = SafariProfilePreferences(defaults: defaults, isAccessibilityTrusted: { trust.trusted })
+    let item = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
+    let router = SafariRouterSpy(results: [.success([item]), .failure(SafariProfileError.menuUnavailable), .success([])])
+    let gate = ControlledPollGate()
+    let presenter = PermissionGuidePresenterSpy()
+    var prompts = 0
+    let model = makeGuideModel(
+      config: AppModelTestFixtures.safariConfig, catalog: MutableBrowserCatalogStub(discovered: []),
+      safariProfilePreferences: prefs, safariProfileRouter: router, presenter: presenter,
+      onSafariPrompt: { prompts += 1 }, gate: gate
+    )
+    model.load()
+    let guide = model.permissionGuide
+    model.openSafariPermissionSettings()
+    defer { guide.dismiss() }
+    guide.continueFromExplanation()
+    await gate.waitForWaiters(count: 1)
+    for (index, phase) in [PermissionGuidePhase.completed, .failed(SafariProfileError.menuUnavailable.userMessage)].enumerated() {
+      trust.trusted = true
+      await gate.advanceNext()
+      await gate.waitForWaiters(count: index * 3 + 2)
+      XCTAssertEqual(guide.session?.phase, phase)
+      await gate.advanceNext()
+      await gate.waitForWaiters(count: index * 3 + 3)
+      XCTAssertEqual(router.refreshCallCount, index + 1)
+      trust.trusted = false
+      await gate.advanceNext()
+      await gate.waitForWaiters(count: index * 3 + 4)
+      XCTAssertFalse(model.hasSafariAccessibilityAccess)
+      XCTAssertNil(model.safariFoundProfileCount)
+      XCTAssertNil(model.safariRefreshErrorMessage)
+      XCTAssertEqual(guide.session?.phase, .waiting)
+      XCTAssertNil(guide.session?.completionSummary)
+      XCTAssertEqual(guide.session?.items.first?.status, .waiting)
+    }
+    trust.trusted = true
+    model.recheckBlockedPermissionsOnActivation()
+    await gate.advanceNext()
+    try await waitUntil { guide.session?.phase == .completed }
+    XCTAssertEqual(guide.session?.completionSummary, .safariAccessibility(profileNames: []))
+    XCTAssertEqual(router.refreshCallCount, 3)
+    XCTAssertEqual(prompts, 1)
+    XCTAssertEqual(presenter.showCount, 1)
+  }
+
+  func testVisibleSettingsTracksRevocationAndRefreshesOnlyOnRegrant() async throws {
+    let suite = "guide-visible-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    final class TrustBox: @unchecked Sendable { var trusted = true }
+    let trust = TrustBox()
+    let prefs = SafariProfilePreferences(defaults: defaults, isAccessibilityTrusted: { trust.trusted })
+    prefs.setEnabled(true)
+    let item = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
+    let router = SafariRouterSpy(results: [.success([item])])
+    let model = makeGuideModel(
+      config: AppModelTestFixtures.safariConfig, catalog: MutableBrowserCatalogStub(discovered: []),
+      safariProfilePreferences: prefs, safariProfileRouter: router)
+    model.load()
+    trust.trusted = false
+    await model.checkSafariPermissionChange()
+    XCTAssertFalse(model.hasSafariAccessibilityAccess)
+    XCTAssertEqual(router.refreshCallCount, 0)
+    trust.trusted = true
+    await model.checkSafariPermissionChange()
+    await model.checkSafariPermissionChange()
+    XCTAssertTrue(model.hasSafariAccessibilityAccess)
+    XCTAssertEqual(model.safariFoundProfileCount, 1)
+    XCTAssertEqual(router.refreshCallCount, 1)
   }
 
   func testSafariSheetReplacesFolderGuideAndRetryRechecksRevokedAccess() async throws {
@@ -639,7 +713,7 @@ final class PermissionGuideTests: XCTestCase {
         requestSafariAccessibilityPrompt: { prompts += 1 }
       )
       coordinator.presentSafariAccessibility(isAlreadyGranted: false)
-      coordinator.continueFromExplanation()
+      coordinator.continueFromExplanation(era: era)
       defer { coordinator.dismiss() }
 
       let view = PermissionGuideContentView(
@@ -670,17 +744,20 @@ final class PermissionGuideTests: XCTestCase {
 
       XCTAssertEqual(coordinator.session?.phase, .waiting)
       XCTAssertEqual(prompts, 1)
-      XCTAssertEqual(openedURLs, [PermissionGuideKind.safariAccessibility.systemSettingsURL])
+      let automatic = era == .systemAndAppProtectionOverride
+      XCTAssertEqual(openedURLs, automatic ? [PermissionGuideKind.safariAccessibility.systemSettingsURL] : [])
       view.isSettingsFrontmost = false
       try XCTUnwrap(guideButton(view, "open-settings")).performClick(nil)
-      XCTAssertEqual(openedURLs.count, 2)
+      XCTAssertEqual(openedURLs.count, automatic ? 2 : 1)
       XCTAssertEqual(prompts, 1)
 
-      coordinator.syncExternalSafariState(hasAccessibility: true, foundProfileCount: 2)
+      coordinator.syncExternalSafariState(hasAccessibility: true, profileNames: ["Personal", "Work VM"])
       view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 240)
       XCTAssertNil(guideButton(view, "open-settings"))
       XCTAssertNil(guideButton(view, "next"))
-      XCTAssertTrue(texts().contains(L10n.tr("{0} Safari profiles found", "2")))
+      XCTAssertTrue(texts().contains(L10n.tr("{0} profiles found", "2")))
+      XCTAssertTrue(texts().contains("Personal"))
+      XCTAssertTrue(texts().contains("Work VM"))
       try XCTUnwrap(guideButton(view, "return")).performClick(nil)
       XCTAssertNil(coordinator.session)
     }
@@ -893,7 +970,7 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(model.permissionGuide.session?.phase, .completed)
     XCTAssertEqual(
       model.permissionGuide.session?.completionSummary,
-      .safariAccessibility(foundProfileCount: 1)
+      .safariAccessibility(profileNames: ["Work"])
     )
   }
 
@@ -1059,7 +1136,7 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(initialFrame.width, PermissionGuideContentView.cardWidth, accuracy: 1)
     XCTAssertLessThan(initialFrame.height, 440)
     XCTAssertEqual(initialFrame.maxX, visibleFrame.maxX - 24, accuracy: 2)
-    XCTAssertEqual(initialFrame.maxY, visibleFrame.maxY - 24, accuracy: 2)
+    XCTAssertLessThanOrEqual(initialFrame.maxY, visibleFrame.maxY - 100)
 
     // Updating from waiting (with schematic & steps) to completed shrinks height while preserving top edge.
     coordinator.syncExternalFilesAndFoldersState(

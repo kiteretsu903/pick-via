@@ -32,6 +32,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
 
     let summary = makeBrowserSettingsIssueSummary(
       authoritativeScan: scan,
+      safariProfilesVerified: false,
       config: config
     )
 
@@ -82,6 +83,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
 
     let summary = makeBrowserSettingsIssueSummary(
       authoritativeScan: scan,
+      safariProfilesVerified: false,
       config: config
     )
 
@@ -90,10 +92,32 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     XCTAssertEqual(
       makeBrowserSettingsIssueSummary(
         authoritativeScan: nil,
+        safariProfilesVerified: false,
         config: config
       ),
       .init(missingEnabledProfileCount: 0)
     )
+  }
+
+  func testUnavailableSafariProfilesRequireMenuVerificationWithoutSuppressingOtherBrowsers() {
+    let safari = issueBrowser(id: "com.apple.Safari", family: .safari, available: true)
+    let chrome = issueBrowser(id: "com.google.Chrome", family: .chromium, available: true)
+    let scan = BrowserScanResult(browsers: [safari, chrome].map {
+      DiscoveredBrowser(application: $0, profiles: [], metadataStatus: .loaded)
+    })
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [safari, chrome],
+      targets: [
+        issueTarget(id: "safari-work", browserID: safari.id, profileIdentifier: "NewWorkWindow?isDefaultProfile=false"),
+        issueTarget(id: "chrome-work", browserID: chrome.id, profileIdentifier: "Profile 1"),
+      ]
+    )
+
+    let denied = makeBrowserSettingsIssueSummary(authoritativeScan: scan, safariProfilesVerified: false, config: config)
+    XCTAssertEqual(denied.missingEnabledProfileCount, 1)
+    let verified = makeBrowserSettingsIssueSummary(authoritativeScan: scan, safariProfilesVerified: true, config: config)
+    XCTAssertEqual(verified.missingEnabledProfileCount, 2)
   }
 
   func testDamagedMetadataDoesNotCountUnavailableProfilesAsMissing() {
@@ -111,6 +135,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
 
     let summary = makeBrowserSettingsIssueSummary(
       authoritativeScan: scan,
+      safariProfilesVerified: false,
       config: config
     )
 
@@ -132,6 +157,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
 
     let summary = makeBrowserSettingsIssueSummary(
       authoritativeScan: scan,
+      safariProfilesVerified: false,
       config: config
     )
 
@@ -172,6 +198,7 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
           DiscoveredBrowser(application: application, profiles: [], metadataStatus: .loaded)
         ]
       ),
+      safariProfilesVerified: false,
       config: config
     )
 

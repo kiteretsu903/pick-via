@@ -48,7 +48,8 @@ public final class AppModel {
   public private(set) var browserRescanSummary: RescanSummary?
   public private(set) var mailRescanSummary: RescanSummary?
   public private(set) var safariRefreshErrorMessage: String?
-  public private(set) var safariFoundProfileCount: Int?
+  private var safariProfileNames: [String]?
+  public var safariFoundProfileCount: Int? { safariProfileNames?.count }
   public let routingPolicySettings: RoutingPolicySettings
   public private(set) var hasActiveRoutingWork = false
 
@@ -145,9 +146,15 @@ public final class AppModel {
   public var mailTargets: [RouteTarget] {
     config.targets.filter { $0.routeKind == .mail }
   }
+  // A catalog scan can load an empty Safari cache without ever reading the profile menu.
+  package var safariProfilesVerified: Bool {
+    safariProfilesEnabled && hasSafariAccessibilityAccess && safariFoundProfileCount != nil
+  }
+
   public var browserSettingsIssueSummary: BrowserSettingsIssueSummary {
     makeBrowserSettingsIssueSummary(
       authoritativeScan: latestAuthoritativeBrowserScan,
+      safariProfilesVerified: safariProfilesVerified,
       config: config
     )
   }
@@ -171,7 +178,7 @@ public final class AppModel {
   package func profileDiscoverySummary(for browserID: RoutedApplication.ID) -> String? {
     if browserID == MacOSControlPermission.safariBundleIdentifier {
       guard safariProfilesEnabled, hasSafariAccessibilityAccess, let count = safariFoundProfileCount else { return nil }
-      return profileCountText(count)
+      return Self.profileCountText(count)
     }
     guard let browser = latestAuthoritativeBrowserScan?.browsers.first(where: { $0.application.id == browserID }),
       browser.descriptor?.hasFileBackedProfiles == true else { return nil }
@@ -182,13 +189,13 @@ public final class AppModel {
       if browser.profiles.count == 1, browser.profiles.first?.isDefault == true {
         return L10n.tr("Using the default profile")
       }
-      return profileCountText(browser.profiles.count)
+      return Self.profileCountText(browser.profiles.count)
     case .notRequested, .accessDenied, .metadataDamaged, .notApplicable:
       return nil
     }
   }
 
-  private func profileCountText(_ count: Int) -> String {
+  static func profileCountText(_ count: Int) -> String {
     switch count {
     case 0: L10n.tr("No profiles found")
     case 1: L10n.tr("1 profile found")
@@ -961,14 +968,14 @@ public final class AppModel {
       } catch is CancellationError {
         throw CancellationError()
       } catch {
-        safariFoundProfileCount = nil
+        safariProfileNames = nil
         safariRefreshErrorMessage = error.localizedDescription
         safariAwaitingAccessibilityGrant =
           safariProfilesEnabled && !safariProfilePreferences.hasAccessibilityAccess
         preservingBrowserIDs.insert("com.apple.Safari")
       }
     } else {
-      safariFoundProfileCount = nil
+      safariProfileNames = nil
       safariRefreshErrorMessage = nil
       safariAwaitingAccessibilityGrant = false
     }
@@ -984,7 +991,7 @@ public final class AppModel {
     if safariProfilesEnabled {
       permissionGuide.syncExternalSafariState(
         hasAccessibility: hasSafariAccessibilityAccess,
-        foundProfileCount: safariFoundProfileCount
+        profileNames: safariProfileNames
       )
     }
     return summary
@@ -1093,6 +1100,7 @@ public final class AppModel {
     let hasBlockedBrowsers = !accessDeniedBrowsers.isEmpty
     let safariReadyToRecover =
       safariAwaitingAccessibilityGrant
+      && permissionGuide.session?.kind != .safariAccessibility
       && safariProfilesEnabled
       && hasSafariAccessibilityAccess
     guard hasBlockedBrowsers || safariReadyToRecover else { return }
@@ -1129,12 +1137,12 @@ public final class AppModel {
         recordRefreshedSafariProfiles(items)
         permissionGuide.syncExternalSafariState(
           hasAccessibility: true,
-          foundProfileCount: items.count
+          profileNames: items.map(\.name)
         )
       } catch is CancellationError {
         return
       } catch {
-        safariFoundProfileCount = nil
+        safariProfileNames = nil
         safariRefreshErrorMessage = error.localizedDescription
         safariAwaitingAccessibilityGrant =
           safariProfilesEnabled && !safariProfilePreferences.hasAccessibilityAccess
@@ -1461,6 +1469,7 @@ public final class AppModel {
 
   public func requestDefaultBrowser() async {
     guard canRequestDefaultBrowser, !isRequestingDefault else { return }
+    errorMessage = nil
     isRequestingDefault = true
     defer { isRequestingDefault = false }
     // macOS may complete registration before reporting a declined operation.
@@ -1717,7 +1726,7 @@ public final class AppModel {
     onPreferencesChanged?()
     refreshSafariAccessibilityAccess()
     if !safariProfilesEnabled {
-      safariFoundProfileCount = nil
+      safariProfileNames = nil
       safariRefreshErrorMessage = nil
       safariAwaitingAccessibilityGrant = false
       if permissionGuide.session?.kind == .safariAccessibility {
@@ -1742,12 +1751,12 @@ public final class AppModel {
       _ = try performBrowserScan(pruneUnavailable: false)
       permissionGuide.syncExternalSafariState(
         hasAccessibility: hasSafariAccessibilityAccess,
-        foundProfileCount: items.count
+        profileNames: items.map(\.name)
       )
       return items
     } catch {
       refreshSafariAccessibilityAccess()
-      safariFoundProfileCount = nil
+      safariProfileNames = nil
       safariRefreshErrorMessage = error.localizedDescription
       safariAwaitingAccessibilityGrant =
         safariProfilesEnabled && !hasSafariAccessibilityAccess
@@ -1779,8 +1788,23 @@ public final class AppModel {
     }
   }
 
+  package func checkSafariPermissionChange() async {
+    guard permissionGuide.session?.kind != .safariAccessibility, !isRescanningBrowsers else { return }
+    let previous = hasSafariAccessibilityAccess
+    refreshSafariAccessibilityAccess()
+    if !previous && hasSafariAccessibilityAccess && safariAwaitingAccessibilityGrant {
+      await recoverBlockedPermissionsOnActivation(refreshSafari: true)
+    }
+  }
+
   private func refreshSafariAccessibilityAccess() {
-    hasSafariAccessibilityAccess = safariProfilePreferences.hasAccessibilityAccess
+    let trusted = safariProfilePreferences.hasAccessibilityAccess
+    if hasSafariAccessibilityAccess && !trusted {
+      safariAwaitingAccessibilityGrant = safariProfilesEnabled
+      safariProfileNames = nil
+      safariRefreshErrorMessage = nil
+    }
+    hasSafariAccessibilityAccess = trusted
   }
 
   private func recoverFilesAndFoldersForPermissionGuide(
@@ -1831,7 +1855,7 @@ public final class AppModel {
       return .stillDenied
     } catch {
       refreshSafariAccessibilityAccess()
-      safariFoundProfileCount = nil
+      safariProfileNames = nil
       safariRefreshErrorMessage = error.localizedDescription
       if !hasSafariAccessibilityAccess {
         safariAwaitingAccessibilityGrant = safariProfilesEnabled
@@ -1851,7 +1875,7 @@ public final class AppModel {
       if pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
         browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
       }
-      return .succeeded(foundProfileCount: items.count)
+      return .succeeded(profileNames: items.map(\.name))
     } catch {
       return .failed(errorMessage ?? error.localizedDescription)
     }
@@ -2562,7 +2586,7 @@ public final class AppModel {
   private func recordRefreshedSafariProfiles(_ items: [SafariProfileMenuItem]) {
     browserScanGeneration &+= 1
     safariProfilePreferences.save(items)
-    safariFoundProfileCount = items.count
+    safariProfileNames = items.map(\.name)
     safariRefreshErrorMessage = nil
     safariAwaitingAccessibilityGrant = false
     onPreferencesChanged?()

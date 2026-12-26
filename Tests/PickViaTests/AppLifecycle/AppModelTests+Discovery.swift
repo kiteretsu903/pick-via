@@ -581,6 +581,7 @@ extension AppModelTests {
 
     model.load()
     XCTAssertTrue(model.targets.contains { $0.id == safariWorkTarget.id })
+    XCTAssertTrue(model.browserSettingsIssueSummary.segments.isEmpty)
 
     clock = clock.addingTimeInterval(AppModel.dailyAutoRescanInterval + 1)
     let ran = await model.runDailyAutoRescanIfDue()
