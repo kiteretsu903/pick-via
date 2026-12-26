@@ -9,7 +9,76 @@ import XCTest
 
 @MainActor
 final class PermissionGuideTests: XCTestCase {
-  func testFilesAndFoldersOpensSettingsAndPrioritizesRequestedBrowser() throws {
+  func testFirstProfileReadOnlyVisitsSelectedBrowserAndRetainsBrowserLevelRoutingOnDenial() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = AppModelTestFixtures.firefox
+    let catalog = MutableBrowserCatalogStub(discovered: [chrome, firefox].map {
+      DiscoveredBrowser(application: $0, profiles: [], metadataStatus: .notRequested)
+    })
+    let prefs = AppModelTestPreferencesStub()
+    var opened: [URL] = []
+    let model = makeGuideModel(config: .initial, catalog: catalog, preferences: prefs, openedURLs: { opened.append($0) })
+    model.loadForFastLaunch()
+    XCTAssertTrue(model.canContinueOnboardingReview)
+    XCTAssertTrue(model.accessDeniedBrowsers.isEmpty)
+    XCTAssertNil(prefs.bool(forKey: PreferenceKey.profileDiscoveryKey(for: chrome.id)))
+    catalog.resetScanCounts()
+    catalog.discovered = [DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied)]
+    try await model.findProfiles(for: chrome.id)
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [chrome.id])
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertEqual(prefs.bool(forKey: PreferenceKey.profileDiscoveryKey(for: chrome.id)), true)
+    XCTAssertNil(prefs.bool(forKey: PreferenceKey.profileDiscoveryKey(for: firefox.id)))
+    XCTAssertEqual(model.metadataStatus(for: firefox.id), .notRequested)
+    XCTAssertEqual(model.accessDeniedBrowsers.map(\.id), [chrome.id])
+    XCTAssertTrue(model.canContinueOnboardingReview)
+    XCTAssertTrue(opened.isEmpty)
+    XCTAssertNil(model.permissionGuide.session)
+  }
+
+  func testProfileDiscoveryReportsWhatChangedWithoutReplacingTheOrdinaryChoice() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let personal = DiscoveredProfile(identifier: "Default", displayName: "Personal", directoryURL: nil, isDefault: true)
+    let work = DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)
+    for (profiles, status, summary) in [
+      ([], ProfileMetadataStatus.metadataAbsent, L10n.tr("No profiles found")),
+      ([], .loaded, L10n.tr("No profiles found")),
+      ([personal], .loaded, L10n.tr("Using the default profile")),
+      ([work], .loaded, L10n.tr("1 profile found")),
+      ([personal, work], .loaded, L10n.tr("{0} profiles found", "2")),
+    ] {
+      let catalog = MutableBrowserCatalogStub(discovered: [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .notRequested)
+      ])
+      let model = makeGuideModel(config: .initial, catalog: catalog)
+      model.load()
+      XCTAssertNil(model.profileDiscoverySummary(for: chrome.id))
+      let normal = try XCTUnwrap(model.targets.first { $0.mode == .normal })
+      catalog.discovered = [DiscoveredBrowser(application: chrome, profiles: profiles, metadataStatus: status)]
+      try await model.findProfiles(for: chrome.id)
+      XCTAssertEqual(model.profileDiscoverySummary(for: chrome.id), summary)
+      XCTAssertEqual(model.targets.first?.id, normal.id)
+      XCTAssertTrue(model.targets.first?.isEnabled == true)
+    }
+  }
+
+  func testPreviouslyDetectedProfileKeepsDiscoveryWithoutOptingOtherBrowsersIn() {
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = AppModelTestFixtures.firefox
+    let prefs = AppModelTestPreferencesStub(integers: [PreferenceKey.onboardingVersion: Onboarding.currentVersion])
+    let config = PickViaConfig(schemaVersion: PickViaConfig.currentSchemaVersion, applications: [chrome, firefox],
+      targets: [
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Profile 1", mode: .normal),
+        AppModelTestcapabilityTarget(browser: firefox, profileIdentifier: nil, mode: .normal),
+      ])
+    let model = makeGuideModel(config: config, catalog: MutableBrowserCatalogStub(discovered: []), preferences: prefs)
+    model.loadForFastLaunch()
+    model.ensureStartupDiscoveryCompleted()
+    XCTAssertEqual(prefs.bool(forKey: PreferenceKey.profileDiscoveryKey(for: chrome.id)), true)
+    XCTAssertNil(prefs.bool(forKey: PreferenceKey.profileDiscoveryKey(for: firefox.id)))
+  }
+
+  func testFilesAndFoldersOnlyRequiresRequestedBrowserAndOffersOthers() async throws {
     let chrome = AppModelTestFixtures.chrome
     let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
     let catalog = MutableBrowserCatalogStub(
@@ -38,7 +107,7 @@ final class PermissionGuideTests: XCTestCase {
     )
     model.load()
 
-    model.openFilesAndFoldersSettings(prioritizingBrowserID: edge.id)
+    model.openFilesAndFoldersSettings(for: edge.id)
     defer { model.permissionGuide.dismiss() }
 
     XCTAssertEqual(
@@ -49,9 +118,43 @@ final class PermissionGuideTests: XCTestCase {
     let session = try XCTUnwrap(model.permissionGuide.session)
     XCTAssertEqual(session.kind, .filesAndFolders)
     XCTAssertEqual(session.phase, .waiting)
-    XCTAssertEqual(session.items.map(\.id), [edge.id, chrome.id])
-    XCTAssertEqual(session.items.map(\.applicationURL), [edge.applicationURL, chrome.applicationURL])
-    XCTAssertEqual(session.items.map(\.status), [.waiting, .waiting])
+    XCTAssertEqual(session.items.map(\.id), [edge.id])
+    let view = PermissionGuideContentView(
+      coordinator: model.permissionGuide, usesLiquidGlass: false, reducesMotion: true,
+      maxChecklistHeight: 240, controlPermissionEra: .systemAndAppProtectionOverride)
+    view.isSettingsFrontmost = true
+    try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+    let texts = guideSubviews(view, NSTextField.self).map(\.stringValue).joined()
+    XCTAssertTrue(texts.contains(L10n.tr("Turn on {0}.", edge.displayName)))
+    XCTAssertTrue(texts.contains(L10n.tr("Click Done when you’re finished.")))
+    XCTAssertTrue(texts.contains(L10n.tr("Want to use profiles from other browsers? You can turn those on here too.")))
+    await gate.waitForWaiters(count: 1)
+    catalog.resetScanCounts()
+    catalog.discovered = [DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .loaded)]
+    await gate.advanceNext()
+    try await waitUntil { model.permissionGuide.session?.phase == .completed }
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [edge.id])
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+    XCTAssertEqual(model.accessDeniedBrowsers.map(\.id), [chrome.id])
+  }
+
+  func testMissingFilesOrBrowserNeverConfirmAccess() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    for status in [ProfileMetadataStatus.metadataAbsent, nil] {
+      let catalog = MutableBrowserCatalogStub(discovered: [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied)
+      ])
+      let gate = ControlledPollGate()
+      let model = makeGuideModel(config: .initial, catalog: catalog, gate: gate)
+      model.load()
+      model.openFilesAndFoldersSettings(for: chrome.id)
+      defer { model.permissionGuide.dismiss() }
+      await gate.waitForWaiters(count: 1)
+      catalog.discovered = status.map { [DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: $0)] } ?? []
+      await gate.advanceNext()
+      try await waitUntil { model.permissionGuide.session?.phase == .completed }
+      XCTAssertEqual(model.permissionGuide.session?.items.first?.status, .metadataUnreadable)
+    }
   }
 
   func testFilesAndFoldersEmptyDeniedBrowsersOpensSettingsWithoutHUD() throws {
@@ -150,7 +253,7 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(midSession.items.first(where: { $0.id == edge.id })?.status, .waiting)
     XCTAssertEqual(midSession.accumulatedRemovedCount, autoClean ? 1 : 0)
 
-    // Tick 3: probe must now touch ONLY remaining waiting Edge, then complete when Edge grants access.
+    // Tick 3: probe Edge first and revalidate the earlier Chrome grant before completing.
     catalog.resetScanCounts()
     catalog.discovered = [
       DiscoveredBrowser(
@@ -167,7 +270,7 @@ final class PermissionGuideTests: XCTestCase {
     await gate.advanceNext()
     try await waitUntil { model.permissionGuide.session?.phase == .completed }
 
-    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [edge.id])
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [edge.id, chrome.id])
     let finalSession = try XCTUnwrap(model.permissionGuide.session)
     XCTAssertEqual(finalSession.items.map(\.status), [.granted, .granted])
     XCTAssertEqual(
@@ -231,6 +334,50 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(callsLater, callsAfterCompletion)
   }
 
+  func testFirstSafariSetupCanBeDeferredOrClosedBeforeGrantAndEnabledOnRetry() async {
+    let suiteName = "pick-via-guide-safari-first-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    final class TrustBox: @unchecked Sendable { var trusted = false }
+    let trust = TrustBox()
+    let prefs = SafariProfilePreferences(defaults: defaults, isAccessibilityTrusted: { trust.trusted })
+    let safari = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let catalog = MutableBrowserCatalogStub(discovered: [
+      DiscoveredBrowser(application: safari, profiles: [], privateModeIsAvailable: false)
+    ])
+    let router = SafariRouterSpy(results: [.success([])])
+    let model = makeGuideModel(
+      config: AppModelTestFixtures.safariConfig, catalog: catalog,
+      safariProfilePreferences: prefs, safariProfileRouter: router
+    )
+    model.load()
+    let guide = model.permissionGuide
+    model.openSafariPermissionSettings()
+    guide.continueFromExplanation()
+    await guide.checkNowAsync()
+    XCTAssertEqual(guide.session?.phase, .waiting)
+    guide.returnToPickVia()
+    XCTAssertFalse(model.safariProfilesEnabled)
+    XCTAssertFalse(prefs.isEnabled)
+
+    model.openSafariPermissionSettings()
+    guide.continueFromExplanation()
+    guide.dismiss()
+    XCTAssertFalse(model.safariProfilesEnabled)
+    XCTAssertFalse(prefs.isEnabled)
+    XCTAssertEqual(router.refreshCallCount, 0)
+
+    model.openSafariPermissionSettings()
+    guide.continueFromExplanation()
+    trust.trusted = true
+    await guide.checkNowAsync()
+    XCTAssertEqual(guide.session?.phase, .completed)
+    guide.returnToPickVia()
+    XCTAssertTrue(model.safariProfilesEnabled)
+    XCTAssertTrue(prefs.isEnabled)
+    XCTAssertEqual(router.refreshCallCount, 1)
+  }
+
   func testSafariAlreadyGrantedOpensSettingsWithoutHUDAndDeniedPollsOnce() async throws {
     let suiteName = "pick-via-guide-safari-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
@@ -278,13 +425,13 @@ final class PermissionGuideTests: XCTestCase {
 
     XCTAssertTrue(model.hasSafariAccessibilityAccess)
 
-    // Denied: opens HUD in .explaining FIRST without opening Settings, prompting, or polling.
+    // The disclosure sheet precedes the floating guide, Settings, prompt and polling.
     openedURLs.removeAll()
     trustBox.trusted = false
     model.openSafariPermissionSettings()
     defer { model.permissionGuide.dismiss() }
     XCTAssertFalse(model.hasSafariAccessibilityAccess)
-    XCTAssertEqual(presenter.showCount, 1)
+    XCTAssertEqual(presenter.showCount, 0)
     XCTAssertEqual(model.permissionGuide.session?.kind, .safariAccessibility)
     XCTAssertEqual(model.permissionGuide.session?.phase, .explaining)
     XCTAssertTrue(openedURLs.isEmpty)
@@ -294,6 +441,7 @@ final class PermissionGuideTests: XCTestCase {
 
     // Continue triggers Safari AX prompt + opens Privacy_Accessibility + transitions to .waiting and polls.
     model.permissionGuide.continueFromExplanation()
+    XCTAssertEqual(presenter.showCount, 1)
     XCTAssertEqual(promptCount, 1)
     XCTAssertEqual(
       openedURLs,
@@ -316,6 +464,25 @@ final class PermissionGuideTests: XCTestCase {
       model.permissionGuide.session?.completionSummary,
       .safariAccessibility(foundProfileCount: 1)
     )
+  }
+
+  func testSafariSheetReplacesFolderGuideAndRetryRechecksRevokedAccess() async throws {
+    let presenter = PermissionGuidePresenterSpy()
+    let coordinator = PermissionGuideCoordinator(presenter: presenter, requestSafariAccessibilityPrompt: {})
+    defer { coordinator.dismiss() }
+    coordinator.presentFilesAndFolders(browsers: [AppModelTestFixtures.chrome])
+    coordinator.presentSafariAccessibility(isAlreadyGranted: false)
+    XCTAssertEqual(presenter.dismissCount, 1)
+    XCTAssertEqual(presenter.showCount, 1)
+    coordinator.continueFromExplanation()
+    coordinator.hasSafariAccessibility = { true }
+    coordinator.recoverSafariProfiles = { .failed("Menu unavailable") }
+    await coordinator.checkNowAsync()
+    XCTAssertEqual(coordinator.session?.phase, .failed("Menu unavailable"))
+    coordinator.hasSafariAccessibility = { false }
+    await coordinator.checkNowAsync()
+    XCTAssertEqual(coordinator.session?.phase, .waiting)
+    XCTAssertEqual(coordinator.session?.items.first?.status, .waiting)
   }
 
   func testSafariDisclosureCancelAndSourceLinkDoNotOpenSettingsOrPrompt() async throws {
@@ -355,263 +522,124 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(pollCalls, 0)
   }
 
-  func testPermissionGuideContentViewMatchesAllThreeMacOSEras() throws {
-    let eras: [(MacOSControlPermission.Era, Int)] = [
-      (.systemAndAppProtectionOverride, 3),
-      (.deviceControlAndDataAccess, 1),
-      (.accessibility, 1),
-    ]
-
-    for (era, expectedStepCount) in eras {
-      var promptCount = 0
-      var openedURLs: [URL] = []
-      let coordinator = PermissionGuideCoordinator(
-        openURL: { openedURLs.append($0) },
-        sleep: { _ in try await Task.sleep(for: .seconds(86400)) },
-        requestSafariAccessibilityPrompt: { promptCount += 1 }
-      )
-      coordinator.presentSafariAccessibility(isAlreadyGranted: false)
-      defer { coordinator.dismiss() }
-
-      let view = PermissionGuideContentView(
-        coordinator: coordinator,
-        usesLiquidGlass: false,
-        reducesMotion: true,
-        maxChecklistHeight: 240,
-        controlPermissionEra: era
-      )
-
-      // Phase 1: .explaining disclosure
-      XCTAssertTrue(view.isDisclosureVisibleForTesting)
-      XCTAssertEqual(view.safariStepCountForTesting, 0)
-      XCTAssertTrue(view.hasVisibleCancelButtonForTesting)
-      XCTAssertTrue(view.hasVisibleContinueButtonForTesting)
-      XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
-      let disclosureText = view.disclosureTextsForTesting.joined(separator: "\n")
-      XCTAssertTrue(disclosureText.contains("Safari has no profile API, so macOS shows a broad control warning."))
-      XCTAssertTrue(disclosureText.contains("What PickVia does"))
-      XCTAssertTrue(disclosureText.contains("Opens your link in a new window in the Safari profile you chose."))
-      XCTAssertTrue(disclosureText.contains("What PickVia never does"))
-      XCTAssertTrue(disclosureText.contains("Never reads open tabs, page content, or history. No link logs or telemetry."))
-      XCTAssertTrue(disclosureText.contains("View source"))
-      let explainingHeight = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
-      XCTAssertGreaterThan(explainingHeight, 200)
-      view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: explainingHeight)
-      view.layoutSubtreeIfNeeded()
-      let referenceLinkField = NSTextField(labelWithString: "View source")
-      referenceLinkField.font = .systemFont(ofSize: 12, weight: .medium)
-      referenceLinkField.sizeToFit()
-      XCTAssertGreaterThanOrEqual(
-        view.viewSourceButtonFrameForTesting.width,
-        ceil(referenceLinkField.frame.width) + 15
-      )
-
-      // Phase 2: Continue -> .waiting
-      coordinator.continueFromExplanation()
-      XCTAssertEqual(promptCount, 1)
-      XCTAssertEqual(openedURLs, [PermissionGuideKind.safariAccessibility.systemSettingsURL])
-      view.update(
-        coordinator: coordinator,
-        usesLiquidGlass: false,
-        reducesMotion: true,
-        maxChecklistHeight: 240
-      )
-
-      XCTAssertFalse(view.isDisclosureVisibleForTesting)
-      XCTAssertEqual(view.safariStepCountForTesting, expectedStepCount)
-      XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
-      XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
-      let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
-      let waitingHeight = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
-      XCTAssertGreaterThan(waitingHeight, 160)
-      view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: waitingHeight)
-      view.layoutSubtreeIfNeeded()
-      XCTAssertTrue(waitingText.contains("Change in System Settings"))
-      if era == .systemAndAppProtectionOverride {
-        XCTAssertTrue(waitingText.contains("1. Add PickVia"))
-        XCTAssertTrue(waitingText.contains("Recently Requested"))
-        XCTAssertTrue(waitingText.contains("2. Choose specific apps"))
-        XCTAssertTrue(waitingText.contains("Choose Apps"))
-        XCTAssertTrue(waitingText.contains("3. Add Safari, set to Always"))
-        XCTAssertTrue(waitingText.contains("Always"))
-        XCTAssertTrue(waitingText.contains("Already in the list? Click (i) next to PickVia instead."))
-      } else if era == .deviceControlAndDataAccess {
-        XCTAssertTrue(waitingText.contains("Turn on PickVia in Device Control and Data Access"))
-        XCTAssertTrue(waitingText.contains("Not listed? Click + at the bottom to add it."))
-        XCTAssertTrue(waitingText.contains("PickVia updates automatically once allowed."))
-      } else {
-        XCTAssertTrue(waitingText.contains("Turn on PickVia in Accessibility"))
-        XCTAssertTrue(waitingText.contains("Not listed? Click + at the bottom to add it."))
-        XCTAssertTrue(waitingText.contains("PickVia updates automatically once allowed."))
-      }
-      for cue in view.safariCueLabelsForTesting {
-        let reference = NSTextField(labelWithString: cue.text)
-        reference.font = cue.font
-        reference.sizeToFit()
-        XCTAssertGreaterThanOrEqual(cue.width, ceil(reference.frame.width))
-      }
-
-      // Phase 3: .completed
-      coordinator.syncExternalSafariState(hasAccessibility: true, foundProfileCount: 2)
-      view.update(
-        coordinator: coordinator,
-        usesLiquidGlass: false,
-        reducesMotion: true,
-        maxChecklistHeight: 240
-      )
-      XCTAssertFalse(view.isDisclosureVisibleForTesting)
-      XCTAssertEqual(view.safariStepCountForTesting, 0)
-      XCTAssertEqual(view.titleTextForTesting, "Safari Profiles Ready")
-      XCTAssertEqual(view.subtitleTextForTesting, "Permission detected automatically.")
+  private func guideSubviews<T: NSView>(_ root: NSView, _ type: T.Type) -> [T] {
+    root.subviews.filter { !$0.isHidden }.flatMap { view in
+      if let control = view as? T { return [control] }
+      return guideSubviews(view, type)
     }
   }
 
-  func testFilesAndFoldersGuideUsesReadOnlyStatusAndMacOS273Copy() {
-    let chrome = AppModelTestFixtures.chrome
-    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
-    let cases: [(MacOSControlPermission.Era, String, String)] = [
-      (
-        .systemAndAppProtectionOverride,
-        "Click",
-        "2. Turn on these browsers, then click Done"
-      ),
-      (
-        .accessibility,
-        "Expand",
-        "2. Turn on these browsers"
-      ),
-    ]
+  private func guideButton(_ root: NSView, _ id: String) -> NSButton? {
+    guideSubviews(root, NSButton.self).first { $0.accessibilityIdentifier() == "permission-guide-\(id)" }
+  }
 
-    for (era, expectedAction, expectedStep2) in cases {
+  func testSafariInstructionsAdvanceWithoutGrantingAccessOrPromptingAgain() throws {
+    for era in [MacOSControlPermission.Era.systemAndAppProtectionOverride, .deviceControlAndDataAccess, .accessibility] {
+      var prompts = 0
+      var openedURLs: [URL] = []
       let coordinator = PermissionGuideCoordinator(
-        sleep: { _ in try await Task.sleep(for: .seconds(86400)) }
+        openURL: { openedURLs.append($0) },
+        requestSafariAccessibilityPrompt: { prompts += 1 }
       )
-      coordinator.presentFilesAndFolders(browsers: [chrome, edge])
+      coordinator.presentSafariAccessibility(isAlreadyGranted: false)
+      coordinator.continueFromExplanation()
       defer { coordinator.dismiss() }
 
       let view = PermissionGuideContentView(
-        coordinator: coordinator,
-        usesLiquidGlass: false,
-        reducesMotion: true,
-        maxChecklistHeight: 240,
-        controlPermissionEra: era
-      )
-
-      let height = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
-      view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: height)
-      view.layoutSubtreeIfNeeded()
-
-      XCTAssertEqual(view.safariStepCountForTesting, 0)
-      XCTAssertFalse(view.checklistHasVerticalScrollerForTesting)
-      XCTAssertTrue(view.hasVisibleOpenSettingsButtonForTesting)
-      XCTAssertFalse(view.hasVisibleCheckNowButtonForTesting)
-      XCTAssertEqual(
-        view.referenceStripAccessibilityLabelForTesting,
-        era == .systemAndAppProtectionOverride ? "Click Info" : "Expand"
-      )
-      XCTAssertTrue(view.firstChecklistRowStatusFitsViewportForTesting)
-      if let labelWidth = view.firstChecklistRowStatusLabelWidthForTesting,
-        let labelText = view.firstChecklistRowStatusLabelTextForTesting
-      {
-        let referenceStatus = NSTextField(labelWithString: labelText)
-        referenceStatus.font = .systemFont(ofSize: 12.5, weight: .regular)
-        referenceStatus.sizeToFit()
-        XCTAssertGreaterThanOrEqual(labelWidth, ceil(referenceStatus.frame.width))
+        coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true,
+        maxChecklistHeight: 240, controlPermissionEra: era)
+      view.isSettingsFrontmost = true
+      func texts() -> [String] { guideSubviews(view, NSTextField.self).map(\.stringValue) }
+      XCTAssertNil(guideButton(view, "open-settings"))
+      if era == .systemAndAppProtectionOverride {
+        XCTAssertTrue(texts().contains(L10n.tr("Add PickVia")))
+        try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+        XCTAssertTrue(texts().contains(L10n.tr("Choose Apps")))
+        try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+        XCTAssertTrue(texts().contains(L10n.tr("Add Safari")))
+        try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+        XCTAssertTrue(texts().contains(L10n.tr("Allow Safari control")))
+        XCTAssertNil(guideButton(view, "next"))
+        try XCTUnwrap(guideButton(view, "back")).performClick(nil)
+        XCTAssertTrue(texts().contains(L10n.tr("Add Safari")))
       } else {
-        XCTFail("Expected checklist row status label")
+        let expected = era == .accessibility
+          ? L10n.tr("Turn on PickVia in Accessibility")
+          : L10n.tr("Turn on PickVia in Device Control and Data Access")
+        XCTAssertTrue(texts().contains(expected))
+        XCTAssertFalse(texts().contains(L10n.tr("Choose Apps")))
+        XCTAssertNil(guideButton(view, "next"))
       }
-      let waitingText = view.waitingGuidanceTextsForTesting.joined(separator: "\n")
-      XCTAssertTrue(waitingText.contains("1. Find PickVia in Files & Folders"))
-      XCTAssertTrue(waitingText.contains(expectedAction))
-      XCTAssertTrue(waitingText.contains(expectedStep2))
-      XCTAssertTrue(waitingText.contains("Reads only your profile list locally."))
-      XCTAssertTrue(waitingText.contains("Change in System Settings"))
 
-      // Clamping card height below natural list height must re-enable the vertical scroller.
-      view.update(
-        coordinator: coordinator,
-        usesLiquidGlass: false,
-        reducesMotion: true,
-        maxChecklistHeight: 240,
-        maxCardHeight: height - 20
-      )
-      view.frame = NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: height - 20)
-      view.layoutSubtreeIfNeeded()
-      XCTAssertTrue(view.checklistHasVerticalScrollerForTesting)
-      XCTAssertTrue(view.firstChecklistRowStatusFitsViewportForTesting)
+      XCTAssertEqual(coordinator.session?.phase, .waiting)
+      XCTAssertEqual(prompts, 1)
+      XCTAssertEqual(openedURLs, [PermissionGuideKind.safariAccessibility.systemSettingsURL])
+      view.isSettingsFrontmost = false
+      try XCTUnwrap(guideButton(view, "open-settings")).performClick(nil)
+      XCTAssertEqual(openedURLs.count, 2)
+      XCTAssertEqual(prompts, 1)
+
+      coordinator.syncExternalSafariState(hasAccessibility: true, foundProfileCount: 2)
+      view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 240)
+      XCTAssertNil(guideButton(view, "open-settings"))
+      XCTAssertNil(guideButton(view, "next"))
+      XCTAssertTrue(texts().contains(L10n.tr("{0} Safari profiles found", "2")))
+      try XCTUnwrap(guideButton(view, "return")).performClick(nil)
+      XCTAssertNil(coordinator.session)
+    }
+  }
+
+  func testFolderInstructionsPreservePartialAccessAndShowUnreadableBrowsers() throws {
+    let chrome = AppModelTestFixtures.chrome
+    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
+    for era in [MacOSControlPermission.Era.systemAndAppProtectionOverride, .deviceControlAndDataAccess, .accessibility] {
+      let coordinator = PermissionGuideCoordinator()
+      coordinator.presentFilesAndFolders(browsers: [chrome, edge])
+      defer { coordinator.dismiss() }
+      let view = PermissionGuideContentView(
+        coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true,
+        maxChecklistHeight: 240, controlPermissionEra: era)
+      view.isSettingsFrontmost = true
+      func texts() -> [String] { guideSubviews(view, NSTextField.self).map(\.stringValue) }
+      func layout() throws -> NSScrollView {
+        let height = view.requiredHeight(forWidth: PermissionGuideContentView.cardWidth)
+        view.setFrameSize(NSSize(width: PermissionGuideContentView.cardWidth, height: height))
+        view.layoutSubtreeIfNeeded()
+        return try XCTUnwrap(guideSubviews(view, NSScrollView.self).first)
+      }
+      XCTAssertFalse(try layout().hasVerticalScroller)
+      let modern = era == .systemAndAppProtectionOverride
+      let instruction = modern
+        ? L10n.tr("In Files & Folders, click the info button next to PickVia.")
+        : L10n.tr("In Files & Folders, expand PickVia.")
+      XCTAssertTrue(texts().contains(instruction))
+      try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+      XCTAssertEqual(texts().contains(L10n.tr("Turn on the browsers below, then click Done.")), modern)
+      XCTAssertNil(guideButton(view, "next"))
+      XCTAssertNil(guideButton(view, "check-now"))
 
       coordinator.syncExternalFilesAndFoldersState(
-        accessDeniedIDs: [],
-        damagedMetadataIDs: [],
-        removedCount: 0,
-        autoCleanEnabled: true
-      )
+        .init(statuses: [chrome.id: .loaded, edge.id: .accessDenied], removedCount: 0, autoCleanEnabled: true))
       view.update(
-        coordinator: coordinator,
-        usesLiquidGlass: false,
-        reducesMotion: true,
-        maxChecklistHeight: 240
-      )
-      XCTAssertEqual(view.titleTextForTesting, "Profile Access Allowed")
-      XCTAssertEqual(view.subtitleTextForTesting, "All browser profiles are now available in PickVia.")
+        coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 240, maxCardHeight: 235)
+      let scroll = try layout()
+      XCTAssertTrue(scroll.hasVerticalScroller)
+      XCTAssertTrue(texts().contains(L10n.tr("Allowed")))
+      XCTAssertTrue(texts().contains(L10n.tr("Not allowed")))
+      XCTAssertNotNil(guideButton(view, "back"))
+      for field in guideSubviews(scroll, NSTextField.self) where field.stringValue == L10n.tr("Not allowed") {
+        XCTAssertGreaterThanOrEqual(field.frame.width, field.intrinsicContentSize.width)
+        XCTAssertLessThanOrEqual(field.frame.maxX, scroll.contentSize.width)
+      }
+
+      coordinator.syncExternalFilesAndFoldersState(
+        .init(statuses: [chrome.id: .loaded, edge.id: .metadataDamaged], removedCount: 0, autoCleanEnabled: true))
+      view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 240)
+      XCTAssertTrue(texts().contains(L10n.tr("Couldn’t read profiles for {0}.", edge.displayName)))
+      XCTAssertTrue(texts().contains(L10n.tr("Unreadable")))
+      XCTAssertFalse(texts().contains(L10n.tr("Not allowed")))
+      XCTAssertNotNil(guideButton(view, "return"))
     }
-
-    // Waiting cue animation runs when attached with motion enabled, stops on reduce motion or dismiss.
-    let animCoordinator = PermissionGuideCoordinator(
-      sleep: { _ in try await Task.sleep(for: .seconds(86400)) }
-    )
-    animCoordinator.presentFilesAndFolders(browsers: [chrome, edge])
-    defer { animCoordinator.dismiss() }
-    let animView = PermissionGuideContentView(
-      coordinator: animCoordinator,
-      usesLiquidGlass: false,
-      reducesMotion: false,
-      maxChecklistHeight: 240,
-      controlPermissionEra: .systemAndAppProtectionOverride
-    )
-    let hostWindow = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: PermissionGuideContentView.cardWidth, height: 320),
-      styleMask: [.borderless],
-      backing: .buffered,
-      defer: false
-    )
-    hostWindow.contentView = animView
-    XCTAssertTrue(animView.isWaitingCueAnimatingForTesting)
-
-    animView.stopAnimations()
-    XCTAssertFalse(animView.hasAnyWaitingCueAnimationForTesting)
-    animView.viewDidChangeEffectiveAppearance()
-    XCTAssertFalse(animView.hasAnyWaitingCueAnimationForTesting)
-
-    animView.update(
-      coordinator: animCoordinator,
-      usesLiquidGlass: false,
-      reducesMotion: true,
-      maxChecklistHeight: 240
-    )
-    XCTAssertFalse(animView.hasAnyWaitingCueAnimationForTesting)
-
-    // Damaged metadata completion must not claim all profiles are available.
-    let damagedCoordinator = PermissionGuideCoordinator(
-      sleep: { _ in try await Task.sleep(for: .seconds(86400)) }
-    )
-    damagedCoordinator.presentFilesAndFolders(browsers: [chrome, edge])
-    defer { damagedCoordinator.dismiss() }
-    damagedCoordinator.syncExternalFilesAndFoldersState(
-      accessDeniedIDs: [],
-      damagedMetadataIDs: [edge.id],
-      removedCount: 0,
-      autoCleanEnabled: true
-    )
-    let damagedView = PermissionGuideContentView(
-      coordinator: damagedCoordinator,
-      usesLiquidGlass: false,
-      reducesMotion: true,
-      maxChecklistHeight: 240,
-      controlPermissionEra: .systemAndAppProtectionOverride
-    )
-    XCTAssertEqual(damagedView.titleTextForTesting, "Profile Access Allowed")
-    XCTAssertEqual(damagedView.subtitleTextForTesting, "")
   }
 
   func testSafariRefreshFailureEntersFailedStateAndCheckNowRetries() async throws {
@@ -773,6 +801,34 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(returnCount, 1)
   }
 
+  func testCompanionStaysBesideSettingsOnEitherSideOfASecondaryDisplay() {
+    let screen = NSRect(x: -1728, y: 70, width: 1728, height: 960)
+    let size = NSSize(width: PermissionGuideContentView.cardWidth, height: 380)
+    for x in [-1700, -1200, -780] {
+      let settings = NSRect(x: x, y: 100, width: 750, height: 620)
+      for rtl in [true, false] {
+        let panel = PermissionGuidePanelController.companionFrame(
+          beside: settings, size: size, within: screen, rightToLeft: rtl)
+        XCTAssertTrue(screen.contains(panel))
+        XCTAssertFalse(settings.intersects(panel))
+        if x == -1200 { XCTAssertEqual(panel.midX < settings.midX, rtl) }
+      }
+    }
+  }
+
+  func testNarrowDisplaysKeepPermissionSwitchesClear() {
+    let screen = NSRect(x: 0, y: 0, width: 1280, height: 800)
+    let settings = NSRect(x: 250, y: 40, width: 780, height: 720)
+    for rtl in [false, true] {
+      let frame = PermissionGuidePanelController.companionFrame(
+        beside: settings, size: NSSize(width: PermissionGuideContentView.cardWidth, height: 380),
+        within: screen, rightToLeft: rtl)
+      let controls = settings.divided(atDistance: 100, from: rtl ? .minXEdge : .maxXEdge).slice
+      XCTAssertTrue(screen.contains(frame))
+      XCTAssertFalse(frame.intersects(controls))
+    }
+  }
+
   func testPanelControllerPlacementNonActivatingFlagsAndTopEdgePreservation() throws {
     let visibleFrame = NSRect(x: 100, y: 80, width: 1200, height: 800)
     var orderedPanels: [NSPanel] = []
@@ -809,11 +865,7 @@ final class PermissionGuideTests: XCTestCase {
 
     // Updating from waiting (with schematic & steps) to completed shrinks height while preserving top edge.
     coordinator.syncExternalFilesAndFoldersState(
-      accessDeniedIDs: [],
-      damagedMetadataIDs: [],
-      removedCount: 1,
-      autoCleanEnabled: true
-    )
+      .init(statuses: [chrome.id: .loaded, edge.id: .loaded], removedCount: 1, autoCleanEnabled: true))
     let completedFrame = controller.panelFrameForTesting
     XCTAssertEqual(completedFrame.minX, initialFrame.minX, accuracy: 1)
     XCTAssertEqual(completedFrame.maxY, initialFrame.maxY, accuracy: 1)
@@ -870,11 +922,7 @@ final class PermissionGuideTests: XCTestCase {
 
     // Resizing from waiting to completed must preserve the continuous root corner mask.
     coordinator.syncExternalFilesAndFoldersState(
-      accessDeniedIDs: [],
-      damagedMetadataIDs: [],
-      removedCount: 0,
-      autoCleanEnabled: true
-    )
+      .init(statuses: [chrome.id: .loaded, edge.id: .loaded], removedCount: 0, autoCleanEnabled: true))
     try assertClippedSurface()
   }
 

@@ -7,6 +7,7 @@ public struct BrowserSettingsView: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
   @State private var showsAddTarget = false
+  @State private var permissionRequest: ProfilePermissionRequest?
 
   public init() {}
 
@@ -66,7 +67,7 @@ public struct BrowserSettingsView: View {
         if !model.damagedMetadataBrowsers.isEmpty {
           let names = model.damagedMetadataBrowsers.map(\.displayName).joined(separator: ", ")
           Label(
-            L10n.tr("Could not read profile metadata for {0}. Existing targets were preserved.", names),
+            L10n.tr("Couldn’t read profiles for {0}.", names),
             systemImage: "exclamationmark.triangle.fill"
           )
           .font(.callout)
@@ -76,7 +77,7 @@ public struct BrowserSettingsView: View {
 
         if let errorMessage = model.errorMessage,
           model.damagedMetadataBrowsers.isEmpty
-            || errorMessage != "Some browser profile metadata could not be read. Existing targets were preserved."
+            || errorMessage != "Couldn’t read your browser profiles."
         {
           Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
             .font(.callout)
@@ -93,7 +94,7 @@ public struct BrowserSettingsView: View {
 
       if model.browsers.contains(where: { $0.bundleIdentifier == "com.apple.Safari" }) {
         Section {
-          SafariProfileSettings()
+          SafariProfileSettings(request: $permissionRequest)
         }
       }
 
@@ -119,25 +120,34 @@ public struct BrowserSettingsView: View {
           let reorderBounds = browserReorderBounds(for: browser.id, in: browsers)
           Section {
             let metadataStatus = model.metadataStatus(for: browser.id)
-            if metadataStatus == .accessDenied {
+            if metadataStatus == .notRequested {
+              Button(L10n.tr("Find Profiles…")) {
+                permissionRequest = .folder(id: browser.id, name: browser.displayName, url: browser.applicationURL)
+              }
+              .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+              .accessibilityIdentifier("find-profiles-" + browser.id)
+            } else if metadataStatus == .accessDenied {
               VStack(alignment: .leading, spacing: 8) {
                 Text(
                   L10n.tr(
-                    "Allow PickVia in Files & Folders to read and clean up profiles for {0}.",
+                    "Allow access to find profiles in {0}.",
                     browser.displayName
                   )
                 )
                 .font(.callout)
                 .foregroundStyle(.orange)
                 Button {
-                  model.openFilesAndFoldersSettings(prioritizingBrowserID: browser.id)
+                  permissionRequest = .folder(id: browser.id, name: browser.displayName, url: browser.applicationURL)
                 } label: {
-                  Label(L10n.tr("Open Files & Folders Settings"), systemImage: "lock.shield")
+                  Text(L10n.tr("Allow Access…"))
                 }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.bordered)
+                .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
               }
               .padding(.vertical, 2)
+            } else if browser.id != MacOSControlPermission.safariBundleIdentifier,
+              let result = model.profileDiscoverySummary(for: browser.id)
+            {
+              Text(result).font(.callout).foregroundStyle(.secondary)
             }
             if isCollapsed {
               Text(L10n.tr("Hidden in chooser"))
@@ -237,6 +247,7 @@ public struct BrowserSettingsView: View {
       }
     }
     .navigationTitle(L10n.tr("Browsers"))
+    .modifier(ProfilePermissionSheet(request: $permissionRequest))
     .sheet(isPresented: $showsAddTarget) { AddTargetView(browsers: availableBrowsers) }
   }
 
@@ -485,10 +496,12 @@ private struct TargetSettingsRow: View {
           .padding(.leading, 48)
       } else if target.availability == .unavailable {
         Group {
-          if hasProfile && metadataStatus == .accessDenied {
+          if hasProfile && metadataStatus == .notRequested {
+            Text(L10n.tr("Profiles haven’t been checked yet.")).foregroundStyle(.secondary)
+          } else if hasProfile && metadataStatus == .accessDenied {
             Text(L10n.tr("Profile access needed")).foregroundStyle(.orange)
           } else if hasProfile && metadataStatus == .metadataDamaged {
-            Text(L10n.tr("Profile metadata unreadable")).foregroundStyle(.red)
+            Text(L10n.tr("Couldn’t read this profile.")).foregroundStyle(.red)
           } else {
             Text(L10n.tr("Profile missing")).foregroundStyle(.red)
           }
@@ -779,29 +792,46 @@ func browserSettingsTargets(
   }
 }
 
+struct SafariProfileButton: View {
+  @Binding var request: ProfilePermissionRequest?
+  @Environment(AppModel.self) private var model
+
+  var body: some View {
+    Button(L10n.tr(model.safariProfilesEnabled ? "Allow Access…" : "Find Profiles…")) {
+      if !model.hasSafariAccessibilityAccess {
+        model.openSafariPermissionSettings()
+        if !model.hasSafariAccessibilityAccess {
+          request = .safari
+          return
+        }
+      }
+      model.setSafariProfilesEnabled(true)
+      Task { _ = try? await model.refreshSafariProfiles() }
+    }
+    .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+    .disabled(model.isRescanningBrowsers)
+    .accessibilityIdentifier("safari-find-profiles")
+  }
+}
+
 private struct SafariProfileSettings: View {
+  @Binding var request: ProfilePermissionRequest?
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
 
   var body: some View {
     let _ = localizationSelection
-    Toggle(
-      L10n.tr("Safari profiles (experimental)"),
-      isOn: Binding(
+    if model.safariProfilesEnabled {
+      Toggle(L10n.tr("Safari profiles"), isOn: Binding(
         get: { model.safariProfilesEnabled },
-        set: { enabled in
-          model.setSafariProfilesEnabled(enabled)
-          if enabled {
-            if model.hasSafariAccessibilityAccess {
-              Task { _ = try? await model.refreshSafariProfiles() }
-            } else {
-              model.openSafariPermissionSettings()
-            }
-          }
-        }
-      )
-    )
-    .accessibilityIdentifier("safari-profiles-toggle")
+        set: { model.setSafariProfilesEnabled($0) }
+      ))
+      .accessibilityIdentifier("safari-profiles-toggle")
+    } else {
+      LabeledContent(L10n.tr("Safari profiles")) {
+        SafariProfileButton(request: $request)
+      }
+    }
 
     if model.safariProfilesEnabled {
       Text(
@@ -825,6 +855,7 @@ private struct SafariProfileSettings: View {
           Spacer()
           Button {
             model.openSafariPermissionSettings()
+            if !model.hasSafariAccessibilityAccess { request = .safari }
           } label: {
             Label(L10n.tr("Open Settings"), systemImage: "gearshape")
           }
@@ -841,24 +872,14 @@ private struct SafariProfileSettings: View {
           }
           .accessibilityIdentifier("safari-permission-status")
           Spacer()
-          Button {
-            model.openSafariPermissionSettings()
-          } label: {
-            Label(L10n.tr("Allow Safari Access"), systemImage: "lock.shield")
-          }
-          .labelStyle(.titleAndIcon)
-          .buttonStyle(.borderedProminent)
-          .accessibilityIdentifier("safari-permission-settings")
+          SafariProfileButton(request: $request)
         }
       }
 
-      if let foundProfileCount = model.safariFoundProfileCount {
-        LabeledContent(
-          L10n.tr("Safari profiles (experimental)"),
-          value: String(foundProfileCount)
-        )
-        .font(.callout)
-        .accessibilityIdentifier("safari-profiles-count")
+      if let result = model.profileDiscoverySummary(for: MacOSControlPermission.safariBundleIdentifier) {
+        Text(result)
+          .font(.callout)
+          .accessibilityIdentifier("safari-profiles-count")
       }
 
       if let message = model.safariRefreshErrorMessage {

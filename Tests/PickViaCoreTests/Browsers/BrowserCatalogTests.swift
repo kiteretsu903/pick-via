@@ -4,6 +4,36 @@ import Testing
 @testable import PickViaCore
 
 struct BrowserCatalogTests {
+  @Test func fileProfileDiscoveryWaitsForEachBrowserBeforeReadingItsFirstFile() throws {
+    let home = URL(filePath: "/synthetic/home", directoryHint: .isDirectory)
+    let chrome = "com.google.Chrome"
+    let firefox = "org.mozilla.firefox"
+    let edge = "com.microsoft.edgemac"
+    let apps = [chrome, firefox, edge]
+    let locator = StubApplicationLocator(applications: Dictionary(uniqueKeysWithValues: apps.map {
+      ($0, URL(filePath: "/synthetic/\($0).app"))
+    }))
+    let marker = home.appending(path: "Library/Application Support/Google/Chrome/Local State")
+    let files = DiscoveryFileSystem(files: [:], readErrors: [marker: CocoaError(.fileReadNoPermission)])
+    let catalog = BrowserCatalog(
+      applicationLocator: locator, fileSystem: files, homeDirectory: home,
+      shouldReadProfileFiles: { _ in false })
+    let scan = catalog.scanResult()
+    #expect(scan.browsers.count == 3)
+    #expect(scan.browsers.allSatisfy { $0.metadataStatus == .notRequested })
+    for id in apps { #expect(catalog.scanResult(for: id)?.metadataStatus == .notRequested) }
+    #expect(files.readURLs.isEmpty)
+    let config = catalog.reconcile(discovered: scan.browsers, with: .initial)
+    #expect(Set(config.targets.filter { $0.isEnabled && $0.mode == .normal }.map(\.applicationID)) == Set(apps))
+
+    let optedIn = BrowserCatalog(
+      applicationLocator: locator, fileSystem: files, homeDirectory: home,
+      shouldReadProfileFiles: { $0 == chrome })
+    let updated = optedIn.scanResult()
+    #expect(updated.browsers.filter { $0.metadataStatus == .accessDenied }.map(\.application.id) == [chrome])
+    #expect(files.readURLs == [marker])
+  }
+
   @Test func detectedSafariRescanPreservesCustomization() throws {
     let descriptor = try #require(BrowserDescriptor.descriptor(forBundleIdentifier: "com.apple.Safari"))
     let app = RoutedApplication(id: descriptor.bundleIdentifier, family: .safari, displayName: "Safari",
@@ -660,11 +690,11 @@ struct BrowserCatalogTests {
     #expect(browser.profiles.map(\.identifier) == ["Default", "Profile 1"])
     #expect(browser.descriptor == descriptor)
     #expect(fileSystem.readURLs == [marker])
-    #expect(reconciled.targets.count == 3)
+    #expect(reconciled.targets.count == 4)
     #expect(
       Set(reconciled.targets.map { ($0.profileIdentity ?? "default") + "|" + $0.mode.rawValue })
         == [
-          "default|private", "Default|normal", "Profile 1|normal",
+          "default|normal", "default|private", "Default|normal", "Profile 1|normal",
         ]
     )
   }
@@ -1270,12 +1300,13 @@ struct BrowserCatalogTests {
       (target.profileIdentity == nil, target.mode, target.isEnabled)
     }
 
-    #expect(values.count == 5)
-    #expect(values[0].0 && values[0].1 == .private && values[0].2)
-    #expect(!values[1].0 && values[1].1 == .normal && values[1].2)
-    #expect(!values[2].0 && values[2].1 == .private && !values[2].2)
-    #expect(!values[3].0 && values[3].1 == .normal && values[3].2)
-    #expect(!values[4].0 && values[4].1 == .private && !values[4].2)
+    #expect(values.count == 6)
+    #expect(values[0].0 && values[0].1 == .normal && values[0].2)
+    #expect(values[1].0 && values[1].1 == .private && values[1].2)
+    #expect(!values[2].0 && values[2].1 == .normal && values[2].2)
+    #expect(!values[3].0 && values[3].1 == .private && !values[3].2)
+    #expect(!values[4].0 && values[4].1 == .normal && values[4].2)
+    #expect(!values[5].0 && values[5].1 == .private && !values[5].2)
   }
 
   @Test func damagedMetadataPreservesExistingProfileButMarksItUnavailable() throws {
@@ -1341,9 +1372,9 @@ struct BrowserCatalogTests {
 
     #expect(
       multiChromeTargets.map(\.profileIdentifier)
-        == [nil, "Default", "Default", "Profile 1", "Profile 1"])
-    #expect(multiChromeTargets.first?.mode == .private)
-    #expect(!multiChromeTargets.contains { $0.profileIdentity == nil && $0.mode == .normal })
+        == [nil, nil, "Default", "Default", "Profile 1", "Profile 1"])
+    #expect(multiChromeTargets.prefix(2).map(\.mode) == [.normal, .private])
+    #expect(multiChromeTargets.first?.isEnabled == true)
     #expect(multiChromeTargets.contains { $0.profileIdentity == "Default" && $0.mode == .normal && $0.isEnabled })
     #expect(multiChromeTargets.contains { $0.profileIdentity == "Default" && $0.mode == .private && !$0.isEnabled })
   }
@@ -1383,9 +1414,9 @@ struct BrowserCatalogTests {
     let afterSecondScan = BrowserCatalog.reconcile(discovered: [multiScan], with: afterFirstScan)
     let edgeTargets = afterSecondScan.targets.filter { $0.applicationID == "com.microsoft.edgemac" }
 
-    #expect(edgeTargets.map(\.profileIdentifier) == [nil, "Default", "Profile 1"])
-    #expect(edgeTargets.first?.mode == .private)
-    #expect(!edgeTargets.contains { $0.profileIdentity == nil && $0.mode == .normal })
+    #expect(edgeTargets.map(\.profileIdentifier) == [nil, nil, "Default", "Profile 1"])
+    #expect(edgeTargets.prefix(2).map(\.mode) == [.normal, .private])
+    #expect(edgeTargets.first?.id == afterFirstScan.targets.first?.id)
     let defaultTarget = try #require(edgeTargets.first { $0.profileIdentity == "Default" })
     #expect(defaultTarget.label == "Work")
     #expect(defaultTarget.profileDisplayName == "Work")
@@ -1402,7 +1433,7 @@ struct BrowserCatalogTests {
     #expect(profileBTarget.isEnabled)
     #expect(profileBTarget.availability == .available)
 
-    // Removing the second profile restores the browser-level normal target, keeps an
+    // Removing the second profile retains the browser-level normal target, keeps an
     // already-created Default target available, and marks Profile 1 unavailable.
     let afterThirdScan = BrowserCatalog.reconcile(discovered: [singleScan], with: afterSecondScan)
     #expect(
@@ -1451,7 +1482,7 @@ struct BrowserCatalogTests {
     #expect(multiWithUniqueDefault.targets.contains { $0.profileIdentity == "first" && $0.mode == .normal })
     #expect(multiWithUniqueDefault.targets.contains { $0.profileIdentity == "work" && $0.mode == .normal })
     #expect(
-      !multiWithUniqueDefault.targets.contains {
+      multiWithUniqueDefault.targets.contains {
         $0.profileIdentifier == nil && $0.profileIdentity == nil && $0.mode == .normal
       })
     #expect(
@@ -1466,7 +1497,7 @@ struct BrowserCatalogTests {
     #expect(ambiguous.targets.contains { $0.profileIdentity == "first" })
     #expect(ambiguous.targets.contains { $0.profileIdentity == "second" })
     #expect(
-      !ambiguous.targets.contains {
+      ambiguous.targets.contains {
         $0.profileIdentifier == nil && $0.profileIdentity == nil && $0.mode == .normal
       })
     #expect(
@@ -1517,7 +1548,7 @@ struct BrowserCatalogTests {
     #expect(reconciled.targets.contains { $0.profileIdentity == work.identifier })
   }
 
-  @Test func v151UpgradeDropsDetectedBrowserLevelNormalWithTwoProfilesKeepsManualAndRoutesSafely() throws {
+  @Test func savedBrowserRuleKeepsItsSelectedBrowserWhenProfilesAreFound() throws {
     let chromeApp = chrome(profiles: []).application
     let firefoxApp = firefox(profiles: []).application
     let v151ChromeNormal = RouteTarget(
@@ -1583,8 +1614,8 @@ struct BrowserCatalogTests {
       with: v151Config
     )
 
-    #expect(!upgraded.targets.contains { $0.id == "com.google.Chrome||normal" })
-    #expect(!upgraded.targets.contains { $0.id == "org.mozilla.firefox||normal" })
+    #expect(upgraded.targets.contains { $0.id == "com.google.Chrome||normal" })
+    #expect(upgraded.targets.contains { $0.id == "org.mozilla.firefox||normal" })
     #expect(upgraded.targets.contains { $0.id == "com.google.Chrome||private" && $0.availability == .available })
     #expect(upgraded.targets.contains { $0.id == "org.mozilla.firefox||private" && $0.availability == .available })
     #expect(upgraded.targets.contains { $0.id == manualChromeNormal.id && $0.origin == .manual && $0.availability == .available })
@@ -1593,7 +1624,7 @@ struct BrowserCatalogTests {
     #expect(upgraded.targets.contains { $0.profileIdentity == "default-release" && $0.mode == .normal })
     #expect(upgraded.targets.contains { $0.profileIdentity == "work" && $0.mode == .normal })
 
-    // A saved routing rule targeting the removed browser-level normal ID safely falls back to chooser.
+    // Finding profiles must not substitute a profile for an explicit browser rule.
     let snapshot = MutableTargetSnapshot()
     snapshot.publish(upgraded)
     let policy = RoutingPolicy(
@@ -1612,10 +1643,21 @@ struct BrowserCatalogTests {
       policy: policy,
       available: snapshot.availableSnapshot(for: .web)
     )
-    #expect(decision.outcome == .choose)
-    #expect(decision.explanation == .targetUnavailable)
+    #expect(decision.outcome == .open("com.google.Chrome||normal"))
 
-    // Removing the extra profile restores the browser-level normal target and the rule matches again.
+    // An older saved setup with no browser entry must not silently start routing links.
+    let profilesOnly = PickViaConfig(schemaVersion: upgraded.schemaVersion, applications: upgraded.applications,
+      targets: upgraded.targets.filter { $0.id != "com.google.Chrome||normal" })
+    let denied = BrowserCatalog.reconcile(
+      discovered: [chrome(profiles: [], metadataStatus: .accessDenied), firefoxMulti], with: profilesOnly)
+    for state in [denied, BrowserCatalog.reconcile(discovered: [chromeMulti, firefoxMulti], with: denied),
+      BrowserCatalog.reconcile(discovered: [chromeMulti, firefoxMulti], with: profilesOnly)]
+    {
+      snapshot.publish(state)
+      let inactive = RoutingPolicyEvaluator.decide(request, policy: policy, available: snapshot.availableSnapshot(for: .web))
+      #expect(inactive.outcome == .choose)
+    }
+
     let chromeSingle = chrome(profiles: [
       DiscoveredProfile(identifier: "Default", displayName: "Personal", directoryURL: nil, isDefault: true)
     ])
@@ -1763,9 +1805,10 @@ struct BrowserCatalogTests {
 
     let result = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
 
-    #expect(result.targets.count == 5)
-    #expect(Set(result.targets.map(\.id)).count == 5)
-    #expect(Set(result.targets.compactMap(\.profileIdentity)).count == 2)
+    let named = result.targets.filter { $0.profileIdentity != nil }
+    #expect(named.count == 4)
+    #expect(Set(named.map(\.id)).count == 4)
+    #expect(Set(named.compactMap(\.profileIdentity)).count == 2)
   }
 
   @Test func duplicateFirefoxPathMetadataProducesOneTargetPair() {

@@ -446,7 +446,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       let launcher = NoopRouteLauncher()
       let builtModel = AppComposition.makeModel(
         configStore: JSONConfigStore(directory: directory),
-        browserCatalog: BrowserCatalog(),
+        browserCatalog: AppComposition.makeBrowserCatalog(),
         mailCatalog: MailCatalog(pickViaBundleIdentifier: bundleID),
         preferences: preferences,
         defaultBrowser: MacOSDefaultHandlerService(),
@@ -584,6 +584,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       settingsWindow = nil
       model.settingsDidClose()
     } else if closed === welcomeWindow {
+      permissionGuide.onVisibilityChange = nil
       welcomeWindow = nil
     }
 
@@ -671,18 +672,44 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       .environment(model)
       .environment(navigation)
       let hostingController = NSHostingController(rootView: rootView)
+      hostingController.safeAreaRegions = []
       hostingController.sizingOptions = [.preferredContentSize]
       let window = NSWindow(contentViewController: hostingController)
-      window.styleMask = [.titled, .closable, .miniaturizable]
+      window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+      window.titleVisibility = .hidden
+      window.titlebarAppearsTransparent = true
+      window.titlebarSeparatorStyle = .none
       window.identifier = NSUserInterfaceItemIdentifier("welcome")
       window.title = L10n.tr("Welcome to PickVia")
       window.isReleasedWhenClosed = false
       window.delegate = self
       window.layoutIfNeeded()
+      window.setContentSize(hostingController.view.fittingSize)
       window.center()
       welcomeWindow = window
+      permissionGuide.onVisibilityChange = { [weak window, weak model] showing in
+        guard let window, let model else { return }
+        let reduced = model.reducesPickerMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if !showing { window.orderFront(nil) }
+        window.ignoresMouseEvents = showing
+        let alpha: CGFloat = showing ? 0 : 1
+        if reduced {
+          window.alphaValue = alpha
+          if showing { window.orderOut(nil) }
+        } else {
+          NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.18
+            window.animator().alphaValue = alpha
+          } completionHandler: { [weak window] in
+            MainActor.assumeIsolated {
+              if window?.ignoresMouseEvents == true { window?.orderOut(nil) }
+            }
+          }
+        }
+      }
     }
     guard let window = welcomeWindow else { return }
+    if window.ignoresMouseEvents { model.permissionGuide.dismiss() }
     let wasVisible = window.isVisible
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)

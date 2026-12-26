@@ -1,9 +1,36 @@
-import Foundation
+import AppKit
 import Testing
 
 @testable import PickViaCore
 
 struct SafariProfileTests {
+  @Test @MainActor func menuDiscoveryWaitsForSafariToFinishLaunching() async throws {
+    let app = LaunchingSafari()
+    Task { @MainActor in app.ready = true }
+    let ax = try await SafariProfileRouter.accessibilityApplication(for: app)
+    #expect(app.ready)
+    var pid: pid_t = 0
+    #expect(AXUIElementGetPid(ax, &pid) == .success)
+    #expect(pid == app.processIdentifier)
+  }
+
+  @Test @MainActor func safariQuitDuringLaunchStopsMenuDiscovery() async {
+    let app = LaunchingSafari()
+    Task { @MainActor in app.exited = true }
+    await #expect(throws: SafariProfileError.menuUnavailable) {
+      _ = try await SafariProfileRouter.accessibilityApplication(for: app)
+    }
+  }
+
+  @Test @MainActor func cancellationStopsWaitingForSafariLaunch() async {
+    let app = LaunchingSafari()
+    let wait = Task { @MainActor in
+      _ = try await SafariProfileRouter.accessibilityApplication(for: app)
+    }
+    wait.cancel()
+    await #expect(throws: CancellationError.self) { try await wait.value }
+  }
+
   @Test func menuItemParsesValidIdentifiersAndRejectsMalformedOnes() {
     let work = SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false")
     #expect(work?.name == "Work")
@@ -318,6 +345,14 @@ private struct SafariCatalogStubLocator: ApplicationLocating {
   func matchesBrowserInstallation(at application: URL, bundleIdentifier: String) -> Bool {
     bundleIdentifier == "com.apple.Safari"
   }
+}
+
+private final class LaunchingSafari: NSRunningApplication, @unchecked Sendable {
+  var ready = false
+  var exited = false
+  override var isFinishedLaunching: Bool { ready }
+  override var isTerminated: Bool { exited }
+  override var processIdentifier: pid_t { getpid() }
 }
 
 private struct SafariFailingLauncher: RouteLaunching {

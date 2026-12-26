@@ -194,6 +194,8 @@ public enum MacOSControlPermission {
 public enum SafariProfileError: LocalizedError, Equatable, Sendable {
   case disabled
   case accessibilityRequired
+  case launchTimedOut
+  case menuUnavailable
   case ambiguousMenu
   case windowNotVerified
   case deliveryUnconfirmed
@@ -207,6 +209,10 @@ public enum SafariProfileError: LocalizedError, Equatable, Sendable {
       "Enable Safari profiles in PickVia’s Browser settings first."
     case .accessibilityRequired:
       Self.accessibilityRequiredMessage(for: ProcessInfo.processInfo.operatingSystemVersion)
+    case .launchTimedOut:
+      "Safari took too long to start. Open Safari and try again."
+    case .menuUnavailable:
+      "Couldn’t read Safari profiles. Try again once Safari is ready."
     case .ambiguousMenu:
       "Safari’s profile menu could not be identified uniquely. Refresh profiles in Browser settings. No link was opened."
     case .windowNotVerified:
@@ -288,9 +294,7 @@ public final class SafariProfileRouter: SafariProfileRouting {
   }
 
   private func readProfiles(from app: NSRunningApplication) async throws -> [SafariProfileMenuItem] {
-    let ax = AXUIElementCreateApplication(app.processIdentifier)
-    AXUIElementSetMessagingTimeout(ax, 2)
-
+    let ax = try await Self.accessibilityApplication(for: app)
     let menuItems = try await profileMenu(in: ax)
     let identifiers = menuItems.compactMap { string($0, kAXIdentifierAttribute) }
     return try SafariProfileMenuItem.unique(identifiers)
@@ -310,8 +314,7 @@ public final class SafariProfileRouter: SafariProfileRouting {
     else { throw SafariProfileError.ambiguousMenu }
 
     let app = try await runningSafari(at: applicationURL)
-    let ax = AXUIElementCreateApplication(app.processIdentifier)
-    AXUIElementSetMessagingTimeout(ax, 2)
+    let ax = try await Self.accessibilityApplication(for: app)
 
     let menu = try await profileMenu(in: ax)
     _ = try SafariProfileMenuItem.unique(menu.compactMap { string($0, kAXIdentifierAttribute) })
@@ -397,9 +400,28 @@ public final class SafariProfileRouter: SafariProfileRouting {
     return app
   }
 
+  static func accessibilityApplication(for app: NSRunningApplication) async throws -> AXUIElement {
+    // Launch Services can return a PID before Safari finishes launching. Reserve the
+    // menu discovery budget for the period when Safari can answer AX requests.
+    let deadline = ContinuousClock.now + .seconds(15)
+    while true {
+      try Task.checkCancellation()
+      guard !app.isTerminated else { throw SafariProfileError.menuUnavailable }
+      if app.isFinishedLaunching { break }
+      guard ContinuousClock.now < deadline else { throw SafariProfileError.launchTimedOut }
+      try await Task.sleep(for: .milliseconds(75))
+    }
+    let ax = AXUIElementCreateApplication(app.processIdentifier)
+    AXUIElementSetMessagingTimeout(ax, 2)
+    return ax
+  }
+
   private func profileMenu(in app: AXUIElement) async throws -> [AXUIElement] {
     for _ in 0..<40 {
-      if let bar = attribute(app, kAXMenuBarAttribute),
+      var value: CFTypeRef?
+      let status = AXUIElementCopyAttributeValue(app, kAXMenuBarAttribute as CFString, &value)
+      if status == .apiDisabled { throw SafariProfileError.accessibilityRequired }
+      if status == .success, let bar = value,
         CFGetTypeID(bar) == AXUIElementGetTypeID()
       {
         let menuBar = unsafeDowncast(bar, to: AXUIElement.self)
@@ -414,7 +436,7 @@ public final class SafariProfileRouter: SafariProfileRouting {
       }
       try await Task.sleep(for: .milliseconds(75))
     }
-    throw SafariProfileError.ambiguousMenu
+    throw SafariProfileError.menuUnavailable
   }
 
   private func windowSnapshot(_ app: AXUIElement) throws -> Set<AXUIElement> {

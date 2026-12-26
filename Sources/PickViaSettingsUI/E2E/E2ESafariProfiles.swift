@@ -142,7 +142,7 @@
           settingsAction.navigation.settingsWindow.flatMap { $0.isVisible ? $0 : nil }
         }
 
-        try await E2ENativeAccessibility.press("safari-profiles-toggle", stillActive: activeCheck)
+        try await E2ENativeAccessibility.press("safari-find-profiles", stillActive: activeCheck)
         _ = try await E2ENativeAccessibility.wait("Safari profiles discovered", stillActive: activeCheck) { () -> Bool? in
           guard E2ENativeAccessibility.element("browsers-rescan") != nil,
             model.safariProfilesEnabled

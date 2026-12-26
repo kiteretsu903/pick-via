@@ -50,13 +50,14 @@ public struct DiscoveredBrowser: Equatable, Sendable {
 
 public enum ProfileMetadataStatus: Equatable, Sendable {
   case notApplicable
+  case notRequested
   case metadataAbsent
   case loaded
   case accessDenied
   case metadataDamaged
 
   public var preservesExistingTargets: Bool {
-    self == .accessDenied || self == .metadataDamaged
+    self == .notRequested || self == .accessDenied || self == .metadataDamaged
   }
 }
 
@@ -137,6 +138,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
   private let duckDuckGoCompatibilityChecker: any DuckDuckGoBuildCompatibilityChecking
   private let preservesGrantedChromiumProfileRootPath: Bool
   private let homeDirectory: URL
+  private let shouldReadProfileFiles: @Sendable (String) -> Bool
   private let safariProfiles: @Sendable () -> [DiscoveredProfile]
 
   public init(
@@ -148,6 +150,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       DuckDuckGoBuildCompatibilityChecker(),
     preservesGrantedChromiumProfileRootPath: Bool = false,
     homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+    shouldReadProfileFiles: @escaping @Sendable (String) -> Bool = { _ in true },
     safariProfiles: @escaping @Sendable () -> [DiscoveredProfile] = {
       SafariProfilePreferences().discoveredProfiles
     }
@@ -159,6 +162,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     self.duckDuckGoCompatibilityChecker = duckDuckGoCompatibilityChecker
     self.preservesGrantedChromiumProfileRootPath = preservesGrantedChromiumProfileRootPath
     self.homeDirectory = homeDirectory
+    self.shouldReadProfileFiles = shouldReadProfileFiles
     self.safariProfiles = safariProfiles
   }
 
@@ -237,17 +241,10 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     var reconciled: [RouteTarget] = []
     var consumedExistingIDs = Set<RouteTarget.ID>()
     for browser in discovered {
-      let suppressesBrowserLevelNormal = suppressesDetectedBrowserLevelNormalTarget(for: browser)
       for target in browserTargets
       where target.applicationID == browser.application.id
         && target.origin == .detected
       {
-        if suppressesBrowserLevelNormal, isBrowserLevelTarget(target), target.mode == .normal {
-          // v1.5.1 wrote a detected browser-level normal target even when 2+ file-backed profiles existed.
-          // Drop it once 2+ profiles are loaded so Settings and the chooser only show explicit profiles.
-          consumedExistingIDs.insert(target.id)
-          continue
-        }
         if browser.profilesUsedByOtherEditions.contains(where: { profile in
           target.profileIdentity == profile.identifier
             || (target.profileLaunchPath != nil
@@ -271,6 +268,11 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
               preserving: existing
             ))
         } else {
+          // v2.0.0 omitted the normal browser choice for multiple profiles. Use the saved
+          // targets even if today's scan can't read profiles, so dormant rules stay inactive.
+          let needsOptIn = candidate.mode == .normal && isBrowserLevelTarget(candidate)
+            && browser.descriptor?.hasFileBackedProfiles == true
+            && browserTargets.contains { $0.applicationID == candidate.applicationID && $0.profileIdentity != nil }
           reconciled.append(
             RouteTarget(
               id: candidate.id,
@@ -281,7 +283,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
               profileIdentity: candidate.profileIdentity,
               profileLaunchPath: candidate.profileLaunchPath,
               mode: candidate.mode,
-              isEnabled: candidate.isEnabled,
+              isEnabled: candidate.isEnabled && !needsOptIn,
               sortOrder: nextSortOrder,
               origin: candidate.origin,
               availability: candidate.availability,
@@ -483,6 +485,10 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     case .safariAccessibility:
       return (safariProfiles(), .loaded, false, [])
     case .chromium(let root), .firefox(let root):
+      // The very first read can trigger macOS consent, including on a background or targeted scan.
+      guard shouldReadProfileFiles(descriptor.bundleIdentifier) else {
+        return ([], .notRequested, false, [])
+      }
       profileRoot = root
     }
     let overrideRoot = profileRootOverrides[descriptor.bundleIdentifier]
@@ -639,28 +645,10 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     return false
   }
 
-  private static func suppressesDetectedBrowserLevelNormalTarget(
-    for browser: DiscoveredBrowser,
-    descriptor: BrowserDescriptor? = nil
-  ) -> Bool {
-    guard let descriptor = descriptor ?? Self.descriptor(for: browser),
-      descriptor.hasFileBackedProfiles,
-      descriptor.supportsRoute(hasProfile: true, mode: .normal),
-      browser.metadataStatus == .loaded
-    else { return false }
-    return uniqueProfiles(browser.profiles).count >= 2
-  }
-
   private static func targetCandidates(for browser: DiscoveredBrowser) -> [RouteTarget] {
     guard let descriptor = descriptor(for: browser) else { return [] }
-    let suppressesBrowserLevelNormal = suppressesDetectedBrowserLevelNormalTarget(
-      for: browser,
-      descriptor: descriptor
-    )
     var defaults: [RouteTarget] = []
-    if descriptor.supportsRoute(hasProfile: false, mode: .normal),
-      !suppressesBrowserLevelNormal
-    {
+    if descriptor.supportsRoute(hasProfile: false, mode: .normal) {
       defaults.append(candidate(browser: browser.application, profile: nil, mode: .normal))
     }
     if supportsBrowserPrivateMode(browser) {
@@ -682,8 +670,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         absorbsUniqueDefault = profiles.count == 1
       case .firefox:
         // Absorb the marked default profile only when it is the sole profile and
-        // no root override is active. With 2+ profiles, the browser-level normal
-        // target is hidden so the default profile must be listed explicitly.
+        // no root override is active.
         absorbsUniqueDefault = profiles.count == 1 && !browser.profileMetadataUsesRootOverride
       case .none, .safariAccessibility:
         absorbsUniqueDefault = true
@@ -692,7 +679,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         markedDefaults.count == 1 && absorbsUniqueDefault
         ? markedDefaults[0].identifier : nil
       explicitProfiles = profiles.filter { $0.identifier != absorbedID }
-    case (true, .accessDenied), (true, .metadataDamaged):
+    case (true, .notRequested), (true, .accessDenied), (true, .metadataDamaged):
       explicitProfiles = []
     }
 
@@ -811,7 +798,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         availability = capabilityIsAvailable ? .available : .unavailable
       } else {
         switch browser.metadataStatus {
-        case .accessDenied, .metadataDamaged:
+        case .notRequested, .accessDenied, .metadataDamaged:
           return preservingWithoutAuthoritativeMetadata(
             target,
             descriptor: targetDescriptor,

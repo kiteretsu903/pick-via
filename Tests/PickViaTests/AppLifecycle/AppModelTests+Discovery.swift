@@ -1116,15 +1116,7 @@ extension AppModelTests {
     XCTAssertTrue(snapshotTargets.contains { $0.id == safariTarget.id && $0.availability == .available })
   }
 
-  func testAcceptSuppressesDetectedBrowserLevelNormalTargetDuringFastLaunchWhenMultipleProfilesExist() throws {
-    let defaultProfileDir = URL(
-      fileURLWithPath: "/Users/fixture/Library/Application Support/Google/Chrome/Default",
-      isDirectory: true
-    )
-    let workProfileDir = URL(
-      fileURLWithPath: "/Users/fixture/Library/Application Support/Google/Chrome/Profile 1",
-      isDirectory: true
-    )
+  func testFirstOrdinaryLinkDoesNotReadProfileFilesDuringFastLaunch() throws {
     let legacyChromeNormal = AppModelTestcapabilityTarget(
       browser: AppModelTestFixtures.chrome,
       profileIdentifier: nil,
@@ -1135,33 +1127,7 @@ extension AppModelTests {
       applications: [AppModelTestFixtures.chrome],
       targets: [legacyChromeNormal]
     )
-    let discoveredChrome = DiscoveredBrowser(
-      application: AppModelTestFixtures.chrome,
-      profiles: [
-        DiscoveredProfile(
-          identifier: "Default",
-          displayName: "Personal",
-          directoryURL: defaultProfileDir,
-          launchIdentifier: "Default",
-          isDefault: true
-        ),
-        DiscoveredProfile(
-          identifier: "Profile 1",
-          displayName: "Work",
-          directoryURL: workProfileDir,
-          launchIdentifier: "Profile 1",
-          isDefault: false
-        ),
-      ],
-      privateModeIsAvailable: true
-    )
-    let catalog = AppModelTestBrowserCatalogStub(
-      discovered: [],
-      targeted: [AppModelTestFixtures.chrome.bundleIdentifier: discoveredChrome],
-      reconciler: { slice in
-        BrowserCatalog.reconcile(discovered: [discoveredChrome], with: slice)
-      }
-    )
+    let catalog = AppModelTestBrowserCatalogStub(discovered: [])
     let snapshot = MutableTargetSnapshot()
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: loadedConfig),
@@ -1180,26 +1146,9 @@ extension AppModelTests {
 
     model.accept(url: URL(string: "https://example.invalid")!)
 
-    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [AppModelTestFixtures.chrome.bundleIdentifier])
+    XCTAssertTrue(catalog.targetedScanBundleIdentifiers.isEmpty)
     XCTAssertEqual(catalog.scanResultCallCount, 0)
-    let snapshotTargets = snapshot.availableSnapshot(for: .web).targets
-    XCTAssertFalse(snapshotTargets.contains { $0.id == legacyChromeNormal.id })
-    let defaultTargetID = BrowserCatalog.targetID(
-      bundleIdentifier: AppModelTestFixtures.chrome.bundleIdentifier,
-      profileIdentifier: "Default",
-      mode: .normal
-    )
-    let workTargetID = BrowserCatalog.targetID(
-      bundleIdentifier: AppModelTestFixtures.chrome.bundleIdentifier,
-      profileIdentifier: "Profile 1",
-      mode: .normal
-    )
-    let defaultTarget = snapshotTargets.first { $0.id == defaultTargetID }
-    let workTarget = snapshotTargets.first { $0.id == workTargetID }
-    XCTAssertEqual(defaultTarget?.browserOptions?.profileLaunchPath, Optional(defaultProfileDir.path))
-    XCTAssertEqual(workTarget?.browserOptions?.profileLaunchPath, Optional(workProfileDir.path))
-    XCTAssertEqual(defaultTarget?.isEnabled, true)
-    XCTAssertEqual(workTarget?.isEnabled, true)
+    XCTAssertTrue(snapshot.availableSnapshot(for: .web).targets.contains { $0.id == legacyChromeNormal.id })
   }
 
   func testReloadPersistedConfigFromHelperRestoresProfileLaunchPathsEvenAfterStartupDiscovery() throws {

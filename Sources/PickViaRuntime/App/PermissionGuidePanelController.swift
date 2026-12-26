@@ -12,7 +12,9 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
   private let screenVisibleFrameProvider: @MainActor () -> NSRect
   private let orderPanelFront: @MainActor (NSPanel) -> Void
 
+  package var onVisibilityChange: ((Bool) -> Void)?
   private var panel: PermissionGuidePanel?
+  private var cue: NSPanel?
   private var contentView: PermissionGuideContentView?
   private weak var activeCoordinator: PermissionGuideCoordinator?
   nonisolated(unsafe) private var accessibilityObserver: NSObjectProtocol?
@@ -39,6 +41,8 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
     self.screenVisibleFrameProvider = screenVisibleFrameProvider
     self.orderPanelFront = orderPanelFront
     super.init()
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(applicationActivated(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil)
     accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
       object: nil,
@@ -51,6 +55,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
   }
 
   deinit {
+    NSWorkspace.shared.notificationCenter.removeObserver(self)
     if let accessibilityObserver {
       NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver)
     }
@@ -58,42 +63,109 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
 
   public func show(coordinator: PermissionGuideCoordinator) {
     activeCoordinator = coordinator
+    contentView?.resetSteps()
     let wasVisible = panel?.isVisible == true
-    let visibleFrame = resolvedVisibleFrame(for: panel, preferCurrentScreen: wasVisible)
-    let fittedSize = configurePanel(coordinator: coordinator, visibleFrame: visibleFrame)
+    let frame = layoutGuide(coordinator: coordinator)
     guard let panel else { return }
-    let nextFrame: NSRect
-    if wasVisible {
-      nextFrame = resizedFramePreservingTopEdge(
-        oldFrame: panel.frame,
-        fittedSize: fittedSize,
-        within: visibleFrame
-      )
-    } else {
-      nextFrame = initialTopRightFrame(fittedSize: fittedSize, within: visibleFrame)
-    }
-    panel.setFrame(nextFrame, display: true)
-    panel.invalidateShadow()
+    let animate = !wasVisible && panel.animationBehavior != .none
+    panel.setFrame(animate ? frame.offsetBy(dx: 0, dy: -10) : frame, display: true)
+    panel.alphaValue = animate ? 0 : 1
     orderPanelFront(panel)
+    onVisibilityChange?(true)
+    if animate {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0.22
+        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        panel.animator().alphaValue = 1
+        panel.animator().setFrame(frame, display: true)
+      }
+    }
+  }
+
+  @objc private func applicationActivated(_ notification: Notification) {
+    guard let coordinator = activeCoordinator, coordinator.session?.phase == .waiting else { return }
+    update(coordinator: coordinator)
+  }
+
+  // Use only the frontmost Settings window bounds. No AX permission or screenshot is needed.
+  private func settingsPlacement(for app: NSRunningApplication) -> (window: NSRect, screen: NSRect)? {
+    guard let main = NSScreen.screens.first,
+      let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        as? [[String: Any]]
+    else { return nil }
+    let frames = windows.compactMap { info -> CGRect? in
+      guard info[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier,
+        info[kCGWindowLayer as String] as? Int == 0,
+        let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+        var frame = CGRect(dictionaryRepresentation: bounds), !frame.isEmpty
+      else { return nil }
+      frame.origin.y = main.frame.maxY - frame.maxY
+      return frame
+    }
+    guard let settings = frames.max(by: { $0.width * $0.height < $1.width * $1.height }),
+      let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: settings.midX, y: settings.midY)) })
+    else { return nil }
+    return (settings, screen.visibleFrame)
+  }
+
+  private func layoutGuide(coordinator: PermissionGuideCoordinator) -> NSRect {
+    let app = NSWorkspace.shared.frontmostApplication
+    let inSettings = app?.bundleIdentifier == "com.apple.systempreferences"
+    let placement = inSettings && coordinator.session?.phase == .waiting ? app.flatMap(settingsPlacement) : nil
+    let visible = placement?.screen ?? resolvedVisibleFrame(for: panel, preferCurrentScreen: panel?.isVisible == true)
+    let size = configurePanel(coordinator: coordinator, visibleFrame: visible, inSettings: inSettings)
+    if let settings = placement?.window {
+      let frame = Self.companionFrame(
+        beside: settings, size: size, within: visible, rightToLeft: L10n.isRightToLeft(L10n.currentCode))
+      showCue(between: settings, and: frame)
+      return frame
+    }
+    removeCue()
+    if let panel, panel.isVisible {
+      return resizedFramePreservingTopEdge(oldFrame: panel.frame, fittedSize: size, within: visible)
+    }
+    return initialTopRightFrame(fittedSize: size, within: visible)
+  }
+
+  static func companionFrame(beside settings: NSRect, size: NSSize, within screen: NSRect, rightToLeft: Bool) -> NSRect {
+    let gap: CGFloat = 36
+    let right = screen.maxX - settings.maxX
+    let left = settings.minX - screen.minX
+    let width = min(screen.width, size.width)
+    let fits = width + gap
+    // On narrow displays overlap the sidebar rather than the permission switches.
+    let useLeft = max(left, right) < width
+      ? !rightToLeft
+      : (rightToLeft ? left >= fits || left > right && right < fits : right < fits && left > right)
+    let x = useLeft ? max(screen.minX, settings.minX - fits) : min(screen.maxX - width, settings.maxX + gap)
+    let height = min(size.height, screen.height)
+    let y = max(screen.minY, min(screen.maxY - height, settings.midY - height / 2))
+    return NSRect(x: x, y: y, width: width, height: height)
   }
 
   public func update(coordinator: PermissionGuideCoordinator) {
     activeCoordinator = coordinator
     guard let panel, panel.isVisible else { return }
-    let visibleFrame = resolvedVisibleFrame(for: panel, preferCurrentScreen: true)
-    let fittedSize = configurePanel(coordinator: coordinator, visibleFrame: visibleFrame)
-    let nextFrame = resizedFramePreservingTopEdge(
-      oldFrame: panel.frame,
-      fittedSize: fittedSize,
-      within: visibleFrame
-    )
-    panel.setFrame(nextFrame, display: true)
+    let nextFrame = layoutGuide(coordinator: coordinator)
+    let changed = panel.frame.size != nextFrame.size
+    panel.setFrame(nextFrame, display: true, animate: changed && panel.animationBehavior != .none)
     panel.invalidateShadow()
+    if changed && panel.animationBehavior != .none {
+      let fade = CATransition()
+      fade.type = .fade
+      fade.duration = 0.2
+      contentView?.layer?.add(fade, forKey: "permissionPhase")
+    }
   }
 
   public func dismiss() {
+    activeCoordinator = nil
+    removeCue()
     contentView?.stopAnimations()
-    panel?.orderOut(nil)
+    if panel?.isVisible == true {
+      panel?.orderOut(nil)
+      onVisibilityChange?(false)
+    }
   }
 
   public func refreshAppearance() {
@@ -103,7 +175,8 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
 
   private func configurePanel(
     coordinator: PermissionGuideCoordinator,
-    visibleFrame: NSRect
+    visibleFrame: NSRect,
+    inSettings: Bool
   ) -> NSSize {
     let usesLiquidGlass = LiquidGlassAppearance.isActive(preference: usesLiquidGlassProvider())
     let reducesMotion =
@@ -131,6 +204,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
         maxChecklistHeight: maxChecklistHeight,
         maxCardHeight: availableCardHeight
       )
+      createdView.onSizeChange = { [weak self] in self?.refreshAppearance() }
       self.contentView = createdView
 
       let createdPanel = PermissionGuidePanel(
@@ -154,9 +228,61 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
       panel = createdPanel
     }
 
+    view.isSettingsFrontmost = inSettings
     panel.animationBehavior = reducesMotion ? .none : .default
     let fittingHeight = view.requiredHeight(forWidth: Self.contentWidth)
     return NSSize(width: Self.contentWidth, height: max(1, min(availableCardHeight, fittingHeight)))
+  }
+
+  private func removeCue() {
+    guard let cue else { return }
+    cue.contentView?.layer?.removeAllAnimations()
+    panel?.removeChildWindow(cue)
+    cue.orderOut(nil)
+    self.cue = nil
+  }
+
+  // The arrow is outside the glass surface, in the gap between windows. Never cover a Settings control.
+  private func showCue(between settings: NSRect, and frame: NSRect) {
+    let pointsRight = frame.maxX <= settings.minX
+    let gap = pointsRight ? settings.minX - frame.maxX : frame.minX - settings.maxX
+    guard let panel, gap >= 32 else {
+      removeCue()
+      return
+    }
+    let arrow = cue ?? NSPanel(
+      contentRect: NSRect(x: 0, y: 0, width: 32, height: 32),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    if cue == nil {
+      cue = arrow
+      arrow.isOpaque = false
+      arrow.backgroundColor = .clear
+      arrow.hasShadow = false
+      arrow.ignoresMouseEvents = true
+      arrow.hidesOnDeactivate = false
+      arrow.level = .floating
+      arrow.isReleasedWhenClosed = false
+      arrow.contentView = NSImageView(frame: NSRect(x: 0, y: 0, width: 32, height: 32))
+      panel.addChildWindow(arrow, ordered: .above)
+    }
+    let x = pointsRight ? frame.width + 2 : -34
+    arrow.setFrameOrigin(NSPoint(x: panel.frame.minX + x, y: panel.frame.maxY - 104))
+    guard let icon = arrow.contentView as? NSImageView else { return }
+    icon.image = NSImage(systemSymbolName: pointsRight ? "arrow.right" : "arrow.left", accessibilityDescription: nil)
+    icon.symbolConfiguration = .init(pointSize: 19, weight: .bold)
+    icon.contentTintColor = .systemBlue
+    icon.wantsLayer = true
+    icon.layer?.removeAnimation(forKey: "point")
+    if panel.animationBehavior != .none {
+      let drift = CABasicAnimation(keyPath: "transform.translation.x")
+      drift.fromValue = 0
+      drift.toValue = pointsRight ? 4 : -4
+      drift.duration = 0.75
+      drift.autoreverses = true
+      drift.repeatCount = .infinity
+      drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      icon.layer?.add(drift, forKey: "point")
+    }
   }
 
   private func resolvedVisibleFrame(for panel: NSPanel?, preferCurrentScreen: Bool) -> NSRect {

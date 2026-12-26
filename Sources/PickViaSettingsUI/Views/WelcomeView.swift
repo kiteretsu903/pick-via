@@ -7,6 +7,9 @@ public struct WelcomeView: View {
   @AppStorage(L10n.preferenceKey) private var localizationSelection = L10n.system
   @Environment(AppModel.self) private var model
   @Environment(\.dismissWindow) private var dismissWindow
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var started = false
+  @State private var permissionRequest: ProfilePermissionRequest?
   @State private var targetEditFailed = false
   @State private var browserListHeight: CGFloat = 0
   @State private var welcomeContentHeight: CGFloat = 0
@@ -39,6 +42,7 @@ public struct WelcomeView: View {
     .pickViaSettingsAppearance()
     .navigationTitle(L10n.tr("Welcome to PickVia"))
     .onAppear {
+      if model.onboardingStep > Onboarding.defaultBrowserStep { started = true }
       lifecycle.synchronize(isOnboardingComplete: model.isOnboardingComplete)
     }
     .onChange(of: model.isOnboardingComplete) { _, isComplete in
@@ -71,52 +75,84 @@ public struct WelcomeView: View {
 
   private var welcomeContent: some View {
     let step = welcomeStep(for: model.onboardingStep)
-    return VStack(alignment: .leading, spacing: 20) {
+    let introduction = step == .defaultBrowser && !started
+    let index = introduction ? 0 : step?.stepIndex
+    let width = min(740, LocalizationLayout.availableWidth - 32)
+    let split = step == .browserSelection && width >= 680
+    return VStack(spacing: 14) {
       if let step {
-        VStack(alignment: .leading, spacing: 8) {
-          HStack {
-            Spacer()
-            Text(L10n.tr("{0} of {1}", String(step.stepIndex), "3"))
-              .font(.caption)
-              .monospacedDigit()
-              .foregroundStyle(.secondary)
+        Group {
+          switch step {
+          case .defaultBrowser where introduction:
+            VStack(spacing: 14) {
+              WelcomeArtwork(scene: .intro)
+                .frame(height: 312)
+                .overlay(alignment: .bottom) {
+                  PickViaAppIconImage(size: 74).offset(y: 34)
+                }
+                .padding(.bottom, 28)
+              Text(L10n.tr("Welcome to PickVia")).font(.largeTitle.bold())
+              Text(L10n.tr("Choose a browser or profile whenever you open a link."))
+                .font(.title3).foregroundStyle(.secondary)
+              Button(L10n.tr("Get Started")) { started = true }
+                .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("welcome-start")
+                .padding(.top, 6)
+            }
+            .multilineTextAlignment(.center)
+          case .defaultBrowser:
+            VStack(spacing: 20) {
+              WelcomeArtwork(scene: .flow).frame(height: 230)
+              defaultBrowserStep.padding(.horizontal, 24)
+            }
+          case .browserSelection:
+            if split {
+              browserSelectionStep
+                .padding(.top, 40)
+            } else {
+              VStack {
+                WelcomeArtwork(scene: .review).frame(height: 224)
+                browserSelectionStep.padding(.horizontal, 24)
+              }
+            }
+          case .ready:
+            readyStep
           }
-          stepProgressBar(currentStepIndex: step.stepIndex)
         }
-
-        switch step {
-        case .defaultBrowser:
-          defaultBrowserStep
-        case .browserSelection:
-          browserSelectionStep
-        case .ready:
-          readyStep
-        }
+        .frame(maxWidth: .infinity, minHeight: 493, alignment: .top)
+        .id(index)
+        .transition(.opacity.combined(with: .scale(scale: 0.98)))
       }
 
-      if let errorMessage = targetEditFailed ? "Could not save the target choice. Try again." : model.errorMessage {
+      if !introduction, let errorMessage = targetEditFailed ? "Could not save the target choice. Try again." : model.errorMessage {
         Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
           .font(.callout)
           .foregroundStyle(.red)
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("welcome-error")
       }
+      HStack(spacing: 7) {
+        ForEach(0..<4) { i in
+          Circle().fill(Color.primary.opacity(i == index ? 0.8 : 0.15)).frame(width: 6, height: 6)
+        }
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(L10n.tr("{0} of {1}", String((index ?? 0) + 1), "4"))
     }
-    .padding(.horizontal, 28)
-    .padding(.top, 18)
-    .padding(.bottom, 24)
-    .frame(width: min(520, LocalizationLayout.availableWidth - 32), alignment: .topLeading)
-  }
-
-  private func stepProgressBar(currentStepIndex: Int) -> some View {
-    HStack(spacing: 6) {
-      ForEach(1...3, id: \.self) { index in
-        Capsule()
-          .fill(index <= currentStepIndex ? Color.accentColor : Color.primary.opacity(0.14))
-          .frame(height: 3)
+    .padding(.bottom, 18)
+    .padding(.leading, split ? 336 : 0)
+    .padding(.trailing, split ? 24 : 0)
+    .frame(width: width)
+    .background(alignment: .leading) {
+      if split {
+        WelcomeArtwork(scene: .review)
+          .frame(width: 312)
       }
     }
-    .accessibilityHidden(true)
+    .animation(reduceMotion || model.reducesPickerMotion ? nil : .easeInOut(duration: 0.24), value: index)
+    .modifier(ProfilePermissionSheet(request: $permissionRequest))
   }
 
   // MARK: - Step 1: Default Browser
@@ -125,7 +161,6 @@ public struct WelcomeView: View {
     let ownsDefault = model.setupOwnsWebDefault
     return VStack(alignment: .leading, spacing: 18) {
       HStack(alignment: .center, spacing: 14) {
-        PickViaAppIconImage(size: 44)
         VStack(alignment: .leading, spacing: 3) {
           Text(L10n.tr("Set PickVia as your default browser"))
             .font(.title3.weight(.semibold))
@@ -133,7 +168,7 @@ public struct WelcomeView: View {
             L10n.tr(
               ownsDefault
                 ? "PickVia is already set as your default browser."
-                : "macOS asks twice, once for HTTP and once for HTTPS. Choose “Use PickVia” in both prompts."
+                : "When macOS asks, choose “Use PickVia” for HTTP and HTTPS."
             )
           )
             .font(.callout)
@@ -147,6 +182,10 @@ public struct WelcomeView: View {
       Divider()
 
       HStack(spacing: 10) {
+        Button(L10n.tr("Back")) { started = false }
+          .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+          .controlSize(.large)
+          .disabled(model.isRequestingDefault)
         if !ownsDefault {
           Button(L10n.tr("Set Up Later")) {
             model.advanceOnboarding()
@@ -166,7 +205,8 @@ public struct WelcomeView: View {
             Task { await model.requestDefaultBrowser() }
           }
         }
-        .buttonStyle(.borderedProminent)
+        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        .controlSize(.large)
         .disabled(model.isRequestingDefault || (!ownsDefault && !model.canRequestDefaultBrowser))
         .accessibilityIdentifier("welcome-web-default")
       }
@@ -181,7 +221,7 @@ public struct WelcomeView: View {
     }
     let sections = welcomeBrowserSections(browsers: model.browsers, targets: globalWebTargets)
     let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: globalWebTargets)
-    let maxListHeight = max(160, min(264, LocalizationLayout.availableHeight - 360))
+    let maxListHeight = max(160, min(334, LocalizationLayout.availableHeight - 282))
     let estimatedHeight = CGFloat(sections.count) * 44 + CGFloat(globalWebTargets.count) * 36 + 20
     return VStack(alignment: .leading, spacing: 14) {
       VStack(alignment: .leading, spacing: 4) {
@@ -192,8 +232,6 @@ public struct WelcomeView: View {
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
-
-      profileAccessBanner
 
       if sections.isEmpty {
         VStack(alignment: .leading, spacing: 6) {
@@ -243,7 +281,8 @@ public struct WelcomeView: View {
         backButton
         if !model.canContinueOnboardingReview {
           Button(L10n.tr("Rescan")) { rescan() }
-            .buttonStyle(.bordered)
+            .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+            .controlSize(.large)
             .disabled(model.isRescanningBrowsers)
             .accessibilityIdentifier("welcome-browser-rescan")
         }
@@ -251,7 +290,8 @@ public struct WelcomeView: View {
         Button(L10n.tr("Continue")) {
           model.advanceOnboarding()
         }
-        .buttonStyle(.borderedProminent)
+        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        .controlSize(.large)
         .disabled(!model.canContinueOnboardingReview)
         .accessibilityIdentifier("welcome-browser-continue")
       }
@@ -264,7 +304,8 @@ public struct WelcomeView: View {
   ) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       ForEach(sections) { section in
-        let isAccessDenied = model.metadataStatus(for: section.id) == .accessDenied
+        let status = model.metadataStatus(for: section.id)
+        let isAccessDenied = status == .accessDenied
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 7) {
             PickerTargetIcon(applicationURL: section.applicationURL, size: 16)
@@ -272,10 +313,23 @@ public struct WelcomeView: View {
               .font(.subheadline.weight(.semibold))
               .foregroundStyle(.secondary)
             Spacer()
-            if isAccessDenied {
-              Text(L10n.tr("Folder access needed"))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.orange)
+            if section.id == MacOSControlPermission.safariBundleIdentifier, section.isAvailable,
+              !model.safariProfilesEnabled || !model.hasSafariAccessibilityAccess
+            {
+              SafariProfileButton(request: $permissionRequest)
+                .controlSize(.small)
+            } else if status == .notRequested || isAccessDenied {
+              Button(L10n.tr(isAccessDenied ? "Allow Access…" : "Find Profiles…")) {
+                permissionRequest = .folder(id: section.id, name: section.title, url: section.applicationURL)
+              }
+              .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+              .controlSize(.small)
+              .accessibilityIdentifier(isAccessDenied ? "welcome-allow-folder-access" : "welcome-find-profiles-" + section.id)
+            } else if let result = model.profileDiscoverySummary(for: section.id) {
+              Text(result)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("welcome-profile-result-" + section.id)
             }
           }
           .padding(.horizontal, 2)
@@ -297,9 +351,24 @@ public struct WelcomeView: View {
               }
             }
 
+            if section.id == MacOSControlPermission.safariBundleIdentifier, section.isAvailable,
+              let error = model.safariRefreshErrorMessage, model.hasSafariAccessibilityAccess
+            {
+              Divider()
+              VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.tr(error)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Button(L10n.tr("Refresh Profiles")) {
+                  Task { _ = try? await model.refreshSafariProfiles() }
+                }
+                .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+                .disabled(model.isRescanningBrowsers)
+                .accessibilityIdentifier("welcome-refresh-safari")
+              }
+              .padding(8)
+            }
             if isAccessDenied {
               Divider()
-              Text(L10n.tr("Allow folder access to read profiles."))
+              Text(L10n.tr("Allow access to find profiles."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -309,6 +378,7 @@ public struct WelcomeView: View {
           }
           .welcomeInsetSurface()
         }
+        .animation(reduceMotion || model.reducesPickerMotion ? nil : .smooth(duration: 0.25), value: section.targets.map(\.id))
       }
     }
   }
@@ -317,54 +387,30 @@ public struct WelcomeView: View {
 
   private var readyStep: some View {
     VStack(alignment: .leading, spacing: 18) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text(L10n.tr("Ready to route"))
-          .font(.title3.weight(.semibold))
-        Text(L10n.tr("Try the chooser once, or start using PickVia right away."))
-          .font(.callout)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-
-      HStack(spacing: 12) {
-        Text(L10n.tr("Preview the link chooser"))
-          .font(.callout.weight(.medium))
-        Spacer()
-        Button(L10n.tr("Try a Sample Link")) {
-          model.previewChooser(kind: .web)
+      WelcomeArtwork(scene: .ready)
+        .frame(height: 300)
+        .padding(.horizontal, -24)
+        .overlay {
+          Button {
+            model.previewChooser(kind: .web)
+          } label: {
+            Label(L10n.tr("Try a Sample Link"), systemImage: "link")
+          }
+          .controlSize(.large)
+          .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+          .disabled(!model.canContinueOnboardingReview)
+          .accessibilityIdentifier("welcome-browser-preview")
         }
-        .buttonStyle(.bordered)
-        .disabled(!model.canContinueOnboardingReview)
-        .accessibilityIdentifier("welcome-browser-preview")
-      }
-      .padding(.horizontal, 14)
-      .padding(.vertical, 10)
-      .welcomeInsetSurface()
-
-      VStack(alignment: .leading, spacing: 12) {
-        Text(L10n.tr("PickVia can also help you:"))
-          .font(.callout.weight(.semibold))
+      VStack(spacing: 8) {
+        Text(L10n.tr(model.setupOwnsWebDefault ? "Ready to route" : "Preview the link chooser"))
+          .font(.title.bold())
+        Text(L10n.tr(model.setupOwnsWebDefault
+          ? "Try the chooser once, or start using PickVia right away."
+          : "You can set PickVia as your default browser later in Settings."))
           .foregroundStyle(.secondary)
-
-        VStack(alignment: .leading, spacing: 13) {
-          featureRow(
-            systemImage: "globe",
-            title: L10n.tr("Route by rule"),
-            detail: L10n.tr("Send specific domains or apps straight to a profile or Private window.")
-          )
-          featureRow(
-            systemImage: "envelope",
-            title: L10n.tr("Route Mail links"),
-            detail: L10n.tr("Open mailto links in Apple Mail, third-party clients, or webmail.")
-          )
-          featureRow(
-            systemImage: "doc",
-            title: L10n.tr("Route file types"),
-            detail: L10n.tr("Choose which app opens PDFs, images, code, and other files.")
-          )
-        }
       }
-      .padding(.top, 2)
+      .multilineTextAlignment(.center)
+      .frame(maxWidth: .infinity)
 
       if model.loginItemStatus == .needsApproval {
         HStack(spacing: 10) {
@@ -403,69 +449,18 @@ public struct WelcomeView: View {
         Button(L10n.tr("Done")) {
           model.advanceOnboarding()
         }
-        .buttonStyle(.borderedProminent)
+        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+        .controlSize(.large)
         .accessibilityIdentifier("welcome-done")
       }
     }
-  }
-
-  private func featureRow(systemImage: String, title: String, detail: String) -> some View {
-    HStack(alignment: .top, spacing: 12) {
-      Image(systemName: systemImage)
-        .font(.system(size: 17, weight: .regular))
-        .foregroundStyle(.secondary)
-        .frame(width: 22, alignment: .center)
-        .padding(.top, 1)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title)
-          .font(.callout.weight(.semibold))
-        Text(detail)
-          .font(.callout)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-    }
-  }
-
-  @ViewBuilder
-  private var profileAccessBanner: some View {
-    let denied = model.accessDeniedBrowsers
-    if !denied.isEmpty {
-      let message = denied.count == 1
-        ? L10n.tr("{0} profiles need folder access.", denied[0].displayName)
-        : L10n.tr("Allow folder access to show profiles for {0} browsers.", String(denied.count))
-      let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-      HStack(spacing: 10) {
-        Image(systemName: "lock.shield.fill")
-          .font(.system(size: 15, weight: .medium))
-          .foregroundStyle(.orange)
-          .accessibilityHidden(true)
-        Text(message)
-          .font(.callout.weight(.medium))
-          .fixedSize(horizontal: false, vertical: true)
-        Spacer(minLength: 6)
-        Button(L10n.tr("Allow…")) {
-          model.openFilesAndFoldersSettings()
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .accessibilityIdentifier("welcome-allow-folder-access")
-      }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 9)
-      .background(Color.orange.opacity(0.09), in: shape)
-      .overlay {
-        shape
-          .strokeBorder(Color.orange.opacity(0.24), lineWidth: 0.5)
-          .allowsHitTesting(false)
-      }
-    }
+    .padding(.horizontal, 24)
   }
 
   private var backButton: some View {
     Button(L10n.tr("Back")) { model.goBackInOnboarding() }
-      .buttonStyle(.bordered)
+      .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+      .controlSize(.large)
       .disabled(model.isRequestingDefault)
       .accessibilityIdentifier("welcome-back")
   }

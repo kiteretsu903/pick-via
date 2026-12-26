@@ -44,6 +44,7 @@
         window.makeKeyAndOrderFront(nil)
         steps.append(model.onboardingStep)
 
+        try await press("welcome-start", in: window)
         if owned {
           try await press("welcome-web-default", in: window)
           try await recordStep(Onboarding.browserReviewStep)

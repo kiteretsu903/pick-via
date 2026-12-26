@@ -168,6 +168,34 @@ public final class AppModel {
     latestAuthoritativeBrowserScan?.browsers.first { $0.application.id == browserID }?.metadataStatus
   }
 
+  package func profileDiscoverySummary(for browserID: RoutedApplication.ID) -> String? {
+    if browserID == MacOSControlPermission.safariBundleIdentifier {
+      guard safariProfilesEnabled, hasSafariAccessibilityAccess, let count = safariFoundProfileCount else { return nil }
+      return profileCountText(count)
+    }
+    guard let browser = latestAuthoritativeBrowserScan?.browsers.first(where: { $0.application.id == browserID }),
+      browser.descriptor?.hasFileBackedProfiles == true else { return nil }
+    switch browser.metadataStatus {
+    case .metadataAbsent:
+      return L10n.tr("No profiles found")
+    case .loaded:
+      if browser.profiles.count == 1, browser.profiles.first?.isDefault == true {
+        return L10n.tr("Using the default profile")
+      }
+      return profileCountText(browser.profiles.count)
+    case .notRequested, .accessDenied, .metadataDamaged, .notApplicable:
+      return nil
+    }
+  }
+
+  private func profileCountText(_ count: Int) -> String {
+    switch count {
+    case 0: L10n.tr("No profiles found")
+    case 1: L10n.tr("1 profile found")
+    default: L10n.tr("{0} profiles found", String(count))
+    }
+  }
+
   public var hasBrowserScanIssues: Bool {
     !accessDeniedBrowsers.isEmpty || !damagedMetadataBrowsers.isEmpty || safariRefreshErrorMessage != nil
   }
@@ -176,11 +204,31 @@ public final class AppModel {
     !accessDeniedBrowsers.isEmpty || (safariProfilesEnabled && !safariProfilePreferences.hasAccessibilityAccess)
   }
 
-  public func openFilesAndFoldersSettings(prioritizingBrowserID: RoutedApplication.ID? = nil) {
-    permissionGuide.presentFilesAndFolders(
-      browsers: accessDeniedBrowsers,
-      prioritizingBrowserID: prioritizingBrowserID
-    )
+  package func findProfiles(for browserID: RoutedApplication.ID) async throws {
+    guard !isRescanningBrowsers, metadataStatus(for: browserID) == .notRequested else { return }
+    isRescanningBrowsers = true
+    defer { isRescanningBrowsers = false }
+    preferences.set(true, forKey: PreferenceKey.profileDiscoveryKey(for: browserID))
+    onPreferencesChanged?()
+    let catalog = browserCatalog
+    let result = await Task.detached(priority: .userInitiated) {
+      catalog.scanResult(for: browserID)
+    }.value
+    let scan = replacingBrowserResults(for: [browserID], with: [result].compactMap { $0 })
+    _ = try performBrowserScan(pruneUnavailable: false, scan: scan)
+  }
+
+  // Merge into the latest scan after the asynchronous read. Other browsers may have refreshed meanwhile.
+  private func replacingBrowserResults(for ids: [String], with scanned: [DiscoveredBrowser]) -> BrowserScanResult {
+    let updated = (latestAuthoritativeBrowserScan?.browsers ?? []).compactMap { browser in
+      let id = browser.application.id
+      return ids.contains(id) ? scanned.first { $0.application.id == id } : browser
+    }
+    return BrowserScanResult(browsers: updated)
+  }
+
+  public func openFilesAndFoldersSettings(for browserID: RoutedApplication.ID? = nil) {
+    permissionGuide.presentFilesAndFolders(browsers: accessDeniedBrowsers, for: browserID)
   }
 
   public func openSafariPermissionSettings() {
@@ -318,6 +366,7 @@ public final class AppModel {
       return
     }
 
+    retainExistingProfileDiscovery(in: loadedConfig)
     let hydratedConfig = hydrateApplicationLocations(in: loadedConfig)
     config = hydratedConfig
     targetSnapshot?.publish(hydratedConfig)
@@ -417,6 +466,22 @@ public final class AppModel {
     applyStartupDiscovery(browserScan: browserScan, mailScan: mailScan)
   }
 
+  // v2.0.0 stored detected profile identities before per-browser discovery preferences existed.
+  // Keep those working on upgrade. A browser-level target alone never opts a browser in.
+  private func retainExistingProfileDiscovery(in config: PickViaConfig) {
+    guard preferences.integer(forKey: PreferenceKey.onboardingStep) != nil
+      || preferences.integer(forKey: PreferenceKey.onboardingVersion) != nil else { return }
+    let ids = Set(config.targets.compactMap { target -> String? in
+      guard target.origin == .detected, target.profileIdentity != nil, target.availability == .available
+      else { return nil }
+      return target.applicationID
+    })
+    for id in ids where BrowserDescriptor.descriptor(forBundleIdentifier: id)?.hasFileBackedProfiles == true {
+      let key = PreferenceKey.profileDiscoveryKey(for: id)
+      if preferences.bool(forKey: key) == nil { preferences.set(true, forKey: key) }
+    }
+  }
+
   private func finishSynchronousLoad(outcome loadOutcome: ConfigLoadOutcome) {
     let loadedConfig: PickViaConfig
     switch loadOutcome {
@@ -431,6 +496,7 @@ public final class AppModel {
     }
 
     if configurationRecovery != .loadFailed {
+      retainExistingProfileDiscovery(in: loadedConfig)
       let shouldPrune = generalPreferences.autoRescanAndClean
       let browserScan = browserCatalog.scanResult()
       recordAuthoritativeScan(browserScan)
@@ -438,7 +504,7 @@ public final class AppModel {
         configurationRecovery == .none
       {
         errorMessage =
-          "Some browser profile metadata could not be read. Existing targets were preserved."
+          "Couldn’t read your browser profiles."
       }
       let mailScan = mailCatalog.scanResult()
       let outcome = commitStartupDiscovery(
@@ -505,7 +571,7 @@ public final class AppModel {
       configurationRecovery == .none
     {
       errorMessage =
-        "Some browser profile metadata could not be read. Existing targets were preserved."
+        "Couldn’t read your browser profiles."
     }
 
     let outcome = commitStartupDiscovery(
@@ -1105,13 +1171,7 @@ public final class AppModel {
         options.hasProfile
         && options.profileLaunchPath == nil
         && (descriptor.family == .firefox || descriptor.family == .chromium)
-      let needsMultiProfileSuppressionCheck =
-        target.origin == .detected
-        && !options.hasProfile
-        && options.mode == .normal
-        && descriptor.hasFileBackedProfiles
-        && descriptor.supportsRoute(hasProfile: true, mode: .normal)
-      guard needsProfileLaunchPath || needsMultiProfileSuppressionCheck,
+      guard needsProfileLaunchPath,
         seen.insert(app.bundleIdentifier).inserted
       else { continue }
       neededBundleIDs.append(app.bundleIdentifier)
@@ -1137,47 +1197,9 @@ public final class AppModel {
     let reconciledTargetsByID = Dictionary(
       uniqueKeysWithValues: reconciledSlice.targets.map { ($0.id, $0) }
     )
-    var suppressedAppIDs: Set<RoutedApplication.ID> = []
-    let existingTargetIDs = Set(currentConfig.targets.map(\.id))
-    var updatedTargets = currentConfig.targets.compactMap { target -> RouteTarget? in
-      guard target.routeKind == .web, discoveredAppIDs.contains(target.applicationID) else {
-        return target
-      }
-      if let reconciled = reconciledTargetsByID[target.id] {
-        return reconciled
-      }
-      if target.origin == .detected,
-        let options = target.browserOptions,
-        !options.hasProfile,
-        options.mode == .normal
-      {
-        suppressedAppIDs.insert(target.applicationID)
-      }
-      return nil
-    }
-    if !suppressedAppIDs.isEmpty {
-      var nextWebSortOrder =
-        (updatedTargets.lazy.filter { $0.routeKind == .web }.map(\.sortOrder).max() ?? -1) + 1
-      for target in reconciledSlice.targets
-      where suppressedAppIDs.contains(target.applicationID)
-        && !existingTargetIDs.contains(target.id)
-        && target.browserOptions?.hasProfile == true
-        && target.browserOptions?.mode == .normal
-      {
-        updatedTargets.append(
-          RouteTarget(
-            id: target.id,
-            applicationID: target.applicationID,
-            label: target.label,
-            isEnabled: target.isEnabled,
-            sortOrder: nextWebSortOrder,
-            origin: target.origin,
-            availability: target.availability,
-            capability: target.capability
-          )
-        )
-        nextWebSortOrder += 1
-      }
+    let updatedTargets = currentConfig.targets.compactMap { target -> RouteTarget? in
+      guard target.routeKind == .web, discoveredAppIDs.contains(target.applicationID) else { return target }
+      return reconciledTargetsByID[target.id]
     }
     return PickViaConfig(
       schemaVersion: currentConfig.schemaVersion,
@@ -1610,15 +1632,11 @@ public final class AppModel {
     let catalog = browserCatalog
     permissionGuide.probeBrowserAccess = { bundleIDs in
       await Task.detached {
-        var statuses: [String: ProfileMetadataStatus] = [:]
-        for bundleID in bundleIDs {
-          statuses[bundleID] = catalog.scanResult(for: bundleID)?.metadataStatus ?? .notApplicable
-        }
-        return statuses
+        bundleIDs.compactMap { catalog.scanResult(for: $0) }
       }.value
     }
-    permissionGuide.recoverFilesAndFolders = { [weak self] in
-      self?.recoverFilesAndFoldersForPermissionGuide()
+    permissionGuide.recoverFilesAndFolders = { [weak self] ids, scanned in
+      self?.recoverFilesAndFoldersForPermissionGuide(ids: ids, scanned: scanned)
     }
     permissionGuide.hasSafariAccessibility = { [weak self] in
       guard let self else { return false }
@@ -1635,25 +1653,29 @@ public final class AppModel {
     hasSafariAccessibilityAccess = safariProfilePreferences.hasAccessibilityAccess
   }
 
-  private func recoverFilesAndFoldersForPermissionGuide() -> FilesAndFoldersRecoveryResult? {
+  private func recoverFilesAndFoldersForPermissionGuide(
+    ids: [String], scanned: [DiscoveredBrowser]
+  ) -> FilesAndFoldersRecoveryResult? {
     guard isLoaded, configurationRecovery != .loadFailed, !isRescanningBrowsers else { return nil }
-    let preserving: Set<RoutedApplication.ID> =
-      shouldPreserveSafariProfilesWithoutLiveRefresh ? ["com.apple.Safari"] : []
-    guard
-      let pruneResult = try? performBrowserScan(
-        pruneUnavailable: autoRescanAndClean,
-        preservingBrowserIDs: preserving
-      )
-    else {
-      return nil
-    }
+    let scan = replacingBrowserResults(for: ids, with: scanned)
+    // A targeted authorization only provides cleanup evidence for browsers whose files were read.
+    let loaded = Set(scanned.filter { $0.metadataStatus == .loaded }.map(\.application.id))
+    guard let pruneResult = try? performBrowserScan(
+      pruneUnavailable: autoRescanAndClean,
+      preservingBrowserIDs: Set(browsers.map(\.id)).subtracting(loaded),
+      scan: scan
+    ) else { return nil }
     if pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
       browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
     }
+    return folderAccessResult(removedCount: pruneResult.removedItemCount)
+  }
+
+  private func folderAccessResult(removedCount: Int) -> FilesAndFoldersRecoveryResult {
+    let statuses = latestAuthoritativeBrowserScan?.browsers.map { ($0.application.id, $0.metadataStatus) } ?? []
     return FilesAndFoldersRecoveryResult(
-      accessDeniedIDs: Set(accessDeniedBrowsers.map(\.id)),
-      damagedMetadataIDs: Set(damagedMetadataBrowsers.map(\.id)),
-      removedCount: pruneResult.removedItemCount,
+      statuses: Dictionary(statuses, uniquingKeysWith: { first, _ in first }),
+      removedCount: removedCount,
       autoCleanEnabled: autoRescanAndClean
     )
   }
@@ -1666,6 +1688,12 @@ public final class AppModel {
     }
     guard !isRescanningBrowsers else {
       return .failed("Another browser scan is already in progress. Try again.")
+    }
+    // Commit a new opt-in only after the grant. Reconcile once below, with the fresh menu.
+    if !safariProfilesEnabled {
+      safariProfilePreferences.setEnabled(true)
+      safariProfilesEnabled = safariProfilePreferences.isEnabled
+      onPreferencesChanged?()
     }
     isRescanningBrowsers = true
     defer { isRescanningBrowsers = false }
@@ -1704,12 +1732,7 @@ public final class AppModel {
   }
 
   private func syncPermissionGuideFilesAndFolders(removedCount: Int) {
-    permissionGuide.syncExternalFilesAndFoldersState(
-      accessDeniedIDs: Set(accessDeniedBrowsers.map(\.id)),
-      damagedMetadataIDs: Set(damagedMetadataBrowsers.map(\.id)),
-      removedCount: removedCount,
-      autoCleanEnabled: autoRescanAndClean
-    )
+    permissionGuide.syncExternalFilesAndFoldersState(folderAccessResult(removedCount: removedCount))
   }
 
   package func setTargetOpensInNewWindow(id: RouteTarget.ID, enabled: Bool) throws {
@@ -2010,9 +2033,10 @@ public final class AppModel {
   @discardableResult
   private func performBrowserScan(
     pruneUnavailable: Bool,
-    preservingBrowserIDs: Set<RoutedApplication.ID> = []
+    preservingBrowserIDs: Set<RoutedApplication.ID> = [],
+    scan: BrowserScanResult? = nil
   ) throws -> BrowserPruneResult {
-    let scan = browserCatalog.scanResult()
+    let scan = scan ?? browserCatalog.scanResult()
     recordAuthoritativeScan(scan)
     let reference = config
     let outcome: (config: PickViaConfig, pruneResult: BrowserPruneResult)
@@ -2060,7 +2084,7 @@ public final class AppModel {
       )
     }
     errorMessage = scan.browsers.contains(where: { $0.metadataStatus == .metadataDamaged })
-      ? "Some browser profile metadata could not be read. Existing targets were preserved."
+      ? "Couldn’t read your browser profiles."
       : nil
     return outcome.pruneResult
   }
@@ -2656,6 +2680,10 @@ package enum PreferenceKey {
   package static let showsMenuBarItem = "showsMenuBarItem"
   package static let menuBarAppearance = "menuBarAppearance"
   package static let browserDisabledSnapshotPrefix = "browserDisabledTargetsSnapshot."
+
+  package static func profileDiscoveryKey(for bundleID: String) -> String {
+    "profileDiscovery." + bundleID
+  }
 
   package static func browserDisabledSnapshotKey(for browserID: RoutedApplication.ID) -> String {
     browserDisabledSnapshotPrefix + browserID

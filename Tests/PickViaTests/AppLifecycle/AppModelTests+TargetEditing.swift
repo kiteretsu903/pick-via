@@ -1066,7 +1066,7 @@ extension AppModelTests {
     XCTAssertFalse(model.isBrowserSectionEnabled(for: missingFirefox.id))
   }
 
-  func testFastLaunchTargetedScanSuppressesPersistedBrowserLevelNormalWhenTwoProfilesExist() throws {
+  func testFastLaunchKeepsRegularBrowserAlongsideExplicitProfile() throws {
     let chrome = AppModelTestFixtures.chrome
     let persistedNormal = RouteTarget(
       id: "com.google.Chrome||normal",
@@ -1132,7 +1132,7 @@ extension AppModelTests {
     model.accept(url: URL(string: "https://example.com/fast-launch")!)
 
     let availableTargets = snapshot.availableSnapshot(for: .web).targets
-    XCTAssertFalse(availableTargets.contains { $0.id == "com.google.Chrome||normal" })
+    XCTAssertTrue(availableTargets.contains { $0.id == "com.google.Chrome||normal" })
     let work = try XCTUnwrap(availableTargets.first { $0.id == persistedWork.id })
     XCTAssertEqual(work.profileLaunchPath, "/Users/example/Chrome/Profile 1")
   }

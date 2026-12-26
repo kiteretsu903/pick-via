@@ -649,7 +649,7 @@ extension AppModel {
       login = simulatedDefaults
       chooser = AppComposition.makeChooser(ordinary: ordinary, e2eControl: control, profileGrant: grant, statusWriter: E2EStatusWriter())
     #else
-      catalog = BrowserCatalog()
+      catalog = AppComposition.makeBrowserCatalog()
       mail = MailCatalog(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!)
       launcher = RouteLauncher(browserLauncher: BrowserLauncher(),
         mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
@@ -710,6 +710,12 @@ package final class ChooserPresentationActivity {
 }
 @MainActor
 package enum AppComposition {
+  package static func makeBrowserCatalog() -> BrowserCatalog {
+    BrowserCatalog(shouldReadProfileFiles: { bundleID in
+      UserDefaults.standard.bool(forKey: PreferenceKey.profileDiscoveryKey(for: bundleID))
+    })
+  }
+
   package static func makePreferences(onboardingDirectory: URL? = nil) -> any PreferencesStoring {
     #if PICKVIA_E2E_AUTOMATION
       E2EEphemeralPreferences(onboardingDirectory: onboardingDirectory)

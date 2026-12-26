@@ -3,13 +3,19 @@ import PickViaCore
 
 /// Pure AppKit root view rendered inside `ChooserPanelController`.
 @MainActor
-final class ChooserContentView: NSView {
-  struct Callbacks {
+package final class ChooserContentView: NSView {
+  package struct Callbacks {
+    @MainActor package static let illustration = Self(
+      onSelection: { _ in }, onCopyURL: {}, onOpenSettings: { _ in }, onCancel: {}, onToggleDetails: {},
+      isIllustration: true
+    )
+
     let onSelection: (RouteTarget.ID) -> Void
     let onCopyURL: () -> Void
     let onOpenSettings: (RouteKind) -> Void
     let onCancel: () -> Void
     let onToggleDetails: () -> Void
+    var isIllustration = false
   }
 
   private static let iconSize: CGFloat = 22
@@ -60,9 +66,14 @@ final class ChooserContentView: NSView {
 
   private var currentContentSize = NSSize(width: 340, height: 200)
 
-  override var isFlipped: Bool { true }
+  package override var isFlipped: Bool { true }
 
-  init(
+  package var firstTargetFrame: NSRect? {
+    guard let row = listItems.first(where: { $0 is ChooserTargetRowView }) else { return nil }
+    return row.convert(row.bounds, to: self)
+  }
+
+  package init(
     presentation: ChooserPresentation,
     showsURL: Bool,
     density: ChooserDensity,
@@ -90,7 +101,7 @@ final class ChooserContentView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func update(
+  package func update(
     presentation: ChooserPresentation,
     showsURL: Bool,
     density: ChooserDensity,
@@ -113,18 +124,18 @@ final class ChooserContentView: NSView {
     applyState()
   }
 
-  func requiredHeight(forWidth width: CGFloat, maximumHeight: CGFloat?) -> CGFloat {
+  package func requiredHeight(forWidth width: CGFloat, maximumHeight: CGFloat?) -> CGFloat {
     let layout = computeLayout(forWidth: width, maximumHeight: maximumHeight)
     return layout.totalHeight
   }
 
-  override func setFrameSize(_ newSize: NSSize) {
+  package override func setFrameSize(_ newSize: NSSize) {
     super.setFrameSize(newSize)
     currentContentSize = newSize
     layoutContent()
   }
 
-  override func layout() {
+  package override func layout() {
     super.layout()
     layoutContent()
   }
@@ -210,8 +221,10 @@ final class ChooserContentView: NSView {
       y += scrollH + spacing
     }
 
-    y += 2  // footer top padding
-    layoutFooterButtons(y: y, outerPadding: outerPadding, innerWidth: innerWidth, height: layout.footerHeight, isRTL: isRTL)
+    if !cancelButton.isHidden {
+      y += 2  // footer top padding
+      layoutFooterButtons(y: y, outerPadding: outerPadding, innerWidth: innerWidth, height: layout.footerHeight, isRTL: isRTL)
+    }
 
     if let selectedRowView, !listScrollView.isHidden {
       selectedRowView.scrollToVisible(selectedRowView.bounds)
@@ -247,7 +260,7 @@ final class ChooserContentView: NSView {
     urlTextLabel.lineBreakMode = .byTruncatingMiddle
     urlTextLabel.maximumNumberOfLines = 1
     urlTextLabel.usesSingleLineMode = true
-    urlTextLabel.isSelectable = true
+    urlTextLabel.isSelectable = !callbacksForTesting.isIllustration
     urlTextLabel.focusRingType = .none
     urlTextLabel.userInterfaceLayoutDirection = .leftToRight
     urlPillView.addSubview(urlTextLabel)
@@ -315,6 +328,7 @@ final class ChooserContentView: NSView {
     bodyContainer.addSubview(detailsScrollView)
 
     configureScrollView(listScrollView, documentView: listDocumentView)
+    if callbacksForTesting.isIllustration { listScrollView.hasVerticalScroller = false }
     bodyContainer.addSubview(listScrollView)
 
     configureFooterButton(detailsButton, action: #selector(detailsButtonPressed))
@@ -371,7 +385,7 @@ final class ChooserContentView: NSView {
     urlPillView.isHidden = !showsInlineURLPill
     if showsInlineURLPill, let displayURL = presentation.displayURL {
       urlTextLabel.stringValue = displayURL
-      let showsCopy = presentation.showsPayloadActions(showingDetails: showsDetails)
+      let showsCopy = !callbacksForTesting.isIllustration && presentation.showsPayloadActions(showingDetails: showsDetails)
       inlineCopyButton.isHidden = !showsCopy
       let copyDesc = L10n.tr("Copy the original link")
       let copyHelp = showsDetails ? copyDesc : "\(copyDesc) (⌘C)"
@@ -485,6 +499,13 @@ final class ChooserContentView: NSView {
   }
 
   private func applyFooterState(showsInlineURLPill: Bool) {
+    cancelButton.isHidden = callbacksForTesting.isIllustration
+    if cancelButton.isHidden {
+      detailsButton.isHidden = true
+      footerCopyButton.isHidden = true
+      settingsButton.isHidden = true
+      return
+    }
     let glassStyle: Bool
     if #available(macOS 26.0, *), usesLiquidGlass {
       glassStyle = true
@@ -626,7 +647,7 @@ final class ChooserContentView: NSView {
       isSelected: selected,
       metrics: metrics,
       usesLiquidGlass: isGlass,
-      onSelect: { onSelection(targetID) }
+      onSelect: callbacksForTesting.isIllustration ? nil : { onSelection(targetID) }
     )
   }
 
@@ -676,8 +697,8 @@ final class ChooserContentView: NSView {
       fixedHeight += spacing + fileTypeH
     }
 
-    let footerH = max(22, ceil(cancelButton.intrinsicContentSize.height))
-    fixedHeight += spacing + 2 + footerH
+    let footerH = cancelButton.isHidden ? 0 : max(22, ceil(cancelButton.intrinsicContentSize.height))
+    if !cancelButton.isHidden { fixedHeight += spacing + 2 + footerH }
 
     var detailsH: CGFloat = 0
     if !detailsScrollView.isHidden {
@@ -990,7 +1011,7 @@ private final class ChooserTargetRowView: NSView {
   private let isSelected: Bool
   private let metrics: ChooserMetrics
   private let usesLiquidGlass: Bool
-  private let onSelect: @MainActor () -> Void
+  private let onSelect: (@MainActor () -> Void)?
 
   private var iconView: NSImageView?
   private let labelField = NSTextField(labelWithString: "")
@@ -1011,7 +1032,7 @@ private final class ChooserTargetRowView: NSView {
     isSelected: Bool,
     metrics: ChooserMetrics,
     usesLiquidGlass: Bool,
-    onSelect: @escaping @MainActor () -> Void
+    onSelect: (@MainActor () -> Void)?
   ) {
     self.targetID = targetID
     self.labelText = label
@@ -1025,8 +1046,8 @@ private final class ChooserTargetRowView: NSView {
     super.init(frame: .zero)
 
     wantsLayer = true
-    setAccessibilityElement(true)
-    setAccessibilityEnabled(true)
+    setAccessibilityElement(onSelect != nil)
+    setAccessibilityEnabled(onSelect != nil)
     setAccessibilityRole(.button)
     setAccessibilityIdentifier("picker-target-\(targetID)")
     setAccessibilityTitle(label)
@@ -1076,6 +1097,7 @@ private final class ChooserTargetRowView: NSView {
 
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
+    guard onSelect != nil else { return }
     if let trackingAreaRef { removeTrackingArea(trackingAreaRef) }
     let area = NSTrackingArea(
       rect: bounds,
@@ -1101,14 +1123,14 @@ private final class ChooserTargetRowView: NSView {
     guard superview != nil else { return }
     let point = convert(event.locationInWindow, from: nil)
     if bounds.contains(point) {
-      onSelect()
+      onSelect?()
     }
   }
 
-  override func isAccessibilityEnabled() -> Bool { true }
+  override func isAccessibilityEnabled() -> Bool { onSelect != nil }
 
   override func accessibilityPerformPress() -> Bool {
-    guard superview != nil else { return false }
+    guard superview != nil, let onSelect else { return false }
     onSelect()
     return true
   }

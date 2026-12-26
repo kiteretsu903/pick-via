@@ -71,6 +71,7 @@ public struct PermissionGuideSession: Equatable, Sendable {
   public var isChecking: Bool
   public var completionSummary: PermissionGuideCompletionSummary?
   public var accumulatedRemovedCount: Int
+  var offersOtherBrowsers = false
 
   public init(
     kind: PermissionGuideKind,
@@ -91,22 +92,9 @@ public struct PermissionGuideSession: Equatable, Sendable {
 
 /// Outcome of an authoritative browser rescan/prune pass triggered by permission recovery.
 public struct FilesAndFoldersRecoveryResult: Equatable, Sendable {
-  public let accessDeniedIDs: Set<String>
-  public let damagedMetadataIDs: Set<String>
+  public let statuses: [String: ProfileMetadataStatus]
   public let removedCount: Int
   public let autoCleanEnabled: Bool
-
-  public init(
-    accessDeniedIDs: Set<String>,
-    damagedMetadataIDs: Set<String>,
-    removedCount: Int,
-    autoCleanEnabled: Bool
-  ) {
-    self.accessDeniedIDs = accessDeniedIDs
-    self.damagedMetadataIDs = damagedMetadataIDs
-    self.removedCount = removedCount
-    self.autoCleanEnabled = autoCleanEnabled
-  }
 }
 
 /// Outcome of refreshing Safari profiles after control permission is granted.
@@ -147,10 +135,8 @@ public final class PermissionGuideCoordinator {
   private let sleep: @Sendable (Duration) async throws -> Void
   private let onReturnToPickVia: @MainActor () -> Void
 
-  var probeBrowserAccess: @Sendable ([String]) async -> [String: ProfileMetadataStatus] = { ids in
-    Dictionary(uniqueKeysWithValues: ids.map { ($0, ProfileMetadataStatus.accessDenied) })
-  }
-  var recoverFilesAndFolders: @MainActor () -> FilesAndFoldersRecoveryResult? = { nil }
+  var probeBrowserAccess: @Sendable ([String]) async -> [DiscoveredBrowser] = { _ in [] }
+  var recoverFilesAndFolders: @MainActor ([String], [DiscoveredBrowser]) -> FilesAndFoldersRecoveryResult? = { _, _ in nil }
   var hasSafariAccessibility: @MainActor () -> Bool = { false }
   var recoverSafariProfiles: @MainActor () async -> SafariPermissionRecoveryResult = { .stillDenied }
   var requestSafariAccessibilityPrompt: @MainActor () -> Void = {
@@ -180,35 +166,25 @@ public final class PermissionGuideCoordinator {
   }
 
   /// Opens Files & Folders settings and shows the companion HUD if any browsers are denied.
-  public func presentFilesAndFolders(
-    browsers: [RoutedApplication],
-    prioritizingBrowserID: RoutedApplication.ID? = nil
-  ) {
+  public func presentFilesAndFolders(browsers: [RoutedApplication], for browserID: String? = nil) {
     openURL(PermissionGuideKind.filesAndFolders.systemSettingsURL)
-    guard !browsers.isEmpty else {
+    let selected = browserID.map { id in browsers.filter { $0.id == id } } ?? browsers
+    guard !selected.isEmpty else {
       dismiss()
       return
     }
 
-    let ordered: [RoutedApplication]
-    if let prioritizingBrowserID,
-      let prioritized = browsers.first(where: { $0.id == prioritizingBrowserID })
-    {
-      ordered = [prioritized] + browsers.filter { $0.id != prioritizingBrowserID }
-    } else {
-      ordered = browsers
-    }
-
     startSession(
       kind: .filesAndFolders,
-      items: ordered.map {
+      items: selected.map {
         PermissionGuideItem(
           id: $0.id,
           title: $0.displayName,
           applicationURL: $0.applicationURL,
           status: .waiting
         )
-      }
+      },
+      offersOtherBrowsers: selected.count < browsers.count
     )
   }
 
@@ -221,6 +197,7 @@ public final class PermissionGuideCoordinator {
       return
     }
 
+    if session != nil { dismiss() }
     startSession(
       kind: .safariAccessibility,
       items: [PermissionGuideItem(id: "com.apple.Safari", title: "Safari", status: .waiting)],
@@ -239,7 +216,7 @@ public final class PermissionGuideCoordinator {
     requestSafariAccessibilityPrompt()
     openURL(PermissionGuideKind.safariAccessibility.systemSettingsURL)
     session?.phase = .waiting
-    presenter.update(coordinator: self)
+    presenter.show(coordinator: self)
     startPollingIfNeeded()
   }
 
@@ -280,7 +257,12 @@ public final class PermissionGuideCoordinator {
         presenter.update(coordinator: self)
       }
     }
-    guard hasSafariAccessibility() else { return }
+    guard hasSafariAccessibility() else {
+      updateSafariItemStatus(.waiting)
+      self.session?.phase = .waiting
+      startPollingIfNeeded()
+      return
+    }
     stopPolling()
     updateSafariItemStatus(.granted)
     presenter.update(coordinator: self)
@@ -291,21 +273,10 @@ public final class PermissionGuideCoordinator {
   }
 
   /// Updates an open Files & Folders session after an external browser scan/rescan.
-  public func syncExternalFilesAndFoldersState(
-    accessDeniedIDs: Set<String>,
-    damagedMetadataIDs: Set<String>,
-    removedCount: Int,
-    autoCleanEnabled: Bool
-  ) {
+  public func syncExternalFilesAndFoldersState(_ result: FilesAndFoldersRecoveryResult) {
     guard let current = session, current.kind == .filesAndFolders, current.phase == .waiting else {
       return
     }
-    let result = FilesAndFoldersRecoveryResult(
-      accessDeniedIDs: accessDeniedIDs,
-      damagedMetadataIDs: damagedMetadataIDs,
-      removedCount: removedCount,
-      autoCleanEnabled: autoCleanEnabled
-    )
     applyFilesAndFoldersResult(result, generation: sessionGeneration)
   }
 
@@ -339,13 +310,17 @@ public final class PermissionGuideCoordinator {
   private func startSession(
     kind: PermissionGuideKind,
     items: [PermissionGuideItem],
-    phase: PermissionGuidePhase = .waiting
+    phase: PermissionGuidePhase = .waiting,
+    offersOtherBrowsers: Bool = false
   ) {
     stopPolling()
     sessionGeneration &+= 1
     session = PermissionGuideSession(kind: kind, items: items, phase: phase)
-    presenter.show(coordinator: self)
-    startPollingIfNeeded()
+    session?.offersOtherBrowsers = offersOtherBrowsers
+    if phase == .waiting {
+      presenter.show(coordinator: self)
+      startPollingIfNeeded()
+    }
   }
 
   private func stopPolling() {
@@ -397,13 +372,10 @@ public final class PermissionGuideCoordinator {
     let waitingIDs = current.items.filter { $0.status == .waiting }.map(\.id)
     guard !waitingIDs.isEmpty else { return }
 
-    let statuses = await probeBrowserAccess(waitingIDs)
-    guard !Task.isCancelled, generation == sessionGeneration else { return }
-
-    let anyChanged = waitingIDs.contains { id in
-      statuses[id] != .accessDenied
-    }
-    guard anyChanged else { return }
+    var scanned = await probeBrowserAccess(waitingIDs)
+    guard !Task.isCancelled, generation == sessionGeneration,
+      scanned.count != waitingIDs.count || scanned.contains(where: { $0.metadataStatus != .accessDenied })
+    else { return }
 
     self.session?.isChecking = true
     presenter.update(coordinator: self)
@@ -413,7 +385,15 @@ public final class PermissionGuideCoordinator {
         presenter.update(coordinator: self)
       }
     }
-    _ = performFilesAndFoldersRecovery(generation: generation)
+    // Recheck earlier grants only on a transition, since the user can also turn them off.
+    let resolvedIDs = current.items.filter { $0.status != .waiting }.map(\.id)
+    if !resolvedIDs.isEmpty {
+      scanned += await probeBrowserAccess(resolvedIDs)
+      guard !Task.isCancelled, generation == sessionGeneration else { return }
+    }
+    if let result = recoverFilesAndFolders(waitingIDs + resolvedIDs, scanned) {
+      applyFilesAndFoldersResult(result, generation: generation)
+    }
   }
 
   private func runSafariPollTick(generation: UInt64) async -> Bool {
@@ -434,15 +414,6 @@ public final class PermissionGuideCoordinator {
     )
   }
 
-  @discardableResult
-  private func performFilesAndFoldersRecovery(generation: UInt64) -> Bool {
-    guard generation == sessionGeneration,
-      let result = recoverFilesAndFolders()
-    else { return false }
-    applyFilesAndFoldersResult(result, generation: generation)
-    return true
-  }
-
   private func applyFilesAndFoldersResult(
     _ result: FilesAndFoldersRecoveryResult,
     generation: UInt64
@@ -454,12 +425,11 @@ public final class PermissionGuideCoordinator {
     for index in updated.items.indices {
       let item = updated.items[index]
       let nextStatus: PermissionGuideItemStatus
-      if result.accessDeniedIDs.contains(item.id) {
-        nextStatus = .waiting
-      } else if result.damagedMetadataIDs.contains(item.id) {
+      switch result.statuses[item.id] {
+      case .accessDenied: nextStatus = .waiting
+      case .loaded: nextStatus = .granted
+      case .metadataAbsent, .metadataDamaged, .notRequested, .notApplicable, nil:
         nextStatus = .metadataUnreadable
-      } else {
-        nextStatus = .granted
       }
       if item.status != nextStatus {
         updated.items[index].status = nextStatus
