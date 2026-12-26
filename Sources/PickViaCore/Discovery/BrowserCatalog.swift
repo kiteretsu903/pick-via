@@ -205,6 +205,14 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     discovered: [DiscoveredBrowser],
     with config: PickViaConfig
   ) -> PickViaConfig {
+    reconcile(discovered: discovered, with: config, limitedTo: nil)
+  }
+
+  package static func reconcile(
+    discovered: [DiscoveredBrowser],
+    with config: PickViaConfig,
+    limitedTo scannedIDs: Set<RoutedApplication.ID>?
+  ) -> PickViaConfig {
     var seenDiscoveredIDs = Set<RoutedApplication.ID>()
     let uniqueDiscovered = discovered.filter {
       seenDiscoveredIDs.insert($0.application.id).inserted
@@ -217,6 +225,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       if let browser = discoveredByID[application.id] {
         return replacingBrowserCapability(in: application, with: browser.application)
       }
+      if let scannedIDs, !scannedIDs.contains(application.id) { return application }
       guard let family = application.browserFamily else { return application }
       let unavailableBrowser = RoutedApplication(
         id: application.id,
@@ -303,7 +312,8 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
             && !consumedExistingIDs.contains($0.id)
         }
         .map { target in
-          preservingAvailability(target, discovered: discovered)
+          if let scannedIDs, !scannedIDs.contains(target.applicationID) { return target }
+          return preservingAvailability(target, discovered: discovered)
         })
 
     reconciled.sort {

@@ -214,8 +214,9 @@ public final class AppModel {
     let result = await Task.detached(priority: .userInitiated) {
       catalog.scanResult(for: browserID)
     }.value
-    let scan = replacingBrowserResults(for: [browserID], with: [result].compactMap { $0 })
-    _ = try performBrowserScan(pruneUnavailable: false, scan: scan)
+    _ = try performBrowserScan(
+      pruneUnavailable: false, targeted: ([browserID], [result].compactMap { $0 })
+    )
   }
 
   // Merge into the latest scan after the asynchronous read. Other browsers may have refreshed meanwhile.
@@ -717,7 +718,7 @@ public final class AppModel {
     guard isLoaded else { return }
     guard case .loaded(let loadedConfig) = configStore.loadOutcome() else { return }
     browserScanGeneration &+= 1
-    let preloaded = refreshDiagnosticScanStatusIfNeeded()
+    let preloaded = refreshDiagnosticScanStatusIfNeeded(in: loadedConfig)
     let hydrated = hydrateApplicationLocations(in: loadedConfig)
     let updated = populatingMissingProfileLaunchPaths(in: hydrated, preloaded: preloaded)
     config = updated
@@ -725,25 +726,31 @@ public final class AppModel {
     refreshRoutingUnlessContextualSettings()
   }
 
-  private func refreshDiagnosticScanStatusIfNeeded() -> [String: DiscoveredBrowser] {
+  private func refreshDiagnosticScanStatusIfNeeded(
+    in loadedConfig: PickViaConfig
+  ) -> [String: DiscoveredBrowser] {
     guard let existing = latestAuthoritativeBrowserScan else { return [:] }
     let flagged = existing.browsers.filter {
       $0.metadataStatus == .accessDenied || $0.metadataStatus == .metadataDamaged
+        || ($0.metadataStatus == .notRequested
+          && preferences.bool(forKey: PreferenceKey.profileDiscoveryKey(for: $0.application.id)) == true)
     }
-    guard !flagged.isEmpty else { return [:] }
-    var refreshedByID: [RoutedApplication.ID: DiscoveredBrowser?] = [:]
+    let knownIDs = Set(existing.browsers.map(\.application.id))
+    let added = loadedConfig.browsers.filter {
+      !knownIDs.contains($0.id) && $0.isAvailable(for: .web)
+        && BrowserDescriptor.descriptor(forBundleIdentifier: $0.bundleIdentifier)?.hasFileBackedProfiles == true
+    }
+    guard !flagged.isEmpty || !added.isEmpty else { return [:] }
     var preloaded: [String: DiscoveredBrowser] = [:]
-    for browser in flagged {
-      let result = browserCatalog.scanResult(for: browser.application.bundleIdentifier)
-      refreshedByID[browser.application.id] = result
-      if let result {
-        preloaded[browser.application.bundleIdentifier] = result
-      }
+    for app in flagged.map(\.application) + added {
+      preloaded[app.bundleIdentifier] = browserCatalog.scanResult(for: app.bundleIdentifier)
     }
-    let updatedBrowsers = existing.browsers.compactMap { entry -> DiscoveredBrowser? in
-      guard let refreshed = refreshedByID[entry.application.id] else { return entry }
-      return refreshed
+    let flaggedIDs = Set(flagged.map(\.application.id))
+    var updatedBrowsers = existing.browsers.compactMap { entry -> DiscoveredBrowser? in
+      guard flaggedIDs.contains(entry.application.id) else { return entry }
+      return preloaded[entry.application.bundleIdentifier]
     }
+    updatedBrowsers.append(contentsOf: added.compactMap { preloaded[$0.bundleIdentifier] })
     latestAuthoritativeBrowserScan = BrowserScanResult(browsers: updatedBrowsers)
     return preloaded
   }
@@ -1657,13 +1664,9 @@ public final class AppModel {
     ids: [String], scanned: [DiscoveredBrowser]
   ) -> FilesAndFoldersRecoveryResult? {
     guard isLoaded, configurationRecovery != .loadFailed, !isRescanningBrowsers else { return nil }
-    let scan = replacingBrowserResults(for: ids, with: scanned)
-    // A targeted authorization only provides cleanup evidence for browsers whose files were read.
-    let loaded = Set(scanned.filter { $0.metadataStatus == .loaded }.map(\.application.id))
     guard let pruneResult = try? performBrowserScan(
       pruneUnavailable: autoRescanAndClean,
-      preservingBrowserIDs: Set(browsers.map(\.id)).subtracting(loaded),
-      scan: scan
+      targeted: (ids, scanned)
     ) else { return nil }
     if pruneResult.removedItemCount > 0 || browserRescanSummary != nil {
       browserRescanSummary = RescanSummary(removedCount: pruneResult.removedItemCount)
@@ -2034,25 +2037,35 @@ public final class AppModel {
   private func performBrowserScan(
     pruneUnavailable: Bool,
     preservingBrowserIDs: Set<RoutedApplication.ID> = [],
-    scan: BrowserScanResult? = nil
+    targeted: (ids: [String], results: [DiscoveredBrowser])? = nil
   ) throws -> BrowserPruneResult {
-    let scan = scan ?? browserCatalog.scanResult()
+    let scan = targeted.map { replacingBrowserResults(for: $0.ids, with: $0.results) }
+      ?? browserCatalog.scanResult()
     recordAuthoritativeScan(scan)
     let reference = config
     let outcome: (config: PickViaConfig, pruneResult: BrowserPruneResult)
     do {
       outcome = try configStore.update(fallback: reference) { persisted in
         let base = mergingRuntimeLocations(from: reference, into: persisted)
-        let reconciled = reconcileBrowsers(
-          discovered: scan.browsers,
-          with: base
-        )
+        let reconciled: PickViaConfig
+        var protectedIDs = preservingBrowserIDs
+        if let targeted {
+          // The other process may have changed unrelated browsers since our last scan.
+          let partial = BrowserCatalog.reconcile(
+            discovered: targeted.results, with: base, limitedTo: Set(targeted.ids)
+          )
+          reconciled = applyingMutedBrowsers(to: partial, relativeTo: base)
+          let loaded = Set(targeted.results.filter { $0.metadataStatus == .loaded }.map(\.application.id))
+          protectedIDs.formUnion(base.browsers.map(\.id).filter { !loaded.contains($0) })
+        } else {
+          reconciled = reconcileBrowsers(discovered: scan.browsers, with: base)
+        }
         let pruneResult: BrowserPruneResult
         if pruneUnavailable {
           pruneResult = BrowserCatalog.pruneUnavailable(
             from: reconciled,
             authoritativeScan: scan,
-            preservingBrowserIDs: preservingBrowserIDs
+            preservingBrowserIDs: protectedIDs
           )
         } else {
           pruneResult = BrowserPruneResult(

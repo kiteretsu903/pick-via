@@ -9,6 +9,103 @@ import XCTest
 
 @MainActor
 final class PermissionGuideTests: XCTestCase {
+  func testTargetedProfileReadsPreserveBrowserAddedByAnotherProcess() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = AppModelTestFixtures.firefox
+    for status in [ProfileMetadataStatus.notRequested, .accessDenied] {
+      let initial = DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: status)
+      let catalog = MutableBrowserCatalogStub(discovered: [initial])
+      let store = AppModelTestConfigStoreStub(config: .initial)
+      let model = makeGuideModel(store: store, catalog: catalog)
+      model.load()
+      store.config = BrowserCatalog.reconcile(discovered: [
+        initial, DiscoveredBrowser(application: firefox, profiles: [], metadataStatus: .notRequested)
+      ], with: store.config)
+      let saved = store.config.targets.filter { $0.applicationID == firefox.id }
+      XCTAssertFalse(saved.isEmpty)
+      model.reloadPersistedConfigFromHelper()
+      store.resetSaved()
+      catalog.discovered = [DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .loaded)]
+      if status == .notRequested {
+        try await model.findProfiles(for: chrome.id)
+      } else {
+        _ = try XCTUnwrap(model.permissionGuide.recoverFilesAndFolders([chrome.id], catalog.discovered))
+      }
+      XCTAssertEqual(model.metadataStatus(for: chrome.id), .loaded)
+      let committed = try XCTUnwrap(store.saved.last)
+      XCTAssertTrue(committed.browsers.contains { $0.id == firefox.id && $0.isAvailable(for: .web) })
+      XCTAssertEqual(committed.targets.filter { $0.applicationID == firefox.id }, saved)
+    }
+  }
+
+  func testReloadImportsProfileStatusForBrowsersInstalledAfterStartup() {
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = AppModelTestFixtures.firefox
+    let store = AppModelTestConfigStoreStub(config: .initial)
+    let catalog = MutableBrowserCatalogStub(discovered: [])
+    let prefs = AppModelTestPreferencesStub()
+    let model = makeGuideModel(store: store, catalog: catalog, preferences: prefs)
+    model.load()
+    catalog.resetScanCounts()
+
+    prefs.set(true, forKey: PreferenceKey.profileDiscoveryKey(for: chrome.id))
+    catalog.discovered = [
+      DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
+      DiscoveredBrowser(application: firefox, profiles: [], metadataStatus: .notRequested),
+    ]
+    store.config = BrowserCatalog.reconcile(discovered: catalog.discovered, with: store.config)
+    model.reloadPersistedConfigFromHelper()
+
+    XCTAssertTrue(model.needsProfileAccessPermission)
+    XCTAssertEqual(model.accessDeniedBrowsers.map(\.id), [chrome.id])
+    XCTAssertEqual(model.metadataStatus(for: firefox.id), .notRequested)
+    XCTAssertEqual(catalog.scanResultCallCount, 0)
+  }
+
+  func testReloadRecognizesFirstDenialOnlyForNewlyRequestedBrowser() {
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = AppModelTestFixtures.firefox
+    let catalog = MutableBrowserCatalogStub(discovered: [chrome, firefox].map {
+      DiscoveredBrowser(application: $0, profiles: [], metadataStatus: .notRequested)
+    })
+    let prefs = AppModelTestPreferencesStub()
+    let model = makeGuideModel(config: .initial, catalog: catalog, preferences: prefs)
+    model.load()
+    catalog.resetScanCounts()
+    prefs.set(true, forKey: PreferenceKey.profileDiscoveryKey(for: chrome.id))
+    catalog.discovered = [DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied)]
+    model.reloadPersistedConfigFromHelper()
+    XCTAssertEqual(catalog.targetedScanBundleIdentifiers, [chrome.id])
+    XCTAssertTrue(model.needsProfileAccessPermission)
+    XCTAssertEqual(model.metadataStatus(for: firefox.id), .notRequested)
+  }
+
+  #if !PICKVIA_E2E_AUTOMATION
+  func testSafariFailureAppearsInSelectedLanguage() async {
+    let defaults = UserDefaults.standard
+    let previous = defaults.object(forKey: L10n.preferenceKey)
+    defaults.set("fr", forKey: L10n.preferenceKey)
+    L10n.invalidateCache()
+    defer {
+      defaults.set(previous, forKey: L10n.preferenceKey)
+      L10n.invalidateCache()
+    }
+    let coordinator = PermissionGuideCoordinator(requestSafariAccessibilityPrompt: {})
+    defer { coordinator.dismiss() }
+    coordinator.presentSafariAccessibility(isAlreadyGranted: false)
+    coordinator.continueFromExplanation()
+    let message = "Safari took too long to start. Open Safari and try again."
+    coordinator.hasSafariAccessibility = { true }
+    coordinator.recoverSafariProfiles = { .failed(message) }
+    await coordinator.checkNowAsync()
+    let view = PermissionGuideContentView(
+      coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true,
+      maxChecklistHeight: 240, controlPermissionEra: .accessibility)
+    XCTAssertNotEqual(L10n.tr(message), message)
+    XCTAssertTrue(guideSubviews(view, NSTextField.self).contains { $0.stringValue == L10n.tr(message) })
+  }
+  #endif
+
   func testFirstProfileReadOnlyVisitsSelectedBrowserAndRetainsBrowserLevelRoutingOnDenial() async throws {
     let chrome = AppModelTestFixtures.chrome
     let firefox = AppModelTestFixtures.firefox

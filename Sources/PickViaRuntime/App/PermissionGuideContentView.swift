@@ -228,7 +228,7 @@ final class PermissionGuideContentView: NSView {
       configure(primary, L10n.tr("Continue"), "return", #selector(returnPressed), prominent: true)
     case .failed(let message):
       title.stringValue = L10n.tr("Safari access granted")
-      detail.stringValue = message
+      detail.stringValue = L10n.tr(message)
       showResultIcon(success: false)
       configure(secondary, L10n.tr("Back"), "return", #selector(returnPressed))
       configure(primary, session.isChecking ? L10n.tr("Checking…") : L10n.tr("Try Again"),
