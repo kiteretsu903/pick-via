@@ -1,8 +1,10 @@
 # Changelog
 
-The latest public release is v2.0.0. PickVia v2.0.0 is Developer ID signed and
-Apple notarized; earlier public downloads through v1.4 were ad-hoc signed and
-not notarized. See each release's notes for its actual scope.
+## v2.0.1 - 2026-12-25
+
+- A new animated introduction shows how to open a link in the browser or profile you choose. You can set PickVia as your default browser during setup or later in Settings.
+- Choose when to look for browser profiles. PickVia explains what it reads before you grant access. You can still open links without granting access.
+- The Safari profile guide explains why PickVia needs to control Safari and shows how to limit access to Safari on supported versions of macOS.
 
 ## v2.0.0 - 2026-12-23
 

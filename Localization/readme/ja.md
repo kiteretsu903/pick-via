@@ -6,7 +6,7 @@ PickVia は、macOS で Web リンク、メール、ファイルを、選んだ�
 
 macOS 26 以降では Liquid Glass がデフォルトで使用され、「一般 → 動作」からいつでもクラシックな macOS 外観に切り替えられます。macOS 14–15 はクラシック外観を使用します。
 
-[ウェブサイト](https://kiteretsu903.github.io/pick-via/) | [公開リリース](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.0 リリースノート](docs/releases/v2.0.0.md)
+[ウェブサイト](https://kiteretsu903.github.io/pick-via/) | [公開リリース](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.1 リリースノート](docs/releases/v2.0.1.md)
 
 ## 言語
 
@@ -14,19 +14,19 @@ PickVia は、アラビア語の右から左（RTL）レイアウトを含め、
 
 ## ダウンロード
 
-[PickVia v2.0.0 をダウンロード](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [すべてのリリース](https://github.com/kiteretsu903/pick-via/releases)
+[PickVia v2.0.1 をダウンロード](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [すべてのリリース](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia には Apple Silicon 搭載 Mac 上の macOS 14 Sonoma 以降が必要です。
 
 ## インストール
 
-1. `PickVia-v2.0.0.dmg` を開き、**PickVia** をダブルクリックすると **アプリケーション** に自動インストールされて起動します。
-2. 3ステップの案内に従い、PickVia を HTTP/HTTPS ハンドラに設定してインストール済みブラウザを検出します。
+1. `PickVia-v2.0.1.dmg` を開き、**PickVia** をダブルクリックすると **アプリケーション** に自動インストールされて起動します。
+2. 画面に従ってブラウザを選びます。PickViaはあとからデフォルトブラウザに設定できます。
 3. メール設定、実験的な Safari プロファイル、ファイルルーティングは任意で、設定からいつでも構成できます。
 
 ## Web リンクとシンプルなルール
 
-有効なブラウザ、検出されたプロファイル、または対応するプライベートモードを選択できます。ブラウザ設定では、ブラウザごとの一括トグル、無効セクションの折りたたみ、ドラッグや矢印ボタンでの並び替えによって一覧をすっきり保てます。プロファイルアクセス権は必要なときだけ、macOS 27.3+ 向けに刷新された **ファイルとフォルダ** ガイド HUD から付与でき、後からいつでも取り消せます。
+有効なブラウザ、検出されたプロファイル、または対応するプライベートモードを選択できます。ブラウザ設定では、ブラウザごとの一括トグル、無効セクションの折りたたみ、ドラッグや矢印ボタンでの並び替えによって一覧をすっきり保てます。ブラウザのプロファイルを使うには「プロファイルを検索」を選びます。PickViaはブラウザの設定からプロファイル名とIDを取得します。閲覧履歴、パスワード、Cookieは読み取りません。
 
 毎回確認するか、通常の開き先を決めたうえでドメイン・パス・送信元アプリ・修飾キーによる優先順位付きの例外ルールを追加できます。最初に一致した例外が適用されます。**リンクを試す** はアプリを開いたりネットワーク通信を行ったりせず、ローカルで結果を説明します。
 

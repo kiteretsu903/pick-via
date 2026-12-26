@@ -6,7 +6,7 @@ PickVia leitet jeden Weblink, jede E-Mail und jede Datei auf macOS direkt an den
 
 Ab macOS 26 nutzt PickVia standardmäßig Liquid Glass und lässt sich unter Allgemein → Verhalten jederzeit auf das klassische macOS-Erscheinungsbild umstellen. macOS 14–15 verwenden das klassische Erscheinungsbild.
 
-[Website](https://kiteretsu903.github.io/pick-via/) | [Öffentliche Versionen](https://github.com/kiteretsu903/pick-via/releases) | [Versionshinweise v2.0.0](docs/releases/v2.0.0.md)
+[Website](https://kiteretsu903.github.io/pick-via/) | [Öffentliche Versionen](https://github.com/kiteretsu903/pick-via/releases) | [Versionshinweise v2.0.1](docs/releases/v2.0.1.md)
 
 ## Sprachen
 
@@ -14,19 +14,19 @@ PickVia ist in App, Website und README vollständig in 12 Sprachen lokalisiert, 
 
 ## Download
 
-[PickVia v2.0.0 herunterladen](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [Alle Versionen](https://github.com/kiteretsu903/pick-via/releases)
+[PickVia v2.0.1 herunterladen](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [Alle Versionen](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia erfordert macOS 14 Sonoma oder neuer auf Apple Silicon.
 
 ## Installation
 
-1. Öffne `PickVia-v2.0.0.dmg` und klicke doppelt auf **PickVia**, um die App automatisch in **Programme** zu installieren und zu starten.
-2. Folge der 3-Schritte-Einführung, um PickVia als HTTP/HTTPS-Handler einzurichten und installierte Browser zu erkennen.
+1. Öffne `PickVia-v2.0.1.dmg` und klicke doppelt auf **PickVia**, um die App automatisch in **Programme** zu installieren und zu starten.
+2. Wähle deine Browser aus. Du kannst PickVia auch später als Standardbrowser festlegen.
 3. Mail-Einrichtung, experimentelle Safari-Profile und Datei-Routing sind optional und jederzeit in den Einstellungen konfigurierbar.
 
 ## Weblinks und einfache Regeln
 
-Wähle einen aktivierten Browser, ein erkanntes Profil oder einen unterstützten Privatmodus. In den Browser-Einstellungen sorgen Hauptschalter pro Browser, einklappbare deaktivierte Bereiche sowie Sortieren per Drag-and-drop oder Pfeiltasten für Übersicht. Gewähre Profilzugriff nur bei Bedarf über das geführte **Dateien & Ordner**-HUD (aktualisiert für macOS 27.3+); der Zugriff lässt sich jederzeit wieder entziehen.
+Wähle einen aktivierten Browser, ein erkanntes Profil oder einen unterstützten Privatmodus. In den Browser-Einstellungen sorgen Hauptschalter pro Browser, einklappbare deaktivierte Bereiche sowie Sortieren per Drag-and-drop oder Pfeiltasten für Übersicht. Wähle **Profile suchen**, wenn du Profile eines Browsers verwenden möchtest. PickVia sucht in den Browsereinstellungen nach Profilnamen und IDs. Verlauf, Passwörter und Cookies werden nicht gelesen.
 
 Lass dich jedes Mal fragen oder lege ein Standardziel mit geordneten Ausnahmen für Domain, Pfad, Quell-App oder Sondertasten fest. Die erste passende Ausnahme gewinnt. **Link testen** erklärt das Ergebnis lokal, ohne eine App zu öffnen oder eine Netzwerkanfrage zu senden.
 

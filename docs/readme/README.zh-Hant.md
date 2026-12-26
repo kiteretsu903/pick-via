@@ -10,7 +10,7 @@ PickVia 幫你在 macOS 上把每個網頁連結、郵件與檔案直接交給�
 
 在 macOS 26 或更新版本中，PickVia 預設使用液態玻璃外觀，隨時可在「一般 → 行為」切回經典 macOS 外觀。macOS 14–15 使用經典外觀。
 
-[網站](https://kiteretsu903.github.io/pick-via/) | [公開版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.0 版本說明](../../docs/releases/v2.0.0.md)
+[網站](https://kiteretsu903.github.io/pick-via/) | [公開版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.1 版本說明](../../docs/releases/v2.0.1.md)
 
 ## 語言
 
@@ -18,19 +18,19 @@ PickVia 在 App、網站與 README 中完整涵蓋 12 種語言，包含對阿�
 
 ## 下載
 
-[下載 PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [所有版本](https://github.com/kiteretsu903/pick-via/releases)
+[下載 PickVia v2.0.1](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [所有版本](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia 需要執行 macOS 14 Sonoma 或更新版本的 Apple Silicon Mac。
 
 ## 安裝
 
-1. 開啟 `PickVia-v2.0.0.dmg`，雙擊 **PickVia** 即可自動安裝至 **應用程式** 並啟動。
-2. 跟隨 3 步驟導覽，將 PickVia 設為 HTTP/HTTPS 預設處理程式並探索已安裝的瀏覽器。
-3. 郵件設定、實驗性 Safari 個人檔案與檔案路由皆為選用項目，可隨時於設定中調整。
+1. 開啟 `PickVia-v2.0.1.dmg`，雙擊 **PickVia** 即可自動安裝至 **應用程式** 並啟動。
+2. 依照畫面提示選擇瀏覽器。你也可以稍後再將PickVia設為預設瀏覽器。
+3. 郵件設定、實驗性 Safari 設定檔與檔案路由皆為選用項目，可隨時於設定中調整。
 
 ## 網頁連結與簡單規則
 
-選擇已啟用的瀏覽器、偵測到的個人檔案或支援的私密模式。在「瀏覽器」設定中，可使用依瀏覽器總開關、折疊已停用區段，以及拖曳或箭頭重新排序來保持清單整潔。僅在需要時透過引導式 **檔案和檔案夾** 懸浮提示（已針對 macOS 27.3+ 更新）授予個人檔案存取權，日後也可隨時移除。
+可選擇已啟用的瀏覽器、設定檔或支援的私密模式。在「瀏覽器」設定中，你可以啟用或停用瀏覽器、收合停用的區段，也可以拖移或使用箭頭調整順序。需要使用瀏覽器設定檔時，按一下「尋找設定檔」。PickVia會在瀏覽器設定中查找設定檔的名稱和ID，不會讀取瀏覽記錄、密碼或Cookie。
 
 你可以每次都詢問，或指定常用目的地，再依網域、路徑、來源 App 或修飾鍵新增有序例外規則，以第一條符合的規則為準。**測試連結** 會在本地說明比對結果，不會開啟任何 App 或發出網路請求。
 
@@ -38,27 +38,27 @@ PickVia 需要執行 macOS 14 Sonoma 或更新版本的 Apple Silicon Mac。
 
 `pickvia://open?url=…` 會套用已儲存規則；`pickvia://choose?url=…` 則針對該次請求顯示選擇器。請將目的地網址以百分比編碼為單一查詢值。剪貼簿開啟接受明確的 HTTP/HTTPS 連結，一般網頁接力（Handoff）也持續支援。
 
-<p align="center"><img src="../../site/assets/screenshots/zh-Hant/browser-chooser.webp" alt="使用虛構瀏覽器個人檔案的 PickVia 瀏覽器選擇器" width="900"></p>
+<p align="center"><img src="../../site/assets/screenshots/zh-Hant/browser-chooser.webp" alt="使用虛構瀏覽器設定檔的 PickVia 瀏覽器選擇器" width="900"></p>
 
 ## 瀏覽器支援
 
-| 瀏覽器系列 | 一般開啟 | 個人檔案與私密模式 |
+| 瀏覽器系列 | 一般開啟 | 設定檔與私密模式 |
 | --- | --- | --- |
-| Safari 與 Safari Technology Preview | 支援 | 一般連結；實驗性 Safari 個人檔案（選用開啟） |
+| Safari 與 Safari Technology Preview | 支援 | 一般連結；實驗性 Safari 設定檔（選用開啟） |
 | DuckDuckGo | 支援 | 於相容的非沙盒版本提供受管理的私密環境 |
-| Chrome/Chromium、Edge、Brave 與 Vivaldi 各版本 | 支援 | 偵測到的個人檔案與支援的私密組合 |
-| Firefox 各版本 | 支援 | 偵測到的個人檔案與支援的私密組合 |
+| Chrome/Chromium、Edge、Brave 與 Vivaldi 各版本 | 支援 | 偵測到的設定檔與支援的私密組合 |
+| Firefox 各版本 | 支援 | 偵測到的設定檔與支援的私密組合 |
 | Opera、Arc 與 Orion | 支援 | 一般 App 層級連結 |
 
 DuckDuckGo 私密模式使用獨立的一次性狀態。PickVia 會將其與一般資料隔離，並在瀏覽器程序結束後清理所屬狀態，即使 PickVia 稍後重新啟動也能復原清理。私密啟動失敗時會停留在目前請求，不會默默改以一般視窗開啟。
 
-實驗性 Safari 個人檔案路由可在「瀏覽器」設定中選擇啟用。由於 Safari 沒有公開的個人檔案 API，PickVia 會事先顯示隱私說明，並引導你在 macOS 27.3+ 的 **系統與 App 保護覆寫**（或較早 macOS 版本的 **輔助使用**）中授予範圍權限。不支援 Safari 私密瀏覽自動化。
+實驗性 Safari 設定檔路由可在「瀏覽器」設定中選擇啟用。由於 Safari 沒有公開的設定檔 API，PickVia 會事先顯示隱私說明，並引導你在 macOS 27.3+ 的 **系統與 App 保護覆寫**（或較早 macOS 版本的 **輔助使用**）中授予範圍權限。不支援 Safari 私密瀏覽自動化。
 
 ## 郵件與網頁郵件
 
 從已安裝的 `mailto:` 應用程式中選擇。選擇器預設隱藏收件人、主旨與郵件內容。郵件目標選擇的是應用程式，而非該應用程式內的特定帳號或寄件身份。
 
-PickVia 也內建 Gmail、工作或學校版 Outlook、Outlook.com 與 Fastmail 目的地，可在指定的瀏覽器或個人檔案中開啟。支援範圍取決於各服務商可正確帶入的欄位；含副本或密件副本的 Outlook 連結需改選其他目標。寄出前請先確認草稿內容，草稿 URL 可能會出現在目標瀏覽器的瀏覽紀錄中。
+PickVia 也內建 Gmail、工作或學校版 Outlook、Outlook.com 與 Fastmail 目的地，可在指定的瀏覽器或設定檔中開啟。支援範圍取決於各服務商可正確帶入的欄位；含副本或密件副本的 Outlook 連結需改選其他目標。寄出前請先確認草稿內容，草稿 URL 可能會出現在目標瀏覽器的瀏覽紀錄中。
 
 <p align="center"><img src="../../site/assets/screenshots/zh-Hant/mail-chooser.webp" alt="使用虛構郵件資料的 PickVia 郵件選擇器" width="900"></p>
 
@@ -77,11 +77,11 @@ PickVia 支援 App 內自動與手動檢查更新，零遙測，不傳送任何�
 ## 隱私權
 
 - 路由皆在本機完成。PickVia 不保留已開啟連結、郵件內容或檔案的紀錄。
-- 設定與個人檔案存取授權僅保存在這部 Mac 上。個人檔案探索只讀取辨識個人檔案所需的詮釋資料，不讀取瀏覽紀錄、Cookie、已儲存密碼或網頁內容。
+- 設定與設定檔存取授權僅保存在這部 Mac 上。設定檔探索只讀取辨識設定檔所需的詮釋資料，不讀取瀏覽紀錄、Cookie、已儲存密碼或網頁內容。
 - 選取的連結與檔案會直接交給你指定的 App。網頁郵件由接收的瀏覽器與服務商處理。
 - 選用的自動或手動更新檢查使用 Sparkle 2 與 Ed25519 簽章驗證，僅從 GitHub Pages 擷取靜態 `appcast.xml` 並以內嵌方式顯示版本說明。無帳號、無廣告、無追蹤或遙測。
 
-不再需要時，請在「瀏覽器」設定中移除個人檔案授權。詳見[隱私權政策](https://kiteretsu903.github.io/pick-via/privacy.html)。
+不再需要時，請在「瀏覽器」設定中移除設定檔授權。詳見[隱私權政策](https://kiteretsu903.github.io/pick-via/privacy.html)。
 
 ## 本機建置
 

@@ -10,7 +10,7 @@ PickVia routes every web link, email, and file to the browser, profile, mail app
 
 On macOS 26 or later, PickVia uses Liquid Glass by default and can switch back to the classic macOS appearance anytime in General → Behavior. macOS 14–15 use the classic appearance.
 
-[Website](https://kiteretsu903.github.io/pick-via/) | [Public releases](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.0 release notes](docs/releases/v2.0.0.md)
+[Website](https://kiteretsu903.github.io/pick-via/) | [Public releases](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.1 release notes](docs/releases/v2.0.1.md)
 
 ## Languages
 
@@ -18,19 +18,19 @@ PickVia is localized across 12 languages in the app, website, and README, includ
 
 ## Download
 
-[Download PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [All releases](https://github.com/kiteretsu903/pick-via/releases)
+[Download PickVia v2.0.1](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [All releases](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia requires macOS 14 Sonoma or later on Apple Silicon.
 
 ## Install
 
-1. Open `PickVia-v2.0.0.dmg` and double-click **PickVia** to automatically install it into **Applications** and launch.
-2. Follow the 3-step orientation to set PickVia as your HTTP/HTTPS handler and discover installed browsers.
+1. Open `PickVia-v2.0.1.dmg` and double-click **PickVia** to automatically install it into **Applications** and launch.
+2. Follow the prompts to choose your browsers. You can make PickVia your default browser later.
 3. Mail setup, experimental Safari profiles, and Files routing are optional and can be configured anytime in Settings.
 
 ## Web links and simple rules
 
-Choose an enabled browser, discovered profile, or supported Private mode. In Browser Settings, use per-browser master toggles, collapsible disabled sections, and drag or arrow reordering to keep your list tidy. Grant profile access only when needed through the guided **Files & Folders** HUD (updated for macOS 27.3+); access can be removed later.
+Choose an enabled browser, discovered profile, or supported Private mode. In Browser Settings, use per-browser master toggles, collapsible disabled sections, and drag or arrow reordering to keep your list tidy. Select **Find Profiles** when you want to use a browser’s profiles. PickVia looks up profile names and IDs in browser settings. It doesn’t read your history, passwords, or cookies.
 
 Ask each time, or choose a usual destination and add ordered exceptions for a domain, path, source app, or modifier keys. The first matching exception wins. **Try a link** explains the result locally without opening an app or making a network request.
 

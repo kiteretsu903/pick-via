@@ -6,7 +6,7 @@ O PickVia direciona cada link da web, e-mail e arquivo para o navegador, perfil,
 
 No macOS 26 ou posterior, o PickVia usa Liquid Glass por padrão e pode voltar à aparência clássica do macOS a qualquer momento em Geral → Comportamento. O macOS 14–15 usa a aparência clássica.
 
-[Site](https://kiteretsu903.github.io/pick-via/) | [Versões públicas](https://github.com/kiteretsu903/pick-via/releases) | [Notas da versão v2.0.0](docs/releases/v2.0.0.md)
+[Site](https://kiteretsu903.github.io/pick-via/) | [Versões públicas](https://github.com/kiteretsu903/pick-via/releases) | [Notas da versão v2.0.1](docs/releases/v2.0.1.md)
 
 ## Idiomas
 
@@ -14,19 +14,19 @@ O PickVia está localizado em 12 idiomas no app, no site e no README, incluindo 
 
 ## Download
 
-[Baixar PickVia v2.0.0](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg) | [Todas as versões](https://github.com/kiteretsu903/pick-via/releases)
+[Baixar PickVia v2.0.1](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [Todas as versões](https://github.com/kiteretsu903/pick-via/releases)
 
 O PickVia requer macOS 14 Sonoma ou posterior em Apple Silicon.
 
 ## Instalação
 
-1. Abra `PickVia-v2.0.0.dmg` e dê um clique duplo em **PickVia** para instalá-lo automaticamente em **Aplicativos** e iniciá-lo.
-2. Siga a orientação em 3 etapas para definir o PickVia como manipulador HTTP/HTTPS e descobrir os navegadores instalados.
+1. Abra `PickVia-v2.0.1.dmg` e dê um clique duplo em **PickVia** para instalá-lo automaticamente em **Aplicativos** e iniciá-lo.
+2. Siga as instruções para escolher os navegadores. Você pode definir o PickVia como navegador padrão depois.
 3. A configuração de e-mail, os perfis experimentais do Safari e o roteamento de arquivos são opcionais e podem ser ajustados a qualquer momento nos Ajustes.
 
 ## Links da web e regras simples
 
-Escolha um navegador habilitado, um perfil descoberto ou um modo privado compatível. Nos Ajustes de Navegadores, use seletores gerais por navegador, seções desativadas recolhíveis e reordenação por arraste ou setas para manter a lista organizada. Conceda acesso a perfis somente quando precisar pelo HUD guiado de **Arquivos e Pastas** (atualizado para macOS 27.3+); o acesso pode ser removido depois.
+Escolha um navegador habilitado, um perfil descoberto ou um modo privado compatível. Nos Ajustes de Navegadores, use seletores gerais por navegador, seções desativadas recolhíveis e reordenação por arraste ou setas para manter a lista organizada. Para usar os perfis de um navegador, clique em **Buscar perfis**. O PickVia busca nomes e IDs de perfis nos ajustes do navegador. Ele não lê seu histórico, senhas nem cookies.
 
 Pergunte a cada vez ou escolha um destino habitual e adicione exceções ordenadas por domínio, caminho, app de origem ou teclas modificadoras. A primeira exceção correspondente vence. **Testar um link** explica o resultado localmente sem abrir nenhum app nem fazer requisição de rede.
 
