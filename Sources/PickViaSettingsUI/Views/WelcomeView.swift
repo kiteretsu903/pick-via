@@ -121,7 +121,7 @@ public struct WelcomeView: View {
             readyStep
           }
         }
-        .frame(maxWidth: .infinity, minHeight: 493, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .top)
         .id(index)
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
       }
@@ -133,15 +133,8 @@ public struct WelcomeView: View {
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("welcome-error")
       }
-      HStack(spacing: 7) {
-        ForEach(0..<4) { i in
-          Circle().fill(Color.primary.opacity(i == index ? 0.8 : 0.15)).frame(width: 6, height: 6)
-        }
-      }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(L10n.tr("{0} of {1}", String((index ?? 0) + 1), "4"))
     }
-    .padding(.bottom, 18)
+    .padding(.bottom, 22)
     .padding(.leading, split ? 336 : 0)
     .padding(.trailing, split ? 24 : 0)
     .frame(width: width)
@@ -153,6 +146,16 @@ public struct WelcomeView: View {
     }
     .animation(reduceMotion || model.reducesPickerMotion ? nil : .easeInOut(duration: 0.24), value: index)
     .modifier(ProfilePermissionSheet(request: $permissionRequest))
+  }
+
+  private func stepIndicator(_ step: WelcomeStep) -> some View {
+    HStack(spacing: 7) {
+      ForEach(0..<4) { i in
+        Circle().fill(Color.primary.opacity(i == step.stepIndex ? 0.8 : 0.15)).frame(width: 6, height: 6)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(L10n.tr("{0} of {1}", String(step.stepIndex + 1), "4"))
   }
 
   // MARK: - Step 1: Default Browser
@@ -182,22 +185,23 @@ public struct WelcomeView: View {
       Divider()
 
       HStack(spacing: 10) {
-        Button(L10n.tr("Back")) { started = false }
-          .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
-          .controlSize(.large)
-          .disabled(model.isRequestingDefault)
-        if !ownsDefault {
-          Button(L10n.tr("Set Up Later")) {
-            model.advanceOnboarding()
+        HStack(spacing: 10) {
+          Button(L10n.tr("Back")) { started = false }
+            .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+            .controlSize(.large)
+            .disabled(model.isRequestingDefault)
+          if !ownsDefault {
+            Button(L10n.tr("Set Up Later")) {
+              model.advanceOnboarding()
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .disabled(model.isRequestingDefault)
+            .accessibilityIdentifier("welcome-setup-later")
           }
-          .buttonStyle(.borderless)
-          .foregroundStyle(.secondary)
-          .disabled(model.isRequestingDefault)
-          .accessibilityIdentifier("welcome-setup-later")
         }
-
-        Spacer()
-
+        .frame(maxWidth: .infinity, alignment: .leading)
+        stepIndicator(.defaultBrowser)
         Button(L10n.tr(ownsDefault ? "Continue" : "Set as Default")) {
           if ownsDefault {
             model.continueWithCurrentWebDefault()
@@ -209,6 +213,7 @@ public struct WelcomeView: View {
         .controlSize(.large)
         .disabled(model.isRequestingDefault || (!ownsDefault && !model.canRequestDefaultBrowser))
         .accessibilityIdentifier("welcome-web-default")
+        .frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
   }
@@ -221,8 +226,8 @@ public struct WelcomeView: View {
     }
     let sections = welcomeBrowserSections(browsers: model.browsers, targets: globalWebTargets)
     let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: globalWebTargets)
-    let maxListHeight = max(160, min(334, LocalizationLayout.availableHeight - 282))
-    let estimatedHeight = CGFloat(sections.count) * 44 + CGFloat(globalWebTargets.count) * 36 + 20
+    let maxListHeight = max(160, LocalizationLayout.availableHeight - 282)
+    let estimatedHeight = CGFloat(sections.count) * 74
     return VStack(alignment: .leading, spacing: 14) {
       VStack(alignment: .leading, spacing: 4) {
         Text(L10n.tr("Choose your browsers"))
@@ -247,14 +252,12 @@ public struct WelcomeView: View {
       } else {
         ScrollView(.vertical) {
           browserSectionsList(sections: sections, labels: labels)
-            .padding(10)
             .background {
               GeometryReader { proxy in
                 Color.clear.preference(key: BrowserListHeightKey.self, value: proxy.size.height)
               }
             }
         }
-        .scrollIndicators(.visible)
         .scrollBounceBehavior(.basedOnSize)
         .frame(
           height: browserListHeight > 0
@@ -266,7 +269,7 @@ public struct WelcomeView: View {
             browserListHeight = height
           }
         }
-        .welcomeScrollWell()
+        .welcomeInsetSurface()
       }
 
       if !model.canContinueOnboardingReview && !sections.isEmpty {
@@ -277,7 +280,7 @@ public struct WelcomeView: View {
 
       Divider()
 
-      HStack(spacing: 10) {
+      let secondaryActions = HStack(spacing: 10) {
         backButton
         if !model.canContinueOnboardingReview {
           Button(L10n.tr("Rescan")) { rescan() }
@@ -286,14 +289,30 @@ public struct WelcomeView: View {
             .disabled(model.isRescanningBrowsers)
             .accessibilityIdentifier("welcome-browser-rescan")
         }
-        Spacer()
-        Button(L10n.tr("Continue")) {
-          model.advanceOnboarding()
+      }
+      let next = Button(L10n.tr("Continue")) {
+        model.advanceOnboarding()
+      }
+      .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
+      .controlSize(.large)
+      .disabled(!model.canContinueOnboardingReview)
+      .accessibilityIdentifier("welcome-browser-continue")
+
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 10) {
+          secondaryActions.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+          stepIndicator(.browserSelection)
+          next.fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
-        .controlSize(.large)
-        .disabled(!model.canContinueOnboardingReview)
-        .accessibilityIdentifier("welcome-browser-continue")
+        HStack(spacing: 10) {
+          secondaryActions
+          Spacer(minLength: 0)
+          next
+        }
+        VStack(alignment: .trailing, spacing: 10) {
+          secondaryActions.frame(maxWidth: .infinity, alignment: .leading)
+          next
+        }
       }
     }
   }
@@ -302,16 +321,18 @@ public struct WelcomeView: View {
     sections: [WelcomeBrowserSection],
     labels: [RouteTarget.ID: String]
   ) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 0) {
       ForEach(sections) { section in
+        if section.id != sections.first?.id {
+          Divider().padding(.leading, 45)
+        }
         let status = model.metadataStatus(for: section.id)
         let isAccessDenied = status == .accessDenied
-        VStack(alignment: .leading, spacing: 5) {
-          HStack(spacing: 7) {
-            PickerTargetIcon(applicationURL: section.applicationURL, size: 16)
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 8) {
+            PickerTargetIcon(applicationURL: section.applicationURL, size: 24)
             Text(section.title)
-              .font(.subheadline.weight(.semibold))
-              .foregroundStyle(.secondary)
+              .font(.body.weight(.semibold))
             Spacer()
             if section.id == MacOSControlPermission.safariBundleIdentifier, section.isAvailable,
               !model.safariProfilesEnabled || !model.hasSafariAccessibilityAccess
@@ -320,8 +341,8 @@ public struct WelcomeView: View {
                 .controlSize(.small)
             } else if status == .notRequested || isAccessDenied {
               ProfileFolderButton(request: $permissionRequest, id: section.id, name: section.title, url: section.applicationURL)
-              .controlSize(.small)
-              .accessibilityIdentifier(isAccessDenied ? "welcome-allow-folder-access" : "welcome-find-profiles-" + section.id)
+                .controlSize(.small)
+                .accessibilityIdentifier(isAccessDenied ? "welcome-allow-folder-access" : "welcome-find-profiles-" + section.id)
             } else if let result = model.profileDiscoverySummary(for: section.id) {
               Text(result)
                 .font(.caption)
@@ -329,23 +350,22 @@ public struct WelcomeView: View {
                 .accessibilityIdentifier("welcome-profile-result-" + section.id)
             }
           }
-          .padding(.horizontal, 2)
 
-          VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(section.targets.enumerated()), id: \.element.id) { index, target in
+          VStack(alignment: .leading, spacing: 8) {
+            let options = ForEach(section.targets) { target in
               targetToggle(
                 target,
-                name: labels[target.id] ?? target.localizedLabel(applicationName: section.title),
+                browser: section.title,
+                name: section.optionLabel(for: target, labels: labels),
                 available: target.availability == .available && section.isAvailable
               )
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.horizontal, 13)
-              .padding(.vertical, 8)
-
-              if index < section.targets.count - 1 {
-                Divider()
-                  .padding(.leading, 13)
+            }
+            ViewThatFits(in: .horizontal) {
+              if section.targets.count <= 2 {
+                HStack(spacing: 22) { options }
+                  .fixedSize(horizontal: true, vertical: false)
               }
+              VStack(alignment: .leading, spacing: 8) { options }
             }
 
             if section.id == MacOSControlPermission.safariBundleIdentifier, section.isAvailable,
@@ -361,7 +381,6 @@ public struct WelcomeView: View {
                 .disabled(model.isRescanningBrowsers)
                 .accessibilityIdentifier("welcome-refresh-safari")
               }
-              .padding(8)
             }
             if isAccessDenied {
               Divider()
@@ -369,12 +388,12 @@ public struct WelcomeView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 7)
             }
           }
-          .welcomeInsetSurface()
+          .padding(.leading, 32)
         }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
         .animation(reduceMotion || model.reducesPickerMotion ? nil : .smooth(duration: 0.25), value: section.targets.map(\.id))
       }
     }
@@ -463,9 +482,10 @@ public struct WelcomeView: View {
   }
 
   private func targetToggle(
-    _ target: RouteTarget, name: String, available: Bool
+    _ target: RouteTarget, browser: String, name: String, available: Bool
   ) -> some View {
-    Toggle(isOn: Binding(get: { target.isEnabled }, set: { enabled in
+    let label = available ? name : L10n.tr("{0} (Unavailable)", name)
+    return Toggle(isOn: Binding(get: { target.isEnabled }, set: { enabled in
       do {
         try model.setTargetEnabled(id: target.id, isEnabled: enabled)
         targetEditFailed = false
@@ -473,11 +493,12 @@ public struct WelcomeView: View {
         targetEditFailed = true
       }
     })) {
-      Text(available ? name : L10n.tr("{0} (Unavailable)", name))
+      Text(label)
         .font(.callout)
     }
     .toggleStyle(.checkbox)
     .disabled(!available)
+    .accessibilityLabel(Text(verbatim: "\(browser), \(label)"))
     .accessibilityIdentifier("welcome-target-\(target.id)")
   }
 
@@ -508,6 +529,16 @@ struct WelcomeBrowserSection: Identifiable, Equatable {
   let applicationURL: URL
   let isAvailable: Bool
   let targets: [RouteTarget]
+
+  func optionLabel(for target: RouteTarget, labels: [RouteTarget.ID: String]) -> String {
+    if let distinct = labels[target.id] { return distinct }
+    let name = target.localizedLabel(applicationName: title)
+    guard target.origin == .detected, target.profileIdentifier == nil,
+      target.label == (target.mode == .normal ? title : "\(title) Private")
+    else { return name }
+    let mode = L10n.tr(target.mode == .normal ? "Normal" : "Private")
+    return targets.contains { $0.id != target.id && $0.localizedLabel(applicationName: title) == mode } ? name : mode
+  }
 }
 
 func welcomeBrowserSections(
@@ -540,18 +571,6 @@ private extension View {
     let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
     return self
       .background(Color(nsColor: .controlBackgroundColor), in: shape)
-      .clipShape(shape)
-      .overlay {
-        shape
-          .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
-          .allowsHitTesting(false)
-      }
-  }
-
-  func welcomeScrollWell() -> some View {
-    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-    return self
-      .background(Color(nsColor: .underPageBackgroundColor), in: shape)
       .clipShape(shape)
       .overlay {
         shape

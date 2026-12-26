@@ -123,6 +123,26 @@ final class WelcomeLifecycleTests: XCTestCase {
     XCTAssertEqual(sections[1].targets.map(\.id), ["chrome-personal", "chrome-work"])
   }
 
+  func testBrowserOptionsShortenOnlyUnambiguousBuiltInModes() throws {
+    let chrome = AppModelTestFixtures.chrome
+    func option(_ label: String, mode: BrowserMode, profile: String? = nil) -> RouteTarget {
+      RouteTarget(
+        id: label, browserID: chrome.id, label: label, profileIdentifier: profile,
+        profileDisplayName: profile, mode: mode, isEnabled: true, sortOrder: 0,
+        origin: .detected, availability: .available)
+    }
+    let normal = option("Google Chrome", mode: .normal)
+    let incognito = option("Google Chrome Private", mode: .private)
+    let section = try XCTUnwrap(welcomeBrowserSections(browsers: [chrome], targets: [normal, incognito]).first)
+    XCTAssertEqual(section.optionLabel(for: normal, labels: [:]), L10n.tr("Normal"))
+    XCTAssertEqual(section.optionLabel(for: incognito, labels: [:]), L10n.tr("Private"))
+
+    let profile = option(L10n.tr("Normal"), mode: .normal, profile: "Profile 1")
+    let expanded = try XCTUnwrap(welcomeBrowserSections(browsers: [chrome], targets: [normal, profile]).first)
+    XCTAssertEqual(expanded.optionLabel(for: normal, labels: [:]), "Google Chrome")
+    XCTAssertEqual(expanded.optionLabel(for: profile, labels: [:]), L10n.tr("Normal"))
+  }
+
   func testThreeOrientationStepsMapInOrder() {
     XCTAssertEqual(welcomeStep(for: 1), .defaultBrowser)
     XCTAssertEqual(welcomeStep(for: 1)?.stepIndex, 1)
