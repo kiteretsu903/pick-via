@@ -143,27 +143,20 @@ final class PermissionGuideContentView: NSView {
     switch kind {
     case .filesAndFolders:
       let items = coordinator?.session?.items ?? []
-      var instruction: String
-      if items.count == 1, let browser = items.first {
-        if coordinator?.session?.offersOtherBrowsers == true {
-          instruction = L10n.tr("Turn on {0}.", browser.title)
-            + "\n\n" + L10n.tr("Want to use profiles from other browsers? You can turn those on here too.")
-          if modern { instruction += "\n\n" + L10n.tr("Click Done when you’re finished.") }
-        } else {
-          instruction = modern
-            ? L10n.tr("Turn on {0}, then click Done.", browser.title)
-            : L10n.tr("Turn on {0}.", browser.title)
-        }
-      } else {
-        instruction = modern
-          ? L10n.tr("Turn on the browsers below, then click Done.")
-          : L10n.tr("Turn on the browsers below.")
+      var instruction = items.count == 1
+        ? L10n.tr("Turn on {0}.", items[0].title)
+        : L10n.tr("Turn on the browsers below.")
+      if coordinator?.session?.offersOtherBrowsers == true {
+        instruction += "\n\n" + L10n.tr("Want to use profiles from other browsers? You can turn those on here too.")
+      }
+      if modern {
+        instruction += "\n\n" + L10n.tr("Click {0} when you’re finished.", L10n.systemLabel("Done"))
       }
       return [
         Step(
           title: L10n.tr("Find PickVia"),
           instruction: modern
-            ? L10n.tr("In Files & Folders, click the info button next to PickVia.")
+            ? L10n.tr("In {0}, click the info button next to PickVia.", L10n.systemLabel("Files & Folders"))
             : L10n.tr("In Files & Folders, expand PickVia.")),
         Step(
           title: L10n.tr("Allow folder access"),
@@ -173,23 +166,23 @@ final class PermissionGuideContentView: NSView {
       return [
         Step(
           title: L10n.tr("Add PickVia"),
-          instruction: L10n.tr("Click + below the list and choose PickVia under Recently Requested. If it’s already listed, click its info button.")),
+          instruction: L10n.tr("Click + below the list and select PickVia. If it’s already listed, click its info button.")),
         Step(
-          title: L10n.tr("Choose Apps"),
-          instruction: L10n.tr("Click Choose Apps to limit access to Safari.")),
+          title: L10n.systemLabel("Choose Apps"),
+          instruction: L10n.tr("Select “{0}” to limit access to Safari.", L10n.systemLabel("Choose Apps"))),
         Step(
           title: L10n.tr("Add Safari"),
-          instruction: L10n.tr("Click + below the app list, select Safari, then click Add.")),
+          instruction: L10n.tr("Click + below the app list, select Safari, then click {0}.", L10n.systemLabel("Add"))),
         Step(
-          title: L10n.tr("Allow Safari control"),
-          instruction: L10n.tr("Next to Safari, choose Always. Confirm if asked, then click Done.")),
+          title: L10n.tr("Open links automatically"),
+          instruction: L10n.tr(
+            "Choose {0} next to Safari so PickVia can open links in your selected profile without asking each time. Confirm if asked, then click {1}.",
+            L10n.systemLabel("Always"), L10n.systemLabel("Done"))),
       ]
     case .safariAccessibility:
       return [
         Step(
-          title: controlPermissionEra == .deviceControlAndDataAccess
-            ? L10n.tr("Turn on PickVia in Device Control and Data Access")
-            : L10n.tr("Turn on PickVia in Accessibility"),
+          title: L10n.tr("Turn on PickVia in {0}", L10n.systemLabel(MacOSControlPermission.name(for: controlPermissionEra))),
           instruction: L10n.tr("Not listed? Click + at the bottom to add it.")),
       ]
     }
@@ -241,7 +234,9 @@ final class PermissionGuideContentView: NSView {
     if items != rows.map(\.item) {
       for row in rows { row.removeFromSuperview() }
       rows = items.map { item in
-        let row = PermissionBrowserRow(item: item)
+        let row = PermissionBrowserRow(item: item) { [weak coordinator] in
+          Task { await coordinator?.chooseProfileFolder(for: item.id) }
+        }
         document.addSubview(row)
         return row
       }
@@ -457,7 +452,11 @@ private final class PermissionBrowserRow: NSView {
   private let name = NSTextField(wrappingLabelWithString: "")
   private let status = NSTextField(labelWithString: "")
 
-  init(item: PermissionGuideItem) {
+  private let choose = NSButton()
+  private let onChoose: () -> Void
+
+  init(item: PermissionGuideItem, onChoose: @escaping () -> Void) {
+    self.onChoose = onChoose
     self.item = item
     super.init(frame: .zero)
     setAccessibilityIdentifier("permission-guide-item-\(item.id)")
@@ -483,6 +482,22 @@ private final class PermissionBrowserRow: NSView {
     addSubview(icon)
     addSubview(name)
     addSubview(status)
+    if item.status == .waiting {
+      choose.title = L10n.tr("Choose Folder…")
+      choose.bezelStyle = .inline
+      choose.controlSize = .small
+      choose.target = self
+      choose.action = #selector(choosePressed)
+      choose.setAccessibilityLabel(L10n.tr("Choose a folder for {0}", item.title))
+      choose.setAccessibilityIdentifier("permission-guide-folder-" + item.id)
+      addSubview(choose)
+    }
+  }
+
+  @objc private func choosePressed() { onChoose() }
+
+  private var actionHeight: CGFloat {
+    item.status == .waiting ? ceil(choose.intrinsicContentSize.height) + 3 : 0
   }
 
   @available(*, unavailable)
@@ -491,20 +506,25 @@ private final class PermissionBrowserRow: NSView {
   private var statusWidth: CGFloat { ceil(status.intrinsicContentSize.width) }
 
   func requiredHeight(width: CGFloat) -> CGFloat {
-    max(40, name.height(forGuideWidth: width - statusWidth - 40) + 14)
+    max(40, name.height(forGuideWidth: width - statusWidth - 40) + 14) + actionHeight
   }
 
   override func layout() {
     super.layout()
     let rtl = L10n.isRightToLeft(L10n.currentCode)
-    icon.frame = NSRect(x: rtl ? bounds.width - 22 : 0, y: floor(bounds.midY - 11), width: 22, height: 22)
+    let centerY = bounds.midY + actionHeight / 2
+    if item.status == .waiting {
+      let size = choose.intrinsicContentSize
+      choose.frame = NSRect(x: rtl ? bounds.width - 30 - size.width : 30, y: 5, width: size.width, height: size.height)
+    }
+    icon.frame = NSRect(x: rtl ? bounds.width - 22 : 0, y: floor(centerY - 11), width: 22, height: 22)
     let nameWidth = bounds.width - statusWidth - 40
     let height = name.height(forGuideWidth: nameWidth)
     name.frame = NSRect(
-      x: rtl ? statusWidth + 10 : 30, y: floor(bounds.midY - height / 2), width: nameWidth, height: height)
+      x: rtl ? statusWidth + 10 : 30, y: floor(centerY - height / 2), width: nameWidth, height: height)
     let statusHeight = ceil(status.intrinsicContentSize.height)
     status.frame = NSRect(
-      x: rtl ? 0 : bounds.width - statusWidth, y: floor(bounds.midY - statusHeight / 2),
+      x: rtl ? 0 : bounds.width - statusWidth, y: floor(centerY - statusHeight / 2),
       width: statusWidth, height: statusHeight)
   }
 }

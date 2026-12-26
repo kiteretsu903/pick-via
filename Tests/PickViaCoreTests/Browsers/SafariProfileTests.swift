@@ -269,7 +269,7 @@ struct SafariProfileTests {
       #expect(MacOSControlPermission.name(for: version) == "Accessibility")
       #expect(
         SafariProfileError.accessibilityRequiredMessage(for: version)
-          == "Allow PickVia in System Settings → Privacy & Security → Accessibility, then refresh Safari profiles."
+          .contains(L10n.systemLabel("Accessibility"))
       )
     }
 
@@ -283,7 +283,7 @@ struct SafariProfileTests {
       #expect(MacOSControlPermission.name(for: version) == "Device Control and Data Access")
       #expect(
         SafariProfileError.accessibilityRequiredMessage(for: version)
-          == "Allow PickVia in System Settings → Privacy & Security → Device Control and Data Access, then refresh Safari profiles."
+          .contains(L10n.systemLabel("Device Control and Data Access"))
       )
     }
 
@@ -297,7 +297,7 @@ struct SafariProfileTests {
       #expect(MacOSControlPermission.name(for: version) == "System & App Protection Override")
       #expect(
         SafariProfileError.accessibilityRequiredMessage(for: version)
-          == "Allow PickVia for Safari in System Settings → Privacy & Security → System & App Protection Override, then refresh Safari profiles."
+          .contains(L10n.systemLabel("System & App Protection Override"))
       )
     }
   }

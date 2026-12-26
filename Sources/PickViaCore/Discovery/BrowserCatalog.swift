@@ -131,6 +131,7 @@ extension BrowserDiscovering {
 }
 
 public struct BrowserCatalog: BrowserDiscovering, Sendable {
+  package var profileFolders: ProfileFolderAccess?
   private let descriptors: [BrowserDescriptor]
   private let applicationLocator: any ApplicationLocating
   private let fileSystem: any FileSystem
@@ -506,6 +507,8 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
       path: profileRoot,
       directoryHint: .isDirectory
     )
+    let access = profileFolders?.startAccess(for: descriptor.bundleIdentifier)
+    defer { access?.stopAccessingSecurityScopedResource() }
     let metadata = readProfiles(
       at: root,
       for: descriptor,

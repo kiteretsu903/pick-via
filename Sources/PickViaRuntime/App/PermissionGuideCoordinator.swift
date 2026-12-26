@@ -2,6 +2,17 @@ import Foundation
 import Observation
 import PickViaCore
 
+package enum ProfileFolderRecovery {
+  case chooseFolder, expand, info
+
+  package static var current: Self { route(for: ProcessInfo.processInfo.operatingSystemVersion) }
+
+  static func route(for version: OperatingSystemVersion) -> Self {
+    if version.majorVersion < 27 { return .chooseFolder }
+    return version.majorVersion == 27 && version.minorVersion < 3 ? .expand : .info
+  }
+}
+
 /// System Settings permission pane targeted by an interactive permission guide session.
 public enum PermissionGuideKind: Equatable, Sendable {
   case filesAndFolders
@@ -135,6 +146,7 @@ public final class PermissionGuideCoordinator {
   private let sleep: @Sendable (Duration) async throws -> Void
   private let onReturnToPickVia: @MainActor () -> Void
 
+  var chooseFolder: @MainActor (String) async -> Void = { _ in }
   var probeBrowserAccess: @Sendable ([String]) async -> [DiscoveredBrowser] = { _ in [] }
   var recoverFilesAndFolders: @MainActor ([String], [DiscoveredBrowser]) -> FilesAndFoldersRecoveryResult? = { _, _ in nil }
   var hasSafariAccessibility: @MainActor () -> Bool = { false }
@@ -270,6 +282,19 @@ public final class PermissionGuideCoordinator {
       generation: generation,
       restartPollingIfStillDenied: true
     )
+  }
+
+  func chooseProfileFolder(for id: String) async {
+    guard let current = session, current.kind == .filesAndFolders, !current.isChecking,
+      current.items.contains(where: { $0.id == id && $0.status == .waiting }) else { return }
+    let generation = sessionGeneration
+    stopPolling()
+    session?.isChecking = true
+    await chooseFolder(id)
+    guard generation == sessionGeneration else { return }
+    session?.isChecking = false
+    // Recheck from the saved grant, including previous successes in a batch.
+    startPollingIfNeeded()
   }
 
   /// Updates an open Files & Folders session after an external browser scan/rescan.
@@ -426,6 +451,8 @@ public final class PermissionGuideCoordinator {
       let item = updated.items[index]
       let nextStatus: PermissionGuideItemStatus
       switch result.statuses[item.id] {
+      // A later scan without the panel's temporary scope must not restart a resolved read.
+      case .accessDenied where item.status == .metadataUnreadable: continue
       case .accessDenied: nextStatus = .waiting
       case .loaded: nextStatus = .granted
       case .metadataAbsent, .metadataDamaged, .notRequested, .notApplicable, nil:
@@ -447,7 +474,7 @@ public final class PermissionGuideCoordinator {
         generation: generation
       )
     } else {
-      if pollTask == nil {
+      if pollTask == nil && !updated.isChecking {
         startPollingIfNeeded()
       }
       if anyChanged {

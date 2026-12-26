@@ -380,6 +380,57 @@ final class AppDelegateTests: XCTestCase {
     )
   }
 
+  func testProfileFolderReplyReflectsImportAndForgetImmediatelyClearsResidentIssue() throws {
+    struct Locator: ApplicationLocating {
+      func applicationURL(forBundleIdentifier id: String) -> URL? { URL(filePath: "/synthetic/\(id).app") }
+    }
+    let id = "com.google.Chrome"
+    let suite = "PickViaTests." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let key = PreferenceKey.profileDiscoveryKey(for: id)
+    defaults.set(true, forKey: key)
+    let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let folders = ProfileFolderAccess(defaults: defaults, owner: .resident, home: home)
+    let root = try XCTUnwrap(folders.folder(for: id))
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    try Data("invalid".utf8).write(to: root.appending(path: "Local State"))
+    var catalog = BrowserCatalog(
+      descriptors: [try XCTUnwrap(BrowserDescriptor.descriptor(forBundleIdentifier: id))],
+      applicationLocator: Locator(), homeDirectory: home,
+      shouldReadProfileFiles: { _ in UserDefaults(suiteName: suite)?.bool(forKey: key) == true })
+    catalog.profileFolders = folders
+    let model = AppModel(
+      configStore: AppDelegateConfigStoreStub(), browserCatalog: catalog, preferences: UserDefaultsPreferences(defaults: defaults),
+      defaultBrowser: AppDelegateDefaultBrowserStub(), loginItem: AppDelegateLoginItemStub(), routing: AppDelegateRoutingSpy())
+    model.load()
+    XCTAssertEqual(model.metadataStatus(for: id), .metadataDamaged)
+
+    var emit: (@MainActor @Sendable (SettingsHelperEvent) -> Void)?
+    let handle = StubSettingsHelperHandle()
+    let coordinator = SettingsProcessCoordinator(spawner: { _, onEvent, _ in
+      emit = onEvent
+      return handle
+    })
+    let delegate = AppDelegate(model: model, settingsProcessCoordinator: coordinator, openSettings: {})
+    delegate.wireSettingsProcessCoordinator()
+    defer { withExtendedLifetime(delegate) {} }
+    coordinator.open(destination: .browsers, contextualChooser: false)
+    emit?(.profileFolderChanged(id: id, transfer: try home.bookmarkData(options: [])))
+    XCTAssertEqual(handle.commands.last, .profileFolderChangeResult(success: false))
+    XCTAssertFalse(folders.hasBookmark(for: id))
+    emit?(.profileFolderChanged(id: id, transfer: try root.bookmarkData(options: [])))
+    XCTAssertEqual(handle.commands.last, .profileFolderChangeResult(success: true))
+    XCTAssertTrue(folders.hasBookmark(for: id))
+    emit?(.profileFolderChanged(id: id, transfer: nil))
+    XCTAssertEqual(handle.commands.count, 3)
+    XCTAssertEqual(handle.commands.last, .profileFolderChangeResult(success: true))
+    XCTAssertFalse(folders.hasBookmark(for: id))
+    XCTAssertEqual(model.metadataStatus(for: id), .notRequested)
+    XCTAssertFalse(model.hasBrowserScanIssues)
+  }
+
   func testLoginItemFailureRefreshAndQuitForwardAcrossSettingsIPC() {
     let loginItem = AppDelegateLoginItemStub()
     enum StubFailure: Error { case denied }

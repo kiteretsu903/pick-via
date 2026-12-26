@@ -15,6 +15,28 @@ enum ProfilePermissionRequest: Identifiable {
   }
 }
 
+struct ProfileFolderButton: View {
+  @Environment(AppModel.self) private var model
+  @Binding var request: ProfilePermissionRequest?
+  let id: String
+  let name: String
+  let url: URL
+
+  var body: some View {
+    let firstRead = model.metadataStatus(for: id) == .notRequested
+    let choose = !firstRead && ProfileFolderRecovery.current == .chooseFolder
+    Button(L10n.tr(firstRead ? "Find Profiles…" : choose ? "Choose Folder…" : "Allow Access…")) {
+      if choose {
+        Task { await model.chooseProfileFolder(for: id) }
+      } else {
+        request = .folder(id: id, name: name, url: url)
+      }
+    }
+    .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+    .disabled(model.isRescanningBrowsers)
+  }
+}
+
 struct ProfilePermissionSheet: ViewModifier {
   @Environment(AppModel.self) private var model
   @Binding var request: ProfilePermissionRequest?
@@ -28,12 +50,19 @@ struct ProfilePermissionSheet: ViewModifier {
         case .folder(_, let name, let url):
           PickerTargetIcon(applicationURL: url, size: 56)
           Text(L10n.tr("Use profiles from {0}", name)).font(.title2.bold())
-          Text(L10n.tr(firstRead
-            ? "macOS may ask for access to {0} data. You can still open links without it."
-            : "Allow access to {0} in Files & Folders to find your profiles.", name))
+          if firstRead {
+            Text(ProfileFolderRecovery.current == .chooseFolder
+              ? L10n.tr("macOS may ask for permission to access {0}’s data.", name)
+              : L10n.tr("If access is blocked, we’ll show you where to enable it in System Settings."))
+          } else {
+            Text(L10n.tr("In System Settings, look for {0} under PickVia.", name))
+          }
           GroupBox {
             VStack(alignment: .leading, spacing: 5) {
               Text(L10n.tr("What does PickVia read?")).fontWeight(.semibold)
+              if !firstRead && ProfileFolderRecovery.current == .info {
+                Text(L10n.tr("The macOS warning covers the entire browser data folder."))
+              }
               Text(L10n.tr("PickVia looks up profile names and IDs in browser settings. It doesn’t read your history, passwords, or cookies."))
                 .foregroundStyle(.secondary)
             }
@@ -50,10 +79,12 @@ struct ProfilePermissionSheet: ViewModifier {
             VStack(alignment: .leading, spacing: 5) {
               Text(L10n.tr("Why does macOS ask for control?")).fontWeight(.semibold)
                 .foregroundStyle(.primary)
-              Text(L10n.tr("Selecting a profile requires control of Safari. PickVia doesn’t read your browsing history."))
-              Text(L10n.tr(MacOSControlPermission.currentEra == .systemAndAppProtectionOverride
-                ? "In System Settings, select “Choose Apps” and add only Safari."
-                : "This version of macOS grants control of your Mac, not just Safari."))
+              if MacOSControlPermission.currentEra == .systemAndAppProtectionOverride {
+                Text(L10n.tr("Select “{0}” and add only Safari. PickVia doesn’t need control of your entire Mac.",
+                  L10n.systemLabel("Choose Apps")))
+              } else {
+                Text(L10n.tr("This version of macOS grants control of your Mac, not just Safari."))
+              }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(.secondary)

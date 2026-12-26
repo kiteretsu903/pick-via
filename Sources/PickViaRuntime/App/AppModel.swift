@@ -219,6 +219,125 @@ public final class AppModel {
     )
   }
 
+  private var profileFolders: ProfileFolderAccess? {
+    (browserCatalog as? BrowserCatalog)?.profileFolders
+  }
+
+  package func hasSavedProfileFolder(for id: String) -> Bool {
+    profileFolders?.hasBookmark(for: id) == true
+  }
+
+  package func forgetProfileFolder(for id: String) async {
+    guard !isRescanningBrowsers, let profileFolders else { return }
+    isRescanningBrowsers = true
+    defer { isRescanningBrowsers = false }
+    do {
+      try await onProfileFolderChanged?(id, nil)
+    } catch {
+      errorMessage = "PickVia could not remove the saved browser folder access."
+      return
+    }
+    preferences.set(false, forKey: PreferenceKey.profileDiscoveryKey(for: id))
+    profileFolders.forget(id)
+    onPreferencesChanged?()
+    let result = browserCatalog.scanResult(for: id)
+    _ = try? performBrowserScan(pruneUnavailable: false, targeted: ([id], [result].compactMap { $0 }))
+  }
+
+  func receiveProfileFolderChange(for id: String, transfer: Data?) -> Bool {
+    guard let profileFolders else { return false }
+    if let transfer {
+      do {
+        try profileFolders.receive(transfer, for: id)
+      } catch {
+        return false
+      }
+    } else {
+      preferences.set(false, forKey: PreferenceKey.profileDiscoveryKey(for: id))
+      profileFolders.forget(id)
+      let result = browserCatalog.scanResult(for: id)
+      recordAuthoritativeScan(replacingBrowserResults(for: [id], with: [result].compactMap { $0 }))
+    }
+    return true
+  }
+
+  package func chooseProfileFolder(for id: String) async {
+    guard !isRescanningBrowsers, metadataStatus(for: id) == .accessDenied,
+      let folders = profileFolders, let folder = folders.folder(for: id),
+      let browser = browsers.first(where: { $0.id == id }) else { return }
+    isRescanningBrowsers = true
+    defer { isRescanningBrowsers = false }
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = false
+    panel.directoryURL = folder
+    panel.message = L10n.tr("Choose the “{0}” folder for {1}.", folder.lastPathComponent, browser.displayName)
+    panel.prompt = L10n.tr("Choose Folder")
+    NSApp.activate()
+    guard panel.runModal() == .OK, let selection = panel.url else { return }
+    let accessing = selection.startAccessingSecurityScopedResource()
+    defer { if accessing { selection.stopAccessingSecurityScopedResource() } }
+
+    func showError(_ message: String) {
+      let alert = NSAlert()
+      alert.messageText = message
+      alert.informativeText = folder.path
+      alert.runModal()
+    }
+    let bookmark: Data
+    let transfer: Data
+    do {
+      guard let data = try folders.bookmark(for: selection, id: id) else {
+        showError(L10n.tr("Choose the “{0}” folder for {1}.", folder.lastPathComponent, browser.displayName))
+        return
+      }
+      bookmark = data
+      transfer = try selection.bookmarkData(options: [])
+    } catch {
+      showError(L10n.tr("PickVia could not save access to the selected browser folder."))
+      return
+    }
+    let catalog = browserCatalog
+    let result = await Task.detached(priority: .userInitiated) {
+      catalog.scanResult(for: id)
+    }.value
+    guard let result else {
+      showError(L10n.tr("Browser missing"))
+      return
+    }
+    if result.metadataStatus == .accessDenied {
+      showError(L10n.tr("PickVia still can’t read this folder. Check its permissions in Finder."))
+      return
+    }
+    if result.metadataStatus == .loaded {
+      do {
+        try await onProfileFolderChanged?(id, transfer)
+      } catch {
+        showError(L10n.tr("PickVia could not save access to the selected browser folder."))
+        return
+      }
+      folders.save(bookmark, for: id)
+    }
+    await applySelectedFolderScan(result)
+  }
+
+  func applySelectedFolderScan(_ result: DiscoveredBrowser) async {
+    let id = result.application.id
+    guard result.metadataStatus != .loaded, let session = permissionGuide.session,
+      session.kind == .filesAndFolders, session.phase == .waiting
+    else {
+      _ = try? performBrowserScan(pruneUnavailable: false, targeted: ([id], [result]))
+      return
+    }
+    // The temporary read cannot be repeated after the panel's scope ends. Recheck earlier grants
+    // now, since this result may finish the batch without another poll.
+    let granted = session.items.filter { $0.status == .granted }.map(\.id)
+    let checked = granted.isEmpty ? [] : await permissionGuide.probeBrowserAccess(granted)
+    _ = try? performBrowserScan(pruneUnavailable: false, targeted: ([id] + granted, [result] + checked))
+    syncPermissionGuideFilesAndFolders(removedCount: 0)
+  }
+
   // Merge into the latest scan after the asynchronous read. Other browsers may have refreshed meanwhile.
   private func replacingBrowserResults(for ids: [String], with scanned: [DiscoveredBrowser]) -> BrowserScanResult {
     let updated = (latestAuthoritativeBrowserScan?.browsers ?? []).compactMap { browser in
@@ -287,6 +406,7 @@ public final class AppModel {
   public let permissionGuide: PermissionGuideCoordinator
   private let autoRescanScheduler = AutoRescanScheduler()
   package private(set) var isContextualChooserSettingsSessionActive = false
+  package var onProfileFolderChanged: (@MainActor (String, Data?) async throws -> Void)?
   package var onConfigSaved: (@MainActor () -> Void)?
   package var onPreferencesChanged: (@MainActor () -> Void)?
   package var onPreviewChooser: (@MainActor (RouteKind) -> Void)?
@@ -1637,6 +1757,9 @@ public final class AppModel {
 
   private func configurePermissionGuide() {
     let catalog = browserCatalog
+    permissionGuide.chooseFolder = { [weak self] id in
+      await self?.chooseProfileFolder(for: id)
+    }
     permissionGuide.probeBrowserAccess = { bundleIDs in
       await Task.detached {
         bundleIDs.compactMap { catalog.scanResult(for: $0) }

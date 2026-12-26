@@ -4,6 +4,51 @@ import Testing
 @testable import PickViaCore
 
 struct BrowserCatalogTests {
+  @Test func savedFolderAccessStaysWithTheSelectedBrowserAndOriginalDirectory() throws {
+    let suite = "PickViaTests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let fm = FileManager.default
+    let home = fm.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try fm.createDirectory(at: home, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: home) }
+    let folders = ProfileFolderAccess(defaults: defaults, owner: .settings, home: home)
+    let chrome = "com.google.Chrome"
+    let edge = "com.microsoft.edgemac"
+    let root = try #require(folders.folder(for: chrome))
+    let other = try #require(folders.folder(for: edge))
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    try fm.createDirectory(at: other, withIntermediateDirectories: true)
+    #expect(folders.folder(for: "com.apple.Safari") == nil)
+    let bookmark = try #require(try folders.bookmark(for: root, id: chrome))
+    folders.save(bookmark, for: chrome)
+    #expect(try folders.bookmark(for: other, id: chrome) == nil)
+    #expect(try folders.bookmark(for: root.deletingLastPathComponent(), id: chrome) == nil)
+
+    let reopened = ProfileFolderAccess(defaults: try #require(UserDefaults(suiteName: suite)), owner: .settings, home: home)
+    #expect(!reopened.hasBookmark(for: edge))
+    let access = try #require(reopened.startAccess(for: chrome))
+    #expect(access.standardizedFileURL.path == root.standardizedFileURL.path)
+    access.stopAccessingSecurityScopedResource()
+
+    let resident = ProfileFolderAccess(defaults: defaults, owner: .resident, home: home)
+    #expect(!resident.hasBookmark(for: chrome))
+    let transfer = try root.bookmarkData(options: [])
+    #expect(throws: CocoaError.self) { try resident.receive(transfer, for: edge) }
+    #expect(!resident.hasBookmark(for: edge))
+    try resident.receive(transfer, for: chrome)
+    let received = try #require(resident.startAccess(for: chrome))
+    received.stopAccessingSecurityScopedResource()
+    resident.forget(chrome)
+    #expect(reopened.hasBookmark(for: chrome))
+    try fm.moveItem(at: root, to: home.appending(path: "moved"))
+    try fm.createSymbolicLink(at: root, withDestinationURL: other)
+    #expect(try reopened.bookmark(for: root, id: chrome) == nil)
+    #expect(reopened.startAccess(for: chrome) == nil)
+    reopened.forget(chrome)
+    #expect(!folders.hasBookmark(for: chrome))
+  }
+
   @Test func fileProfileDiscoveryWaitsForEachBrowserBeforeReadingItsFirstFile() throws {
     let home = URL(filePath: "/synthetic/home", directoryHint: .isDirectory)
     let chrome = "com.google.Chrome"

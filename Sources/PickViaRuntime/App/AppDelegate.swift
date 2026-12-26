@@ -184,6 +184,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsProcessCoordinator.sendAutomaticUpdateChecks(updater.automaticallyChecksForUpdates)
       case .configChanged:
         model.reloadPersistedConfigFromHelper()
+      case .profileFolderChanged(let id, let transfer):
+        let success = model.receiveProfileFolderChange(for: id, transfer: transfer)
+        settingsProcessCoordinator.sendProfileFolderChangeResult(success: success)
       case .policiesChanged:
         model.reloadPersistedPoliciesFromHelper()
       case .preferencesChanged:
@@ -649,9 +652,11 @@ extension AppModel {
       login = simulatedDefaults
       chooser = AppComposition.makeChooser(ordinary: ordinary, e2eControl: control, profileGrant: grant, statusWriter: E2EStatusWriter())
     #else
-      catalog = AppComposition.makeBrowserCatalog()
+      catalog = AppComposition.makeBrowserCatalog(owner: .resident)
       mail = MailCatalog(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!)
-      launcher = RouteLauncher(browserLauncher: BrowserLauncher(),
+      var browserLauncher = BrowserLauncher()
+      browserLauncher.profileFolders = ProfileFolderAccess(defaults: .standard, owner: .resident)
+      launcher = RouteLauncher(browserLauncher: browserLauncher,
         mailLauncher: MailLauncher(pickViaBundleIdentifier: Bundle.main.bundleIdentifier!), fileLauncher: FileLauncher(catalog: fileCatalog))
       defaults = MacOSDefaultHandlerService()
       login = MacOSLoginItemService()
@@ -710,10 +715,12 @@ package final class ChooserPresentationActivity {
 }
 @MainActor
 package enum AppComposition {
-  package static func makeBrowserCatalog() -> BrowserCatalog {
-    BrowserCatalog(shouldReadProfileFiles: { bundleID in
+  package static func makeBrowserCatalog(owner: ProfileFolderAccess.Owner) -> BrowserCatalog {
+    var catalog = BrowserCatalog(shouldReadProfileFiles: { bundleID in
       UserDefaults.standard.bool(forKey: PreferenceKey.profileDiscoveryKey(for: bundleID))
     })
+    catalog.profileFolders = ProfileFolderAccess(defaults: .standard, owner: owner)
+    return catalog
   }
 
   package static func makePreferences(onboardingDirectory: URL? = nil) -> any PreferencesStoring {

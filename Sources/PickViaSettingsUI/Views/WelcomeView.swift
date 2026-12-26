@@ -319,10 +319,7 @@ public struct WelcomeView: View {
               SafariProfileButton(request: $permissionRequest)
                 .controlSize(.small)
             } else if status == .notRequested || isAccessDenied {
-              Button(L10n.tr(isAccessDenied ? "Allow Access…" : "Find Profiles…")) {
-                permissionRequest = .folder(id: section.id, name: section.title, url: section.applicationURL)
-              }
-              .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+              ProfileFolderButton(request: $permissionRequest, id: section.id, name: section.title, url: section.applicationURL)
               .controlSize(.small)
               .accessibilityIdentifier(isAccessDenied ? "welcome-allow-folder-access" : "welcome-find-profiles-" + section.id)
             } else if let result = model.profileDiscoverySummary(for: section.id) {

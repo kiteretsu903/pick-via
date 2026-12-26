@@ -4,6 +4,7 @@ import Foundation
 import Observation
 import PickViaCore
 import PickViaRuntime
+import Security
 import SwiftUI
 
 private struct HelperCLIOptions {
@@ -188,6 +189,8 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
   private var settingsWindow: NSWindow?
   private var welcomeWindow: NSWindow?
   private var stdinReader: IPCStdinReader?
+  // AppModel serializes folder changes with browser scans, so only one reply can be pending.
+  private var folderReply: CheckedContinuation<Bool, Never>?
   private var e2eActivity: ChooserPresentationActivity?
   private var terminationWatcher: SettingsHelperTerminationWatcher!
   private var windowReactivator: SettingsWindowReactivator!
@@ -446,7 +449,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
       let launcher = NoopRouteLauncher()
       let builtModel = AppComposition.makeModel(
         configStore: JSONConfigStore(directory: directory),
-        browserCatalog: AppComposition.makeBrowserCatalog(),
+        browserCatalog: AppComposition.makeBrowserCatalog(owner: .settings),
         mailCatalog: MailCatalog(pickViaBundleIdentifier: bundleID),
         preferences: preferences,
         defaultBrowser: MacOSDefaultHandlerService(),
@@ -469,6 +472,15 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
     #endif
 
     super.init()
+    if !isE2EMode {
+      model.onProfileFolderChanged = { [weak self] id, transfer in
+        guard let self, isInteractiveIPC, Self.hasSignedResidentParent() else { throw CocoaError(.fileWriteNoPermission) }
+        let event = SettingsHelperEvent.profileFolderChanged(id: id, transfer: transfer)
+        try FileHandle.standardOutput.write(contentsOf: SettingsIPCLineCodec.encodeLine(event))
+        let success = await withCheckedContinuation { self.folderReply = $0 }
+        if !success { throw CocoaError(.fileWriteUnknown) }
+      }
+    }
     terminationWatcher = SettingsHelperTerminationWatcher(
       permissionGuide: model.permissionGuide,
       isEnabled: !isE2EMode,
@@ -524,7 +536,11 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
     if options.isInteractiveIPC {
       stdinReader = IPCStdinReader(
         onCommand: { [weak self] command in self?.handle(command: command) },
-        onEOF: { NSApp.terminate(nil) }
+        onEOF: { [weak self] in
+          self?.folderReply?.resume(returning: false)
+          self?.folderReply = nil
+          NSApp.terminate(nil)
+        }
       )
     }
 
@@ -541,6 +557,32 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
     }
 
     emitIPCEvent(.ready)
+  }
+
+  // A command-line flag alone cannot authorize sending a transferable folder capability to stdout.
+  private static func hasSignedResidentParent() -> Bool {
+    func team(_ code: SecCode) -> String? {
+      var diskCode: SecStaticCode?
+      var information: CFDictionary?
+      guard SecCodeCopyStaticCode(code, [], &diskCode) == errSecSuccess, let diskCode,
+        SecCodeCopySigningInformation(
+          diskCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information
+        ) == errSecSuccess else { return nil }
+      return (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+
+    let pid = getppid()
+    let attributes = [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary
+    let rule = #"anchor apple generic and identifier "dev.bozhenpeng.PickVia""# as CFString
+    var requirement: SecRequirement?
+    var resident: SecCode?
+    var helper: SecCode?
+    guard SecRequirementCreateWithString(rule, [], &requirement) == errSecSuccess, let requirement,
+      SecCodeCopyGuestWithAttributes(nil, attributes, [], &resident) == errSecSuccess, let resident,
+      SecCodeCheckValidity(resident, [], requirement) == errSecSuccess,
+      SecCodeCopySelf([], &helper) == errSecSuccess, let helper, let teamID = team(helper)
+    else { return false }
+    return team(resident) == teamID && getppid() == pid
   }
 
   private static func writeEvent(
@@ -624,6 +666,9 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
     case .loginItemStatus(let status, let errorMessage):
       loginItemService?.registrationStatus = status
       model.applyLoginItemStatusFromHost(status, errorMessage: errorMessage)
+    case .profileFolderChangeResult(let success):
+      folderReply?.resume(returning: success)
+      folderReply = nil
     case .automaticUpdateChecks(let enabled):
       navigation.releaseUpdates.applyAutomaticChecksFromHost(enabled)
     case .reloadConfig:

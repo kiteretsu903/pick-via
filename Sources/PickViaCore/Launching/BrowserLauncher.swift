@@ -283,6 +283,7 @@ public struct BrowserLauncher: Sendable {
   private let duckDuckGoRouter: any DuckDuckGoRouting
   private let safariProfileRouter: (any SafariProfileRouting)?
   private let allowsChromiumPrivateBrowsing: @Sendable (String) -> Bool
+  package var profileFolders: ProfileFolderAccess?
   private let descriptors: [BrowserDescriptor]
 
   #if PICKVIA_E2E_AUTOMATION
@@ -468,6 +469,8 @@ public struct BrowserLauncher: Sendable {
       }
     }
 
+    let access = hasProfileEvidence ? profileFolders?.startAccess(for: descriptor.bundleIdentifier) : nil
+    defer { access?.stopAccessingSecurityScopedResource() }
     switch descriptor.launchStrategy {
     case .workspace:
       guard descriptor.profileStrategy == .safariAccessibility,
@@ -849,6 +852,8 @@ public struct BrowserLauncher: Sendable {
         switch plan {
         case .executable(let application, let arguments):
           if let receiver = installation?.chromiumReceiver {
+            let access = profileFolders?.startAccess(for: receiver.bundleIdentifier)
+            defer { access?.stopAccessingSecurityScopedResource() }
             guard ChromiumProfileReceiver.allowsManagedDataDirectory(
               bundleIdentifier: receiver.bundleIdentifier, selectedRoot: receiver.root)
             else { throw ChromiumProfileReceiverError.managedDataDirectory }

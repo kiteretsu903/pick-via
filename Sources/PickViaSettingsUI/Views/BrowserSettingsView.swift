@@ -39,22 +39,21 @@ public struct BrowserSettingsView: View {
             .accessibilityIdentifier("browsers-rescan-summary")
         }
 
-        if !model.accessDeniedBrowsers.isEmpty {
+        if ProfileFolderRecovery.current != .chooseFolder, model.accessDeniedBrowsers.count > 1 {
           let names = model.accessDeniedBrowsers.map(\.displayName).joined(separator: ", ")
           VStack(alignment: .leading, spacing: 8) {
-            Label(
-              L10n.tr(
-                "Allow PickVia in System Settings → Privacy & Security → Files & Folders to read profiles for {0}.",
-                names
-              ),
-              systemImage: "lock.shield"
-            )
-            .font(.callout)
-            .foregroundStyle(.orange)
+            Label(L10n.tr("Browsers needing access: {0}", names), systemImage: "lock.shield")
+              .font(.callout)
+              .foregroundStyle(.orange)
+            if ProfileFolderRecovery.current == .info {
+              Text(L10n.tr("The macOS warning covers each browser’s data folder. PickVia reads profile names and IDs."))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
             Button {
               model.openFilesAndFoldersSettings()
             } label: {
-              Label(L10n.tr("Open Files & Folders Settings"), systemImage: "lock.shield")
+              Label(L10n.tr("Open Settings"), systemImage: "lock.shield")
             }
             .labelStyle(.titleAndIcon)
             .buttonStyle(.borderedProminent)
@@ -121,11 +120,8 @@ public struct BrowserSettingsView: View {
           Section {
             let metadataStatus = model.metadataStatus(for: browser.id)
             if metadataStatus == .notRequested {
-              Button(L10n.tr("Find Profiles…")) {
-                permissionRequest = .folder(id: browser.id, name: browser.displayName, url: browser.applicationURL)
-              }
-              .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
-              .accessibilityIdentifier("find-profiles-" + browser.id)
+              ProfileFolderButton(request: $permissionRequest, id: browser.id, name: browser.displayName, url: browser.applicationURL)
+                .accessibilityIdentifier("find-profiles-" + browser.id)
             } else if metadataStatus == .accessDenied {
               VStack(alignment: .leading, spacing: 8) {
                 Text(
@@ -136,18 +132,18 @@ public struct BrowserSettingsView: View {
                 )
                 .font(.callout)
                 .foregroundStyle(.orange)
-                Button {
-                  permissionRequest = .folder(id: browser.id, name: browser.displayName, url: browser.applicationURL)
-                } label: {
-                  Text(L10n.tr("Allow Access…"))
-                }
-                .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+                ProfileFolderButton(request: $permissionRequest, id: browser.id, name: browser.displayName, url: browser.applicationURL)
               }
               .padding(.vertical, 2)
             } else if browser.id != MacOSControlPermission.safariBundleIdentifier,
               let result = model.profileDiscoverySummary(for: browser.id)
             {
               Text(result).font(.callout).foregroundStyle(.secondary)
+            }
+            if model.hasSavedProfileFolder(for: browser.id) {
+              Button(L10n.tr("Forget Folder")) { Task { await model.forgetProfileFolder(for: browser.id) } }
+                .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
+                .disabled(model.isRescanningBrowsers)
             }
             if isCollapsed {
               Text(L10n.tr("Hidden in chooser"))
@@ -837,7 +833,7 @@ private struct SafariProfileSettings: View {
       Text(
         L10n.tr(
           "Uses {0} permission. Each link opens in a new window in the selected profile.",
-          L10n.tr(MacOSControlPermission.name))
+          L10n.systemLabel(MacOSControlPermission.name))
       )
       .font(.callout)
       .foregroundStyle(.secondary)

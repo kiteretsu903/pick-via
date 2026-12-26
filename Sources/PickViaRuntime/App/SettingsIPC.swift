@@ -16,6 +16,7 @@ package enum SettingsHostCommand: Codable, Equatable, Sendable {
   case openWelcome
   case loginItemStatus(LoginItemStatus, errorMessage: String? = nil)
   case automaticUpdateChecks(Bool)
+  case profileFolderChangeResult(success: Bool)
   case reloadConfig
   case reloadPolicies
   case terminate
@@ -24,6 +25,7 @@ package enum SettingsHostCommand: Codable, Equatable, Sendable {
 package enum SettingsHelperEvent: Codable, Equatable, Sendable {
   case ready
   case configChanged
+  case profileFolderChanged(id: String, transfer: Data?)
   case policiesChanged
   case preferencesChanged
   case previewChooser(RouteKind)
@@ -119,7 +121,7 @@ package struct SettingsHelperLaunchRequest: Sendable {
         }
       case .openWelcome:
         args.append("--welcome")
-      case .loginItemStatus, .automaticUpdateChecks, .reloadConfig, .reloadPolicies, .terminate:
+      case .loginItemStatus, .automaticUpdateChecks, .profileFolderChangeResult, .reloadConfig, .reloadPolicies, .terminate:
         break
       }
       return args
@@ -260,7 +262,12 @@ package final class FoundationSettingsHelperProcess: SettingsHelperProcessHandle
     guard process.isRunning,
       let data = try? SettingsIPCLineCodec.encodeLine(command)
     else { return }
-    try? stdinHandle.write(contentsOf: data)
+    do {
+      try stdinHandle.write(contentsOf: data)
+    } catch {
+      // End the helper session if it cannot receive the reply it is waiting for.
+      if case .profileFolderChangeResult = command { try? stdinHandle.close() }
+    }
   }
 
   package func terminate() {
@@ -346,6 +353,10 @@ package final class SettingsProcessCoordinator {
   package func sendLoginItemStatus(_ status: LoginItemStatus, errorMessage: String? = nil) {
     guard let activeHandle, activeHandle.isRunning else { return }
     activeHandle.send(.loginItemStatus(status, errorMessage: errorMessage))
+  }
+
+  package func sendProfileFolderChangeResult(success: Bool) {
+    activeHandle?.send(.profileFolderChangeResult(success: success))
   }
 
   package func sendAutomaticUpdateChecks(_ enabled: Bool) {

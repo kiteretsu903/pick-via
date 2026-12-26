@@ -225,14 +225,11 @@ public enum SafariProfileError: LocalizedError, Equatable, Sendable {
   }
 
   static func accessibilityRequiredMessage(for version: OperatingSystemVersion) -> String {
-    switch MacOSControlPermission.era(for: version) {
-    case .accessibility:
-      "Allow PickVia in System Settings → Privacy & Security → Accessibility, then refresh Safari profiles."
-    case .deviceControlAndDataAccess:
-      "Allow PickVia in System Settings → Privacy & Security → Device Control and Data Access, then refresh Safari profiles."
-    case .systemAndAppProtectionOverride:
-      "Allow PickVia for Safari in System Settings → Privacy & Security → System & App Protection Override, then refresh Safari profiles."
-    }
+    let era = MacOSControlPermission.era(for: version)
+    let pane = L10n.systemLabel(MacOSControlPermission.name(for: era))
+    return era == .systemAndAppProtectionOverride
+      ? L10n.tr("In {0}, allow PickVia to control Safari, then refresh Safari profiles.", pane)
+      : L10n.tr("In {0}, turn on PickVia, then refresh Safari profiles.", pane)
   }
 }
 

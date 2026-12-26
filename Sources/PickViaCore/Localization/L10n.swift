@@ -59,6 +59,32 @@ public enum L10n {
     }
   }
 
+  // These resource keys were checked on 27.3. They are not a stable interface.
+  // Only quote a label if the installed pane still assigns the same meaning to its key.
+  private static let privacyPane = Bundle(url: URL(
+    filePath: "/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex", directoryHint: .isDirectory))
+  private static let privacyKeys = [
+    "System & App Protection Override": "ACCESSIBILITY",
+    "Choose Apps": "ACCESSIBILITY_ADD_CHOOSE_APPS",
+    "Always": "ACCESSIBILITY_DESTINATION_ALLOWED",
+    "Add": "APP_PICKER_ADD",
+    "Done": "DONE",
+    "Files & Folders": "FILE_ACCESS_COMBINED",
+  ]
+
+  package static func systemLabel(_ key: String) -> String {
+    let languages = CFPreferencesCopyValue(
+      "AppleLanguages" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost
+    ) as? [String] ?? Locale.preferredLanguages
+    if #available(macOS 27.3, *), let resource = privacyKeys[key], let privacyPane,
+      privacyPane.localizedString(forKey: resource, value: nil, table: nil, localizations: [.init(identifier: "en")]) == key
+    {
+      return privacyPane.localizedString(
+        forKey: resource, value: key, table: nil, localizations: languages.map { .init(identifier: $0) })
+    }
+    return translate(key, locale: resolve(selection: system, preferredLanguages: languages))
+  }
+
   public static func invalidateCache() {
     cache.invalidateCurrentCode()
   }

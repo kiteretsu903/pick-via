@@ -223,7 +223,7 @@ final class PermissionGuideTests: XCTestCase {
     try XCTUnwrap(guideButton(view, "next")).performClick(nil)
     let texts = guideSubviews(view, NSTextField.self).map(\.stringValue).joined()
     XCTAssertTrue(texts.contains(L10n.tr("Turn on {0}.", edge.displayName)))
-    XCTAssertTrue(texts.contains(L10n.tr("Click Done when you’re finished.")))
+    XCTAssertTrue(texts.contains(L10n.tr("Click {0} when you’re finished.", L10n.systemLabel("Done"))))
     XCTAssertTrue(texts.contains(L10n.tr("Want to use profiles from other browsers? You can turn those on here too.")))
     await gate.waitForWaiters(count: 1)
     catalog.resetScanCounts()
@@ -651,20 +651,20 @@ final class PermissionGuideTests: XCTestCase {
       if era == .systemAndAppProtectionOverride {
         XCTAssertTrue(texts().contains(L10n.tr("Add PickVia")))
         try XCTUnwrap(guideButton(view, "next")).performClick(nil)
-        XCTAssertTrue(texts().contains(L10n.tr("Choose Apps")))
+        XCTAssertTrue(texts().contains(L10n.systemLabel("Choose Apps")))
         try XCTUnwrap(guideButton(view, "next")).performClick(nil)
         XCTAssertTrue(texts().contains(L10n.tr("Add Safari")))
         try XCTUnwrap(guideButton(view, "next")).performClick(nil)
-        XCTAssertTrue(texts().contains(L10n.tr("Allow Safari control")))
+        XCTAssertTrue(texts().contains(L10n.tr("Open links automatically")))
+        XCTAssertTrue(texts().contains { $0.contains(L10n.systemLabel("Always")) && $0.contains("Safari") })
         XCTAssertNil(guideButton(view, "next"))
         try XCTUnwrap(guideButton(view, "back")).performClick(nil)
         XCTAssertTrue(texts().contains(L10n.tr("Add Safari")))
       } else {
-        let expected = era == .accessibility
-          ? L10n.tr("Turn on PickVia in Accessibility")
-          : L10n.tr("Turn on PickVia in Device Control and Data Access")
+        let pane = era == .accessibility ? "Accessibility" : "Device Control and Data Access"
+        let expected = L10n.tr("Turn on PickVia in {0}", L10n.systemLabel(pane))
         XCTAssertTrue(texts().contains(expected))
-        XCTAssertFalse(texts().contains(L10n.tr("Choose Apps")))
+        XCTAssertFalse(texts().contains(L10n.systemLabel("Choose Apps")))
         XCTAssertNil(guideButton(view, "next"))
       }
 
@@ -684,6 +684,103 @@ final class PermissionGuideTests: XCTestCase {
       try XCTUnwrap(guideButton(view, "return")).performClick(nil)
       XCTAssertNil(coordinator.session)
     }
+  }
+
+  func testBrowserDataRecoveryBySystemVersion() {
+    for major in [14, 15, 26] {
+      XCTAssertEqual(ProfileFolderRecovery.route(for: .init(majorVersion: major, minorVersion: 6, patchVersion: 0)), .chooseFolder)
+    }
+    for minor in 0...2 {
+      XCTAssertEqual(ProfileFolderRecovery.route(for: .init(majorVersion: 27, minorVersion: minor, patchVersion: 1)), .expand)
+    }
+    XCTAssertEqual(ProfileFolderRecovery.route(for: .init(majorVersion: 27, minorVersion: 3, patchVersion: 0)), .info)
+    XCTAssertEqual(ProfileFolderRecovery.route(for: .init(majorVersion: 28, minorVersion: 0, patchVersion: 0)), .info)
+  }
+
+  func testTemporaryFolderReadStaysResolvedWhenAnotherBrowserIsGranted() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = AppModelTestFixtures.firefox
+    for status in [ProfileMetadataStatus.metadataDamaged, .metadataAbsent] {
+      let gate = ControlledPollGate()
+      let catalog = MutableBrowserCatalogStub(discovered: [chrome, firefox].map {
+        DiscoveredBrowser(application: $0, profiles: [], metadataStatus: .accessDenied)
+      })
+      let model = makeGuideModel(config: .initial, catalog: catalog, gate: gate)
+      model.load()
+      let guide = model.permissionGuide
+      model.openFilesAndFoldersSettings()
+      defer { guide.dismiss() }
+      await gate.waitForWaiters(count: 1)
+      guide.chooseFolder = { [weak model] _ in
+        await model?.applySelectedFolderScan(DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: status))
+      }
+      await guide.chooseProfileFolder(for: chrome.id)
+      XCTAssertEqual(guide.session?.items.map(\.status), [.metadataUnreadable, .waiting])
+      await gate.waitForWaiters(count: 2)
+      model.recheckBlockedPermissionsOnActivation()
+      XCTAssertEqual(guide.session?.items.map(\.status), [.metadataUnreadable, .waiting])
+      catalog.discovered = [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
+        DiscoveredBrowser(application: firefox, profiles: [], metadataStatus: .loaded),
+      ]
+      await gate.advanceNext()
+      try await waitUntil { guide.session?.phase == .completed }
+      XCTAssertEqual(guide.session?.items.map(\.status), [.metadataUnreadable, .granted])
+    }
+  }
+
+  func testUnreadableSelectionRechecksEarlierGrantBeforeCompleting() async {
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = AppModelTestFixtures.firefox
+    let denied = [chrome, firefox].map { DiscoveredBrowser(application: $0, profiles: [], metadataStatus: .accessDenied) }
+    let catalog = MutableBrowserCatalogStub(discovered: denied)
+    let model = makeGuideModel(config: .initial, catalog: catalog)
+    model.load()
+    let guide = model.permissionGuide
+    model.openFilesAndFoldersSettings()
+    defer { guide.dismiss() }
+    catalog.discovered = [DiscoveredBrowser(application: chrome, profiles: []), denied[1]]
+    model.recheckBlockedPermissionsOnActivation()
+    XCTAssertEqual(guide.session?.items.map(\.status), [.granted, .waiting])
+    catalog.discovered = denied
+    guide.chooseFolder = { [weak model] _ in
+      await model?.applySelectedFolderScan(
+        DiscoveredBrowser(application: firefox, profiles: [], metadataStatus: .metadataDamaged))
+    }
+    await guide.chooseProfileFolder(for: firefox.id)
+    XCTAssertEqual(guide.session?.items.map(\.status), [.waiting, .metadataUnreadable])
+    XCTAssertEqual(guide.session?.phase, .waiting)
+  }
+
+  func testCancellingFolderSelectionKeepsPartialBatchAndResumesVerification() async throws {
+    let chrome = AppModelTestFixtures.chrome
+    let firefox = AppModelTestFixtures.firefox
+    let gate = ControlledPollGate()
+    let coordinator = PermissionGuideCoordinator(sleep: { try await gate.sleep($0) })
+    coordinator.presentFilesAndFolders(browsers: [chrome, firefox])
+    defer { coordinator.dismiss() }
+    await gate.waitForWaiters(count: 1)
+    coordinator.syncExternalFilesAndFoldersState(
+      .init(statuses: [chrome.id: .loaded, firefox.id: .accessDenied], removedCount: 0, autoCleanEnabled: false))
+    var selected: [String] = []
+    coordinator.chooseFolder = { selected.append($0) }
+    await coordinator.chooseProfileFolder(for: chrome.id)
+    await coordinator.chooseProfileFolder(for: firefox.id)
+    XCTAssertEqual(selected, [firefox.id])
+    XCTAssertEqual(coordinator.session?.items.map(\.status), [.granted, .waiting])
+    XCTAssertEqual(coordinator.session?.phase, .waiting)
+    await gate.waitForWaiters(count: 2)
+    coordinator.probeBrowserAccess = { ids in
+      [chrome, firefox].filter { ids.contains($0.id) }.map {
+        DiscoveredBrowser(application: $0, profiles: [], metadataStatus: .loaded)
+      }
+    }
+    coordinator.recoverFilesAndFolders = { _, scanned in
+      XCTAssertEqual(Set(scanned.map(\.application.id)), [chrome.id, firefox.id])
+      return .init(statuses: [chrome.id: .loaded, firefox.id: .loaded], removedCount: 0, autoCleanEnabled: false)
+    }
+    await gate.advanceNext()
+    try await waitUntil { coordinator.session?.phase == .completed }
   }
 
   func testFolderInstructionsPreservePartialAccessAndShowUnreadableBrowsers() throws {
@@ -707,11 +804,13 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertFalse(try layout().hasVerticalScroller)
       let modern = era == .systemAndAppProtectionOverride
       let instruction = modern
-        ? L10n.tr("In Files & Folders, click the info button next to PickVia.")
+        ? L10n.tr("In {0}, click the info button next to PickVia.", L10n.systemLabel("Files & Folders"))
         : L10n.tr("In Files & Folders, expand PickVia.")
       XCTAssertTrue(texts().contains(instruction))
       try XCTUnwrap(guideButton(view, "next")).performClick(nil)
-      XCTAssertEqual(texts().contains(L10n.tr("Turn on the browsers below, then click Done.")), modern)
+      XCTAssertEqual(texts().contains { $0.contains(L10n.systemLabel("Done")) }, modern)
+      XCTAssertNotNil(guideButton(view, "folder-" + chrome.id))
+      XCTAssertNotNil(guideButton(view, "folder-" + edge.id))
       XCTAssertNil(guideButton(view, "next"))
       XCTAssertNil(guideButton(view, "check-now"))
 
@@ -721,6 +820,8 @@ final class PermissionGuideTests: XCTestCase {
         coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxChecklistHeight: 240, maxCardHeight: 235)
       let scroll = try layout()
       XCTAssertTrue(scroll.hasVerticalScroller)
+      XCTAssertNil(guideButton(view, "folder-" + chrome.id))
+      XCTAssertNotNil(guideButton(view, "folder-" + edge.id))
       XCTAssertTrue(texts().contains(L10n.tr("Allowed")))
       XCTAssertTrue(texts().contains(L10n.tr("Not allowed")))
       XCTAssertNotNil(guideButton(view, "back"))
