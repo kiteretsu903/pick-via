@@ -339,6 +339,11 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
         .map(\.application.id)
     )
     let protectedBrowserIDs = preservingBrowserIDs.union(protectedMetadataBrowserIDs)
+    // SafariProfileMenuItem.unique rejects empty menus. An empty cache cannot prove deletion.
+    let unverifiedSafariID = authoritativeScan.browsers.first {
+      $0.application.bundleIdentifier == MacOSControlPermission.safariBundleIdentifier
+        && $0.application.isAvailable(for: .web) && $0.profiles.isEmpty
+    }?.application.id
     let browserByID = Dictionary(uniqueKeysWithValues: config.browsers.map { ($0.id, $0) })
 
     var removedTargetIDs = Set<RouteTarget.ID>()
@@ -346,6 +351,7 @@ public struct BrowserCatalog: BrowserDiscovering, Sendable {
     let keptTargets = config.targets.filter { target in
       guard target.routeKind == .web else { return true }
       let keep = protectedBrowserIDs.contains(target.applicationID)
+        || (target.applicationID == unverifiedSafariID && target.mode == .normal && !isBrowserLevelTarget(target))
         || (target.availability == .available
           && browserByID[target.applicationID]?.isAvailable(for: .web) == true)
       if !keep {

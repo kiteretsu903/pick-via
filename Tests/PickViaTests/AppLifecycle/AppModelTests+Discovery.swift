@@ -353,12 +353,23 @@ extension AppModelTests {
     XCTAssertFalse(model.targets.contains { $0.profileIdentifier == workItem.identifier })
     XCTAssertTrue(model.targets.contains { $0.profileIdentifier == personalItem.identifier && $0.availability == .available })
 
-    // Disabling Safari profiles marks them unavailable without deleting; manual Rescan then prunes them.
+    let personal = try XCTUnwrap(model.targets.first { $0.profileIdentifier == personalItem.identifier })
+    try model.renameTarget(id: personal.id, label: "Home")
+    try model.setTargetEnabled(id: personal.id, isEnabled: false)
+    try model.moveBrowserTargets(browserID: safariApp.id, fromOffsets: IndexSet(integer: 1), toOffset: 0)
+    let saved = try XCTUnwrap(model.targets.first { $0.id == personal.id })
+    catalog.setScanResult(BrowserScanResult(browsers: [
+      DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false),
+      AppModelTestFixtures.discoveredChrome,
+    ]))
     model.setSafariProfilesEnabled(false)
     XCTAssertEqual(model.targets.first { $0.profileIdentifier == personalItem.identifier }?.availability, .unavailable)
     let afterDisableRescan = try await model.userRequestedRescan()
-    XCTAssertEqual(afterDisableRescan.removedCount, 1)
-    XCTAssertFalse(model.targets.contains { $0.profileIdentifier == personalItem.identifier })
+    XCTAssertEqual(afterDisableRescan.removedCount, 0)
+    XCTAssertEqual(model.targets.first { $0.id == personal.id }?.availability, .unavailable)
+    model.setSafariProfilesEnabled(true)
+    _ = try await model.refreshSafariProfiles()
+    XCTAssertEqual(model.targets.first { $0.id == personal.id }, saved)
   }
 
   func testUserRequestedMailRescanPrunesUnavailableMailAppsAndSetsSummary() throws {
@@ -519,6 +530,14 @@ extension AppModelTests {
   }
 
   func testStartupAndDailyAutoRescanPreserveSafariTargetsWhenAccessibilityIsUnavailable() async throws {
+    try await checkSafariRetention(enabled: true, trusted: false)
+  }
+
+  func testStartupAndDailyAutoRescanPreserveDisabledSafariProfiles() async throws {
+    try await checkSafariRetention(enabled: false, trusted: true)
+  }
+
+  private func checkSafariRetention(enabled: Bool, trusted: Bool) async throws {
     let suiteName = "pick-via-safari-no-ax-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
     defaults.removePersistentDomain(forName: suiteName)
@@ -527,9 +546,9 @@ extension AppModelTests {
     let workID = "NewWorkWindow?isDefaultProfile=false"
     let safariPrefs = SafariProfilePreferences(
       defaults: defaults,
-      isAccessibilityTrusted: { false }
+      isAccessibilityTrusted: { trusted }
     )
-    safariPrefs.setEnabled(true)
+    safariPrefs.setEnabled(enabled)
     safariPrefs.save([try XCTUnwrap(SafariProfileMenuItem(identifier: workID))])
 
     let safariApp = RoutedApplication(

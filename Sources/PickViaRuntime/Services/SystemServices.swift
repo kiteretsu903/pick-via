@@ -298,9 +298,9 @@ public final class MacOSLoginItemService: LoginItemServicing {
   public var registrationStatus: LoginItemStatus {
     switch service.status {
     case .enabled: .enabled
-    case .notRegistered: .off
+    // A fresh main app can report notFound until its first successful registration.
+    case .notRegistered, .notFound: .off
     case .requiresApproval: .needsApproval
-    case .notFound: .unavailable
     @unknown default: .unavailable
     }
   }

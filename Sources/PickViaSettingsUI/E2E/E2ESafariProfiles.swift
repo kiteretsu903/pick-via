@@ -29,7 +29,7 @@
     final class StubSafariProfileRouter: SafariProfileRouting, @unchecked Sendable {
       private let lock = NSLock()
       private let receiptsDirectory: URL
-      private let items: [SafariProfileMenuItem]
+      private var items: [SafariProfileMenuItem]
       private(set) var openedProfileDeliveries: [(url: URL, menuIdentifier: String)] = []
       private(set) var unconfirmedAttempts = 0
 
@@ -39,7 +39,11 @@
       }
 
       func refresh() async throws -> [SafariProfileMenuItem] {
-        items
+        lock.withLock { items }
+      }
+
+      func removeProfile(_ identifier: String) {
+        lock.withLock { items.removeAll { $0.identifier == identifier } }
       }
 
       func open(url: URL, applicationURL: URL, menuIdentifier: String) async throws -> Int32 {
@@ -152,7 +156,10 @@
           return hasWork && hasPersonal ? true : nil
         }
 
-        try await model.userRequestedRescan()
+        try await E2ENativeAccessibility.press("browsers-rescan", stillActive: activeCheck)
+        _ = try await E2ENativeAccessibility.wait("Safari rescan completed", stillActive: activeCheck) {
+          model.browserRescanSummary
+        }
         let persistedAfterRescan = try store.load()
         guard persistedAfterRescan.targets.contains(where: { $0.profileIdentifier == workID && $0.availability == .available }),
           persistedAfterRescan.targets.contains(where: { $0.profileIdentifier == personalID && $0.availability == .available })
@@ -232,20 +239,59 @@
           return workDisabled && defaultAvailable ? true : nil
         }
 
-        // Pressing Rescan while Safari profiles are disabled prunes the unavailable Safari profile targets.
-        try await E2ENativeAccessibility.press("browsers-rescan", stillActive: activeCheck)
-        _ = try await E2ENativeAccessibility.wait("unavailable Safari profiles pruned", stillActive: activeCheck) { () -> Bool? in
-          guard !model.isRescanningBrowsers,
-            !model.targets.contains(where: { $0.profileIdentifier == workID || $0.profileIdentifier == personalID }),
-            model.targets.contains(where: { $0.id == "com.apple.Safari||normal" && $0.availability == .available })
+        let disabledProfiles = model.targets.filter { $0.profileIdentifier != nil }
+        _ = try await E2ENativeAccessibility.wait("disabled profile switch", stillActive: activeCheck) { () -> Bool? in
+          guard let toggle = E2ENativeAccessibility.element("browser-show-target-\(manualID)"),
+            E2ENativeAccessibility.attribute(toggle, kAXEnabledAttribute) as? Bool == false,
+            E2ENativeAccessibility.attribute(toggle, kAXValueAttribute) as? Int == 1,
+            let normal = E2ENativeAccessibility.element("browser-show-target-com.apple.Safari||normal"),
+            E2ENativeAccessibility.attribute(normal, kAXEnabledAttribute) as? Bool == true
           else { return nil }
           return true
         }
+
+        try await model.userRequestedRescan()
         let persistedAfterDisabledRescan = try store.load()
-        guard !persistedAfterDisabledRescan.targets.contains(where: {
-          $0.profileIdentifier == workID || $0.profileIdentifier == personalID
-        }) else {
-          throw E2ENativeAccessibility.DriverError("unavailable Safari profiles remained after rescan")
+        guard persistedAfterDisabledRescan.targets.filter({ $0.profileIdentifier != nil }) == disabledProfiles else {
+          throw E2ENativeAccessibility.DriverError("disabled Safari profiles changed after rescan")
+        }
+
+        try await E2ENativeAccessibility.press("safari-find-profiles", stillActive: activeCheck)
+        _ = try await E2ENativeAccessibility.wait("Safari profiles restored", stillActive: activeCheck) { () -> Bool? in
+          guard model.safariProfilesVerified,
+            model.targets.first(where: { $0.id == manualID }) == manualTarget,
+            let toggle = E2ENativeAccessibility.element("browser-show-target-\(manualID)"),
+            E2ENativeAccessibility.attribute(toggle, kAXEnabledAttribute) as? Bool == true
+          else { return nil }
+          return true
+        }
+
+        try model.setTargetEnabled(id: manualID, isEnabled: false)
+        router.removeProfile(personalID)
+        _ = try await model.refreshSafariProfiles()
+        // Rebuild from persisted choices without a live menu read, as on relaunch.
+        model.setSafariProfilesEnabled(false)
+        model.setSafariProfilesEnabled(true)
+        guard !model.safariProfilesVerified,
+          model.targets.first(where: { $0.id == manualID })?.availability == .unavailable
+        else {
+          throw E2ENativeAccessibility.DriverError("missing manual Safari profile")
+        }
+        _ = try await E2ENativeAccessibility.wait("unavailable profile name", stillActive: activeCheck) { () -> Bool? in
+          guard let picker = E2ENativeAccessibility.element("manual-target-profile-\(manualID)"),
+            let value = E2ENativeAccessibility.attribute(picker, kAXValueAttribute) as? String,
+            value.contains("My Personal")
+          else { return nil }
+          return true
+        }
+        try await E2ENativeAccessibility.selectPopupItem(
+          id: "manual-target-profile-\(manualID)", optionTitle: "Work", stillActive: activeCheck
+        )
+        guard let rebound = model.targets.first(where: { $0.id == manualID }),
+          rebound.profileIdentifier == workID, rebound.availability == .available,
+          !rebound.isEnabled, rebound.label == manualTarget.label
+        else {
+          throw E2ENativeAccessibility.DriverError("reassign hidden Safari target")
         }
 
         try writeReport(

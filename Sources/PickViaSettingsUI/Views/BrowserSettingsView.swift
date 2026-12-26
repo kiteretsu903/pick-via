@@ -349,7 +349,19 @@ private struct TargetSettingsRow: View {
       )
   }
 
-  private var isRowDimmed: Bool { !target.isEnabled }
+  private var safariProfileUnavailable: Bool {
+    browser.bundleIdentifier == MacOSControlPermission.safariBundleIdentifier && hasProfile
+      && (!model.safariProfilesEnabled || !model.hasSafariAccessibilityAccess || target.availability == .unavailable)
+  }
+
+  private var isRowDimmed: Bool { !target.isEnabled || safariProfileUnavailable }
+
+  private var canEditSelection: Bool {
+    if safariProfileUnavailable {
+      return model.safariProfilesEnabled && model.hasSafariAccessibilityAccess
+    }
+    return target.isEnabled
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -357,7 +369,8 @@ private struct TargetSettingsRow: View {
         Toggle(L10n.tr("Show {0} in the chooser", target.label), isOn: Binding(
           get: { target.isEnabled }, set: { try? model.setTargetEnabled(id: target.id, isEnabled: $0) }))
           .labelsHidden()
-          .disabled(retiredSafariTarget)
+          .accessibilityIdentifier("browser-show-target-\(target.id)")
+          .disabled(retiredSafariTarget || safariProfileUnavailable)
 
         TextField(L10n.tr("Label"), text: Binding(
           get: { target.label }, set: { try? model.renameTarget(id: target.id, label: $0) }))
@@ -437,6 +450,13 @@ private struct TargetSettingsRow: View {
               if capabilities.supportsRoute(hasProfile: false, mode: target.mode) {
                 Text(L10n.tr("Browser Default")).tag("")
               }
+              if safariProfileUnavailable, let id = target.profileIdentity ?? target.profileIdentifier,
+                !profileChoices.contains(where: { $0.identifier == id })
+              {
+                Text(L10n.tr("{0} (Unavailable)", target.profileDisplayName ?? target.label))
+                  .tag(id)
+                  .disabled(true)
+              }
               if capabilities.supportsRoute(hasProfile: true, mode: target.mode) {
                 ForEach(profileChoices) { profile in
                   Text(profile.displayName).tag(profile.identifier)
@@ -476,8 +496,8 @@ private struct TargetSettingsRow: View {
         }
         .controlSize(.small)
         .padding(.leading, 48)
-        .disabled(isRowDimmed)
-        .opacity(isRowDimmed ? 0.55 : 1)
+        .disabled(!canEditSelection)
+        .opacity(canEditSelection ? 1 : 0.55)
       }
 
       if retiredSafariTarget {
