@@ -76,11 +76,7 @@ struct WelcomeArtwork: View {
             .scaleEffect(launch ? 1 : 0.24)
             .offset(y: launch ? 0 : rowY)
             .opacity(launch ? 1 : 0)
-          let arrow = NSCursor.arrow
-          Image(nsImage: arrow.image)
-            .shadow(radius: 2, y: 2)
-            .scaleEffect(stage == .press || stage == .select ? 0.82 : 1, anchor: .topLeading)
-            .offset(x: arrow.image.size.width / 2 - arrow.hotSpot.x, y: arrow.image.size.height / 2 - arrow.hotSpot.y)
+          GuidePointer(scale: stage == .press || stage == .select ? 0.82 : 1)
             .offset(x: pointing ? 0 : stage == .link ? 86 : 46, y: pointing ? rowY : stage == .link ? 40 : 4)
             .opacity(launch ? 0 : 1)
         }

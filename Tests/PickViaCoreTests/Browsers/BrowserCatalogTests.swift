@@ -49,6 +49,41 @@ struct BrowserCatalogTests {
     #expect(!folders.hasBookmark(for: chrome))
   }
 
+  @Test func staleBookmarksFollowAMovedHomeOnlyToTheExpectedProfileFolder() throws {
+    let suite = "PickViaTests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let fm = FileManager.default
+    let temp = fm.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let oldHome = temp.appending(path: "old", directoryHint: .isDirectory)
+    let home = temp.appending(path: "new", directoryHint: .isDirectory)
+    try fm.createDirectory(at: oldHome, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: temp) }
+    let chrome = "com.google.Chrome"
+    let original = ProfileFolderAccess(defaults: defaults, owner: .settings, home: oldHome)
+    let root = try #require(original.folder(for: chrome))
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    original.save(try #require(try original.bookmark(for: root, id: chrome)), for: chrome)
+    let transfer = try root.bookmarkData(options: [])
+    try fm.moveItem(at: oldHome, to: home)
+
+    let settings = ProfileFolderAccess(defaults: defaults, owner: .settings, home: home)
+    let access = try #require(settings.startAccess(for: chrome))
+    #expect(access.standardizedFileURL.path == settings.folder(for: chrome)?.path)
+    access.stopAccessingSecurityScopedResource()
+    let refreshed = try #require(defaults.data(forKey: "profileFolderBookmark.settings." + chrome))
+    var stale = false
+    _ = try URL(resolvingBookmarkData: refreshed, options: [.withSecurityScope, .withoutUI, .withoutMounting],
+      relativeTo: nil, bookmarkDataIsStale: &stale)
+    #expect(!stale)
+
+    let resident = ProfileFolderAccess(defaults: defaults, owner: .resident, home: home)
+    #expect(throws: CocoaError.self) { try resident.receive(transfer, for: "com.microsoft.edgemac") }
+    try resident.receive(transfer, for: chrome)
+    let received = try #require(resident.startAccess(for: chrome))
+    received.stopAccessingSecurityScopedResource()
+  }
+
   @Test func fileProfileDiscoveryWaitsForEachBrowserBeforeReadingItsFirstFile() throws {
     let home = URL(filePath: "/synthetic/home", directoryHint: .isDirectory)
     let chrome = "com.google.Chrome"

@@ -929,7 +929,7 @@ final class PermissionGuideTests: XCTestCase {
       let modern = era == .systemAndAppProtectionOverride
       let instruction = modern
         ? L10n.tr("In {0}, click the info button next to PickVia.", L10n.systemLabel("Files & Folders"))
-        : L10n.tr("In Files & Folders, expand PickVia.")
+        : L10n.tr("In {0}, expand PickVia.", L10n.systemLabel("Files & Folders"))
       XCTAssertTrue(texts().contains(instruction))
       try XCTUnwrap(guideButton(view, "next")).performClick(nil)
       XCTAssertEqual(texts().contains { $0.contains(L10n.systemLabel("Done")) }, modern)

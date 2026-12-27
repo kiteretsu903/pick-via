@@ -18,30 +18,19 @@ enum GuideScene: Equatable {
     return 188
   }
 
-  struct Tap {
-    let time: Double
-    let x, y: CGFloat
-    init(_ time: Double, _ x: CGFloat, _ y: CGFloat) {
-      self.time = time
-      self.x = x
-      self.y = y
-    }
-  }
+  var adding: Bool { self == .requester || self == .target }
 
-  // Positions in the fixed-size miniatures below, before scaling to the HUD.
-  var taps: [Tap] {
+  var taps: [Double] {
     switch self {
-    case .requester, .target:
-      return [Tap(1.04, self == .requester ? 31 : 43, self == .requester ? 161 : 116),
-              Tap(2.15, 124, 83), Tap(3.12, 286, 146)]
-    case .scope: return [Tap(1.38, 290, 148)]
-    case .always: return [Tap(1.1, 291, 77), Tap(2.35, 288, 101), Tap(3.65, 284, 151)]
-    case .control: return [Tap(1.22, 291, 110)]
-    case .find(let inline): return [Tap(1.25, inline ? 44 : 301, 110)]
+    case .requester, .target: return [1.04, 2.15, 3.12]
+    case .scope: return [1.38]
+    case .always: return [1.1, 2.35, 3.65]
+    case .control: return [1.22]
+    case .find: return [1.25]
     case .folders(let items, let inline):
       let count = min(4, items.count)
-      var result = (0..<count).map { Tap(1.12 + 0.85 * Double($0), 287, 57 + 29 * CGFloat($0)) }
-      if !inline { result.append(Tap(1.58 + 0.85 * Double(count), 284, height - 33)) }
+      var result = (0..<count).map { 1.12 + 0.85 * Double($0) }
+      if !inline { result.append(1.58 + 0.85 * Double(count)) }
       return result
     }
   }
@@ -50,7 +39,24 @@ enum GuideScene: Equatable {
     switch self {
     case .requester, .target: 0.94
     case .always: 2.22
-    default: taps[0].time - 0.11
+    default: taps[0] - 0.11
+    }
+  }
+}
+
+private struct TapTargets: SwiftUI.PreferenceKey {
+  static var defaultValue: [Int: Anchor<CGPoint>] { [:] }
+  static func reduce(value: inout [Int: Anchor<CGPoint>], nextValue: () -> [Int: Anchor<CGPoint>]) {
+    value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+  }
+}
+
+private extension View {
+  // Aim just inside the bottom edge of text controls, clear of the localized label.
+  func tapTarget(_ index: Int?, at point: UnitPoint = .center) -> some View {
+    anchorPreference(key: TapTargets.self, value: .unitPoint(point)) { anchor in
+      if let index { return [index: anchor] }
+      return [:]
     }
   }
 }
@@ -65,57 +71,55 @@ struct PermissionGuideIllustration: View {
     TimelineView(.animation(minimumInterval: 1 / 30, paused: pausedAt != nil)) { clock in
       let taps = scene.taps
       let elapsed = max(0, pausedAt ?? clock.date.timeIntervalSince(start))
-      let duration = taps.last!.time + 1.35
+      let duration = taps.last! + 1.35
       let t = elapsed.truncatingRemainder(dividingBy: duration)
-      ZStack(alignment: .topLeading) {
-        SettingsExcerpt(scene: scene, time: t, taps: taps, elapsed: elapsed, duration: duration)
-        pointer(taps, time: t, duration: duration)
-      }
-      .frame(width: GuideScene.width, height: scene.height)
-      .clipShape(.rect(cornerRadius: 15))
-      .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.08), lineWidth: 0.6))
-      .scaleEffect(width / GuideScene.width)
+      // Let Add finish pulsing and fade the pointer before returning to the settings pane.
+      let pointerEnd = scene.adding ? taps.last! + 0.56 : duration - 0.11
+      let picked = scene.adding && t >= pointerEnd
+      SettingsExcerpt(scene: scene, time: t, taps: taps, elapsed: elapsed, duration: duration, picked: picked)
+        .overlayPreferenceValue(TapTargets.self) { targets in
+          if !picked {
+            GeometryReader { proxy in
+              // Anchors already resolve in physical coordinates, including in RTL.
+              pointer(taps, targets: targets.mapValues { proxy[$0] }, time: t, end: pointerEnd)
+                .environment(\.layoutDirection, .leftToRight)
+            }
+          }
+        }
+        .clipShape(.rect(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.08), lineWidth: 0.6))
+        .scaleEffect(width / GuideScene.width)
     }
     .environment(\.layoutDirection, Locale.Language(identifier: Locale.preferredLanguages.first ?? "en").characterDirection == .rightToLeft ? .rightToLeft : .leftToRight)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }
 
-  private func pointer(_ taps: [GuideScene.Tap], time: Double, duration: Double) -> some View {
+  private func pointer(_ taps: [Double], targets: [Int: CGPoint], time: Double, end pointerEnd: Double) -> some View {
     func ramp(_ a: Double, _ b: Double) -> Double {
       let x = min(1, max(0, (time - a) / (b - a)))
       return x * x * (3 - 2 * x)
     }
-    let recent = taps.last { time >= $0.time }
-    let next = taps.first { time < $0.time }
-    let left = taps[0].x < 80
-    let x = recent?.x ?? (left ? 208 : 96)
-    let y = recent?.y ?? 52
-    let last = recent?.time ?? 0
-    let end = next?.time ?? duration
-    let move = next == nil ? ramp(last + 0.27, last + 0.94) : ramp(max(last + 0.18, end - 0.82), end - 0.1)
-    let px = x + ((next?.x ?? x - 29) - x) * move
-    let py = y + ((next?.y ?? y + 16) - y) * move + sin(move * .pi) * (left ? -10 : 7)
+    let recent = taps.indices.last { time >= taps[$0] }
+    let next = taps.indices.first { time < taps[$0] }
+    let left = scene.adding || scene == .find(inline: true)
+    let from = recent.flatMap { targets[$0] } ?? CGPoint(x: left ? 208 : 96, y: 52)
+    let to = next.flatMap { targets[$0] } ?? from
+    let last = recent.map { taps[$0] } ?? 0
+    let end = next.map { taps[$0] } ?? pointerEnd
+    let move = next == nil ? 0 : ramp(max(last + 0.18, end - 0.82), end - 0.1)
+    let px = from.x + (to.x - from.x) * move
+    let py = from.y + (to.y - from.y) * move + sin(move * .pi) * (left ? -10 : 7)
     let dt = min(time - last, end - time)
     let pulse = ramp(last, last + 0.41)
-    let arrow = Path { path in
-      path.move(to: .zero)
-      for (x, y) in [(0.0, 18.0), (4.8, 13.6), (8.5, 21.5), (12.5, 19.6), (8.8, 12.0), (15.3, 12.0)] {
-        path.addLine(to: CGPoint(x: x, y: y))
-      }
-      path.closeSubpath()
-    }
     return ZStack(alignment: .topLeading) {
       if recent != nil && pulse < 1 {
         Circle().stroke(Color.accentColor.opacity(0.75 * (1 - pulse)), lineWidth: 2)
-          .frame(width: 10 + 30 * pulse, height: 10 + 30 * pulse).position(x: x, y: y)
+          .frame(width: 10 + 30 * pulse, height: 10 + 30 * pulse).position(from)
       }
-      arrow.fill(.black).overlay(arrow.stroke(.white, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round)))
-        .frame(width: 16, height: 22)
-        .shadow(color: .black.opacity(0.34), radius: 1.4, y: 1.6)
-        .scaleEffect(0.84 + 0.24 * min(1, dt / 0.16), anchor: .topLeading)
+      GuidePointer(scale: 0.84 + 0.24 * min(1, dt / 0.16))
         .offset(x: px, y: py)
-        .opacity(ramp(0, 0.19) * (1 - ramp(duration - 0.52, duration - 0.11)))
+        .opacity(ramp(0, 0.19) * (1 - ramp(pointerEnd - (scene.adding ? 0.25 : 0.41), pointerEnd)))
     }.frame(width: GuideScene.width, height: scene.height, alignment: .topLeading)
   }
 }
@@ -123,18 +127,17 @@ struct PermissionGuideIllustration: View {
 private struct SettingsExcerpt: View {
   let scene: GuideScene
   let time: Double
-  let taps: [GuideScene.Tap]
+  let taps: [Double]
   let elapsed: Double
   let duration: Double
+  let picked: Bool
   @Environment(\.colorScheme) private var mode
 
   private var surface: Color { mode == .dark ? Color(white: 0.19) : .white }
   private var well: Color { .primary.opacity(mode == .dark ? 0.08 : 0.04) }
-  private var adding: Bool { scene == .requester || scene == .target }
-  private var picked: Bool { time >= 3.38 }
 
-  private func press(_ i: Int) -> Bool { abs(time - taps[i].time) < 0.115 }
-  private func on(_ i: Int) -> Bool { time >= taps[i].time + 0.08 }
+  private func press(_ i: Int) -> Bool { abs(time - taps[i]) < 0.115 }
+  private func on(_ i: Int) -> Bool { time >= taps[i] + 0.08 }
 
   // The pane language follows System Settings even when PickVia uses another language.
   private static let labels = Dictionary(uniqueKeysWithValues: [
@@ -149,9 +152,10 @@ private struct SettingsExcerpt: View {
       LinearGradient(colors: [.blue.opacity(0.47), .indigo.opacity(0.32),
           isFolder ? .cyan.opacity(0.36) : .orange.opacity(0.32)], startPoint: .topLeading, endPoint: .bottomTrailing)
         .background(surface)
-      if adding && time >= 1.18 && !picked {
-        chooseApp
-      } else {
+      let choosing = scene.adding && time >= 1.18 && !picked
+      // Retain the tap anchors while the pointer travels between panes.
+      if scene.adding && !picked { chooseApp.opacity(choosing ? 1 : 0) }
+      Group {
         switch scene {
         case .requester: systemList(label("System & App Protection Override"))
         case .control(let title): systemList(title)
@@ -160,7 +164,7 @@ private struct SettingsExcerpt: View {
         case .target, .always: safari
         case .folders(let items, let inline): folders(items, inline: inline)
         }
-      }
+      }.opacity(choosing ? 0 : 1)
     }
     .font(.system(size: 12))
     .frame(width: GuideScene.width, height: scene.height)
@@ -201,7 +205,8 @@ private struct SettingsExcerpt: View {
   private var strip: some View {
     HStack(spacing: 0) {
       Image(systemName: "plus").frame(width: 23, height: 19)
-        .background(.primary.opacity(adding && press(0) ? 0.14 : 0), in: .rect(cornerRadius: 4))
+        .background(.primary.opacity(scene.adding && press(0) ? 0.14 : 0), in: .rect(cornerRadius: 4))
+        .tapTarget(scene.adding ? 0 : nil)
       Divider().frame(height: 14)
       Image(systemName: "minus").opacity(0.43).frame(width: 23)
       Spacer()
@@ -214,7 +219,7 @@ private struct SettingsExcerpt: View {
     // with the system accent and the thumb proportions of the running OS.
     let modern: Bool
     if #available(macOS 26, *) { modern = true } else { modern = false }
-    let progress = min(1, max(0, (time - taps[i].time) / 0.18))
+    let progress = min(1, max(0, (time - taps[i]) / 0.18))
     return Capsule().fill(.primary.opacity(0.14))
       .overlay(Capsule().fill(Color.accentColor).opacity(progress))
       .frame(width: modern ? 36 : 26, height: 16)
@@ -222,6 +227,7 @@ private struct SettingsExcerpt: View {
         .shadow(color: .black.opacity(0.16), radius: 1, y: 0.5)
         .offset(x: (progress - 0.5) * (modern ? 12 : 10)))
       .frame(width: 37).scaleEffect(press(i) ? 0.94 : 1)
+      .tapTarget(i)
   }
 
   private func systemList(_ title: String) -> some View {
@@ -242,6 +248,7 @@ private struct SettingsExcerpt: View {
             HStack(spacing: 8) {
               if scene == .find(inline: true) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(on(0) ? 90 : 0))
+                  .tapTarget(0)
               }
               icon(NSApp.applicationIconImage)
               Text("PickVia")
@@ -251,6 +258,7 @@ private struct SettingsExcerpt: View {
               } else if scene != .find(inline: true) {
                 Image(systemName: "info.circle").font(.system(size: 13))
                   .foregroundStyle(on(0) ? Color.accentColor : Color.secondary)
+                  .tapTarget(0)
               }
             }.padding(.horizontal, 10).frame(height: 40)
           }
@@ -286,6 +294,7 @@ private struct SettingsExcerpt: View {
           Spacer(minLength: 0)
           button("Cancel", 49)
           button("Choose Apps", 87, active: true, down: press(0))
+            .tapTarget(0, at: UnitPoint(x: 0.90, y: 0.88))
         }.padding(.horizontal, 9).frame(height: 46)
       }
     }
@@ -314,12 +323,14 @@ private struct SettingsExcerpt: View {
         }.padding(.horizontal, 9).frame(height: 23)
           .foregroundStyle(on(1) ? Color.white : Color.primary)
           .background(on(1) ? Color.accentColor : well, in: .rect(cornerRadius: 4)).padding(.horizontal, 7)
+          .tapTarget(1, at: UnitPoint(x: 0.35, y: 0.5))
         Spacer()
         Divider()
         HStack(spacing: 7) {
           Spacer()
           button("Cancel", 57)
           button("Add", 66, active: on(1), down: press(2)).opacity(on(1) ? 1 : 0.5)
+            .tapTarget(2, at: UnitPoint(x: 0.90, y: 0.88))
         }.frame(height: 43).padding(.horizontal, 11)
       }
     }
@@ -342,6 +353,7 @@ private struct SettingsExcerpt: View {
               Text(label(always ? "Always" : "Ask First")).lineLimit(1).minimumScaleFactor(0.8)
               Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
                 .frame(width: 18, height: 18).background(.primary.opacity(0.07), in: Circle())
+                .tapTarget(0, at: UnitPoint(x: 0.75, y: 0.75))
             }.padding(.horizontal, 10).frame(height: 57)
           }
           strip
@@ -350,7 +362,7 @@ private struct SettingsExcerpt: View {
         done
       }.padding(.horizontal, 12)
         .overlay(alignment: .topTrailing) {
-          if menu {
+          if scene == .always {
             VStack(spacing: 0) {
               ForEach(["Ask First", "Always"], id: \.self) { name in
                 let hovered = (name == "Always") == (time >= 1.94)
@@ -361,12 +373,14 @@ private struct SettingsExcerpt: View {
                 }.padding(.horizontal, 6).frame(height: 23)
                   .foregroundStyle(hovered ? Color.white : Color.primary)
                   .background(hovered ? Color.accentColor : .clear, in: .rect(cornerRadius: 6))
+                  .tapTarget(name == "Always" ? 1 : nil, at: UnitPoint(x: 0.90, y: 0.88))
               }
             }.frame(minWidth: 87, maxWidth: 127).fixedSize(horizontal: true, vertical: false).padding(4)
               .background(surface, in: .rect(cornerRadius: 10))
               .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.13), lineWidth: 0.5))
               .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
               .offset(x: -13, y: 49)
+              .opacity(menu ? 1 : 0)
           }
         }
     }
@@ -378,6 +392,7 @@ private struct SettingsExcerpt: View {
       HStack {
         Spacer()
         button("Done", 62, active: true, down: scene != .target && press(taps.count - 1))
+          .tapTarget(scene == .target ? nil : taps.count - 1, at: UnitPoint(x: 0.90, y: 0.75))
       }.frame(height: 40)
     }
   }

@@ -1,8 +1,12 @@
 import Foundation
 
-// UserDefaults is thread-safe. Discovery and launch planning run outside the main actor.
 package final class ProfileFolderAccess: @unchecked Sendable {
   package enum Owner: String { case resident, settings }
+
+  // Discovery and launch planning share defaults across instances. A refresh must
+  // never overwrite a newly chosen bookmark or restore one the user forgot.
+  private static let writeLock = NSLock()
+  private static let bookmarkOptions: URL.BookmarkCreationOptions = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
 
   private let owner: Owner
   private let defaults: UserDefaults
@@ -26,7 +30,7 @@ package final class ProfileFolderAccess: @unchecked Sendable {
   }
 
   package func forget(_ id: String) {
-    defaults.removeObject(forKey: key(id))
+    Self.writeLock.withLock { defaults.removeObject(forKey: key(id)) }
   }
 
   // A selection grants access to the known profile root. It never changes the discovery or launch path.
@@ -39,11 +43,11 @@ package final class ProfileFolderAccess: @unchecked Sendable {
 
   package func bookmark(for selection: URL, id: String) throws -> Data? {
     guard matches(selection, id: id) else { return nil }
-    return try selection.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
+    return try selection.bookmarkData(options: Self.bookmarkOptions)
   }
 
   package func save(_ bookmark: Data, for id: String) {
-    defaults.set(bookmark, forKey: key(id))
+    Self.writeLock.withLock { defaults.set(bookmark, forKey: key(id)) }
   }
 
   // App-scoped bookmarks belong to one signed executable. The settings helper sends
@@ -54,11 +58,11 @@ package final class ProfileFolderAccess: @unchecked Sendable {
       resolvingBookmarkData: transfer, options: [.withoutUI, .withoutMounting],
       relativeTo: nil, bookmarkDataIsStale: &stale)
     defer { url.stopAccessingSecurityScopedResource() }
-    guard !stale, let data = try bookmark(for: url, id: id) else { throw CocoaError(.fileReadNoPermission) }
+    guard let data = try bookmark(for: url, id: id) else { throw CocoaError(.fileReadNoPermission) }
     save(data, for: id)
   }
 
-  // A moved or expired bookmark must not redirect a scan. The normal read can still succeed
+  // A moved bookmark must not redirect a scan. The normal read can still succeed
   // independently, e.g. after the user has changed System Settings.
   package func startAccess(for id: String) -> URL? {
     guard let data = defaults.data(forKey: key(id)) else { return nil }
@@ -66,10 +70,18 @@ package final class ProfileFolderAccess: @unchecked Sendable {
     guard let url = try? URL(
       resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
       relativeTo: nil, bookmarkDataIsStale: &stale
-    ), !stale, url.startAccessingSecurityScopedResource() else { return nil }
+    ), url.startAccessingSecurityScopedResource() else { return nil }
     guard matches(url, id: id) else {
       url.stopAccessingSecurityScopedResource()
       return nil
+    }
+    // Even if renewal fails, the validated scope is usable for this read.
+    if stale, let refreshed = try? url.bookmarkData(options: Self.bookmarkOptions) {
+      Self.writeLock.withLock {
+        if defaults.data(forKey: key(id)) == data {
+          defaults.set(refreshed, forKey: key(id))
+        }
+      }
     }
     return url
   }

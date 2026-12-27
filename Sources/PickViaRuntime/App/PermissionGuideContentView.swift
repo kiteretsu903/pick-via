@@ -200,7 +200,7 @@ final class PermissionGuideContentView: NSView {
           title: L10n.tr("Find PickVia"),
           instruction: modern
             ? L10n.tr("In {0}, click the info button next to PickVia.", L10n.systemLabel("Files & Folders"))
-            : L10n.tr("In Files & Folders, expand PickVia."),
+            : L10n.tr("In {0}, expand PickVia.", L10n.systemLabel("Files & Folders")),
           scene: .find(inline: !modern)),
         Step(
           title: L10n.tr("Allow folder access"),
