@@ -11,6 +11,12 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 If review, testing, or release preparation reveals a new issue at any severity, pause before fixing it or starting another release step. Tell the user what was found, its impact, what has already run, and whether anything is still in flight. Ask whether to fix it, defer it, or stop. Wait for the user's decision. An earlier decision covers the same finding. After a fix, rerun the affected checks and rebuild any outdated artifacts before proceeding. Never publish with a failed required check.
 
+## Require final changelog approval
+
+Before packaging, signing release notes, pushing release commits or tags, or publishing, show the user the exact final changelog entry for this version in chat. Include the full text of any different GitHub Release, Sparkle, or website copy. Show identical text once and identify where it will appear. Ask for explicit approval of this wording and wait. Approval of the version, highlights, or release itself does not approve the wording.
+
+Use the approved text across all release channels. If the wording changes, show the revised text and wait for approval again before proceeding. Regenerate and re-sign affected artifacts. Before publication, compare the final notes with the approved copy. Reuse approval for unchanged text on retries.
+
 ## 1. Confirm Release Scope
 
 - Confirm the target `CFBundleShortVersionString` (e.g. `2.1.0`), `CFBundleVersion` integer, and user-facing release highlights with the user.
@@ -36,6 +42,7 @@ If review, testing, or release preparation reveals a new issue at any severity, 
 
 - Update `CHANGELOG.md` and create or update `docs/releases/v<version>.md` **before** running `scripts/release-local.py package`, because Sparkle inline release notes in `site/appcast.xml` are rendered from `docs/releases/v<version>.md`.
 - If user-facing UI changed, refresh all 12-locale Light Mode active-focus screenshots via `PICKVIA_CAPTURE_README_SCREENSHOTS=1 PICKVIA_SCREENSHOT_LOCALES=all` (`ReadmeScreenshotCaptureTests`), encode them as WebP under `site/assets/screenshots/<locale>/`, and inspect representative captures (including RTL `ar`) at 1:1 resolution before committing.
+- Obtain final changelog approval as described above for the new entry in `CHANGELOG.md`, `docs/releases/v<version>.md`, and the localized website summaries.
 
 ## 5. Run Strict Release Gates
 
