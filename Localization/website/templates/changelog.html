@@ -21,12 +21,10 @@
       nav a:hover, .site-footer a:hover { color: var(--violet); }
       .button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 999px; font-size: 14px; font-weight: 650; transition: transform .18s ease, background .18s ease; }
       .button:hover { transform: translateY(-1px); background: white; }
-      .page-intro { padding: 106px 0 80px; }
-      .eyebrow { margin: 0; color: var(--violet); font-size: 11px; font-weight: 760; letter-spacing: .13em; text-transform: uppercase; }
+      .page-intro { padding: 76px 0 60px; }
       h1, h2, p { margin-top: 0; }
-      h1 { max-width: 680px; margin: 16px 0 20px; font-size: clamp(60px, 9vw, 106px); line-height: .9; letter-spacing: -.085em; }
+      h1 { max-width: 680px; margin: 0; font-size: clamp(60px, 9vw, 106px); line-height: .9; letter-spacing: -.085em; }
       h1 em { font-style: normal; color: var(--violet); }
-      .intro-copy { max-width: 515px; margin: 0; color: var(--muted); font-size: 19px; letter-spacing: -.028em; line-height: 1.48; }
       .release-list { padding-bottom: 86px; }
       .release { display: grid; grid-template-columns: 168px 1fr; gap: 38px; padding: 40px 0 52px; border-top: 1px solid var(--ink); }
       .release-meta { color: var(--muted); font-size: 13px; line-height: 1.45; }
@@ -43,7 +41,7 @@
       @media (max-width: 680px) {
         .shell { width: min(100% - 32px, 980px); }
         .site-header { height: 72px; } nav { display: none; }
-        .page-intro { padding: 72px 0 58px; }
+        .page-intro { padding: 48px 0 40px; }
         .release { grid-template-columns: 1fr; gap: 18px; padding: 32px 0 42px; }
         .site-footer { flex-direction: column; gap: 13px; }
       }
@@ -53,16 +51,14 @@
   <body>
     <header class="shell site-header">
       <a class="brand" href="index.html" aria-label="{{changelog.aria-label.001}}"><img src="assets/icon.png" alt="" /><span>PickVia</span></a>
-      <nav aria-label="{{changelog.aria-label.002}}"><a href="index.html#features">{{changelog.a.001}}</a><a href="changelog.html" aria-current="page">{{changelog.a.002}}</a><a href="index.html#download">{{changelog.a.003}}</a></nav>
+      <nav aria-label="{{changelog.aria-label.002}}"><a href="index.html#features">{{changelog.a.001}}</a><a href="changelog.html" aria-current="page">{{changelog.a.002}}</a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg">{{changelog.a.003}}</a></nav>
       <div class="header-actions">{{locale.selector}}
       <a class="button" href="https://github.com/kiteretsu903/pick-via">{{changelog.a.004}}</a>
       </div>
     </header>
     <main>
       <section class="shell page-intro">
-        <p class="eyebrow">{{changelog.p.001}}</p>
         <h1>{{changelog.h1.001}}</h1>
-        <p class="intro-copy">{{changelog.p.002}}</p>
       </section>
       <section class="shell release-list" aria-label="{{changelog.aria-label.003}}">
         <article class="release">
