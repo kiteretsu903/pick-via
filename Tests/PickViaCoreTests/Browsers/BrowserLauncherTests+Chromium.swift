@@ -452,6 +452,20 @@ extension BrowserLauncherTests {
 
         try #require(close(listener) == 0)
         listener = -1
+        // Concurrent spawns can briefly retain the test runner's listener after close.
+        // Create the orphan in a process that exits before we inspect its socket.
+        try manager.removeItem(atPath: endpoint)
+        let owner = Process()
+        owner.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        owner.arguments = ["-c", """
+          import socket, sys
+          listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          listener.bind(sys.argv[1])
+          listener.listen()
+          """, endpoint]
+        try owner.run()
+        owner.waitUntilExit()
+        try #require(owner.terminationStatus == 0)
         #expect(ChromiumProfileReceiver.current(application: applicationURL, userDataDirectory: root) == .cold)
         #expect(try manager.destinationOfSymbolicLink(atPath: lock) == localOwner)
         #expect(try manager.destinationOfSymbolicLink(atPath: socketLink) == endpoint)

@@ -84,12 +84,12 @@ def run(root):
                 receipts_wait(root, expected)
                 verify_file_access(root, chosen, file_deliveries)
                 (root / f"core-chooser-continue-{phase}-{name}").touch(exist_ok=False)
+                report(root, f"finished-{phase}-{name}", pid)
                 if receiver:
                     expected.append((chosen.as_uri() if name == "file" else url, receiver))
                     receipts_wait(root, expected)
                     if name == "file":
                         file_deliveries += 1
-                report(root, f"finished-{phase}-{name}", pid)
             if len(set(request_ids)) != len(inputs):
                 raise RuntimeError("Queued items reused a request identity.")
             report(root, f"complete-{phase}", pid)
