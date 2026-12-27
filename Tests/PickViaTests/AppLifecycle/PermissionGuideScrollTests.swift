@@ -19,6 +19,10 @@ final class PermissionGuideScrollTests: XCTestCase {
     defer { coordinator.dismiss() }
     let view = PermissionGuideContentView(
       coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxCardHeight: 360)
+    let disclosure = try XCTUnwrap(descendants(view).compactMap { $0 as? NSButton }.first {
+      $0.accessibilityIdentifier() == "permission-guide-disclosure"
+    })
+    disclosure.performClick(nil)
     view.setFrameSize(NSSize(width: view.frame.width, height: view.requiredHeight(forWidth: view.frame.width)))
     view.layoutSubtreeIfNeeded()
 
@@ -40,7 +44,7 @@ final class PermissionGuideScrollTests: XCTestCase {
     var statuses = Dictionary(uniqueKeysWithValues: browsers.map { ($0.id, ProfileMetadataStatus.accessDenied) })
     statuses[browsers[0].id] = .loaded
     coordinator.syncExternalFilesAndFoldersState(
-      .init(statuses: statuses, removedCount: 0, autoCleanEnabled: true))
+      .init(statuses: statuses, removedCount: 0))
     view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxCardHeight: 360)
     view.layoutSubtreeIfNeeded()
     let updated = try target()

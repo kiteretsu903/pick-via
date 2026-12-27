@@ -65,12 +65,7 @@ public enum PermissionGuidePhase: Equatable, Sendable {
 
 /// Summary shown in place when all guided permissions are resolved.
 public enum PermissionGuideCompletionSummary: Equatable, Sendable {
-  case filesAndFolders(
-    recoveredBrowserNames: [String],
-    removedCount: Int,
-    unreadableBrowserNames: [String],
-    autoCleanEnabled: Bool
-  )
+  case filesAndFolders(removedCount: Int, unreadableBrowserNames: [String])
   case safariAccessibility(profileNames: [String])
 }
 
@@ -105,7 +100,6 @@ public struct PermissionGuideSession: Equatable, Sendable {
 public struct FilesAndFoldersRecoveryResult: Equatable, Sendable {
   public let statuses: [String: ProfileMetadataStatus]
   public let removedCount: Int
-  public let autoCleanEnabled: Bool
 }
 
 /// Outcome of refreshing Safari profiles after control permission is granted.
@@ -471,14 +465,17 @@ public final class PermissionGuideCoordinator {
 
     updated.accumulatedRemovedCount += result.removedCount
     if result.removedCount > 0 { anyChanged = true }
-    session = updated
-
     if !updated.items.contains(where: { $0.status == .waiting }) {
-      finalizeFilesAndFoldersCompletionIfReady(
-        autoCleanEnabled: result.autoCleanEnabled,
-        generation: generation
+      stopPolling()
+      updated.phase = .completed
+      updated.completionSummary = .filesAndFolders(
+        removedCount: updated.accumulatedRemovedCount,
+        unreadableBrowserNames: updated.items.filter { $0.status == .metadataUnreadable }.map(\.title)
       )
+      session = updated
+      presenter.update(coordinator: self)
     } else {
+      session = updated
       if pollTask == nil && !updated.isChecking {
         startPollingIfNeeded()
       }
@@ -486,25 +483,6 @@ public final class PermissionGuideCoordinator {
         presenter.update(coordinator: self)
       }
     }
-  }
-
-  private func finalizeFilesAndFoldersCompletionIfReady(
-    autoCleanEnabled: Bool,
-    generation: UInt64
-  ) {
-    guard generation == sessionGeneration, var updated = session else { return }
-    stopPolling()
-    let recoveredNames = updated.items.filter { $0.status == .granted }.map(\.title)
-    let unreadableNames = updated.items.filter { $0.status == .metadataUnreadable }.map(\.title)
-    updated.phase = .completed
-    updated.completionSummary = .filesAndFolders(
-      recoveredBrowserNames: recoveredNames,
-      removedCount: updated.accumulatedRemovedCount,
-      unreadableBrowserNames: unreadableNames,
-      autoCleanEnabled: autoCleanEnabled
-    )
-    session = updated
-    presenter.update(coordinator: self)
   }
 
   private func updateSafariItemStatus(_ status: PermissionGuideItemStatus) {

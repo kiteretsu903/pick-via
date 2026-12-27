@@ -126,7 +126,9 @@ public struct WelcomeView: View {
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
       }
 
-      if !introduction, let errorMessage = targetEditFailed ? "Could not save the target choice. Try again." : model.errorMessage {
+      if !introduction, let errorMessage = targetEditFailed ? "Could not save the target choice. Try again." : model.errorMessage,
+        errorMessage != AppModel.webDefaultUnconfirmed
+      {
         Label(L10n.tr(errorMessage), systemImage: "exclamationmark.triangle.fill")
           .font(.callout)
           .foregroundStyle(.red)
@@ -163,24 +165,25 @@ public struct WelcomeView: View {
   private var defaultBrowserStep: some View {
     let ownsDefault = model.setupOwnsWebDefault
     return VStack(alignment: .leading, spacing: 18) {
-      HStack(alignment: .center, spacing: 14) {
-        VStack(alignment: .leading, spacing: 3) {
-          Text(L10n.tr("Set PickVia as your default browser"))
-            .font(.title3.weight(.semibold))
-          Text(
-            L10n.tr(
-              ownsDefault
-                ? "PickVia is already set as your default browser."
-                : "When macOS asks, choose “Use PickVia” for HTTP and HTTPS."
-            )
-          )
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
+      VStack(alignment: .leading, spacing: 3) {
+        Text(L10n.tr("Set PickVia as your default browser"))
+          .font(.title3.weight(.semibold))
+        Text(L10n.tr(ownsDefault
+          ? "PickVia is already set as your default browser."
+          : "Choose which browser to use when you open a link."))
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
 
-      BrowserDefaultStatusRows(status: model.defaultStatus)
+      if model.defaultStatus.http != model.defaultStatus.https {
+        BrowserDefaultStatusRows(status: model.defaultStatus)
+      } else if model.errorMessage == AppModel.webDefaultUnconfirmed {
+        Text(L10n.tr("Couldn’t confirm the default browser change."))
+          .font(.callout)
+          .foregroundStyle(.secondary)
+      }
 
       Divider()
 
@@ -226,6 +229,9 @@ public struct WelcomeView: View {
     }
     let sections = welcomeBrowserSections(browsers: model.browsers, targets: globalWebTargets)
     let labels = ChooserPresentation.distinctLabels(applications: model.browsers, targets: globalWebTargets)
+    let needsRescan = !sections.contains { section in
+      section.isAvailable && section.targets.contains { $0.availability == .available }
+    }
     let maxListHeight = max(160, LocalizationLayout.availableHeight - 282)
     let estimatedHeight = CGFloat(sections.count) * 74
     return VStack(alignment: .leading, spacing: 14) {
@@ -273,7 +279,7 @@ public struct WelcomeView: View {
       }
 
       if !model.canContinueOnboardingReview && !sections.isEmpty {
-        Text(L10n.tr("Enable at least one available browser target to continue."))
+        Text(L10n.tr(needsRescan ? "No browsers are available. Rescan to find browsers." : "Select at least one browser."))
           .font(.callout)
           .foregroundStyle(.secondary)
       }
@@ -282,7 +288,7 @@ public struct WelcomeView: View {
 
       let secondaryActions = HStack(spacing: 10) {
         backButton
-        if !model.canContinueOnboardingReview {
+        if needsRescan {
           Button(L10n.tr("Rescan")) { rescan() }
             .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
             .controlSize(.large)
@@ -381,13 +387,6 @@ public struct WelcomeView: View {
                 .disabled(model.isRescanningBrowsers)
                 .accessibilityIdentifier("welcome-refresh-safari")
               }
-            }
-            if isAccessDenied {
-              Divider()
-              Text(L10n.tr("Allow access to find profiles."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
           }
           .padding(.leading, 32)

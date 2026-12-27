@@ -120,10 +120,10 @@ extension AppModelTests {
     XCTAssertTrue(defaults.requestedSchemes.isEmpty)
   }
 
-  func testDeclinedDefaultConsentPublishesRecoveryAndRefreshesStatus() async throws {
+  func testCancelledDefaultConsentRefreshesStatusWithoutReportingFailure() async throws {
     let defaults = AppModelTestDefaultBrowserSpy(
       status: .init(http: .notDefault, https: .notDefault),
-      requestError: AppModelTestTestError.declined
+      requestError: CocoaError(.userCancelled)
     )
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
@@ -134,11 +134,17 @@ extension AppModelTests {
     await model.requestDefaultBrowser()
 
     XCTAssertEqual(model.defaultStatus, .init(http: .notDefault, https: .notDefault))
-    XCTAssertNotNil(model.errorMessage)
+    XCTAssertNil(model.errorMessage)
+    XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
     XCTAssertEqual(defaults.statusCallCount, 2)
-    defaults.requestError = nil
+    defaults.requestError = NSError(domain: NSOSStatusErrorDomain, code: -128)
+    await model.requestDefaultBrowser()
+    XCTAssertNil(model.errorMessage)
+
+    defaults.requestError = CocoaError(.featureUnsupported)
     await model.requestDefaultBrowser()
     XCTAssertNotNil(model.errorMessage)
+    XCTAssertNotEqual(model.errorMessage, AppModel.webDefaultUnconfirmed)
   }
 
   func testLegacyCompletedUserMigratesDirectlyToNewCompletedStep() throws {

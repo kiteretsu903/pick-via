@@ -127,7 +127,7 @@ extension AppModelTests {
 
     XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
     XCTAssertFalse(model.isOnboardingComplete)
-    XCTAssertNotNil(model.errorMessage)
+    XCTAssertEqual(model.errorMessage, AppModel.webDefaultUnconfirmed)
   }
 
   func testPartialDefaultStatusDoesNotAdvanceOnboarding() async throws {
@@ -150,7 +150,7 @@ extension AppModelTests {
     XCTAssertEqual(model.defaultStatus, partial)
     XCTAssertEqual(model.onboardingStep, Onboarding.defaultBrowserStep)
     XCTAssertFalse(model.isOnboardingComplete)
-    XCTAssertNotNil(model.errorMessage)
+    XCTAssertEqual(model.errorMessage, AppModel.webDefaultUnconfirmed)
   }
 
   func testDualSchemeDefaultStatusAdvancesToBrowserSelection() async throws {

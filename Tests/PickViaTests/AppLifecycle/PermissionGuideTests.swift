@@ -388,10 +388,8 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(
       finalSession.completionSummary,
       .filesAndFolders(
-        recoveredBrowserNames: ["Google Chrome", "Microsoft Edge"],
         removedCount: autoClean ? 2 : 0,
-        unreadableBrowserNames: [],
-        autoCleanEnabled: autoClean
+        unreadableBrowserNames: []
       )
     )
     if autoClean {
@@ -433,10 +431,8 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(
       session.completionSummary,
       .filesAndFolders(
-        recoveredBrowserNames: [],
         removedCount: 0,
-        unreadableBrowserNames: ["Google Chrome"],
-        autoCleanEnabled: true
+        unreadableBrowserNames: ["Google Chrome"]
       )
     )
     // Polling has stopped: no additional waiter is created.
@@ -745,6 +741,10 @@ final class PermissionGuideTests: XCTestCase {
         XCTAssertTrue(texts().contains(L10n.tr("Add Safari")))
         try XCTUnwrap(guideButton(view, "next")).performClick(nil)
         XCTAssertTrue(texts().contains(L10n.tr("Open links automatically")))
+        try XCTUnwrap(guideButton(view, "playback")).performClick(nil)
+        try XCTUnwrap(guideButton(view, "replay")).performClick(nil)
+        try XCTUnwrap(guideButton(view, "disclosure")).performClick(nil)
+        XCTAssertTrue(texts().contains(L10n.tr("PickVia uses Safari’s menus to open links in your chosen profile without asking each time.")))
         XCTAssertTrue(texts().contains { $0.contains(L10n.systemLabel("Always")) && $0.contains("Safari") })
         XCTAssertNil(guideButton(view, "next"))
         try XCTUnwrap(guideButton(view, "back")).performClick(nil)
@@ -770,6 +770,8 @@ final class PermissionGuideTests: XCTestCase {
       view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true)
       XCTAssertNil(guideButton(view, "open-settings"))
       XCTAssertNil(guideButton(view, "next"))
+      XCTAssertNil(guideButton(view, "playback"))
+      XCTAssertNil(guideButton(view, "disclosure"))
       XCTAssertTrue(texts().contains(L10n.tr("{0} profiles found", "2")))
       XCTAssertTrue(texts().contains("Personal"))
       XCTAssertTrue(texts().contains("Work VM"))
@@ -853,7 +855,7 @@ final class PermissionGuideTests: XCTestCase {
     defer { coordinator.dismiss() }
     await gate.waitForWaiters(count: 1)
     coordinator.syncExternalFilesAndFoldersState(
-      .init(statuses: [chrome.id: .loaded, firefox.id: .accessDenied], removedCount: 0, autoCleanEnabled: false))
+      .init(statuses: [chrome.id: .loaded, firefox.id: .accessDenied], removedCount: 0))
     var selected: [String] = []
     coordinator.chooseFolder = { selected.append($0) }
     await coordinator.chooseProfileFolder(for: chrome.id)
@@ -869,10 +871,40 @@ final class PermissionGuideTests: XCTestCase {
     }
     coordinator.recoverFilesAndFolders = { _, scanned in
       XCTAssertEqual(Set(scanned.map(\.application.id)), [chrome.id, firefox.id])
-      return .init(statuses: [chrome.id: .loaded, firefox.id: .loaded], removedCount: 0, autoCleanEnabled: false)
+      return .init(statuses: [chrome.id: .loaded, firefox.id: .loaded], removedCount: 0)
     }
     await gate.advanceNext()
     try await waitUntil { coordinator.session?.phase == .completed }
+  }
+
+  func testPausedGuideStaysPausedThroughGrantsAndNavigationUntilPlayOrReplay() throws {
+    let chrome = AppModelTestFixtures.chrome
+    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
+    let coordinator = PermissionGuideCoordinator()
+    coordinator.presentFilesAndFolders(browsers: [chrome, edge])
+    defer { coordinator.dismiss() }
+    let view = PermissionGuideContentView(
+      coordinator: coordinator, usesLiquidGlass: false, reducesMotion: false)
+    view.isSettingsFrontmost = true
+    try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+    let playback = try XCTUnwrap(guideButton(view, "playback"))
+    playback.performClick(nil)
+    XCTAssertEqual(playback.toolTip, L10n.tr("Play"))
+
+    coordinator.syncExternalFilesAndFoldersState(
+      .init(statuses: [chrome.id: .loaded, edge.id: .accessDenied], removedCount: 0))
+    view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: false)
+    XCTAssertEqual(playback.toolTip, L10n.tr("Play"))
+    try XCTUnwrap(guideButton(view, "back")).performClick(nil)
+    XCTAssertEqual(playback.toolTip, L10n.tr("Play"))
+
+    playback.performClick(nil)
+    try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+    XCTAssertEqual(playback.toolTip, L10n.tr("Pause"))
+    playback.performClick(nil)
+    try XCTUnwrap(guideButton(view, "replay")).performClick(nil)
+    try XCTUnwrap(guideButton(view, "back")).performClick(nil)
+    XCTAssertEqual(playback.toolTip, L10n.tr("Pause"))
   }
 
   func testFolderInstructionsPreservePartialAccessAndShowUnreadableBrowsers() throws {
@@ -901,13 +933,15 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertTrue(texts().contains(instruction))
       try XCTUnwrap(guideButton(view, "next")).performClick(nil)
       XCTAssertEqual(texts().contains { $0.contains(L10n.systemLabel("Done")) }, modern)
+      XCTAssertNil(guideButton(view, "folder-" + chrome.id))
+      try XCTUnwrap(guideButton(view, "disclosure")).performClick(nil)
       XCTAssertNotNil(guideButton(view, "folder-" + chrome.id))
       XCTAssertNotNil(guideButton(view, "folder-" + edge.id))
       XCTAssertNil(guideButton(view, "next"))
       XCTAssertNil(guideButton(view, "check-now"))
 
       coordinator.syncExternalFilesAndFoldersState(
-        .init(statuses: [chrome.id: .loaded, edge.id: .accessDenied], removedCount: 0, autoCleanEnabled: true))
+        .init(statuses: [chrome.id: .loaded, edge.id: .accessDenied], removedCount: 0))
       view.update(
         coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxCardHeight: 235)
       let scroll = try layout()
@@ -923,7 +957,7 @@ final class PermissionGuideTests: XCTestCase {
       }
 
       coordinator.syncExternalFilesAndFoldersState(
-        .init(statuses: [chrome.id: .loaded, edge.id: .metadataDamaged], removedCount: 0, autoCleanEnabled: true))
+        .init(statuses: [chrome.id: .loaded, edge.id: .metadataDamaged], removedCount: 0))
       view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true)
       XCTAssertTrue(texts().contains(L10n.tr("Couldn’t read profiles for {0}.", edge.displayName)))
       XCTAssertTrue(texts().contains(L10n.tr("Unreadable")))
@@ -1155,7 +1189,7 @@ final class PermissionGuideTests: XCTestCase {
 
     // Updating from waiting (with schematic & steps) to completed shrinks height while preserving top edge.
     coordinator.syncExternalFilesAndFoldersState(
-      .init(statuses: [chrome.id: .loaded, edge.id: .loaded], removedCount: 1, autoCleanEnabled: true))
+      .init(statuses: [chrome.id: .loaded, edge.id: .loaded], removedCount: 1))
     let completedFrame = controller.panelFrameForTesting
     XCTAssertEqual(completedFrame.minX, initialFrame.minX, accuracy: 1)
     XCTAssertEqual(completedFrame.maxY, initialFrame.maxY, accuracy: 1)
@@ -1212,7 +1246,7 @@ final class PermissionGuideTests: XCTestCase {
 
     // Resizing from waiting to completed must preserve the continuous root corner mask.
     coordinator.syncExternalFilesAndFoldersState(
-      .init(statuses: [chrome.id: .loaded, edge.id: .loaded], removedCount: 0, autoCleanEnabled: true))
+      .init(statuses: [chrome.id: .loaded, edge.id: .loaded], removedCount: 0))
     try assertClippedSurface()
   }
 
@@ -1415,6 +1449,10 @@ final class PermissionGuideTests: XCTestCase {
 
     let scroll = try XCTUnwrap(guideSubviews(view, NSScrollView.self).first)
     XCTAssertFalse(scroll.hasVerticalScroller)
+    try XCTUnwrap(guideButton(view, "disclosure")).performClick(nil)
+    view.setFrameSize(NSSize(width: width, height: view.requiredHeight(forWidth: width)))
+    view.layoutSubtreeIfNeeded()
+    XCTAssertFalse(scroll.hasVerticalScroller)
     let last = try XCTUnwrap(guideButton(view, "folder-" + browsers[3].id))
     XCTAssertTrue(scroll.visibleRect.contains(last.convert(last.bounds, to: scroll)))
     let back = try XCTUnwrap(guideButton(view, "back"))
@@ -1425,7 +1463,7 @@ final class PermissionGuideTests: XCTestCase {
     for status in [ProfileMetadataStatus.loaded, .accessDenied] {
       statuses[browsers[2].id] = status
       coordinator.syncExternalFilesAndFoldersState(
-        .init(statuses: statuses, removedCount: 0, autoCleanEnabled: true))
+        .init(statuses: statuses, removedCount: 0))
       view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true, maxCardHeight: 700)
       let height = view.requiredHeight(forWidth: width)
       if status == .loaded {

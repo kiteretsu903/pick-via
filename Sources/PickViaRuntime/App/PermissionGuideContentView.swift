@@ -1,13 +1,14 @@
 import AppKit
 import PickViaCore
+import SwiftUI
 
 /// Instructions advance independently of the access checks. Only a coordinator result
 /// can mark access as granted, even if the user has visited every page.
 @MainActor
 final class PermissionGuideContentView: NSView {
-  static let cardWidth: CGFloat = 330
+  static let cardWidth: CGFloat = 388
   static let cornerRadius: CGFloat = 22
-  private static let inset: CGFloat = 18
+  private static let inset: CGFloat = 20
   private static let headerHeight: CGFloat = 43
 
   private weak var coordinator: PermissionGuideCoordinator?
@@ -16,6 +17,14 @@ final class PermissionGuideContentView: NSView {
   private var reducesMotion: Bool
   private var maxCardHeight: CGFloat?
   private var step = 0
+  private var pausedByUser = false
+  private var illustration: NSHostingView<PermissionGuideIllustration>?
+  private let play = NSButton()
+  private let replay = NSButton()
+  private let disclosure = NSButton()
+  private let explanation = NSTextField(wrappingLabelWithString: "")
+  private let separator = NSBox()
+  private var dots = [NSButton]()
 
   var isSettingsFrontmost = false {
     didSet { if oldValue != isSettingsFrontmost { applyState() } }
@@ -73,6 +82,7 @@ final class PermissionGuideContentView: NSView {
   ) {
     self.coordinator = coordinator
     self.usesLiquidGlass = usesLiquidGlass
+    if self.reducesMotion != reducesMotion { stopAnimations() }
     self.reducesMotion = reducesMotion
     self.maxCardHeight = maxCardHeight
     applyState()
@@ -80,11 +90,15 @@ final class PermissionGuideContentView: NSView {
 
   func resetSteps() {
     step = 0
+    disclosure.state = .off
+    stopAnimations()
     scrollAnchor = nil
     document.scroll(.zero)
   }
 
   func stopAnimations() {
+    illustration?.removeFromSuperview()
+    illustration = nil
     detail.layer?.removeAnimation(forKey: "step")
     instruction.layer?.removeAnimation(forKey: "step")
     for row in profiles { row.layer?.removeAnimation(forKey: "appear") }
@@ -109,6 +123,28 @@ final class PermissionGuideContentView: NSView {
     spinner.style = .spinning
     spinner.controlSize = .small
     spinner.isDisplayedWhenStopped = false
+    for button in [play, replay] {
+      button.isBordered = false
+      button.contentTintColor = .secondaryLabelColor
+      button.target = self
+    }
+    play.action = #selector(togglePlayback)
+    play.setAccessibilityIdentifier("permission-guide-playback")
+    replay.image = NSImage(systemSymbolName: "arrow.counterclockwise", accessibilityDescription: nil)
+    replay.toolTip = L10n.tr("Replay")
+    replay.setAccessibilityLabel(replay.toolTip)
+    replay.action = #selector(restart)
+    replay.setAccessibilityIdentifier("permission-guide-replay")
+    disclosure.isBordered = false
+    disclosure.imagePosition = .imageLeading
+    disclosure.font = .systemFont(ofSize: 12, weight: .medium)
+    disclosure.setButtonType(.pushOnPushOff)
+    disclosure.target = self
+    disclosure.action = #selector(toggleDisclosure)
+    disclosure.setAccessibilityIdentifier("permission-guide-disclosure")
+    explanation.font = .systemFont(ofSize: 12)
+    explanation.textColor = .secondaryLabelColor
+    separator.boxType = .separator
     closeButton.isBordered = false
     closeButton.keyEquivalent = "\u{1b}"
     closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)?
@@ -125,7 +161,7 @@ final class PermissionGuideContentView: NSView {
     title.setAccessibilityIdentifier("permission-guide-title")
     detail.font = .systemFont(ofSize: 13)
     detail.textColor = .secondaryLabelColor
-    for field in [title, detail, instruction] {
+    for field in [title, detail, instruction, explanation] {
       field.maximumNumberOfLines = 0
       document.addSubview(field)
     }
@@ -133,7 +169,8 @@ final class PermissionGuideContentView: NSView {
     document.addSubview(subject, positioned: .below, relativeTo: resultIcon)
     document.addSubview(spinner)
     document.addSubview(list)
-    for control in [icon, brand, closeButton, scroll, primary, secondary] {
+    document.addSubview(disclosure)
+    for control in [icon, brand, play, replay, closeButton, scroll, separator, primary, secondary] {
       bodyContainer.addSubview(control)
     }
   }
@@ -141,6 +178,7 @@ final class PermissionGuideContentView: NSView {
   private struct Step {
     let title: String
     let instruction: String
+    let scene: GuideScene
   }
 
   private func steps(for kind: PermissionGuideKind) -> [Step] {
@@ -155,40 +193,45 @@ final class PermissionGuideContentView: NSView {
         instruction += "\n\n" + L10n.tr("Want to use profiles from other browsers? You can turn those on here too.")
       }
       if modern {
-        instruction += "\n\n" + L10n.tr("Click {0} when you’re finished.", L10n.systemLabel("Done"))
+        instruction += " " + L10n.tr("Click {0} when you’re finished.", L10n.systemLabel("Done"))
       }
       return [
         Step(
           title: L10n.tr("Find PickVia"),
           instruction: modern
             ? L10n.tr("In {0}, click the info button next to PickVia.", L10n.systemLabel("Files & Folders"))
-            : L10n.tr("In Files & Folders, expand PickVia.")),
+            : L10n.tr("In Files & Folders, expand PickVia."),
+          scene: .find(inline: !modern)),
         Step(
           title: L10n.tr("Allow folder access"),
-          instruction: instruction),
+          instruction: instruction,
+          scene: .folders(items.filter { $0.status == .waiting }.sorted {
+            $0.title.localizedStandardCompare($1.title) == .orderedAscending
+          }, inline: !modern)),
       ]
     case .safariAccessibility where modern:
       return [
         Step(
           title: L10n.tr("Add PickVia"),
-          instruction: L10n.tr("Click + below the list and select PickVia. If it’s already listed, click its info button.")),
+          instruction: L10n.tr("Click + below the list and select PickVia. If it’s already listed, click its info button."), scene: .requester),
         Step(
           title: L10n.systemLabel("Choose Apps"),
-          instruction: L10n.tr("Select “{0}” to limit access to Safari.", L10n.systemLabel("Choose Apps"))),
+          instruction: L10n.tr("Select “{0}” to limit access to Safari.", L10n.systemLabel("Choose Apps")), scene: .scope),
         Step(
           title: L10n.tr("Add Safari"),
-          instruction: L10n.tr("Click + below the app list, select Safari, then click {0}.", L10n.systemLabel("Add"))),
+          instruction: L10n.tr("Click + below the app list, select Safari, then click {0}.", L10n.systemLabel("Add")), scene: .target),
         Step(
           title: L10n.tr("Open links automatically"),
           instruction: L10n.tr(
-            "Choose {0} next to Safari so PickVia can open links in your selected profile without asking each time. Confirm if asked, then click {1}.",
-            L10n.systemLabel("Always"), L10n.systemLabel("Done"))),
+            "Choose {0} next to Safari. Confirm access to Safari if asked, then click {1}.",
+            L10n.systemLabel("Always"), L10n.systemLabel("Done")), scene: .always),
       ]
     case .safariAccessibility:
       return [
         Step(
           title: L10n.tr("Turn on PickVia in {0}", L10n.systemLabel(MacOSControlPermission.name(for: controlPermissionEra))),
-          instruction: L10n.tr("Not listed? Click + at the bottom to add it.")),
+          instruction: L10n.tr("Not listed? Click + at the bottom to add it."),
+          scene: .control(L10n.systemLabel(MacOSControlPermission.name(for: controlPermissionEra)))),
       ]
     }
   }
@@ -196,15 +239,15 @@ final class PermissionGuideContentView: NSView {
   private func applyState() {
     ensureSurfaceView()
     guard let session = coordinator?.session else { return }
-    if reducesMotion { stopAnimations() }
+
     let rtl = L10n.isRightToLeft(L10n.currentCode)
     userInterfaceLayoutDirection = rtl ? .rightToLeft : .leftToRight
     bodyContainer.userInterfaceLayoutDirection = userInterfaceLayoutDirection
-    for field in [title, detail, instruction] { field.alignment = rtl ? .right : .left }
+    for field in [title, detail, instruction, explanation] { field.alignment = rtl ? .right : .left }
     let safari = session.kind == .safariAccessibility
     title.stringValue = L10n.tr(safari ? "Safari profiles" : "Folder access")
     subject.image = safari
-      ? AppIconCache.shared.icon(forFile: "/Applications/Safari.app", size: 56)
+      ? AppIconCache.shared.icon(forFile: URL(fileURLWithPath: "/Applications/Safari.app").resolvingSymlinksInPath().path, size: 56)
       : NSWorkspace.shared.icon(for: .folder)
     instruction.stringValue = ""
     spinner.stopAnimation(nil)
@@ -215,6 +258,7 @@ final class PermissionGuideContentView: NSView {
     detail.setAccessibilityHelp(nil)
     resultIcon.isHidden = true
     let previousDetail = detail.stringValue
+    var pages: [Step] = []
     detail.stringValue = ""
     switch session.phase {
     case .explaining, .waiting:
@@ -222,7 +266,8 @@ final class PermissionGuideContentView: NSView {
         detail.stringValue = L10n.tr("Reading Safari profiles…")
         if !reducesMotion { spinner.startAnimation(nil) }
       } else {
-        showInstructions(for: session.kind)
+        pages = steps(for: session.kind)
+        showInstructions(pages)
       }
     case .completed:
       if let summary = session.completionSummary { showCompletion(summary) }
@@ -235,6 +280,7 @@ final class PermissionGuideContentView: NSView {
         "check-now", #selector(retryPressed), prominent: true)
       primary.isEnabled = !session.isChecking
     }
+    showIllustration(pages.isEmpty ? nil : pages[step].scene, count: pages.count)
     if previousDetail != detail.stringValue {
       scrollAnchor = nil
       document.scroll(.zero)
@@ -270,7 +316,10 @@ final class PermissionGuideContentView: NSView {
         return row
       }
     }
-    let items = session.kind == .filesAndFolders ? session.items : []
+    let finding = session.phase == .waiting && step == 0
+    let needsList = !finding || disclosure.state == .on || session.items.contains { $0.status != .waiting }
+    let items = session.kind == .filesAndFolders && needsList ? session.items : []
+    let showFolders = items.count == 1 || (!disclosure.isHidden && disclosure.state == .on)
     if items != rows.map(\.item) {
       // A granted row loses its folder button. Keep the browser at the top of the viewport in place.
       let top = scroll.documentVisibleRect.minY - list.frame.minY
@@ -286,11 +335,12 @@ final class PermissionGuideContentView: NSView {
         return row
       }
     }
+    list.isHidden = rows.isEmpty && profiles.isEmpty
+    for row in rows { row.showFolderAction = showFolders }
     needsLayout = true
   }
 
-  private func showInstructions(for kind: PermissionGuideKind) {
-    let pages = steps(for: kind)
+  private func showInstructions(_ pages: [Step]) {
     detail.stringValue = pages[step].title
     instruction.stringValue = pages[step].instruction
     if pages.count > 1 {
@@ -308,6 +358,101 @@ final class PermissionGuideContentView: NSView {
     }
   }
 
+  private func showIllustration(_ scene: GuideScene?, count: Int) {
+    if illustration?.rootView.scene != scene {
+      illustration?.removeFromSuperview()
+      illustration = nil
+      if let scene {
+        let host = NSHostingView(rootView: PermissionGuideIllustration(
+          scene: scene, start: Date(), pausedAt: (pausedByUser || reducesMotion) ? scene.still : nil,
+          width: GuideScene.width))
+        host.sizingOptions = []
+        host.setAccessibilityElement(false)
+        document.addSubview(host)
+        illustration = host
+      }
+    }
+    detail.font = .systemFont(ofSize: scene == nil ? 13 : 15, weight: scene == nil ? .regular : .semibold)
+    detail.textColor = scene == nil ? .secondaryLabelColor : .labelColor
+    separator.isHidden = scene == nil
+    play.isHidden = scene == nil
+    replay.isHidden = scene == nil
+    updatePlaybackLabel()
+    disclosure.isHidden = true
+    explanation.isHidden = true
+    if scene == .always {
+      disclosure.title = L10n.tr("Why {0}?", L10n.systemLabel("Always"))
+      disclosure.isHidden = false
+      explanation.stringValue = L10n.tr("PickVia uses Safari’s menus to open links in your chosen profile without asking each time.")
+      explanation.isHidden = disclosure.state != .on
+    } else if case .find = scene {
+      disclosure.title = L10n.tr("Can’t find PickVia?")
+      disclosure.isHidden = false
+    } else if case .folders = scene, coordinator?.session?.items.count ?? 0 > 1 {
+      disclosure.title = L10n.tr("Missing a browser in Settings?")
+      disclosure.isHidden = false
+    }
+    if !disclosure.isHidden {
+      disclosure.image = NSImage(systemSymbolName: disclosure.state == .on ? "chevron.down" : "chevron.forward",
+                                 accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+      disclosure.setAccessibilityExpanded(disclosure.state == .on)
+    }
+    if dots.count != count {
+      for dot in dots { dot.removeFromSuperview() }
+      dots = (0..<count).map { i in
+        let dot = NSButton()
+        dot.isBordered = false
+        dot.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+          .withSymbolConfiguration(.init(pointSize: 6, weight: .regular))
+        dot.tag = i
+        dot.target = self
+        dot.action = #selector(selectStep(_:))
+        dot.setAccessibilityLabel(L10n.tr("{0} of {1}", String(i + 1), String(count)))
+        dot.setAccessibilityIdentifier("permission-guide-step-\(i + 1)")
+        bodyContainer.addSubview(dot)
+        return dot
+      }
+    }
+    for dot in dots {
+      dot.contentTintColor = dot.tag == step ? .labelColor : .tertiaryLabelColor
+      dot.setAccessibilitySelected(dot.tag == step)
+    }
+  }
+
+  @objc private func selectStep(_ sender: NSButton) { changeStep(by: sender.tag - step) }
+
+  @objc private func toggleDisclosure() {
+    applyState()
+    onSizeChange?()
+  }
+
+  private func updatePlaybackLabel() {
+    let playing = illustration?.rootView.pausedAt == nil
+    play.image = NSImage(systemSymbolName: playing ? "pause.fill" : "play.fill", accessibilityDescription: nil)?
+      .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+    play.toolTip = playing ? L10n.tr("Pause") : L10n.tr("Play")
+    play.setAccessibilityLabel(play.toolTip)
+  }
+
+  @objc private func togglePlayback() {
+    guard let view = illustration else { return }
+    let previous = view.rootView
+    let now = Date()
+    pausedByUser = previous.pausedAt == nil
+    view.rootView = PermissionGuideIllustration(
+      scene: previous.scene, start: now.addingTimeInterval(-(previous.pausedAt ?? 0)),
+      pausedAt: pausedByUser ? now.timeIntervalSince(previous.start) : nil, width: previous.width)
+    updatePlaybackLabel()
+  }
+
+  @objc private func restart() {
+    guard let view = illustration else { return }
+    pausedByUser = false
+    view.rootView = PermissionGuideIllustration(
+      scene: view.rootView.scene, start: Date(), pausedAt: nil, width: view.rootView.width)
+    updatePlaybackLabel()
+  }
+
   private func showResultIcon(success: Bool) {
     let symbol = success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
     resultIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
@@ -318,7 +463,7 @@ final class PermissionGuideContentView: NSView {
 
   private func showCompletion(_ summary: PermissionGuideCompletionSummary) {
     switch summary {
-    case .filesAndFolders(_, let removed, let unreadable, _):
+    case .filesAndFolders(let removed, let unreadable):
       showResultIcon(success: unreadable.isEmpty)
       detail.stringValue = L10n.tr(unreadable.isEmpty ? "Profile settings loaded" : "Couldn’t load profiles")
       var notes: [String] = []
@@ -336,11 +481,8 @@ final class PermissionGuideContentView: NSView {
   private func configure(
     _ button: NSButton, _ name: String, _ id: String, _ action: Selector, prominent: Bool = false
   ) {
-    if #available(macOS 26, *), usesLiquidGlass {
-      button.bezelStyle = .glass
-    } else {
-      button.bezelStyle = .push
-    }
+    // Glass buttons dim in a non-key companion panel while Settings is active.
+    button.bezelStyle = .push
     if #available(macOS 26, *) {
       button.controlSize = .large
     } else {
@@ -360,6 +502,7 @@ final class PermissionGuideContentView: NSView {
   }
 
   private func changeStep(by offset: Int) {
+    disclosure.state = .off
     step += offset
     applyState()
     onSizeChange?()
@@ -426,7 +569,7 @@ final class PermissionGuideContentView: NSView {
 
   func requiredHeight(forWidth width: CGFloat) -> CGFloat {
     let innerWidth = width - Self.inset * 2
-    let rowsHeight = listHeight(width: innerWidth)
+    let rowsHeight = listHeight(width: innerWidth) + (rows.isEmpty ? 0 : 10)
     let measured = Self.headerHeight + textHeight(width: innerWidth)
       + rowsHeight + footerHeight
     return min(measured, maxCardHeight ?? measured)
@@ -438,6 +581,12 @@ final class PermissionGuideContentView: NSView {
 
   private func textHeight(width: CGFloat) -> CGFloat {
     let extra = instruction.stringValue.isEmpty ? 0 : instruction.height(forGuideWidth: width) + 12
+    if let scene = illustration?.rootView.scene {
+      let more: CGFloat = disclosure.isHidden ? 0 : 30
+      let why = explanation.isHidden ? 0 : explanation.height(forGuideWidth: width) + 6
+      return 60 + ceil(scene.height * width / GuideScene.width) + 14 + detail.height(forGuideWidth: width)
+        + extra + more + why + 10
+    }
     return headingHeight(width: width) + extra + 14
   }
 
@@ -454,6 +603,8 @@ final class PermissionGuideContentView: NSView {
       x: rtl ? icon.frame.minX - 5 - brandWidth : icon.frame.maxX + 5, y: 15, width: brandWidth, height: 19)
     closeButton.frame = NSRect(x: rtl ? inset - 2 : bounds.width - inset - 21, y: 12, width: 23, height: 24)
 
+    replay.frame = closeButton.frame.offsetBy(dx: rtl ? 28 : -28, dy: 0)
+    play.frame = closeButton.frame.offsetBy(dx: rtl ? 56 : -56, dy: 0)
     let main = size(of: primary)
     let other = size(of: secondary)
     let stacked = !secondary.isHidden && main.width + other.width + 10 > width
@@ -467,6 +618,15 @@ final class PermissionGuideContentView: NSView {
       y: stacked ? primary.frame.minY - other.height - 8 : primary.frame.minY,
       width: secondaryWidth, height: other.height)
 
+    let dotsWidth = CGFloat(dots.count) * 17
+    let fitsDots = width >= dotsWidth + 2 * (max(primaryWidth, secondary.isHidden ? 0 : secondaryWidth) + 6)
+    for dot in dots {
+      dot.isHidden = !fitsDots || dots.count < 2
+      let index = rtl ? dots.count - dot.tag - 1 : dot.tag
+      dot.frame = NSRect(x: bounds.midX - dotsWidth / 2 + CGFloat(index) * 17, y: primary.frame.midY - 11,
+                         width: 17, height: 22)
+    }
+    separator.frame = NSRect(x: inset, y: bounds.height - footerHeight, width: width, height: 1)
     let viewportHeight = max(1, bounds.height - footerHeight - Self.headerHeight)
     scroll.frame = NSRect(x: inset, y: Self.headerHeight, width: width, height: viewportHeight)
     let needsScroll = textHeight(width: width) + listHeight(width: width) > viewportHeight
@@ -475,22 +635,41 @@ final class PermissionGuideContentView: NSView {
     let gutter: CGFloat = needsScroll && scroll.scrollerStyle == .overlay ? 14 : 0
     let textWidth = docWidth - gutter
     let x = rtl ? gutter : 0
-    let heading = headingHeight(width: textWidth)
-    let labelWidth = textWidth - 64
-    let labelX = rtl ? x : x + 64
+    let labelWidth = textWidth - (illustration == nil ? 64 : 53)
     let titleHeight = title.height(forGuideWidth: labelWidth)
-    let detailHeight = detail.height(forGuideWidth: labelWidth)
-    subject.frame = NSRect(x: rtl ? x + textWidth - 56 : x, y: floor((heading - 56) / 2), width: 56, height: 56)
-    resultIcon.frame = NSRect(x: rtl ? subject.frame.minX : subject.frame.maxX - 19,
-                              y: subject.frame.maxY - 19, width: 19, height: 19)
-    spinner.frame = resultIcon.frame
-    title.frame = NSRect(x: labelX, y: floor((heading - titleHeight - detailHeight - 3) / 2),
-                         width: labelWidth, height: titleHeight)
-    detail.frame = NSRect(x: labelX, y: title.frame.maxY + 3, width: labelWidth, height: detailHeight)
     instruction.isHidden = instruction.stringValue.isEmpty
-    instruction.frame = NSRect(x: x, y: heading + 12, width: textWidth, height: instruction.height(forGuideWidth: textWidth))
+    let instructionHeight = instruction.height(forGuideWidth: textWidth)
+    if let illustration {
+      let scene = illustration.rootView.scene
+      subject.frame = NSRect(x: rtl ? x + textWidth - 43 : x, y: 4, width: 43, height: 43)
+      title.frame = NSRect(x: rtl ? x : x + 53, y: floor(subject.frame.midY - titleHeight / 2),
+                           width: textWidth - 53, height: titleHeight)
+      if illustration.rootView.width != textWidth {
+        let current = illustration.rootView
+        illustration.rootView = PermissionGuideIllustration(
+          scene: scene, start: current.start, pausedAt: current.pausedAt, width: textWidth)
+      }
+      illustration.frame = NSRect(x: x, y: 60, width: textWidth, height: ceil(scene.height * textWidth / GuideScene.width))
+      detail.frame = NSRect(x: x, y: illustration.frame.maxY + 14, width: textWidth, height: detail.height(forGuideWidth: textWidth))
+      instruction.frame = NSRect(x: x, y: detail.frame.maxY + 6, width: textWidth, height: instructionHeight)
+      disclosure.frame = NSRect(x: rtl ? x + textWidth - min(textWidth, disclosure.intrinsicContentSize.width + 8) : x,
+        y: instruction.frame.maxY + 11, width: min(textWidth, disclosure.intrinsicContentSize.width + 8), height: 23)
+      explanation.frame = NSRect(x: x, y: disclosure.frame.maxY + 4, width: textWidth,
+        height: explanation.height(forGuideWidth: textWidth))
+    } else {
+      let heading = headingHeight(width: textWidth)
+      let labelX = rtl ? x : x + 64
+      let detailHeight = detail.height(forGuideWidth: labelWidth)
+      subject.frame = NSRect(x: rtl ? x + textWidth - 56 : x, y: floor((heading - 56) / 2), width: 56, height: 56)
+      resultIcon.frame = NSRect(x: rtl ? subject.frame.minX : subject.frame.maxX - 19,
+                                y: subject.frame.maxY - 19, width: 19, height: 19)
+      spinner.frame = resultIcon.frame
+      title.frame = NSRect(x: labelX, y: floor((heading - titleHeight - detailHeight - 3) / 2),
+                           width: labelWidth, height: titleHeight)
+      detail.frame = NSRect(x: labelX, y: title.frame.maxY + 3, width: labelWidth, height: detailHeight)
+      instruction.frame = NSRect(x: x, y: heading + 12, width: textWidth, height: instructionHeight)
+    }
     list.frame = NSRect(x: x, y: textHeight(width: textWidth), width: textWidth, height: listHeight(width: textWidth))
-    list.isHidden = rows.isEmpty && profiles.isEmpty
     var y: CGFloat = 0
     for row in rows {
       row.frame = NSRect(x: 12, y: y, width: textWidth - 24, height: row.requiredHeight(width: textWidth - 24))
@@ -501,7 +680,7 @@ final class PermissionGuideContentView: NSView {
       y = row.frame.maxY
     }
     list.needsDisplay = true
-    document.frame.size = NSSize(width: docWidth, height: max(list.frame.maxY, viewportHeight))
+    document.frame.size = NSSize(width: docWidth, height: max(list.frame.maxY + (rows.isEmpty ? 0 : 10), viewportHeight))
     if let anchor = scrollAnchor, let row = rows.first(where: { $0.item.id == anchor.id }) {
       document.scroll(NSPoint(x: 0, y: list.frame.minY + row.frame.minY + min(anchor.offset, row.frame.height - 1)))
     }
@@ -601,7 +780,7 @@ private final class PermissionBrowserRow: NSView {
       status.textColor = .secondaryLabelColor
     case .granted:
       status.stringValue = L10n.tr("Allowed")
-      status.textColor = .systemGreen
+      status.textColor = .secondaryLabelColor
     case .metadataUnreadable:
       status.stringValue = L10n.tr("Unreadable")
       status.textColor = .systemOrange
@@ -623,8 +802,12 @@ private final class PermissionBrowserRow: NSView {
 
   @objc private func choosePressed() { onChoose() }
 
-  private var actionHeight: CGFloat {
-    item.status == .waiting ? ceil(choose.intrinsicContentSize.height) + 3 : 0
+  var showFolderAction = false {
+    didSet { choose.isHidden = !showFolderAction }
+  }
+
+  private var actionWidth: CGFloat {
+    item.status == .waiting && showFolderAction ? ceil(choose.intrinsicContentSize.width) : 0
   }
 
   @available(*, unavailable)
@@ -636,26 +819,33 @@ private final class PermissionBrowserRow: NSView {
   }
 
   func requiredHeight(width: CGFloat) -> CGFloat {
-    max(40, name.height(forGuideWidth: width - statusWidth - 40) + 14) + actionHeight
+    if actionWidth > 0 {
+      let labelWidth = width - actionWidth - 40
+      return name.height(forGuideWidth: labelWidth) + ceil(status.intrinsicContentSize.height) + 11
+    }
+    return max(36, name.height(forGuideWidth: width - statusWidth - 40) + 14)
   }
 
   override func layout() {
     super.layout()
     let rtl = L10n.isRightToLeft(L10n.currentCode)
-    let centerY = bounds.midY + actionHeight / 2
-    if item.status == .waiting {
-      let size = choose.intrinsicContentSize
-      choose.frame = NSRect(x: rtl ? bounds.width - 30 - size.width : 30, y: 5, width: size.width, height: size.height)
-    }
-    icon.frame = NSRect(x: rtl ? bounds.width - 22 : 0, y: floor(centerY - 11), width: 22, height: 22)
-    let nameWidth = bounds.width - statusWidth - 40
+    icon.frame = NSRect(x: rtl ? bounds.width - 22 : 0, y: floor(bounds.midY - 11), width: 22, height: 22)
+    let statusHeight = ceil(status.intrinsicContentSize.height)
+    let trailingWidth = actionWidth > 0 ? actionWidth : statusWidth
+    let nameWidth = bounds.width - trailingWidth - 40
     let height = name.height(forGuideWidth: nameWidth)
     name.frame = NSRect(
-      x: rtl ? statusWidth + 10 : 30, y: floor(centerY - height / 2), width: nameWidth, height: height)
-    let statusHeight = ceil(status.intrinsicContentSize.height)
-    status.frame = NSRect(
-      x: rtl ? 0 : bounds.width - statusWidth, y: floor(centerY - statusHeight / 2),
-      width: statusWidth, height: statusHeight)
+      x: rtl ? trailingWidth + 10 : 30, y: actionWidth > 0 ? bounds.height - height - 5 : floor(bounds.midY - height / 2),
+      width: nameWidth, height: height)
+    if actionWidth > 0 {
+      let size = choose.intrinsicContentSize
+      choose.frame = NSRect(x: rtl ? 0 : bounds.width - actionWidth, y: floor(bounds.midY - size.height / 2),
+                            width: actionWidth, height: size.height)
+      status.frame = NSRect(x: rtl ? bounds.width - 30 - statusWidth : 30, y: 5, width: statusWidth, height: statusHeight)
+    } else {
+      status.frame = NSRect(x: rtl ? 0 : bounds.width - statusWidth, y: floor(bounds.midY - statusHeight / 2),
+                            width: statusWidth, height: statusHeight)
+    }
   }
 }
 

@@ -30,7 +30,7 @@ public struct RescanSummary: Equatable, Sendable {
 @MainActor
 @Observable
 public final class AppModel {
-  private static let webDefaultUnconfirmed = "PickVia was not made the default browser for HTTP and HTTPS. You can try again."
+  package static let webDefaultUnconfirmed = "PickVia was not made the default browser for HTTP and HTTPS. You can try again."
   private static let mailDefaultUnconfirmed = "PickVia was not made the default mail app. You can try again."
 
   public private(set) var config: PickViaConfig = .initial
@@ -1473,7 +1473,17 @@ public final class AppModel {
     isRequestingDefault = true
     defer { isRequestingDefault = false }
     // macOS may complete registration before reporting a declined operation.
-    _ = try? await defaultBrowser.requestDefault(for: ["http", "https"])
+    let registrationIssue: String?
+    do {
+      try await defaultBrowser.requestDefault(for: ["http", "https"])
+      registrationIssue = Self.webDefaultUnconfirmed
+    } catch CocoaError.userCancelled {
+      registrationIssue = nil
+    } catch let error as NSError where error.domain == NSOSStatusErrorDomain && error.code == Int(userCanceledErr) {
+      registrationIssue = nil
+    } catch {
+      registrationIssue = "Could not set PickVia as your default browser."
+    }
     refreshDefaultStatus()
     if defaultStatus.isDefaultBrowser {
       errorMessage = nil
@@ -1481,7 +1491,7 @@ public final class AppModel {
         onboardingStep = Onboarding.browserReviewStep
       }
     } else {
-      errorMessage = Self.webDefaultUnconfirmed
+      errorMessage = registrationIssue
     }
   }
 
@@ -1825,8 +1835,7 @@ public final class AppModel {
     let statuses = latestAuthoritativeBrowserScan?.browsers.map { ($0.application.id, $0.metadataStatus) } ?? []
     return FilesAndFoldersRecoveryResult(
       statuses: Dictionary(statuses, uniquingKeysWith: { first, _ in first }),
-      removedCount: removedCount,
-      autoCleanEnabled: autoRescanAndClean
+      removedCount: removedCount
     )
   }
 

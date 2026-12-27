@@ -7,6 +7,16 @@ enum ProfilePermissionRequest: Identifiable {
   case folder(id: String, name: String, url: URL)
   case safari
 
+  var isFolder: Bool {
+    if case .folder = self { return true }
+    return false
+  }
+
+  var actionTitle: String {
+    if isFolder { return "Find Profiles" }
+    return MacOSControlPermission.currentEra == .systemAndAppProtectionOverride ? "Open Settings" : "Continue"
+  }
+
   var id: String {
     switch self {
     case .folder(let id, _, _): id
@@ -25,11 +35,13 @@ struct ProfileFolderButton: View {
   var body: some View {
     let firstRead = model.metadataStatus(for: id) == .notRequested
     let choose = !firstRead && ProfileFolderRecovery.current == .chooseFolder
-    Button(L10n.tr(firstRead ? "Find Profiles…" : choose ? "Choose Folder…" : "Allow Access…")) {
-      if choose {
+    Button(L10n.tr(firstRead ? "Find Profiles…" : choose ? "Choose Folder…" : "Allow Profile Access…")) {
+      if firstRead {
+        request = .folder(id: id, name: name, url: url)
+      } else if choose {
         Task { await model.chooseProfileFolder(for: id) }
       } else {
-        request = .folder(id: id, name: name, url: url)
+        model.openFilesAndFoldersSettings(for: id)
       }
     }
     .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
@@ -44,25 +56,22 @@ struct ProfilePermissionSheet: ViewModifier {
 
   func body(content: Content) -> some View {
     content.sheet(item: $request, onDismiss: finish) { item in
-      let firstRead = model.metadataStatus(for: item.id) == .notRequested
       VStack(alignment: .leading, spacing: 16) {
         switch item {
         case .folder(_, let name, let url):
           PickerTargetIcon(applicationURL: url, size: 56)
           Text(L10n.tr("Use profiles from {0}", name)).font(.title2.bold())
-          if firstRead {
-            Text(ProfileFolderRecovery.current == .chooseFolder
-              ? L10n.tr("macOS may ask for permission to access {0}’s data.", name)
-              : L10n.tr("If access is blocked, we’ll show you where to enable it in System Settings."))
-          } else {
-            Text(L10n.tr("In System Settings, look for {0} under PickVia.", name))
+          switch ProfileFolderRecovery.current {
+          case .chooseFolder:
+            Text(L10n.tr("macOS may ask for permission to access {0}’s data.", name))
+          case .expand:
+            Text(L10n.tr("Allow access to find profiles in {0}.", name))
+          case .info:
+            Text(L10n.tr("In System Settings, macOS may ask for access to {0}’s entire data folder.", name))
           }
           GroupBox {
             VStack(alignment: .leading, spacing: 5) {
               Text(L10n.tr("What does PickVia read?")).fontWeight(.semibold)
-              if !firstRead && ProfileFolderRecovery.current == .info {
-                Text(L10n.tr("The macOS warning covers the entire browser data folder."))
-              }
               Text(L10n.tr("PickVia looks up profile names and IDs in browser settings. It doesn’t read your history, passwords, or cookies."))
                 .foregroundStyle(.secondary)
             }
@@ -100,15 +109,13 @@ struct ProfilePermissionSheet: ViewModifier {
           Button(L10n.tr("Cancel")) { request = nil }
             .pickViaSecondaryButtonStyle(glass: model.usesLiquidGlass)
             .keyboardShortcut(.cancelAction)
-          let showsAlert = item.id == MacOSControlPermission.safariBundleIdentifier
-            && MacOSControlPermission.currentEra != .systemAndAppProtectionOverride
-          Button(L10n.tr(showsAlert ? "Continue" : firstRead ? "Find Profiles" : "Open Settings")) {
+          Button(L10n.tr(item.actionTitle)) {
             confirmed = item
             request = nil
           }
           .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
           .keyboardShortcut(.defaultAction)
-          .disabled(firstRead && model.isRescanningBrowsers)
+          .disabled(item.isFolder && model.isRescanningBrowsers)
           .accessibilityIdentifier("permission-guide-continue")
         }
         .controlSize(.large)
@@ -127,14 +134,7 @@ struct ProfilePermissionSheet: ViewModifier {
     defer { confirmed = nil }
     switch confirmed {
     case .folder(let id, _, _):
-      switch model.metadataStatus(for: id) {
-      case .notRequested:
-        Task { try? await model.findProfiles(for: id) }
-      case .accessDenied:
-        model.openFilesAndFoldersSettings(for: id)
-      default:
-        break
-      }
+      Task { try? await model.findProfiles(for: id) }
     case .safari:
       model.permissionGuide.continueFromExplanation()
     case nil:

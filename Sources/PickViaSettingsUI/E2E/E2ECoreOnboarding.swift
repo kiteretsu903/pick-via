@@ -57,11 +57,11 @@
           }
           try await press("welcome-web-default", in: window)
           _ = try await wait("refused default request") {
-            !model.isRequestingDefault && model.errorMessage != nil
-              && self.element("welcome-error", in: window) != nil ? true : nil
+            !model.isRequestingDefault && (try? self.defaults.claimsForFixture()) == [["http", "https"]] ? true : nil
           }
           guard model.onboardingStep == Onboarding.defaultBrowserStep,
-            try defaults.claimsForFixture() == [["http", "https"]], !defaults.status().isDefaultBrowser else {
+            model.errorMessage == nil, element("welcome-error", in: window) == nil,
+            element("welcome-setup-later", in: window) != nil, defaults.status() == initial else {
             throw Failure("refusal retained the web step and owners")
           }
           steps.append(model.onboardingStep)

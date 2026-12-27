@@ -28,7 +28,12 @@ struct WelcomeArtwork: View {
       case .intro:
         introduction
       case .review:
-        chooser(presentation)
+        let sample = presentation
+        if sample.groups.isEmpty {
+          PickViaAppIconImage(size: 80)
+        } else {
+          chooser(sample)
+        }
       case .flow:
         HStack(spacing: 20) {
           Image(systemName: "link").font(.largeTitle).foregroundStyle(.white)
