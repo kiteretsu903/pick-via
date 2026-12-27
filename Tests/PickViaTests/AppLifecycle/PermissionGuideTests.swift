@@ -744,7 +744,7 @@ final class PermissionGuideTests: XCTestCase {
         try XCTUnwrap(guideButton(view, "playback")).performClick(nil)
         try XCTUnwrap(guideButton(view, "replay")).performClick(nil)
         try XCTUnwrap(guideButton(view, "disclosure")).performClick(nil)
-        XCTAssertTrue(texts().contains(L10n.tr("PickVia uses Safari’s menus to open links in your chosen profile without asking each time.")))
+        XCTAssertTrue(texts().contains(L10n.tr("PickVia can open links in your chosen Safari profile without asking each time. We never read your browsing history.")))
         XCTAssertTrue(texts().contains { $0.contains(L10n.systemLabel("Always")) && $0.contains("Safari") })
         XCTAssertNil(guideButton(view, "next"))
         try XCTUnwrap(guideButton(view, "back")).performClick(nil)

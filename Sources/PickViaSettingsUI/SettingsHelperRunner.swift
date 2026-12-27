@@ -280,7 +280,6 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
         reducesMotionProvider: { preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false }
       )
       self.permissionGuide = permissionGuide
-      activity.permissionGuide = permissionGuide
 
       let openSettings: @MainActor () -> Void = { openSettingsRef?() }
       let onReturnFromPermissionGuide = AppComposition.makePermissionGuideReturnHandler(
@@ -435,7 +434,6 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
         reducesMotionProvider: { preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false }
       )
       self.permissionGuide = permissionGuide
-      activity.permissionGuide = permissionGuide
 
       let openSettings: @MainActor () -> Void = { openSettingsRef?() }
       let onReturnFromPermissionGuide = AppComposition.makePermissionGuideReturnHandler(
@@ -539,7 +537,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
     openSettingsRef = { [weak self] in self?.showSettingsWindow() }
     openWelcomeRef = { [weak self] in self?.showWelcomeWindow() }
     dismissWelcomeRef = { [weak self] in self?.closeWelcomeWindow() }
-    activity.observeAppearanceChanges()
+    activity.observeAppearanceChanges { [weak permissionGuide] in permissionGuide?.refreshAppearance() }
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {

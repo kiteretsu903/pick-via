@@ -607,16 +607,6 @@ extension AppModel {
       clipboard = SystemClipboardWriter()
     #endif
     let activity = ChooserPresentationActivity()
-    let permissionGuide = PermissionGuidePanelController(
-      usesLiquidGlassProvider: { preferences.bool(forKey: PreferenceKey.usesLiquidGlass) ?? true },
-      reducesMotionProvider: { preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false }
-    )
-    activity.permissionGuide = permissionGuide
-    let onReturnFromPermissionGuide = AppComposition.makePermissionGuideReturnHandler(
-      activity: activity,
-      navigation: navigation,
-      openSettings: openSettings
-    )
     let ordinary = ChooserPanelController(
       showsURLProvider: { preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true },
       densityProvider: { ChooserDensity.fromPersistedValue(preferences.integer(forKey: PreferenceKey.chooserDensity)) },
@@ -626,7 +616,7 @@ extension AppModel {
       reduceMotionProvider: { preferences.bool(forKey: PreferenceKey.reducesPickerMotion) ?? false },
       clipboard: clipboard,
       openSettings: AppComposition.makeChooserSettingsHandler(navigation: navigation, openSettings: openSettings,
-        chooserSettingsDidOpen: { [weak activity] kind in activity?.model?.chooserSettingsDidOpen(for: kind) }),
+        chooserSettingsDidOpen: { kind in activity.model?.chooserSettingsDidOpen(for: kind) }),
       onPresentationChange: { [weak navigation] shown in
         navigation?.isRoutingPickerPresented = shown
       },
@@ -664,9 +654,7 @@ extension AppModel {
     #endif
     let model = AppComposition.makeModel(configStore: JSONConfigStore(directory: directory), browserCatalog: catalog, mailCatalog: mail,
       preferences: preferences, defaultBrowser: defaults, loginItem: login, chooser: chooser, launcher: launcher,
-      routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil,
-      permissionGuidePresenter: permissionGuide,
-      onReturnFromPermissionGuide: onReturnFromPermissionGuide)
+      routingPolicySettings: settings, routingPolicyEnabled: policyStore != nil)
     activity.model = model
     #if PICKVIA_E2E_AUTOMATION
       if !runsSettingsHelperDriver {
@@ -693,12 +681,11 @@ extension AppModel {
 @MainActor
 package final class ChooserPresentationActivity {
   package weak var chooser: ChooserPanelController?
-  package weak var permissionGuide: PermissionGuidePanelController?
   package weak var model: AppModel?
 
   package init() {}
 
-  package func observeAppearanceChanges() {
+  package func observeAppearanceChanges(refreshGuide: @escaping @MainActor () -> Void = {}) {
     guard let model else { return }
     withObservationTracking {
       _ = model.usesLiquidGlass
@@ -706,9 +693,9 @@ package final class ChooserPresentationActivity {
     } onChange: { [weak self] in
       // Observation fires before the setter finishes persisting the new choice.
       Task { @MainActor [weak self] in
-        self?.observeAppearanceChanges()
+        self?.observeAppearanceChanges(refreshGuide: refreshGuide)
         self?.chooser?.refreshAppearance()
-        self?.permissionGuide?.refreshAppearance()
+        refreshGuide()
       }
     }
   }

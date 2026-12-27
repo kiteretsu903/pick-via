@@ -46,7 +46,7 @@ public struct BrowserSettingsView: View {
               .font(.callout)
               .foregroundStyle(.orange)
             if ProfileFolderRecovery.current == .info {
-              Text(L10n.tr("The macOS warning covers each browser’s data folder. PickVia reads profile names and IDs."))
+              Text(L10n.tr("macOS asks about each browser’s data folder. We find profiles on your Mac without reading browsing history, saved passwords, or website cookies."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
             }

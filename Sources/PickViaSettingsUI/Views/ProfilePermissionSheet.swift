@@ -60,7 +60,7 @@ struct ProfilePermissionSheet: ViewModifier {
         switch item {
         case .folder(_, let name, let url):
           PickerTargetIcon(applicationURL: url, size: 56)
-          Text(L10n.tr("Use profiles from {0}", name)).font(.title2.bold())
+          Text(L10n.tr("Open links with a {0} profile", name)).font(.title2.bold())
           switch ProfileFolderRecovery.current {
           case .chooseFolder:
             Text(L10n.tr("macOS may ask for permission to access {0}’s data.", name))
@@ -71,8 +71,8 @@ struct ProfilePermissionSheet: ViewModifier {
           }
           GroupBox {
             VStack(alignment: .leading, spacing: 5) {
-              Text(L10n.tr("What does PickVia read?")).fontWeight(.semibold)
-              Text(L10n.tr("PickVia looks up profile names and IDs in browser settings. It doesn’t read your history, passwords, or cookies."))
+              Text(L10n.tr("Your profile list stays on your Mac.")).fontWeight(.semibold)
+              Text(L10n.tr("We use browser settings to find your profiles. We never read your browsing history, saved passwords, or website cookies."))
                 .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -82,17 +82,17 @@ struct ProfilePermissionSheet: ViewModifier {
           if let url = model.browsers.first(where: { $0.id == item.id })?.applicationURL {
             PickerTargetIcon(applicationURL: url, size: 56)
           }
-          Text(L10n.tr("Use Safari profiles")).font(.title2.bold())
-          Text(L10n.tr("PickVia uses Safari’s menus to open links in the profile you choose."))
+          Text(L10n.tr("Open links with a Safari profile")).font(.title2.bold())
+          Text(L10n.tr("We choose the profile you want from Safari’s menu and enter the link in the new window’s address bar."))
           GroupBox {
             VStack(alignment: .leading, spacing: 5) {
-              Text(L10n.tr("Why does macOS ask for control?")).fontWeight(.semibold)
+              Text(L10n.tr("We use this permission only to control Safari.")).fontWeight(.semibold)
                 .foregroundStyle(.primary)
               if MacOSControlPermission.currentEra == .systemAndAppProtectionOverride {
-                Text(L10n.tr("Select “{0}” and add only Safari. PickVia doesn’t need control of your entire Mac.",
+                Text(L10n.tr("Select “{0}” and add only Safari. We never read your browsing history.",
                   L10n.systemLabel("Choose Apps")))
               } else {
-                Text(L10n.tr("This version of macOS grants control of your Mac, not just Safari."))
+                Text(L10n.tr("This version of macOS grants control of your entire Mac. We never read your browsing history."))
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

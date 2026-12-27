@@ -12,13 +12,13 @@ tests remain the source of truth for implementation details.
   and launch planning/adapters.
 - `Sources/PickViaRuntime` (`PickViaRuntime` library): pure AppKit/Foundation
   application runtime (`AppDelegate`, `AppModel`, `StatusBarController`,
-  `SettingsProcessCoordinator`, AppKit chooser and permission guide panels,
+  `SettingsProcessCoordinator`, AppKit chooser and permission coordination,
   system services, and non-UI E2E harness support), with zero SwiftUI linkage.
 - `Sources/PickVia` (`PickVia` executable): resident menu-bar and link-routing
   entry point (`PickViaMain`, `AppIntents` in `PickViaIntents.swift`) backed
   by `PickViaCore` and `PickViaRuntime` with no `SwiftUI.framework` dependency.
 - `Sources/PickViaSettingsUI` (`PickViaSettingsUI` library): SwiftUI settings,
-  welcome onboarding, view modifiers, UI-driven E2E drivers, and the
+  welcome onboarding, permission guide panels, view modifiers, UI-driven E2E drivers, and the
   `SettingsHelperRunner` coordinator.
 - `Sources/PickViaSettings` (`PickViaSettings` executable): on-demand sibling
   binary inside `Contents/MacOS/PickViaSettings` launched by

@@ -92,7 +92,7 @@ public struct WelcomeView: View {
                 }
                 .padding(.bottom, 28)
               Text(L10n.tr("Welcome to PickVia")).font(.largeTitle.bold())
-              Text(L10n.tr("Choose a browser or profile whenever you open a link."))
+              Text(L10n.tr("Open every link your way."))
                 .font(.title3).foregroundStyle(.secondary)
               Button(L10n.tr("Get Started")) { started = true }
                 .pickViaProminentButtonStyle(glass: model.usesLiquidGlass)
@@ -166,11 +166,11 @@ public struct WelcomeView: View {
     let ownsDefault = model.setupOwnsWebDefault
     return VStack(alignment: .leading, spacing: 18) {
       VStack(alignment: .leading, spacing: 3) {
-        Text(L10n.tr("Set PickVia as your default browser"))
+        Text(L10n.tr("Choose where links open"))
           .font(.title3.weight(.semibold))
         Text(L10n.tr(ownsDefault
           ? "PickVia is already set as your default browser."
-          : "Choose which browser to use when you open a link."))
+          : "Set PickVia as your default browser to choose a browser or profile when you open a link."))
           .font(.callout)
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
@@ -236,7 +236,7 @@ public struct WelcomeView: View {
     let estimatedHeight = CGFloat(sections.count) * 74
     return VStack(alignment: .leading, spacing: 14) {
       VStack(alignment: .leading, spacing: 4) {
-        Text(L10n.tr("Choose your browsers"))
+        Text(L10n.tr("Keep your favorite browsers handy"))
           .font(.title3.weight(.semibold))
         Text(L10n.tr("Select which browsers and profiles appear when you open a link."))
           .font(.callout)
@@ -417,10 +417,10 @@ public struct WelcomeView: View {
           .accessibilityIdentifier("welcome-browser-preview")
         }
       VStack(spacing: 8) {
-        Text(L10n.tr(model.setupOwnsWebDefault ? "Ready to route" : "Preview the link chooser"))
+        Text(L10n.tr(model.setupOwnsWebDefault ? "Try your first link" : "Preview the link chooser"))
           .font(.title.bold())
         Text(L10n.tr(model.setupOwnsWebDefault
-          ? "Try the chooser once, or start using PickVia right away."
+          ? "Try a sample link or start using PickVia right away."
           : "You can set PickVia as your default browser later in Settings."))
           .foregroundStyle(.secondary)
       }

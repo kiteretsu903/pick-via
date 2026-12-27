@@ -195,7 +195,7 @@ public final class AppModel {
     }
   }
 
-  static func profileCountText(_ count: Int) -> String {
+  package static func profileCountText(_ count: Int) -> String {
     switch count {
     case 0: L10n.tr("No profiles found")
     case 1: L10n.tr("1 profile found")

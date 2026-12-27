@@ -1,5 +1,6 @@
 import AppKit
 import PickViaCore
+import PickViaRuntime
 import SwiftUI
 
 /// Instructions advance independently of the access checks. Only a coordinator result
@@ -188,7 +189,7 @@ final class PermissionGuideContentView: NSView {
       let items = coordinator?.session?.items ?? []
       var instruction = items.count == 1
         ? L10n.tr("Turn on {0}.", items[0].title)
-        : L10n.tr("Turn on the browsers below.")
+        : L10n.tr("Turn on the browsers whose profiles you want to use.")
       if coordinator?.session?.offersOtherBrowsers == true {
         instruction += "\n\n" + L10n.tr("Want to use profiles from other browsers? You can turn those on here too.")
       }
@@ -383,7 +384,7 @@ final class PermissionGuideContentView: NSView {
     if scene == .always {
       disclosure.title = L10n.tr("Why {0}?", L10n.systemLabel("Always"))
       disclosure.isHidden = false
-      explanation.stringValue = L10n.tr("PickVia uses Safari’s menus to open links in your chosen profile without asking each time.")
+      explanation.stringValue = L10n.tr("PickVia can open links in your chosen Safari profile without asking each time. We never read your browsing history.")
       explanation.isHidden = disclosure.state != .on
     } else if case .find = scene {
       disclosure.title = L10n.tr("Can’t find PickVia?")
@@ -465,7 +466,7 @@ final class PermissionGuideContentView: NSView {
     switch summary {
     case .filesAndFolders(let removed, let unreadable):
       showResultIcon(success: unreadable.isEmpty)
-      detail.stringValue = L10n.tr(unreadable.isEmpty ? "Profile settings loaded" : "Couldn’t load profiles")
+      detail.stringValue = L10n.tr(unreadable.isEmpty ? "Profile list updated" : "Couldn’t load profiles")
       var notes: [String] = []
       if !unreadable.isEmpty {
         notes.append(L10n.tr("Couldn’t read profiles for {0}.", unreadable.joined(separator: ", ")))

@@ -77,7 +77,7 @@ public struct PermissionGuideSession: Equatable, Sendable {
   public var isChecking: Bool
   public var completionSummary: PermissionGuideCompletionSummary?
   public var accumulatedRemovedCount: Int
-  var offersOtherBrowsers = false
+  package var offersOtherBrowsers = false
 
   public init(
     kind: PermissionGuideKind,
@@ -117,7 +117,7 @@ public protocol PermissionGuidePresenting: AnyObject {
   func dismiss()
 }
 
-/// Default no-op presenter used when running headless unit tests without an NSPanel host.
+/// Default no-op presenter for the resident process and tests without an NSPanel host.
 @MainActor
 public final class NoopPermissionGuidePresenter: PermissionGuidePresenting {
   public init() {}
@@ -258,7 +258,7 @@ public final class PermissionGuideCoordinator {
     await checkSafariAccess(retry: true)
   }
 
-  func chooseProfileFolder(for id: String) async {
+  package func chooseProfileFolder(for id: String) async {
     guard let current = session, current.kind == .filesAndFolders, !current.isChecking,
       current.items.contains(where: { $0.id == id && $0.status == .waiting }) else { return }
     let generation = sessionGeneration

@@ -1,5 +1,6 @@
 import AppKit
 import PickViaCore
+import PickViaRuntime
 import SwiftUI
 
 /// A passive illustration. Its clock drives only the example, never permission state.

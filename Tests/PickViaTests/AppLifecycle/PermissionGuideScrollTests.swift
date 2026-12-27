@@ -3,6 +3,7 @@ import XCTest
 
 @testable import PickViaCore
 @testable import PickViaRuntime
+@testable import PickViaSettingsUI
 
 @MainActor
 final class PermissionGuideScrollTests: XCTestCase {

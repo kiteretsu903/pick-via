@@ -1,5 +1,6 @@
 import AppKit
 import PickViaCore
+import PickViaRuntime
 
 /// Manages the single non-activating floating NSPanel for the permission guide HUD.
 @MainActor
