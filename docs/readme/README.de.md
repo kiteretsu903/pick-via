@@ -52,7 +52,7 @@ Nutze Maus, Pfeiltasten, Ziffern oder zugewiesene Einzeltasten-Kurzbefehle, Retu
 
 DuckDuckGo Privat nutzt einen getrennten, temporären Zustand. PickVia hält ihn von regulären Daten getrennt und bereinigt den eigenen Zustand nach dem Beenden des Browserprozesses, einschließlich Wiederherstellung nach einem späteren PickVia-Neustart. Ein fehlgeschlagener Privatstart bleibt in der aktuellen Anfrage und öffnet kein reguläres Fenster im Hintergrund.
 
-Das experimentelle Safari-Profil-Routing lässt sich in den Browser-Einstellungen optional einschalten. Da Safari keine öffentliche Profil-API bietet, zeigt PickVia vorab einen Datenschutzhinweis und führt dich durch die gezielte Freigabe unter **System- & App-Schutz-Ausnahme** ab macOS 27.3+ (oder **Bedienungshilfen** auf älteren macOS-Versionen). Automatisierung für Safari Privat wird nicht unterstützt.
+Aktiviere die experimentellen Safari-Profile in den Browsereinstellungen. Die Anleitung für deine macOS-Version zeigt die nötigen Berechtigungen und lässt sich anhalten oder erneut abspielen. Private Safari-Fenster lassen sich nicht automatisch öffnen.
 
 ## Mail und Webmail
 

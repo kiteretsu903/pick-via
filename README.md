@@ -52,7 +52,7 @@ Use the mouse, arrow keys, number or assigned single-key shortcuts, Return, and 
 
 DuckDuckGo Private uses separate disposable state. PickVia keeps it separate from ordinary data and cleans its owned state after the browser process exits, including recovery after a later PickVia restart. A failed Private launch stays in the current request; it does not silently open an ordinary window.
 
-Experimental Safari profile routing is opt-in in Browser Settings. Because Safari has no public profile API, PickVia shows an upfront privacy disclosure and guides you through granting scoped permission in **System & App Protection Override** on macOS 27.3+ (or **Accessibility** on earlier macOS versions). Safari Private automation is not supported.
+Turn on experimental Safari profiles in Browser Settings. The animated guide shows how to grant access on your version of macOS. You can pause or replay it at any time. PickVia cannot automatically open Safari Private windows.
 
 ## Mail and Webmail
 

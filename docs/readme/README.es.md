@@ -52,7 +52,7 @@ Usa el ratón, las flechas, los números o atajos de una sola tecla asignados, I
 
 DuckDuckGo Privado utiliza un estado desechable separado. PickVia lo mantiene aislado de los datos normales y limpia su estado propio al cerrarse el proceso del navegador, incluida la recuperación tras un reinicio posterior de PickVia. Un inicio privado fallido permanece en la solicitud actual y nunca abre silenciosamente una ventana normal.
 
-El enrutamiento experimental de perfiles de Safari es opcional desde Ajustes de navegadores. Como Safari no ofrece una API pública de perfiles, PickVia muestra un aviso de privacidad por adelantado y te guía para conceder permiso acotado en **Anulación de protección del sistema y apps** en macOS 27.3+ (o **Accesibilidad** en versiones anteriores de macOS). La automatización de navegación privada en Safari no es compatible.
+Activa los perfiles experimentales de Safari en los ajustes de navegadores. Puedes pausar o repetir la guía animada de permisos para tu versión de macOS. No se admite la apertura automática de ventanas privadas de Safari.
 
 ## Correo y correo web
 
