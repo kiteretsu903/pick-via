@@ -8,16 +8,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <language>en</language>
     <sparkle:bundleIdentifier>dev.bozhenpeng.PickVia</sparkle:bundleIdentifier>
     <item>
-      <title>Version 2.0.1</title>
-      <pubDate>Sun, 27 Dec 2026 05:19:53 GMT</pubDate>
-      <sparkle:version>9</sparkle:version>
-      <sparkle:shortVersionString>2.0.1</sparkle:shortVersionString>
+      <title>Version 2.0.2</title>
+      <pubDate>Sun, 27 Dec 2026 19:02:17 GMT</pubDate>
+      <sparkle:version>10</sparkle:version>
+      <sparkle:shortVersionString>2.0.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<ul><li>A more compact introduction adapts to your window size and shows how to open a link in the browser or profile you choose. You can set PickVia as your default browser during setup or later in Settings.</li><li>Choose when to look for browser profiles. PickVia explains what it reads before you grant access. You can still open links without granting access.</li><li>Pause or replay animated instructions for folder and Safari access on your version of macOS. The Safari guide shows how to limit access to Safari where supported.</li><li>The menu bar now reflects permissions revoked while you set up several browsers. PickVia also refreshes saved folder access and restores available Safari profiles after a restart.</li><li>Fixed an issue that could prevent you from turning on Open at Login for the first time.</li></ul>]]></description>
-      <enclosure url="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.zip" length="5664776" type="application/octet-stream" sparkle:edSignature="4eZLYqmPUcMXggY/o7bwTJrHnZRKvpcq4yNKkYBUctU2dhCa18U4UAptSYOVL8Hf+aTECXkAFwq6VEzvyh0+BA=="></enclosure>
+      <description><![CDATA[<ul><li>Improved permission guides with smoother animations and easier navigation.</li><li>Made Safari profile setup clearer and easier to follow.</li></ul>]]></description>
+      <enclosure url="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.zip" length="5682707" type="application/octet-stream" sparkle:edSignature="IAvcWfxpLzRGDT11bi6cUeAJxuKj2ioK3FeN+wr3ME7UoZHVyA3o2GhMeYDtMFF5o/NABEYEnOCZjaQtP6WcAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: OgW0Mu+1UgbeFwKLF9fp5gMgTToDIbwhJHTGEYBuzoL0A8U6xnbbv9wW+580SIQmDtOCw6Aa4nzsH9dY60EtDw==
-length: 2183
+edSignature: ypLf4oto+UAwcfEHZzNqkjY+a5Y9R1vdYKq+vorX51Je9O7s/btHIvo/1t2NrLxkEOjlE7bVRV9OS5LVq5G3Aw==
+length: 1511
 -->
