@@ -169,7 +169,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   package func wireSettingsProcessCoordinator() {
-    model.onConfigSaved = { [weak self] in
+    model.onConfigSaved = { [weak self] _ in
       self?.settingsProcessCoordinator.sendReloadConfig()
     }
     model.routingPolicySettings.onPoliciesSaved = { [weak self] in
@@ -182,8 +182,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         model.refreshLoginItemStatus()
         settingsProcessCoordinator.sendLoginItemStatus(model.loginItemStatus)
         settingsProcessCoordinator.sendAutomaticUpdateChecks(updater.automaticallyChecksForUpdates)
-      case .configChanged:
-        model.reloadPersistedConfigFromHelper()
+      case .configChanged(let deniedBrowserIDs):
+        model.reloadPersistedConfigFromHelper(deniedBrowserIDs: deniedBrowserIDs)
       case .profileFolderChanged(let id, let transfer):
         let success = model.receiveProfileFolderChange(for: id, transfer: transfer)
         settingsProcessCoordinator.sendProfileFolderChangeResult(success: success)

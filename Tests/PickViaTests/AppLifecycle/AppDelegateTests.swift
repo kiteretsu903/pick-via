@@ -303,14 +303,14 @@ final class AppDelegateTests: XCTestCase {
   }
 
   func testSettingsIPCLineCodecRoundTripsMessagesAndPartialBuffers() throws {
-    let line1 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.configChanged)
+    let line1 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.configChanged(deniedBrowserIDs: ["com.google.Chrome"]))
     let line2 = try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.setLoginItem(enabled: true))
     let combined = line1 + line2
     let splitIndex = line1.count + 4
     var buffer = Data(combined.prefix(splitIndex))
 
     let firstBatch: [SettingsHelperEvent] = SettingsIPCLineCodec.drainJSONLines(from: &buffer)
-    XCTAssertEqual(firstBatch, [.configChanged])
+    XCTAssertEqual(firstBatch, [.configChanged(deniedBrowserIDs: ["com.google.Chrome"])])
 
     buffer.append(contentsOf: combined.suffix(from: splitIndex).dropLast())
     let emptyMidBatch: [SettingsHelperEvent] = SettingsIPCLineCodec.drainJSONLines(from: &buffer)
@@ -595,17 +595,17 @@ final class AppDelegateTests: XCTestCase {
     )
     delegate.wireSettingsProcessCoordinator()
 
-    model.onConfigSaved?()
+    model.onConfigSaved?([])
     model.routingPolicySettings.onPoliciesSaved?()
     XCTAssertTrue(handle.commands.isEmpty)
 
     coordinator.open(destination: .browsers, contextualChooser: false)
-    model.onConfigSaved?()
+    model.onConfigSaved?([])
     model.routingPolicySettings.onPoliciesSaved?()
     XCTAssertEqual(handle.commands, [.reloadConfig, .reloadPolicies])
 
     handle.isRunning = false
-    model.onConfigSaved?()
+    model.onConfigSaved?([])
     model.routingPolicySettings.onPoliciesSaved?()
     XCTAssertEqual(handle.commands, [.reloadConfig, .reloadPolicies])
   }
@@ -699,7 +699,7 @@ final class AppDelegateTests: XCTestCase {
 
     let line1 = String(decoding: try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.ready), as: UTF8.self)
       .trimmingCharacters(in: .newlines)
-    let line2 = String(decoding: try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.configChanged), as: UTF8.self)
+    let line2 = String(decoding: try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.configChanged(deniedBrowserIDs: ["com.google.Chrome"])), as: UTF8.self)
       .trimmingCharacters(in: .newlines)
     let line3 = String(decoding: try SettingsIPCLineCodec.encodeLine(SettingsHelperEvent.settingsClosed), as: UTF8.self)
       .trimmingCharacters(in: .newlines)
@@ -737,7 +737,7 @@ final class AppDelegateTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(5))
       }
       XCTAssertTrue(terminated)
-      XCTAssertEqual(eventsAtTermination, [.ready, .configChanged, .settingsClosed])
+      XCTAssertEqual(eventsAtTermination, [.ready, .configChanged(deniedBrowserIDs: ["com.google.Chrome"]), .settingsClosed])
     }
   }
 

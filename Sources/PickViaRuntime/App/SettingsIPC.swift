@@ -24,7 +24,7 @@ package enum SettingsHostCommand: Codable, Equatable, Sendable {
 
 package enum SettingsHelperEvent: Codable, Equatable, Sendable {
   case ready
-  case configChanged
+  case configChanged(deniedBrowserIDs: Set<String>)
   case profileFolderChanged(id: String, transfer: Data?)
   case policiesChanged
   case preferencesChanged

@@ -414,7 +414,7 @@ public final class AppModel {
   private let autoRescanScheduler = AutoRescanScheduler()
   package private(set) var isContextualChooserSettingsSessionActive = false
   package var onProfileFolderChanged: (@MainActor (String, Data?) async throws -> Void)?
-  package var onConfigSaved: (@MainActor () -> Void)?
+  package var onConfigSaved: (@MainActor (Set<String>) -> Void)?
   package var onPreferencesChanged: (@MainActor () -> Void)?
   package var onPreviewChooser: (@MainActor (RouteKind) -> Void)?
   @ObservationIgnored package var onRoutingActivity: (@MainActor () -> Void)?
@@ -643,7 +643,7 @@ public final class AppModel {
       )
       config = hydrateApplicationLocations(in: outcome.reconciled)
       if outcome.savedChanged && outcome.savedSucceeded {
-        onConfigSaved?()
+        onConfigSaved?([])
       }
       if outcome.savedSucceeded,
         shouldPrune,
@@ -714,7 +714,7 @@ public final class AppModel {
       targetSnapshot?.publish(config)
       refreshRoutingUnlessContextualSettings()
       if outcome.savedChanged && outcome.savedSucceeded {
-        onConfigSaved?()
+        onConfigSaved?([])
       }
     }
 
@@ -841,11 +841,11 @@ public final class AppModel {
     }
   }
 
-  package func reloadPersistedConfigFromHelper() {
+  package func reloadPersistedConfigFromHelper(deniedBrowserIDs: Set<String> = []) {
     guard isLoaded else { return }
     guard case .loaded(let loadedConfig) = configStore.loadOutcome() else { return }
     browserScanGeneration &+= 1
-    let preloaded = refreshDiagnosticScanStatusIfNeeded(in: loadedConfig)
+    let preloaded = refreshDiagnosticScanStatusIfNeeded(in: loadedConfig, deniedBrowserIDs: deniedBrowserIDs)
     let hydrated = hydrateApplicationLocations(in: loadedConfig)
     let updated = populatingMissingProfileLaunchPaths(in: hydrated, preloaded: preloaded)
     config = updated
@@ -854,11 +854,13 @@ public final class AppModel {
   }
 
   private func refreshDiagnosticScanStatusIfNeeded(
-    in loadedConfig: PickViaConfig
+    in loadedConfig: PickViaConfig, deniedBrowserIDs: Set<String>
   ) -> [String: DiscoveredBrowser] {
     guard let existing = latestAuthoritativeBrowserScan else { return [:] }
+    // A grant can be revoked in Settings while another browser is still waiting.
     let flagged = existing.browsers.filter {
-      $0.metadataStatus == .accessDenied || $0.metadataStatus == .metadataDamaged
+      deniedBrowserIDs.contains($0.application.id)
+        || $0.metadataStatus == .accessDenied || $0.metadataStatus == .metadataDamaged
         || ($0.metadataStatus == .notRequested
           && preferences.bool(forKey: PreferenceKey.profileDiscoveryKey(for: $0.application.id)) == true)
     }
@@ -2246,7 +2248,7 @@ public final class AppModel {
     config = hydrateApplicationLocations(in: outcome.config)
     targetSnapshot?.publish(config)
     refreshRoutingUnlessContextualSettings()
-    onConfigSaved?()
+    onConfigSaved?(Set(accessDeniedBrowsers.map(\.id)))
     if !outcome.pruneResult.removedTargetIDs.isEmpty {
       try? routingPolicySettings.prunePickerCustomizations(
         retaining: pickerCustomizationTargetIDs
@@ -2299,7 +2301,7 @@ public final class AppModel {
     targetSnapshot?.publish(config)
     refreshRoutingUnlessContextualSettings()
     mailErrorMessage = nil
-    onConfigSaved?()
+    onConfigSaved?([])
     if !outcome.pruneResult.removedTargetIDs.isEmpty {
       try? routingPolicySettings.prunePickerCustomizations(
         retaining: pickerCustomizationTargetIDs
@@ -2389,7 +2391,7 @@ public final class AppModel {
     targetSnapshot?.publish(config)
     errorMessage = nil
     mailErrorMessage = nil
-    onConfigSaved?()
+    onConfigSaved?([])
   }
 
   private func mergingRuntimeLocations(

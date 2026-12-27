@@ -398,7 +398,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
         onReturnFromPermissionGuide: onReturnFromPermissionGuide
       )
       if !isE2EMode {
-        builtModel.onConfigSaved = { emitEvent(.configChanged) }
+        builtModel.onConfigSaved = { emitEvent(.configChanged(deniedBrowserIDs: $0)) }
         policySettings.onPoliciesSaved = { emitEvent(.policiesChanged) }
         builtModel.onPreferencesChanged = { emitEvent(.preferencesChanged) }
         builtModel.onPreviewChooser = { kind in emitEvent(.previewChooser(kind)) }
@@ -461,7 +461,7 @@ private final class SettingsHelperAppDelegate: NSObject, NSApplicationDelegate, 
         permissionGuidePresenter: permissionGuide,
         onReturnFromPermissionGuide: onReturnFromPermissionGuide
       )
-      builtModel.onConfigSaved = { emitEvent(.configChanged) }
+      builtModel.onConfigSaved = { emitEvent(.configChanged(deniedBrowserIDs: $0)) }
       policySettings.onPoliciesSaved = { emitEvent(.policiesChanged) }
       builtModel.onPreferencesChanged = { emitEvent(.preferencesChanged) }
       builtModel.onPreviewChooser = { kind in emitEvent(.previewChooser(kind)) }

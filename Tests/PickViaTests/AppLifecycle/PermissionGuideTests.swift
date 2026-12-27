@@ -1270,6 +1270,9 @@ final class PermissionGuideTests: XCTestCase {
     let gate = ControlledPollGate()
     let model = makeGuideModel(config: config, catalog: catalog, gate: gate)
     model.load()
+    let resident = makeGuideModel(config: config, catalog: catalog)
+    resident.load()
+    model.onConfigSaved = { resident.reloadPersistedConfigFromHelper(deniedBrowserIDs: $0) }
 
     model.openFilesAndFoldersSettings()
     defer { model.permissionGuide.dismiss() }
@@ -1288,6 +1291,8 @@ final class PermissionGuideTests: XCTestCase {
     await gate.waitForWaiters(count: 2)
     XCTAssertEqual(model.permissionGuide.session?.items.map(\.status), [.granted, .waiting])
 
+    XCTAssertEqual(resident.accessDeniedBrowsers.map(\.id), [edge.id])
+
     // Chrome is revoked before Edge is granted -> must revert Chrome back to .waiting and stay incomplete.
     catalog.discovered = [
       DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied),
@@ -1301,6 +1306,9 @@ final class PermissionGuideTests: XCTestCase {
     await gate.waitForWaiters(count: 3)
     XCTAssertEqual(model.permissionGuide.session?.phase, .waiting)
     XCTAssertEqual(model.permissionGuide.session?.items.map(\.status), [.waiting, .granted])
+
+    XCTAssertEqual(resident.accessDeniedBrowsers.map(\.id), [chrome.id])
+    XCTAssertTrue(resident.needsProfileAccessPermission)
 
     // Chrome grants again -> now completes with both allowed.
     catalog.discovered = [
@@ -1318,6 +1326,7 @@ final class PermissionGuideTests: XCTestCase {
     await gate.advanceNext()
     try await waitUntil { model.permissionGuide.session?.phase == .completed }
     XCTAssertEqual(model.permissionGuide.session?.items.map(\.status), [.granted, .granted])
+    XCTAssertFalse(resident.needsProfileAccessPermission)
   }
 
   func testSafariRecoveryFailsWhenConfigSaveThrowsInsteadOfReportingSuccess() async throws {
