@@ -126,11 +126,13 @@
 "Click + below the app list, select Safari, then click {0}." = "Clique em + abaixo da lista de apps, selecione Safari e clique em “{0}”.";
 "Click + below the list and choose PickVia under Recently Requested. If it’s already listed, click its info button." = "Clique em + abaixo da lista e escolha PickVia nas solicitações recentes. Se já estiver na lista, clique no botão de informações ao lado dele.";
 "Click + below the list and select PickVia. If it’s already listed, click its info button." = "Clique em + abaixo da lista e selecione PickVia. Se já estiver na lista, clique no botão de informações ao lado dele.";
+"Click + below the list, select PickVia, then click {0}." = "Clique em + abaixo da lista, selecione PickVia e clique em “{0}”.";
 "Click + to add a file extension." = "Clique em + para adicionar uma extensão de arquivo.";
 "Click +, choose Safari, then click Done." = "Clique em +, escolha Safari e clique em Concluído.";
 "Click Choose Apps to limit access to Safari." = "Clique em “Escolher Apps” para limitar o acesso ao Safari.";
 "Click Done when you’re finished." = "Ao terminar, clique em OK.";
 "Click Info" = "Clique em Informações";
+"Click {0} next to Safari and choose {1}. This lets PickVia control Safari at any time. If prompted, confirm with Touch ID or your password." = "Clique em “{0}” ao lado do Safari e escolha “{1}”. Assim, o PickVia poderá controlar o Safari a qualquer momento. Se solicitado, confirme com o Touch ID ou sua senha.";
 "Click {0} when you’re finished." = "Ao terminar, clique em “{0}”.";
 "Close" = "Fechar";
 "Command" = "Command";
@@ -209,6 +211,7 @@
 "Find Profiles" = "Buscar perfis";
 "Find Profiles…" = "Buscar perfis…";
 "Finish & Rescan" = "Concluir e buscar novamente";
+"Finish in System Settings" = "Conclua nos Ajustes do Sistema";
 "Finish setting up browser profiles in PickVia and try again." = "Conclua a configuração dos perfis de navegador no PickVia e tente novamente.";
 "Finish the open request in PickVia, then try again." = "Conclua a solicitação de abertura no PickVia e tente novamente.";
 "Folder access" = "Acesso às pastas";
@@ -222,6 +225,7 @@
 "Hidden in chooser" = "Oculto no seletor";
 "Hold modifier keys to show picker instead" = "Manter teclas modificadoras pressionadas para mostrar o seletor";
 "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia." = "Se o PickVia não aparecer em Abrir Com para este tipo, escolha Outro… → Todos os Aplicativos e selecione o PickVia.";
+"If PickVia was there before you started, click its info button instead of adding it again." = "Se o PickVia já estava na lista, clique no botão de informações ao lado dele em vez de adicioná-lo novamente.";
 "If access is blocked, we’ll show you where to enable it in System Settings." = "Se o acesso estiver bloqueado, mostraremos onde liberá-lo nos Ajustes do Sistema.";
 "Images" = "Imagens";
 "In Files & Folders, click the info button next to PickVia." = "Em “Arquivos e Pastas”, clique no botão de informações ao lado de PickVia.";
@@ -249,6 +253,7 @@
 "Launch PickVia at login" = "Iniciar o PickVia ao iniciar sessão";
 "Leave all unselected to disable. Some Finder shortcuts (such as Option-double-click) also trigger Finder actions." = "Deixe tudo desmarcado para desativar. Alguns atalhos do Finder (como Option + clique duplo) também acionam ações do Finder.";
 "Leave blank to use the automatic key." = "Deixe em branco para usar a tecla automática.";
+"Live Activity" = "Atividade ao Vivo";
 "Mail" = "E-mail";
 "Mail App" = "Aplicativo de e-mail";
 "Mail Chooser Preview" = "Prévia do seletor de e-mail";
@@ -438,6 +443,7 @@
 "Reset App Order" = "Redefinir ordem dos aplicativos";
 "Restore {0}" = "Restaurar {0}";
 "Restored profile access for {0}." = "Acesso aos perfis restaurado para {0}.";
+"Resume autoplay" = "Retomar guia automático";
 "Return to PickVia" = "Voltar ao PickVia";
 "Review browser targets" = "Revisar destinos de navegador";
 "Review mail apps" = "Revisar aplicativos de e-mail";
@@ -578,6 +584,7 @@
 "Waiting for Safari permission…" = "Aguardando permissão do Safari…";
 "Waiting for approval in macOS Login Items." = "Aguardando aprovação nos Itens de Início do macOS.";
 "Want to use profiles from other browsers? You can turn those on here too." = "Você também pode ativar aqui os perfis de outros navegadores.";
+"Was PickVia already listed?" = "O PickVia já estava na lista?";
 "We choose the profile you want from Safari’s menu and enter the link in the new window’s address bar." = "Selecionamos o perfil escolhido no menu do Safari e inserimos o link na barra de endereços da nova janela.";
 "We use browser settings to find your profiles. We never read your browsing history, saved passwords, or website cookies." = "Buscamos seus perfis nos ajustes do navegador. Nunca lemos o histórico de navegação, as senhas salvas nem os cookies dos sites.";
 "We use this permission only to control Safari." = "Usamos esta permissão apenas para controlar o Safari.";
@@ -591,6 +598,7 @@
 "What PickVia never does" = "O que o PickVia nunca faz";
 "What's New in {0}" = "Novidades da versão {0}";
 "What's New…" = "Novidades…";
+"When Safari shows {0}, click {1}." = "Quando aparecer “{0}” ao lado do Safari, clique em “{1}”.";
 "When macOS asks, choose “Use PickVia” for HTTP and HTTPS." = "Quando o macOS perguntar, escolha “Usar PickVia” para HTTP e HTTPS.";
 "When no exception matches" = "Quando nenhuma exceção corresponder";
 "When opening a file" = "Ao abrir um arquivo";

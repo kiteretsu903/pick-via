@@ -275,6 +275,7 @@ package final class ChooserContentView: NSView {
     inlineCopyButton.target = self
     inlineCopyButton.action = #selector(copyButtonPressed)
     inlineCopyButton.wantsLayer = true
+    inlineCopyButton.layer?.cornerRadius = 4
     inlineCopyButton.setAccessibilityIdentifier("chooser-copy")
     urlPillView.addSubview(inlineCopyButton)
     bodyContainer.addSubview(urlPillView)
@@ -357,6 +358,11 @@ package final class ChooserContentView: NSView {
     button.target = self
     button.action = action
     button.wantsLayer = true
+    if #available(macOS 26, *) {
+      button.borderShape = .capsule
+    } else {
+      button.layer?.cornerRadius = 6
+    }
     bodyContainer.addSubview(button)
   }
 
@@ -392,7 +398,7 @@ package final class ChooserContentView: NSView {
       inlineCopyButton.toolTip = copyHelp
       inlineCopyButton.setAccessibilityLabel(L10n.tr("Copy"))
       inlineCopyButton.setAccessibilityHelp(copyDesc)
-      applyHighlight(to: inlineCopyButton, active: highlightedControl == .copy, cornerRadius: 4)
+      applyHighlight(to: inlineCopyButton, active: highlightedControl == .copy)
     } else {
       urlTextLabel.stringValue = ""
       inlineCopyButton.isHidden = true
@@ -529,7 +535,7 @@ package final class ChooserContentView: NSView {
         systemSymbolName: showsDetails ? "chevron.backward" : "info.circle",
         accessibilityDescription: nil
       )?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .regular))
-      applyHighlight(to: detailsButton, active: highlightedControl == .details, cornerRadius: 6)
+      applyHighlight(to: detailsButton, active: highlightedControl == .details)
     }
 
     let showFooterCopy = presentation.showsPayloadActions(showingDetails: showsDetails) && !showsInlineURLPill
@@ -542,7 +548,7 @@ package final class ChooserContentView: NSView {
       let copyDesc = L10n.tr("Copy the original link")
       footerCopyButton.toolTip = showsDetails ? copyDesc : "\(copyDesc) (\u{2318}C)"
       footerCopyButton.setAccessibilityHelp(copyDesc)
-      applyHighlight(to: footerCopyButton, active: highlightedControl == .copy, cornerRadius: 6)
+      applyHighlight(to: footerCopyButton, active: highlightedControl == .copy)
     }
 
     let showSettings = !presentation.request.isPreview
@@ -552,19 +558,18 @@ package final class ChooserContentView: NSView {
       settingsButton.title = L10n.tr("Settings")
       settingsButton.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)?
         .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .regular))
-      applyHighlight(to: settingsButton, active: highlightedControl == .settings, cornerRadius: 6)
+      applyHighlight(to: settingsButton, active: highlightedControl == .settings)
     }
 
     cancelButton.bezelStyle = bezel
     cancelButton.title = L10n.tr("Cancel")
     cancelButton.image = nil
-    applyHighlight(to: cancelButton, active: highlightedControl == .cancel, cornerRadius: 6)
+    applyHighlight(to: cancelButton, active: highlightedControl == .cancel)
   }
 
-  private func applyHighlight(to control: NSButton, active: Bool, cornerRadius: CGFloat) {
+  private func applyHighlight(to control: NSButton, active: Bool) {
     control.setAccessibilitySelected(active)
     guard let layer = control.layer else { return }
-    layer.cornerRadius = cornerRadius
     layer.borderWidth = active ? 2 : 0
     layer.borderColor = active ? NSColor.controlAccentColor.cgColor : nil
   }
@@ -835,6 +840,9 @@ package final class ChooserContentView: NSView {
   ) {
     let spacing: CGFloat = 6
     let leadingButtons = [detailsButton, footerCopyButton, settingsButton].filter { !$0.isHidden }
+    if #available(macOS 26, *) {
+      for button in leadingButtons + [cancelButton] { button.layer?.cornerRadius = height / 2 }
+    }
     let cancelSize = cancelButton.fittingSize
     let cancelW = ceil(cancelSize.width)
 

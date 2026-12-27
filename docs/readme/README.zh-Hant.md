@@ -10,7 +10,7 @@ PickVia 幫你在 macOS 上把每個網頁連結、郵件與檔案直接交給�
 
 在 macOS 26 或更新版本中，PickVia 預設使用液態玻璃外觀，隨時可在「一般 → 行為」切回經典 macOS 外觀。macOS 14–15 使用經典外觀。
 
-[網站](https://kiteretsu903.github.io/pick-via/) | [公開版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.1 版本說明](../../docs/releases/v2.0.1.md)
+[網站](https://kiteretsu903.github.io/pick-via/) | [公開版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.2 版本說明](../../docs/releases/v2.0.2.md)
 
 ## 語言
 
@@ -18,13 +18,13 @@ PickVia 在 App、網站與 README 中完整涵蓋 12 種語言，包含對阿�
 
 ## 下載
 
-[下載 PickVia v2.0.1](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [所有版本](https://github.com/kiteretsu903/pick-via/releases)
+[下載 PickVia v2.0.2](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [所有版本](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia 需要執行 macOS 14 Sonoma 或更新版本的 Apple Silicon Mac。
 
 ## 安裝
 
-1. 開啟 `PickVia-v2.0.1.dmg`，雙擊 **PickVia** 即可自動安裝至 **應用程式** 並啟動。
+1. 開啟 `PickVia-v2.0.2.dmg`，雙擊 **PickVia** 即可自動安裝至 **應用程式** 並啟動。
 2. 依照畫面提示選擇瀏覽器。你也可以稍後再將PickVia設為預設瀏覽器。
 3. 郵件設定、實驗性 Safari 設定檔與檔案路由皆為選用項目，可隨時於設定中調整。
 
@@ -52,7 +52,7 @@ PickVia 需要執行 macOS 14 Sonoma 或更新版本的 Apple Silicon Mac。
 
 DuckDuckGo 私密模式使用獨立的一次性狀態。PickVia 會將其與一般資料隔離，並在瀏覽器程序結束後清理所屬狀態，即使 PickVia 稍後重新啟動也能復原清理。私密啟動失敗時會停留在目前請求，不會默默改以一般視窗開啟。
 
-你可以在「瀏覽器」設定中開啟實驗性的Safari設定檔功能。請依照適用於目前macOS版本的動畫指引授權，可隨時暫停或重播。尚不支援自動開啟Safari私密瀏覽視窗。
+你可以在「瀏覽器」設定中開啟實驗性的Safari設定檔功能。請依照適用於目前macOS版本的動畫指引授權，可隨時暫停或重播。若指引包含多個步驟，按一下數字即可重複播放該步驟。尚不支援自動開啟Safari私密瀏覽視窗。
 
 ## 郵件與網頁郵件
 

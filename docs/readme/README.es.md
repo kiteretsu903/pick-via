@@ -10,7 +10,7 @@ PickVia dirige cada enlace web, correo y archivo al navegador, perfil, app de co
 
 En macOS 26 o posterior, PickVia usa Liquid Glass de forma predeterminada y puede volver a la apariencia clásica de macOS en cualquier momento en General → Comportamiento. macOS 14–15 usan la apariencia clásica.
 
-[Sitio web](https://kiteretsu903.github.io/pick-via/) | [Versiones públicas](https://github.com/kiteretsu903/pick-via/releases) | [Notas de la versión v2.0.1](../../docs/releases/v2.0.1.md)
+[Sitio web](https://kiteretsu903.github.io/pick-via/) | [Versiones públicas](https://github.com/kiteretsu903/pick-via/releases) | [Notas de la versión v2.0.2](../../docs/releases/v2.0.2.md)
 
 ## Idiomas
 
@@ -18,13 +18,13 @@ PickVia está localizado en 12 idiomas en la app, el sitio web y el README, incl
 
 ## Descarga
 
-[Descargar PickVia v2.0.1](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [Todas las versiones](https://github.com/kiteretsu903/pick-via/releases)
+[Descargar PickVia v2.0.2](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [Todas las versiones](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia requiere macOS 14 Sonoma o posterior en Apple Silicon.
 
 ## Instalación
 
-1. Abre `PickVia-v2.0.1.dmg` y haz doble clic en **PickVia** para instalarlo automáticamente en **Aplicaciones** y abrirlo.
+1. Abre `PickVia-v2.0.2.dmg` y haz doble clic en **PickVia** para instalarlo automáticamente en **Aplicaciones** y abrirlo.
 2. Elige tus navegadores siguiendo las indicaciones. Puedes configurar PickVia como navegador predeterminado más tarde.
 3. La configuración de correo, los perfiles experimentales de Safari y el enrutamiento de archivos son opcionales y pueden configurarse en cualquier momento en Ajustes.
 
@@ -52,7 +52,7 @@ Usa el ratón, las flechas, los números o atajos de una sola tecla asignados, I
 
 DuckDuckGo Privado utiliza un estado desechable separado. PickVia lo mantiene aislado de los datos normales y limpia su estado propio al cerrarse el proceso del navegador, incluida la recuperación tras un reinicio posterior de PickVia. Un inicio privado fallido permanece en la solicitud actual y nunca abre silenciosamente una ventana normal.
 
-Activa los perfiles experimentales de Safari en los ajustes de navegadores. Puedes pausar o repetir la guía animada de permisos para tu versión de macOS. No se admite la apertura automática de ventanas privadas de Safari.
+Activa los perfiles experimentales de Safari en los ajustes de navegadores. Puedes pausar o repetir la guía animada de permisos para tu versión de macOS. Si la guía tiene varios pasos, haz clic en un número para repetir ese paso. No se admite la apertura automática de ventanas privadas de Safari.
 
 ## Correo y correo web
 

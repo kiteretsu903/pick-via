@@ -5,7 +5,7 @@ import SwiftUI
 
 /// A passive illustration. Its clock drives only the example, never permission state.
 enum GuideScene: Equatable {
-  case requester, scope, target, always
+  case requester, scope, target, always, finish
   case control(String)
   case find(inline: Bool)
   case folders([PermissionGuideItem], inline: Bool)
@@ -16,6 +16,7 @@ enum GuideScene: Equatable {
     if case .folders(let items, let inline) = self {
       return (inline ? 64 : 116) + 29 * CGFloat(min(4, items.count))
     }
+    if self == .target || self == .always || self == .finish { return 246 }
     return 188
   }
 
@@ -23,25 +24,26 @@ enum GuideScene: Equatable {
 
   var taps: [Double] {
     switch self {
-    case .requester, .target: return [1.04, 2.15, 3.12]
-    case .scope: return [1.38]
-    case .always: return [1.1, 2.35, 3.65]
-    case .control: return [1.22]
-    case .find: return [1.25]
+    case .requester, .target: return [2.9, 4.9, 6.4]
+    case .always: return [2.9, 5.1]
+    case .scope, .control, .find, .finish: return [2.9]
     case .folders(let items, let inline):
-      let count = min(4, items.count)
-      var result = (0..<count).map { 1.12 + 0.85 * Double($0) }
-      if !inline { result.append(1.58 + 0.85 * Double(count)) }
-      return result
+      let count = min(4, items.count) + (inline ? 0 : 1)
+      return (0..<count).map { 2.9 + 2.1 * Double($0) }
+    }
+  }
+
+  var duration: Double {
+    switch self {
+    case .requester, .target: 9
+    case .scope, .always: 7
+    case .find, .finish: 6
+    case .control, .folders: taps.last! + 2.1
     }
   }
 
   var still: Double {
-    switch self {
-    case .requester, .target: 0.94
-    case .always: 2.22
-    default: taps[0] - 0.11
-    }
+    (self == .always ? taps[1] : taps[0]) - 0.2
   }
 }
 
@@ -72,7 +74,7 @@ struct PermissionGuideIllustration: View {
     TimelineView(.animation(minimumInterval: 1 / 30, paused: pausedAt != nil)) { clock in
       let taps = scene.taps
       let elapsed = max(0, pausedAt ?? clock.date.timeIntervalSince(start))
-      let duration = taps.last! + 1.35
+      let duration = scene.duration
       let t = elapsed.truncatingRemainder(dividingBy: duration)
       // Let Add finish pulsing and fade the pointer before returning to the settings pane.
       let pointerEnd = scene.adding ? taps.last! + 0.56 : duration - 0.11
@@ -108,7 +110,7 @@ struct PermissionGuideIllustration: View {
     let to = next.flatMap { targets[$0] } ?? from
     let last = recent.map { taps[$0] } ?? 0
     let end = next.map { taps[$0] } ?? pointerEnd
-    let move = next == nil ? 0 : ramp(max(last + 0.18, end - 0.82), end - 0.1)
+    let move = next == nil ? 0 : ramp(max(last + 0.18, end - 1.6), end - 0.2)
     let px = from.x + (to.x - from.x) * move
     let py = from.y + (to.y - from.y) * move + sin(move * .pi) * (left ? -10 : 7)
     let dt = min(time - last, end - time)
@@ -144,7 +146,7 @@ private struct SettingsExcerpt: View {
   private static let labels = Dictionary(uniqueKeysWithValues: [
     "System & App Protection Override", "Files & Folders", "Override System Protections", "Choose Apps",
     "Cancel", "Add", "Done", "Access to Protected Folders", "Ask First", "Always",
-    "No Items", "Choose Apps for “%@” to Control",
+    "No Items", "Live Activity", "Choose Apps for “%@” to Control",
   ].map { ($0, L10n.systemLabel($0)) })
   private func label(_ key: String) -> String { Self.labels[key] ?? key }
 
@@ -153,16 +155,16 @@ private struct SettingsExcerpt: View {
       LinearGradient(colors: [.blue.opacity(0.47), .indigo.opacity(0.32),
           isFolder ? .cyan.opacity(0.36) : .orange.opacity(0.32)], startPoint: .topLeading, endPoint: .bottomTrailing)
         .background(surface)
-      let choosing = scene.adding && time >= 1.18 && !picked
+      let choosing = scene.adding && time >= taps[0] + 0.2 && !picked
       // Retain the tap anchors while the pointer travels between panes.
       if scene.adding && !picked { chooseApp.opacity(choosing ? 1 : 0) }
       Group {
         switch scene {
+        case .requester where picked, .scope: scope
         case .requester: systemList(label("System & App Protection Override"))
         case .control(let title): systemList(title)
         case .find: systemList(label("Files & Folders"))
-        case .scope: scope
-        case .target, .always: safari
+        case .target, .always, .finish: safari
         case .folders(let items, let inline): folders(items, inline: inline)
         }
       }.opacity(choosing ? 0 : 1)
@@ -197,6 +199,7 @@ private struct SettingsExcerpt: View {
   private func button(_ title: String, _ width: CGFloat, active: Bool = false, down: Bool = false) -> some View {
     Text(label(title)).font(.system(size: 11.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.72)
       .foregroundStyle(active ? Color.white : Color.primary)
+      .padding(.horizontal, 7)
       .frame(width: width, height: 22)
       .background(active ? Color.accentColor : .primary.opacity(0.085), in: .rect(cornerRadius: 5))
       .overlay(RoundedRectangle(cornerRadius: 5).fill(.black.opacity(down ? 0.18 : 0)))
@@ -243,7 +246,7 @@ private struct SettingsExcerpt: View {
         VStack(spacing: 0) {
           placeholder
           Divider().padding(.leading, 37)
-          if scene == .requester && !picked {
+          if scene == .requester {
             placeholder
           } else {
             HStack(spacing: 8) {
@@ -338,27 +341,43 @@ private struct SettingsExcerpt: View {
   }
 
   private var safari: some View {
-    let menu = scene == .always && on(0) && !on(1)
-    let always = scene == .always && on(1)
-    return pane(312, 164) {
+    let menu = scene == .always && on(0)
+    let selected = (scene == .target && picked) || scene == .finish
+    return pane(312, 222) {
       VStack(spacing: 0) {
         Text("PickVia").fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading).frame(height: 36)
         VStack(spacing: 0) {
+          VStack(alignment: .leading, spacing: 4) {
+            Capsule().frame(height: 4)
+            Capsule().frame(width: 155, height: 4)
+          }.foregroundStyle(.primary.opacity(0.12)).padding(.horizontal, 9).frame(height: 32)
+          Divider()
           if scene == .target && !picked {
-            Text(label("No Items")).foregroundStyle(.secondary).frame(height: 57)
+            Text(label("No Items")).foregroundStyle(.secondary).frame(height: 36)
           } else {
             HStack(spacing: 8) {
               icon(Self.safariIcon)
               Text("Safari")
               Spacer()
-              Text(label(always ? "Always" : "Ask First")).lineLimit(1).minimumScaleFactor(0.8)
+              Text(label(scene == .finish ? "Always" : "Ask First")).lineLimit(1).minimumScaleFactor(0.8)
               Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
-                .frame(width: 18, height: 18).background(.primary.opacity(0.07), in: Circle())
-                .tapTarget(0, at: UnitPoint(x: 0.75, y: 0.75))
-            }.padding(.horizontal, 10).frame(height: 57)
+                .frame(width: 18, height: 18).background(.primary.opacity(0.12), in: Circle())
+                .tapTarget(scene == .always ? 0 : nil, at: UnitPoint(x: 0.75, y: 0.75))
+            }.padding(.horizontal, 10).frame(height: 36)
+              .foregroundStyle(selected ? Color.white : Color.primary)
+              .background(selected ? Color.accentColor : .clear)
           }
           strip
         }.background(well, in: .rect(cornerRadius: 10)).clipShape(.rect(cornerRadius: 10))
+        Spacer()
+        HStack {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(label("Live Activity")).lineLimit(1).minimumScaleFactor(0.75)
+            Capsule().fill(.primary.opacity(0.12)).frame(height: 4)
+          }
+          Capsule().fill(Color.accentColor).frame(width: 32, height: 14)
+            .overlay(alignment: .trailing) { Capsule().fill(.white).frame(width: 18, height: 12).padding(1) }
+        }.padding(.horizontal, 10).frame(height: 40).background(well, in: .rect(cornerRadius: 10))
         Spacer()
         done
       }.padding(.horizontal, 12)
@@ -366,9 +385,9 @@ private struct SettingsExcerpt: View {
           if scene == .always {
             VStack(spacing: 0) {
               ForEach(["Ask First", "Always"], id: \.self) { name in
-                let hovered = (name == "Always") == (time >= 1.94)
+                let hovered = (name == "Always") == (time >= taps[1] - 1.35)
                 HStack(spacing: 4) {
-                  Image(systemName: "checkmark").opacity(name == "Ask First" ? 1 : 0)
+                  Image(systemName: "checkmark").opacity(name == (on(1) ? "Always" : "Ask First") ? 1 : 0)
                   Text(label(name)).lineLimit(1).minimumScaleFactor(0.75)
                   Spacer(minLength: 0)
                 }.padding(.horizontal, 6).frame(height: 23)
@@ -380,7 +399,7 @@ private struct SettingsExcerpt: View {
               .background(surface, in: .rect(cornerRadius: 10))
               .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.13), lineWidth: 0.5))
               .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
-              .offset(x: -13, y: 49)
+              .offset(x: -13, y: 68)
               .opacity(menu ? 1 : 0)
           }
         }
@@ -392,8 +411,8 @@ private struct SettingsExcerpt: View {
       Divider().padding(.horizontal, -12)
       HStack {
         Spacer()
-        button("Done", 62, active: true, down: scene != .target && press(taps.count - 1))
-          .tapTarget(scene == .target ? nil : taps.count - 1, at: UnitPoint(x: 0.90, y: 0.75))
+        button("Done", 62, active: true, down: scene != .target && scene != .always && press(taps.count - 1))
+          .tapTarget(scene == .target || scene == .always ? nil : taps.count - 1, at: UnitPoint(x: 0.90, y: 0.75))
       }.frame(height: 40)
     }
   }

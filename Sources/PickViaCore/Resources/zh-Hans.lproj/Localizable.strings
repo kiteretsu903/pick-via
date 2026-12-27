@@ -126,11 +126,13 @@
 "Click + below the app list, select Safari, then click {0}." = "点按应用列表下方的“+”，选择Safari，然后点按“{0}”。";
 "Click + below the list and choose PickVia under Recently Requested. If it’s already listed, click its info button." = "点按列表下方的“+”，在“最近请求”中选择PickVia。如果列表中已有PickVia，请点按旁边的信息按钮。";
 "Click + below the list and select PickVia. If it’s already listed, click its info button." = "点按列表下方的“+”，选择PickVia。如果列表中已有PickVia，请点按旁边的信息按钮。";
+"Click + below the list, select PickVia, then click {0}." = "点按列表下方的“+”，选择PickVia，然后点按“{0}”。";
 "Click + to add a file extension." = "点按 + 添加文件扩展名。";
 "Click +, choose Safari, then click Done." = "点按 +，选择Safari，然后点按“完成”。";
 "Click Choose Apps to limit access to Safari." = "点按“选取应用”，将访问范围限定为Safari。";
 "Click Done when you’re finished." = "设置好后点按“完成”。";
 "Click Info" = "点按信息按钮";
+"Click {0} next to Safari and choose {1}. This lets PickVia control Safari at any time. If prompted, confirm with Touch ID or your password." = "点按Safari旁的“{0}”，选择“{1}”。这样，PickVia就能随时控制Safari。如有提示，请使用触控ID或密码确认。";
 "Click {0} when you’re finished." = "设置好后点按“{0}”。";
 "Close" = "关闭";
 "Command" = "Command";
@@ -209,6 +211,7 @@
 "Find Profiles" = "查找个人资料";
 "Find Profiles…" = "查找个人资料…";
 "Finish & Rescan" = "完成并重新扫描";
+"Finish in System Settings" = "在“系统设置”中完成设置";
 "Finish setting up browser profiles in PickVia and try again." = "请在PickVia中完成浏览器个人资料设置后重试。";
 "Finish the open request in PickVia, then try again." = "请先在PickVia中完成当前打开请求，然后重试。";
 "Folder access" = "文件夹访问权限";
@@ -222,6 +225,7 @@
 "Hidden in chooser" = "在选择器中隐藏";
 "Hold modifier keys to show picker instead" = "按住修饰键时改为显示选择器";
 "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia." = "如果此类型的“打开方式”列表中没有PickVia，请选择“其他… → 所有应用程序”，然后选取PickVia。";
+"If PickVia was there before you started, click its info button instead of adding it again." = "如果列表中已有PickVia，点按旁边的信息按钮即可，无需重新添加。";
 "If access is blocked, we’ll show you where to enable it in System Settings." = "如果访问受限，我们会指引你在“系统设置”中开启权限。";
 "Images" = "图片";
 "In Files & Folders, click the info button next to PickVia." = "在“文件与文件夹”中，点按PickVia旁边的信息按钮。";
@@ -249,6 +253,7 @@
 "Launch PickVia at login" = "登录时启动PickVia";
 "Leave all unselected to disable. Some Finder shortcuts (such as Option-double-click) also trigger Finder actions." = "全部取消选择以停用。部分Finder快捷键（如按住Option双击）同时也会触发Finder操作。";
 "Leave blank to use the automatic key." = "留空以使用自动分配的快捷键。";
+"Live Activity" = "实时活动";
 "Mail" = "邮件";
 "Mail App" = "邮件应用";
 "Mail Chooser Preview" = "邮件应用选择窗口预览";
@@ -438,6 +443,7 @@
 "Reset App Order" = "重置应用顺序";
 "Restore {0}" = "恢复{0}";
 "Restored profile access for {0}." = "已恢复{0}的个人资料访问权限。";
+"Resume autoplay" = "恢复自动播放";
 "Return to PickVia" = "返回PickVia";
 "Review browser targets" = "检查浏览器目标";
 "Review mail apps" = "检查邮件应用";
@@ -578,6 +584,7 @@
 "Waiting for Safari permission…" = "正在等待Safari权限…";
 "Waiting for approval in macOS Login Items." = "正在等待macOS登录项批准。";
 "Want to use profiles from other browsers? You can turn those on here too." = "还想使用其他浏览器的个人资料？也可以在这里开启。";
+"Was PickVia already listed?" = "列表中已有PickVia？";
 "We choose the profile you want from Safari’s menu and enter the link in the new window’s address bar." = "我们从 Safari 菜单中选择你指定的个人资料，再将链接填入新窗口的地址栏。";
 "We use browser settings to find your profiles. We never read your browsing history, saved passwords, or website cookies." = "我们从浏览器设置中查找个人资料，绝不会读取你的浏览历史、已保存的密码或网站 Cookie。";
 "We use this permission only to control Safari." = "我们只用这项权限控制 Safari。";
@@ -591,6 +598,7 @@
 "What PickVia never does" = "PickVia绝不做什么";
 "What's New in {0}" = "{0}版本的新变化";
 "What's New…" = "新变化…";
+"When Safari shows {0}, click {1}." = "当Safari旁显示“{0}”时，点按“{1}”。";
 "When macOS asks, choose “Use PickVia” for HTTP and HTTPS." = "macOS询问时，请为HTTP和HTTPS选择“使用PickVia”。";
 "When no exception matches" = "没有例外匹配时";
 "When opening a file" = "打开文件时";

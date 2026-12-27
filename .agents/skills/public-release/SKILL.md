@@ -11,6 +11,10 @@ Run this workflow only after the user explicitly asks for a public release. Dail
 
 If review, testing, or release preparation reveals a new issue at any severity, pause before fixing it or starting another release step. Tell the user what was found, its impact, what has already run, and whether anything is still in flight. Ask whether to fix it, defer it, or stop. Wait for the user's decision. An earlier decision covers the same finding. After a fix, rerun the affected checks and rebuild any outdated artifacts before proceeding. Never publish with a failed required check.
 
+## Write concise release notes
+
+Lead with what feels easier, clearer or more reliable for the user. For a small update, aim for one or two short bullets and a one-sentence website summary. Group related changes by benefit. Leave button names, step-by-step instructions and implementation details to the guide. Include specific actions when users must do something after updating.
+
 ## Require final changelog approval
 
 Before packaging, signing release notes, pushing release commits or tags, or publishing, show the user the exact final changelog entry for this version in chat. Include the full text of any different GitHub Release, Sparkle, or website copy. Show identical text once and identify where it will appear. Ask for explicit approval of this wording and wait. Approval of the version, highlights, or release itself does not approve the wording.

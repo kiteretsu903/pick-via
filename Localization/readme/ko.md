@@ -6,7 +6,7 @@ PickVia는 macOS에서 모든 웹 링크, 이메일, 파일을 원하는 브라�
 
 macOS 26 이상에서는 기본적으로 Liquid Glass를 사용하며, 일반 → 동작에서 언제든지 클래식 macOS 모양으로 전환할 수 있습니다. macOS 14–15는 클래식 모양을 사용합니다.
 
-[웹사이트](https://kiteretsu903.github.io/pick-via/) | [공개 릴리스](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.1 릴리스 노트](docs/releases/v2.0.1.md)
+[웹사이트](https://kiteretsu903.github.io/pick-via/) | [공개 릴리스](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.2 릴리스 노트](docs/releases/v2.0.2.md)
 
 ## 언어
 
@@ -14,13 +14,13 @@ PickVia는 아랍어 오른쪽에서 왼쪽(RTL) 레이아웃 지원을 포함�
 
 ## 다운로드
 
-[PickVia v2.0.1 다운로드](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [모든 릴리스](https://github.com/kiteretsu903/pick-via/releases)
+[PickVia v2.0.2 다운로드](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [모든 릴리스](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia는 Apple Silicon Mac의 macOS 14 Sonoma 이상이 필요합니다.
 
 ## 설치
 
-1. `PickVia-v2.0.1.dmg`를 열고 **PickVia**를 더블 클릭하면 **응용 프로그램** 폴더에 자동으로 설치되고 실행됩니다.
+1. `PickVia-v2.0.2.dmg`를 열고 **PickVia**를 더블 클릭하면 **응용 프로그램** 폴더에 자동으로 설치되고 실행됩니다.
 2. 화면에 따라 브라우저를 선택하세요. 나중에 PickVia를 기본 브라우저로 지정해도 됩니다.
 3. 메일 설정, 실험적 Safari 프로필, 파일 라우팅은 선택 사항이며 설정에서 언제든 구성할 수 있습니다.
 
@@ -48,7 +48,7 @@ PickVia는 Apple Silicon Mac의 macOS 14 Sonoma 이상이 필요합니다.
 
 DuckDuckGo 비공개 모드는 별도의 일회용 상태를 사용합니다. PickVia는 이를 일반 데이터와 분리해 유지하며 브라우저 프로세스가 종료된 뒤 소유한 상태를 정리하고, PickVia를 나중에 재시작한 경우에도 복구 정리를 수행합니다. 비공개 실행이 실패하면 현재 요청에 머무르며 몰래 일반 창을 열지 않습니다.
 
-브라우저 설정에서 실험적인 Safari 프로필 기능을 켤 수 있습니다. macOS 버전에 맞춰 권한 설정을 안내하는 애니메이션을 일시 정지하거나 다시 볼 수 있습니다. Safari 비공개 브라우징 자동화는 지원하지 않습니다.
+브라우저 설정에서 실험적인 Safari 프로필 기능을 켤 수 있습니다. macOS 버전에 맞춰 권한 설정을 안내하는 애니메이션을 일시 정지하거나 다시 볼 수 있습니다. 여러 단계로 구성된 안내에서는 번호를 클릭하면 해당 단계를 반복해서 볼 수 있습니다. Safari 비공개 브라우징 자동화는 지원하지 않습니다.
 
 ## 메일과 웹메일
 

@@ -186,6 +186,7 @@ public struct ChooserView: View {
         }
       }
       .pickViaSecondaryButtonStyle(glass: usesLiquidGlass)
+      .buttonBorderShape(.capsule)
       .controlSize(.small)
       .padding(.top, 2)
     }
@@ -241,7 +242,7 @@ public struct ChooserView: View {
     content()
       .overlay {
         if highlightedControl == control {
-          RoundedRectangle(cornerRadius: 6, style: .continuous)
+          Capsule()
             .strokeBorder(Color.accentColor, lineWidth: 2)
             .padding(-2)
             .allowsHitTesting(false)

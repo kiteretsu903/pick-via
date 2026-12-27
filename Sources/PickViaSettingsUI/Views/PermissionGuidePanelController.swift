@@ -10,6 +10,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
 
   private let usesLiquidGlassProvider: @MainActor () -> Bool
   private let reducesMotionProvider: @MainActor () -> Bool
+  private let frontmostApplication: @MainActor () -> NSRunningApplication?
   private let screenVisibleFrameProvider: @MainActor () -> NSRect
   private let orderPanelFront: @MainActor (NSPanel) -> Void
 
@@ -28,6 +29,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
   public init(
     usesLiquidGlassProvider: @escaping @MainActor () -> Bool = { true },
     reducesMotionProvider: @escaping @MainActor () -> Bool = { false },
+    frontmostApplication: @escaping @MainActor () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication },
     screenVisibleFrameProvider: @escaping @MainActor () -> NSRect = {
       NSApp.keyWindow?.screen?.visibleFrame
         ?? NSScreen.main?.visibleFrame
@@ -38,6 +40,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
   ) {
     self.usesLiquidGlassProvider = usesLiquidGlassProvider
     self.reducesMotionProvider = reducesMotionProvider
+    self.frontmostApplication = frontmostApplication
     self.screenVisibleFrameProvider = screenVisibleFrameProvider
     self.orderPanelFront = orderPanelFront
     super.init()
@@ -109,7 +112,7 @@ public final class PermissionGuidePanelController: NSObject, PermissionGuidePres
   }
 
   private func layoutGuide(coordinator: PermissionGuideCoordinator) -> NSRect {
-    let app = NSWorkspace.shared.frontmostApplication
+    let app = frontmostApplication()
     let inSettings = app?.bundleIdentifier == "com.apple.systempreferences"
     let placement = inSettings && coordinator.session?.phase == .waiting ? app.flatMap(settingsPlacement) : nil
     let visible = placement?.screen ?? resolvedVisibleFrame(for: panel, preferCurrentScreen: panel?.isVisible == true)

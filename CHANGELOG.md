@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.2 - 2026-12-27
+
+- Improved permission guides with smoother animations and easier navigation.
+- Made Safari profile setup clearer and easier to follow.
+
 ## v2.0.1 - 2026-12-27
 
 - A more compact introduction adapts to your window size and shows how to open a link in the browser or profile you choose. You can set PickVia as your default browser during setup or later in Settings.

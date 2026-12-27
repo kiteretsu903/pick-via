@@ -126,11 +126,13 @@
 "Click + below the app list, select Safari, then click {0}." = "Click + below the app list, select Safari, then click {0}.";
 "Click + below the list and choose PickVia under Recently Requested. If it’s already listed, click its info button." = "Click + below the list and choose PickVia under Recently Requested. If it’s already listed, click its info button.";
 "Click + below the list and select PickVia. If it’s already listed, click its info button." = "Click + below the list and select PickVia. If it’s already listed, click its info button.";
+"Click + below the list, select PickVia, then click {0}." = "Click + below the list, select PickVia, then click {0}.";
 "Click + to add a file extension." = "Click + to add a file extension.";
 "Click +, choose Safari, then click Done." = "Click +, choose Safari, then click Done.";
 "Click Choose Apps to limit access to Safari." = "Click Choose Apps to limit access to Safari.";
 "Click Done when you’re finished." = "Click Done when you’re finished.";
 "Click Info" = "Click Info";
+"Click {0} next to Safari and choose {1}. This lets PickVia control Safari at any time. If prompted, confirm with Touch ID or your password." = "Click {0} next to Safari and choose {1}. This lets PickVia control Safari at any time. If prompted, confirm with Touch ID or your password.";
 "Click {0} when you’re finished." = "Click {0} when you’re finished.";
 "Close" = "Close";
 "Command" = "Command";
@@ -209,6 +211,7 @@
 "Find Profiles" = "Find Profiles";
 "Find Profiles…" = "Find Profiles…";
 "Finish & Rescan" = "Finish & Rescan";
+"Finish in System Settings" = "Finish in System Settings";
 "Finish setting up browser profiles in PickVia and try again." = "Finish setting up browser profiles in PickVia and try again.";
 "Finish the open request in PickVia, then try again." = "Finish the open request in PickVia, then try again.";
 "Folder access" = "Folder access";
@@ -222,6 +225,7 @@
 "Hidden in chooser" = "Hidden in chooser";
 "Hold modifier keys to show picker instead" = "Hold modifier keys to show picker instead";
 "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia." = "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia.";
+"If PickVia was there before you started, click its info button instead of adding it again." = "If PickVia was there before you started, click its info button instead of adding it again.";
 "If access is blocked, we’ll show you where to enable it in System Settings." = "If access is blocked, we’ll show you where to enable it in System Settings.";
 "Images" = "Images";
 "In Files & Folders, click the info button next to PickVia." = "In Files & Folders, click the info button next to PickVia.";
@@ -249,6 +253,7 @@
 "Launch PickVia at login" = "Launch PickVia at login";
 "Leave all unselected to disable. Some Finder shortcuts (such as Option-double-click) also trigger Finder actions." = "Leave all unselected to disable. Some Finder shortcuts (such as Option-double-click) also trigger Finder actions.";
 "Leave blank to use the automatic key." = "Leave blank to use the automatic key.";
+"Live Activity" = "Live Activity";
 "Mail" = "Mail";
 "Mail App" = "Mail App";
 "Mail Chooser Preview" = "Mail Chooser Preview";
@@ -438,6 +443,7 @@
 "Reset App Order" = "Reset App Order";
 "Restore {0}" = "Restore {0}";
 "Restored profile access for {0}." = "Restored profile access for {0}.";
+"Resume autoplay" = "Resume autoplay";
 "Return to PickVia" = "Return to PickVia";
 "Review browser targets" = "Review browser targets";
 "Review mail apps" = "Review mail apps";
@@ -578,6 +584,7 @@
 "Waiting for Safari permission…" = "Waiting for Safari permission…";
 "Waiting for approval in macOS Login Items." = "Waiting for approval in macOS Login Items.";
 "Want to use profiles from other browsers? You can turn those on here too." = "Want to use profiles from other browsers? You can turn those on here too.";
+"Was PickVia already listed?" = "Was PickVia already listed?";
 "We choose the profile you want from Safari’s menu and enter the link in the new window’s address bar." = "We choose the profile you want from Safari’s menu and enter the link in the new window’s address bar.";
 "We use browser settings to find your profiles. We never read your browsing history, saved passwords, or website cookies." = "We use browser settings to find your profiles. We never read your browsing history, saved passwords, or website cookies.";
 "We use this permission only to control Safari." = "We use this permission only to control Safari.";
@@ -591,6 +598,7 @@
 "What PickVia never does" = "What PickVia never does";
 "What's New in {0}" = "What's New in {0}";
 "What's New…" = "What's New…";
+"When Safari shows {0}, click {1}." = "When Safari shows {0}, click {1}.";
 "When macOS asks, choose “Use PickVia” for HTTP and HTTPS." = "When macOS asks, choose “Use PickVia” for HTTP and HTTPS.";
 "When no exception matches" = "When no exception matches";
 "When opening a file" = "When opening a file";

@@ -6,7 +6,7 @@ PickVia 帮你在 macOS 上把每个网页链接、邮件和文件直接交给�
 
 在 macOS 26 及更高版本中，PickVia 默认使用液态玻璃外观，并可随时在“通用 → 行为”中切回经典 macOS 外观。macOS 14–15 使用经典外观。
 
-[网站](https://kiteretsu903.github.io/pick-via/) | [公开版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.1 版本说明](docs/releases/v2.0.1.md)
+[网站](https://kiteretsu903.github.io/pick-via/) | [公开版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.2 版本说明](docs/releases/v2.0.2.md)
 
 ## 语言
 
@@ -14,13 +14,13 @@ PickVia 在应用、网站与 README 中完整支持 12 种语言，包括对阿
 
 ## 下载
 
-[下载 PickVia v2.0.1](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg) | [全部版本](https://github.com/kiteretsu903/pick-via/releases)
+[下载 PickVia v2.0.2](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [全部版本](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia 需要运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac。
 
 ## 安装
 
-1. 打开 `PickVia-v2.0.1.dmg`，双击 **PickVia** 即可自动安装到 **应用程序** 并启动。
+1. 打开 `PickVia-v2.0.2.dmg`，双击 **PickVia** 即可自动安装到 **应用程序** 并启动。
 2. 按照屏幕提示选择浏览器。你也可以稍后再将PickVia设为默认浏览器。
 3. 邮件设置、实验性 Safari 个人资料与文件路由均为可选项，随时可在设置中配置。
 
@@ -48,7 +48,7 @@ PickVia 需要运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac。
 
 DuckDuckGo 隐私模式使用独立的一次性状态。PickVia 将其与常规数据隔离，并在浏览器进程退出后清理自有状态，即使 PickVia 随后重启也会自动恢复清理。隐私模式启动失败时会留在当前请求中，不会悄悄改用普通窗口打开。
 
-在“浏览器”设置中可开启实验性的Safari个人资料功能。请按适用于当前macOS版本的动画指引授权，可随时暂停或重播。暂不支持自动打开Safari隐私浏览窗口。
+在“浏览器”设置中可开启实验性的Safari个人资料功能。请按适用于当前macOS版本的动画指引授权，可随时暂停或重播。如果指引包含多个步骤，点按数字即可循环播放对应步骤。暂不支持自动打开Safari隐私浏览窗口。
 
 ## 邮件与网页邮箱
 

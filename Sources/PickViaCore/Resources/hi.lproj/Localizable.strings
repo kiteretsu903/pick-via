@@ -126,11 +126,13 @@
 "Click + below the app list, select Safari, then click {0}." = "ऐप सूची के नीचे + पर क्लिक करें, Safari चुनें और “{0}” पर क्लिक करें।";
 "Click + below the list and choose PickVia under Recently Requested. If it’s already listed, click its info button." = "सूची के नीचे + पर क्लिक करें और हाल के अनुरोधों में PickVia चुनें। अगर यह पहले से सूची में है, तो इसके जानकारी बटन पर क्लिक करें।";
 "Click + below the list and select PickVia. If it’s already listed, click its info button." = "सूची के नीचे + पर क्लिक करें और PickVia चुनें। अगर यह पहले से सूची में है, तो इसके जानकारी बटन पर क्लिक करें।";
+"Click + below the list, select PickVia, then click {0}." = "सूची के नीचे + पर क्लिक करें, PickVia चुनें और फिर “{0}” पर क्लिक करें।";
 "Click + to add a file extension." = "फ़ाइल एक्सटेंशन जोड़ने के लिए + पर क्लिक करें।";
 "Click +, choose Safari, then click Done." = "+ पर क्लिक करें, Safari चुनें, फिर हो गया पर क्लिक करें।";
 "Click Choose Apps to limit access to Safari." = "ऐक्सेस सिर्फ़ Safari तक सीमित रखने के लिए “ऐप चुनें” पर क्लिक करें।";
 "Click Done when you’re finished." = "काम पूरा होने पर “पूर्ण” पर क्लिक करें।";
 "Click Info" = "जानकारी पर क्लिक करें";
+"Click {0} next to Safari and choose {1}. This lets PickVia control Safari at any time. If prompted, confirm with Touch ID or your password." = "Safari के आगे “{0}” पर क्लिक करके “{1}” चुनें। इससे PickVia कभी भी Safari को नियंत्रित कर सकेगा। पूछे जाने पर Touch ID या अपने पासवर्ड से पुष्टि करें।";
 "Click {0} when you’re finished." = "काम पूरा होने पर “{0}” पर क्लिक करें।";
 "Close" = "बंद करें";
 "Command" = "Command";
@@ -209,6 +211,7 @@
 "Find Profiles" = "प्रोफ़ाइल खोजें";
 "Find Profiles…" = "प्रोफ़ाइल खोजें…";
 "Finish & Rescan" = "पूरा करें और दोबारा स्कैन करें";
+"Finish in System Settings" = "सिस्टम सेटिंग्ज़ में सेटअप पूरा करें";
 "Finish setting up browser profiles in PickVia and try again." = "PickVia में ब्राउज़र प्रोफ़ाइलों का सेटअप पूरा करें और फिर कोशिश करें।";
 "Finish the open request in PickVia, then try again." = "PickVia में खोलने का मौजूदा अनुरोध पूरा करें, फिर कोशिश करें।";
 "Folder access" = "फ़ोल्डर का ऐक्सेस";
@@ -222,6 +225,7 @@
 "Hidden in chooser" = "चयनकर्ता में छिपा हुआ";
 "Hold modifier keys to show picker instead" = "इसके बजाय चयनकर्ता दिखाने के लिए मॉडिफ़ायर कुंजियाँ दबाए रखें";
 "If PickVia isn’t listed in Open With for this type, choose Other… → All Applications and select PickVia." = "यदि इस प्रकार के लिए इससे खोलें में PickVia नहीं दिखता है, तो अन्य… → सभी ऐप्लिकेशन चुनकर PickVia चुनें।";
+"If PickVia was there before you started, click its info button instead of adding it again." = "अगर PickVia पहले से सूची में था, तो उसे दोबारा जोड़ने के बजाय उसके बगल में जानकारी बटन पर क्लिक करें।";
 "If access is blocked, we’ll show you where to enable it in System Settings." = "अगर ऐक्सेस बंद है, तो हम दिखाएँगे कि सिस्टम सेटिंग्ज़ में इसे कहाँ चालू करना है।";
 "Images" = "चित्र";
 "In Files & Folders, click the info button next to PickVia." = "“फ़ाइलें और फ़ोल्डर” में PickVia के पास जानकारी बटन पर क्लिक करें।";
@@ -249,6 +253,7 @@
 "Launch PickVia at login" = "लॉगिन पर PickVia शुरू करें";
 "Leave all unselected to disable. Some Finder shortcuts (such as Option-double-click) also trigger Finder actions." = "बंद करने के लिए सभी को अचयनित छोड़ दें। कुछ Finder शॉर्टकट (जैसे Option-डबल-क्लिक) Finder क्रियाएँ भी चलाते हैं।";
 "Leave blank to use the automatic key." = "अपने-आप निर्धारित कुंजी का उपयोग करने के लिए खाली छोड़ें।";
+"Live Activity" = "लाइव ऐक्टिविटी";
 "Mail" = "मेल";
 "Mail App" = "मेल ऐप";
 "Mail Chooser Preview" = "मेल ऐप चयन विंडो का पूर्वावलोकन";
@@ -438,6 +443,7 @@
 "Reset App Order" = "ऐप का क्रम रीसेट करें";
 "Restore {0}" = "{0} पुनर्स्थापित करें";
 "Restored profile access for {0}." = "{0} के लिए प्रोफ़ाइल पहुँच बहाल की गई।";
+"Resume autoplay" = "ऑटोप्ले फिर शुरू करें";
 "Return to PickVia" = "PickVia पर लौटें";
 "Review browser targets" = "ब्राउज़र गंतव्यों की समीक्षा करें";
 "Review mail apps" = "मेल ऐप की समीक्षा करें";
@@ -578,6 +584,7 @@
 "Waiting for Safari permission…" = "Safari अनुमति की प्रतीक्षा है…";
 "Waiting for approval in macOS Login Items." = "macOS लॉगिन आइटम में स्वीकृति की प्रतीक्षा है।";
 "Want to use profiles from other browsers? You can turn those on here too." = "यहाँ दूसरे ब्राउज़र की प्रोफ़ाइल भी चालू कर सकते हैं।";
+"Was PickVia already listed?" = "क्या PickVia पहले से सूची में था?";
 "We choose the profile you want from Safari’s menu and enter the link in the new window’s address bar." = "हम Safari के मेनू से आपकी चुनी हुई प्रोफ़ाइल चुनते हैं और नई विंडो के पता बार में लिंक डालते हैं।";
 "We use browser settings to find your profiles. We never read your browsing history, saved passwords, or website cookies." = "हम ब्राउज़र की सेटिंग्ज़ में आपकी प्रोफ़ाइल ढूँढते हैं। हम आपका ब्राउज़िंग इतिहास, सहेजे गए पासवर्ड या वेबसाइट की कुकी कभी नहीं पढ़ते।";
 "We use this permission only to control Safari." = "हम इस अनुमति से सिर्फ़ Safari को नियंत्रित करते हैं।";
@@ -591,6 +598,7 @@
 "What PickVia never does" = "PickVia कभी क्या नहीं करता";
 "What's New in {0}" = "{0} में नया क्या है";
 "What's New…" = "नया क्या है…";
+"When Safari shows {0}, click {1}." = "Safari के आगे “{0}” दिखने पर “{1}” पर क्लिक करें।";
 "When macOS asks, choose “Use PickVia” for HTTP and HTTPS." = "macOS के पूछने पर HTTP और HTTPS के लिए “PickVia इस्तेमाल करें” चुनें।";
 "When no exception matches" = "जब कोई अपवाद मेल न खाए";
 "When opening a file" = "फ़ाइल खोलते समय";

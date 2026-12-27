@@ -81,6 +81,32 @@ final class PermissionGuideTests: XCTestCase {
   }
 
   #if !PICKVIA_E2E_AUTOMATION
+  func testReusedGuideUpdatesPlaybackLabelsAfterLanguageChange() throws {
+    let defaults = UserDefaults.standard
+    let previous = defaults.object(forKey: L10n.preferenceKey)
+    defer {
+      defaults.set(previous, forKey: L10n.preferenceKey)
+      L10n.invalidateCache()
+    }
+    defaults.set("en", forKey: L10n.preferenceKey)
+    L10n.invalidateCache()
+    let coordinator = PermissionGuideCoordinator(requestSafariAccessibilityPrompt: {})
+    defer { coordinator.dismiss() }
+    coordinator.presentSafariAccessibility(isAlreadyGranted: false)
+    coordinator.continueFromExplanation(era: .systemAndAppProtectionOverride)
+    let view = PermissionGuideContentView(
+      coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true,
+      controlPermissionEra: .systemAndAppProtectionOverride)
+    view.stopAnimations()
+    defaults.set("fr", forKey: L10n.preferenceKey)
+    L10n.invalidateCache()
+    view.resetSteps()
+    view.update(coordinator: coordinator, usesLiquidGlass: false, reducesMotion: true)
+    try XCTUnwrap(guideButton(view, "step-2")).performClick(nil)
+    XCTAssertEqual(guideButton(view, "resume-auto")?.title, L10n.tr("Resume autoplay"))
+    XCTAssertEqual(guideButton(view, "replay")?.toolTip, L10n.tr("Replay"))
+  }
+
   func testSafariFailureAppearsInSelectedLanguage() async {
     let defaults = UserDefaults.standard
     let previous = defaults.object(forKey: L10n.preferenceKey)
@@ -735,6 +761,20 @@ final class PermissionGuideTests: XCTestCase {
       XCTAssertNil(guideButton(view, "open-settings"))
       if era == .systemAndAppProtectionOverride {
         XCTAssertTrue(texts().contains(L10n.tr("Add PickVia")))
+        XCTAssertNil(guideButton(view, "resume-auto"))
+        XCTAssertNil(guideButton(view, "step-6"))
+        let last = try XCTUnwrap(guideButton(view, "step-5"))
+        XCTAssertEqual(last.title, "5")
+        XCTAssertEqual(last.toolTip, L10n.tr("Finish in System Settings"))
+        last.performClick(nil)
+        XCTAssertTrue(texts().contains(L10n.tr("Finish in System Settings")))
+        XCTAssertEqual(guideButton(view, "playback")?.toolTip, L10n.tr("Play"))
+        XCTAssertNotNil(guideButton(view, "resume-auto"))
+        try XCTUnwrap(guideButton(view, "step-1")).performClick(nil)
+        let existingEntry = L10n.tr("If PickVia was there before you started, click its info button instead of adding it again.")
+        XCTAssertFalse(texts().contains(existingEntry))
+        try XCTUnwrap(guideButton(view, "disclosure")).performClick(nil)
+        XCTAssertTrue(texts().contains(existingEntry))
         try XCTUnwrap(guideButton(view, "next")).performClick(nil)
         XCTAssertTrue(texts().contains(L10n.systemLabel("Choose Apps")))
         try XCTUnwrap(guideButton(view, "next")).performClick(nil)
@@ -746,9 +786,13 @@ final class PermissionGuideTests: XCTestCase {
         try XCTUnwrap(guideButton(view, "disclosure")).performClick(nil)
         XCTAssertTrue(texts().contains(L10n.tr("PickVia can open links in your chosen Safari profile without asking each time. We never read your browsing history.")))
         XCTAssertTrue(texts().contains { $0.contains(L10n.systemLabel("Always")) && $0.contains("Safari") })
+        try XCTUnwrap(guideButton(view, "next")).performClick(nil)
+        XCTAssertTrue(last.isAccessibilitySelected())
+        XCTAssertTrue(texts().contains(L10n.tr("Finish in System Settings")))
+        XCTAssertTrue(texts().contains { $0.contains(L10n.systemLabel("Always")) && $0.contains(L10n.systemLabel("Done")) })
         XCTAssertNil(guideButton(view, "next"))
         try XCTUnwrap(guideButton(view, "back")).performClick(nil)
-        XCTAssertTrue(texts().contains(L10n.tr("Add Safari")))
+        XCTAssertTrue(texts().contains(L10n.tr("Open links automatically")))
       } else {
         let pane = era == .accessibility ? "Accessibility" : "Device Control and Data Access"
         let expected = L10n.tr("Turn on PickVia in {0}", L10n.systemLabel(pane))
@@ -905,6 +949,16 @@ final class PermissionGuideTests: XCTestCase {
     try XCTUnwrap(guideButton(view, "replay")).performClick(nil)
     try XCTUnwrap(guideButton(view, "back")).performClick(nil)
     XCTAssertEqual(playback.toolTip, L10n.tr("Pause"))
+    try XCTUnwrap(guideButton(view, "resume-auto")).performClick(nil)
+    XCTAssertNil(guideButton(view, "resume-auto"))
+    let help = try XCTUnwrap(guideButton(view, "disclosure"))
+    help.performClick(nil)
+    XCTAssertNotNil(guideButton(view, "resume-auto"))
+    help.performClick(nil)
+    try XCTUnwrap(guideButton(view, "resume-auto")).performClick(nil)
+    XCTAssertNil(guideButton(view, "resume-auto"))
+    try XCTUnwrap(guideButton(view, "step-1")).performClick(nil)
+    XCTAssertNotNil(guideButton(view, "resume-auto"))
   }
 
   func testFolderInstructionsPreservePartialAccessAndShowUnreadableBrowsers() throws {
@@ -1159,6 +1213,7 @@ final class PermissionGuideTests: XCTestCase {
     let controller = PermissionGuidePanelController(
       usesLiquidGlassProvider: { false },
       reducesMotionProvider: { true },
+      frontmostApplication: { nil },
       screenVisibleFrameProvider: { visibleFrame },
       orderPanelFront: { panel in
         orderedPanels.append(panel)
@@ -1183,7 +1238,8 @@ final class PermissionGuideTests: XCTestCase {
 
     let initialFrame = controller.panelFrameForTesting
     XCTAssertEqual(initialFrame.width, PermissionGuideContentView.cardWidth, accuracy: 1)
-    XCTAssertLessThan(initialFrame.height, 440)
+    // The numbered selector occupies its own row above the actions.
+    XCTAssertLessThan(initialFrame.height, 440 + 28)
     XCTAssertEqual(initialFrame.maxX, visibleFrame.maxX - 24, accuracy: 2)
     XCTAssertLessThanOrEqual(initialFrame.maxY, visibleFrame.maxY - 100)
 
@@ -1207,6 +1263,7 @@ final class PermissionGuideTests: XCTestCase {
     let controller = PermissionGuidePanelController(
       usesLiquidGlassProvider: { preference.enabled },
       reducesMotionProvider: { true },
+      frontmostApplication: { nil },
       screenVisibleFrameProvider: { visibleFrame },
       orderPanelFront: { panel in
         orderedPanel = panel
@@ -1488,6 +1545,7 @@ final class PermissionGuideTests: XCTestCase {
     let controller = PermissionGuidePanelController(
       usesLiquidGlassProvider: { false },
       reducesMotionProvider: { true },
+      frontmostApplication: { nil },
       screenVisibleFrameProvider: { shortFrame },
       orderPanelFront: { $0.orderFrontRegardless() }
     )

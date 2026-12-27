@@ -70,6 +70,7 @@ public enum L10n {
     "Ask First": "ACCESSIBILITY_DESTINATION_ASK",
     "Override System Protections": "ACCESSIBILITY_ADD_BYPASS",
     "Access to Protected Folders": "FILES_ADDITIONAL_ACCESS",
+    "Live Activity": "ACCESSIBILITY_LIVE_ACTIVITY_TITLE",
     "No Items": "No Items",
     "Cancel": "CANCEL",
     "Choose Apps for “%@” to Control": "ACCESSIBILITY_ADD_TITLE %@",
