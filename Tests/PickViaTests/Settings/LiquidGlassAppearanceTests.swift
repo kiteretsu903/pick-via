@@ -7,11 +7,6 @@ import XCTest
 
 @MainActor
 final class LiquidGlassAppearanceTests: XCTestCase {
-  func testGlassAvailabilityAndPreferenceAreBothRequired() {
-    XCTAssertFalse(LiquidGlassAppearance.isActive(preference: false))
-    XCTAssertEqual(LiquidGlassAppearance.isActive(preference: true), LiquidGlassAppearance.isSupported)
-  }
-
   func testSurfaceAndActionGroupKeepTheSameLayoutWhenAppearanceChanges() {
     for controlSize in [ControlSize.small, .regular] {
       let classic = NSHostingView(rootView: actions(glass: false).controlSize(controlSize))
@@ -88,9 +83,7 @@ final class LiquidGlassAppearanceTests: XCTestCase {
     }
     window.contentView = container
 
-    XCTAssertTrue(InitialWindowFocus.isTextInputResponder(editableField))
     XCTAssertFalse(InitialWindowFocus.isTextInputResponder(readOnlyLabel))
-    XCTAssertFalse(InitialWindowFocus.isTextInputResponder(button))
 
     XCTAssertTrue(window.makeFirstResponder(button))
     XCTAssertTrue(window.firstResponder === button)

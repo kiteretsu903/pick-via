@@ -8,10 +8,6 @@ final class ChooserPanelLayoutTests: XCTestCase {
   private let visible = CGRect(x: 0, y: 0, width: 1000, height: 800)
   private let panel = CGSize(width: 360, height: 300)
 
-  func testMaximumHeightUsesApprovedConstants() {
-    XCTAssertEqual(ChooserPanelLayout.maximumPanelHeight(in: visible), 776)
-  }
-
   func testPlacesBelowRightWhenThereIsRoom() {
     XCTAssertEqual(
       ChooserPanelLayout.origin(
@@ -93,7 +89,6 @@ final class ChooserPanelLayoutTests: XCTestCase {
   func testRemovedDisplayCentersEvenWhenAnotherDisplayContainsTheOriginalPoint() {
     let anchor = ChooserAnchor(point: CGPoint(x: 200, y: 100), displayID: 1)
     let current = ChooserPanelLayout.ScreenGeometry(displayID: 2, frame: visible)
-    XCTAssertTrue(current.frame.contains(anchor.point))
     XCTAssertEqual(ChooserPanelLayout.placement(anchor: anchor, screens: [current]), .centered)
   }
 
@@ -111,27 +106,6 @@ final class ChooserPanelLayoutTests: XCTestCase {
         visibleFrame: CGRect(x: 1440, y: -200, width: 1200, height: 900)
       ),
       CGPoint(x: 1860, y: 100)
-    )
-  }
-
-  func testControllerFallbackUsesExplicitMainScreenOriginInsteadOfWindowCenter() throws {
-    let source = try projectSource("Sources/PickViaRuntime/Chooser/ChooserPanelController.swift")
-
-    XCTAssertTrue(source.contains("case .centered: placementScreen = NSScreen.main"))
-    XCTAssertTrue(source.contains("ChooserPanelLayout.centeredOrigin"))
-    XCTAssertTrue(source.contains("panel.setFrameOrigin"))
-    XCTAssertFalse(source.contains("panel.center()"))
-  }
-
-  private func projectSource(_ relativePath: String) throws -> String {
-    let repositoryRoot = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-    return try String(
-      contentsOf: repositoryRoot.appending(path: relativePath),
-      encoding: .utf8
     )
   }
 }

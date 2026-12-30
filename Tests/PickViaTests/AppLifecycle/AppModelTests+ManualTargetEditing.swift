@@ -5,7 +5,7 @@ import XCTest
 @testable import PickViaCore
 
 @MainActor
-final class AppModelManualTargetEditingTests: XCTestCase {
+extension AppModelTests {
   func testManualTargetInlineProfileAndModeEditingUpdatesAvailabilityNewWindowAndPersists() throws {
     let chrome = AppModelTestFixtures.chrome
     let edge = RoutedApplication(
@@ -61,17 +61,13 @@ final class AppModelManualTargetEditingTests: XCTestCase {
       targets: detected + [staleManualChrome, manualEdge]
     )
     let store = AppModelTestConfigStoreStub(config: config)
-    let model = AppModel(
-      configStore: store,
-      browserCatalog: AppModelTestBrowserCatalogStub(scanResult: BrowserScanResult(browsers: []), reconciler: { $0 }),
-      preferences: AppModelTestPreferencesStub(booleans: [PreferenceKey.autoRescanAndClean: false]),
-      defaultBrowser: AppModelTestDefaultBrowserSpy(),
-      loginItem: AppModelTestLoginItemStub(),
-      routing: AppModelTestRoutingSpy()
+    let model = makeModel(
+      store: store,
+      preferences: AppModelTestPreferencesStub(booleans: [PreferenceKey.autoRescanAndClean: false])
     )
     model.load()
 
-    // Repair unavailable manual Chrome target to Profile 2 and then switch to Private (clearing opensInNewWindow).
+    // Repair unavailable manual Chrome target to Profile 2 and then switch to Private (preserving opensInNewWindow).
     try model.setTargetProfile(id: staleManualChrome.id, profileIdentifier: "Profile 2")
     let afterProfileEdit = try XCTUnwrap(model.targets.first { $0.id == staleManualChrome.id })
     XCTAssertEqual(afterProfileEdit.profileIdentifier, "Profile 2")
@@ -101,6 +97,9 @@ final class AppModelManualTargetEditingTests: XCTestCase {
     try model.setTargetMode(id: manualEdge.id, mode: .private)
     let updatedEdge = try XCTUnwrap(model.targets.first { $0.id == manualEdge.id })
     XCTAssertNil(updatedEdge.profileIdentifier)
+    XCTAssertNil(updatedEdge.profileIdentity)
+    XCTAssertNil(updatedEdge.profileDisplayName)
+    XCTAssertEqual(store.saved.last, model.config)
     XCTAssertEqual(updatedEdge.mode, .private)
   }
 
@@ -114,39 +113,22 @@ final class AppModelManualTargetEditingTests: XCTestCase {
     let personal = try XCTUnwrap(
       SafariProfileMenuItem(identifier: "NewMy%20PersonalWindow?isDefaultProfile=false")
     )
-    let safariApp = AppModelTestFixtures.safariConfig.browsers[0]
+    let safariApp = AppModelTestFixtures.safari
     let catalog = AppModelTestBrowserCatalogStub(
-      discovered: [],
-      reconciler: { current in
-        let discovered = DiscoveredBrowser(
-          application: safariApp,
-          profiles: prefs.discoveredProfiles,
-          metadataStatus: .loaded,
-          privateModeIsAvailable: false
-        )
-        return BrowserCatalog.reconcile(discovered: [discovered], with: current)
-      }
-    )
-    catalog.setScanResult(
-      BrowserScanResult(browsers: [
-        DiscoveredBrowser(
-          application: safariApp,
-          profiles: prefs.discoveredProfiles,
-          metadataStatus: .loaded,
-          privateModeIsAvailable: false
-        )
-      ])
-    )
+      discovered: [DiscoveredBrowser(application: safariApp, profiles: [])]
+    ) { current in
+      let discovered = DiscoveredBrowser(
+        application: safariApp, profiles: prefs.discoveredProfiles, metadataStatus: .loaded,
+        privateModeIsAvailable: false
+      )
+      return BrowserCatalog.reconcile(discovered: [discovered], with: current)
+    }
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.safariConfig)
-    let model = AppModel(
-      configStore: store,
-      browserCatalog: catalog,
-      preferences: AppModelTestPreferencesStub(),
-      defaultBrowser: AppModelTestDefaultBrowserSpy(),
-      loginItem: AppModelTestLoginItemStub(),
-      routing: AppModelTestRoutingSpy(),
+    let model = makeModel(
+      store: store,
+      catalog: catalog,
       safariProfilePreferences: prefs,
-      safariProfileRouter: AppModelSafariRouterStub(items: [work, personal])
+      safariProfileRouter: AppModelTestSafariRouterStub(result: .success([work, personal]))
     )
     model.load()
     XCTAssertFalse(model.safariProfilesEnabled)
@@ -156,19 +138,6 @@ final class AppModelManualTargetEditingTests: XCTestCase {
 
     let refreshed = try await model.refreshSafariProfiles()
     XCTAssertEqual(refreshed, [work, personal])
-
-    // Trigger rescan using updated preferences.
-    catalog.setScanResult(
-      BrowserScanResult(browsers: [
-        DiscoveredBrowser(
-          application: safariApp,
-          profiles: prefs.discoveredProfiles,
-          metadataStatus: .loaded,
-          privateModeIsAvailable: false
-        )
-      ])
-    )
-    try model.rescan()
 
     let workTarget = try XCTUnwrap(model.targets.first { $0.profileIdentifier == work.identifier })
     XCTAssertEqual(workTarget.availability, .available)
@@ -187,27 +156,10 @@ final class AppModelManualTargetEditingTests: XCTestCase {
 
     // Disabling keeps previously discovered Safari profiles marked unavailable.
     model.setSafariProfilesEnabled(false)
-    catalog.setScanResult(
-      BrowserScanResult(browsers: [
-        DiscoveredBrowser(
-          application: safariApp,
-          profiles: prefs.discoveredProfiles,
-          metadataStatus: .loaded,
-          privateModeIsAvailable: false
-        )
-      ])
-    )
-    try model.rescan()
     XCTAssertFalse(model.safariProfilesEnabled)
     XCTAssertEqual(
       model.targets.first { $0.id == workTarget.id }?.availability,
       .unavailable
     )
   }
-}
-
-private struct AppModelSafariRouterStub: SafariProfileRouting {
-  let items: [SafariProfileMenuItem]
-  func refresh() async throws -> [SafariProfileMenuItem] { items }
-  func open(url: URL, applicationURL: URL, menuIdentifier: String) async throws -> Int32 { 1 }
 }

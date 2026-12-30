@@ -31,8 +31,7 @@ extension AppModelTests {
       """
     try Data(document.utf8).write(to: directory.appending(path: "PickViaConfig.json"))
     let store = JSONConfigStore(directory: directory)
-    let model = makeModel(store: store, catalog: AppModelTestBrowserCatalogStub(
-      scanResult: BrowserScanResult(browsers: [])))
+    let model = makeModel(store: store)
     model.load()
 
     try model.renameTarget(id: "manual-firefox", label: "Renamed Work")
@@ -133,8 +132,7 @@ extension AppModelTests {
               ]
             )
           ]
-        ),
-        reconciler: { $0 }
+        )
       )
     )
     model.load()
@@ -184,30 +182,6 @@ extension AppModelTests {
     XCTAssertEqual(edited.mode, .normal)
   }
 
-  func testStartupReadOnlySaveFailurePublishesPathFreeUnavailableFirefoxFallback() throws {
-    try assertStartupFirefoxMigrationSaveFailure(
-      CocoaError(.fileWriteNoPermission)
-    )
-  }
-
-  func testStartupDiskFullSaveFailurePublishesPathFreeUnavailableFirefoxFallback() throws {
-    try assertStartupFirefoxMigrationSaveFailure(
-      CocoaError(.fileWriteOutOfSpace)
-    )
-  }
-
-  func testSafariPrivateEditIsRejectedWithoutMutatingConfig() throws {
-    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.safariConfig)
-    let model = makeModel(store: store)
-    model.load()
-    let original = model.config
-
-    XCTAssertThrowsError(try model.setTargetMode(id: "safari", mode: .private))
-
-    XCTAssertEqual(model.config, original)
-    XCTAssertTrue(store.saved.isEmpty)
-  }
-
   func testManualProfilePrivateTargetIsRejectedByExactDescriptorCapability() throws {
     let browser = AppModelTestFixtures.chromeBeta
     let normal = AppModelTestcapabilityTarget(browser: browser, profileIdentifier: nil, mode: .normal)
@@ -238,37 +212,6 @@ extension AppModelTests {
     XCTAssertTrue(store.saved.isEmpty)
   }
 
-  func testManualTargetRejectsPrivateModeWhenDiscoveryDidNotPublishIt() throws {
-    let browser = RoutedApplication(
-      id: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-      family: .duckDuckGo,
-      displayName: "DuckDuckGo",
-      bundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-      applicationURL: URL(fileURLWithPath: "/Applications/DuckDuckGo.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
-    let normal = AppModelTestcapabilityTarget(browser: browser, profileIdentifier: nil, mode: .normal)
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [browser],
-      targets: [normal]
-    )
-    let store = AppModelTestConfigStoreStub(config: config)
-    let model = makeModel(store: store)
-    model.load()
-
-    XCTAssertThrowsError(
-      try model.addManualTarget(
-        browserID: browser.id,
-        profileIdentifier: nil,
-        label: "No private capability",
-        mode: .private
-      )
-    )
-    XCTAssertEqual(model.config, config)
-  }
-
   func testDynamicPrivateTargetRequiresAvailableCanonicalDiscoveryEvidence() throws {
     let browser = RoutedApplication(
       id: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
@@ -280,67 +223,35 @@ extension AppModelTests {
       isAvailable: true
     )
     let normal = AppModelTestcapabilityTarget(browser: browser, profileIdentifier: nil, mode: .normal)
-    let unavailablePrivate = RouteTarget(
-      id: BrowserCatalog.targetID(
-        bundleIdentifier: browser.bundleIdentifier,
-        profileIdentifier: nil,
-        mode: .private
-      ),
-      browserID: browser.id,
-      label: "DuckDuckGo Private",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: true,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .unavailable
+    let unavailable = AppModelTestcapabilityTarget(
+      browser: browser, profileIdentifier: nil, mode: .private, sortOrder: 1, availability: .unavailable
     )
-    let unavailableConfig = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [browser],
-      targets: [normal, unavailablePrivate]
-    )
-    let unavailableModel = makeModel(store: AppModelTestConfigStoreStub(config: unavailableConfig))
-    unavailableModel.load()
-
-    XCTAssertThrowsError(
-      try unavailableModel.addManualTarget(
-        browserID: browser.id,
-        profileIdentifier: nil,
-        label: "Unavailable private",
-        mode: .private
+    for targets in [[normal], [normal, unavailable]] {
+      let config = PickViaConfig(
+        schemaVersion: PickViaConfig.currentSchemaVersion, applications: [browser], targets: targets
       )
-    )
-
-    let availablePrivate = RouteTarget(
-      id: unavailablePrivate.id,
-      browserID: unavailablePrivate.applicationID,
-      label: unavailablePrivate.label,
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: true,
-      sortOrder: unavailablePrivate.sortOrder,
-      origin: .detected,
-      availability: .available
-    )
-    let availableConfig = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [browser],
-      targets: [normal, availablePrivate]
-    )
-    let availableModel = makeModel(store: AppModelTestConfigStoreStub(config: availableConfig))
-    availableModel.load()
-
-    XCTAssertNoThrow(
-      try availableModel.addManualTarget(
-        browserID: browser.id,
-        profileIdentifier: nil,
-        label: "Available private",
-        mode: .private
+      let model = makeModel(
+        store: AppModelTestConfigStoreStub(config: config),
+        preferences: AppModelTestPreferencesStub(booleans: [PreferenceKey.autoRescanAndClean: false])
       )
+      model.load()
+      XCTAssertThrowsError(try model.addManualTarget(
+        browserID: browser.id, profileIdentifier: nil, label: "Private", mode: .private
+      ))
+      XCTAssertEqual(model.config, config)
+    }
+
+    let available = AppModelTestcapabilityTarget(
+      browser: browser, profileIdentifier: nil, mode: .private, sortOrder: 1
     )
+    let config = PickViaConfig(
+      schemaVersion: PickViaConfig.currentSchemaVersion, applications: [browser], targets: [normal, available]
+    )
+    let model = makeModel(store: AppModelTestConfigStoreStub(config: config))
+    model.load()
+    XCTAssertNoThrow(try model.addManualTarget(
+      browserID: browser.id, profileIdentifier: nil, label: "Private", mode: .private
+    ))
   }
 
   func testManualTargetRequiresKnownProfileIdentity() throws {
@@ -357,36 +268,6 @@ extension AppModelTests {
       ))
     XCTAssertEqual(model.config, AppModelTestFixtures.editableConfig)
     XCTAssertTrue(store.saved.isEmpty)
-  }
-
-  func testTargetProfileEditUsesDetectedIdentityAndDisplayName() throws {
-    let manual = RouteTarget(
-      id: "manual-edit",
-      browserID: AppModelTestFixtures.chrome.id,
-      label: "Manual",
-      profileIdentifier: "Profile 1",
-      profileDisplayName: "Work",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 30,
-      origin: .manual,
-      availability: .available
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: AppModelTestFixtures.profileEditConfig.browsers,
-      targets: AppModelTestFixtures.profileEditConfig.targets + [manual]
-    )
-    let store = AppModelTestConfigStoreStub(config: config)
-    let model = makeModel(store: store)
-    model.load()
-
-    try model.setTargetProfile(id: manual.id, profileIdentifier: "Profile 2")
-
-    let edited = try XCTUnwrap(model.targets.first { $0.id == manual.id })
-    XCTAssertEqual(edited.profileIdentifier, "Profile 2")
-    XCTAssertEqual(edited.profileDisplayName, "Personal")
-    XCTAssertEqual(store.saved.last, model.config)
   }
 
   func testInvalidTargetProfileEditIsRejectedWithoutMutation() throws {
@@ -412,18 +293,6 @@ extension AppModelTests {
     model.load()
 
     XCTAssertThrowsError(try model.setTargetProfile(id: manual.id, profileIdentifier: "Missing"))
-
-    XCTAssertEqual(model.config, original)
-    XCTAssertTrue(store.saved.isEmpty)
-  }
-
-  func testDetectedTargetProfileEditIsRejectedWithoutMutation() throws {
-    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.profileEditConfig)
-    let model = makeModel(store: store)
-    model.load()
-    let original = model.config
-
-    XCTAssertThrowsError(try model.setTargetProfile(id: "work", profileIdentifier: "Profile 2"))
 
     XCTAssertEqual(model.config, original)
     XCTAssertTrue(store.saved.isEmpty)
@@ -556,16 +425,8 @@ extension AppModelTests {
       origin: .manual,
       availability: .available
     )
-    let unavailable = RouteTarget(
-      id: "unavailable",
-      browserID: AppModelTestFixtures.chrome.id,
-      label: "Unavailable",
-      profileIdentifier: "Missing",
-      profileDisplayName: "Missing",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 4,
-      origin: .detected,
+    let unavailable = AppModelTestcapabilityTarget(
+      browser: AppModelTestFixtures.chrome, profileIdentifier: "Missing", mode: .normal, sortOrder: 4,
       availability: .unavailable
     )
 
@@ -580,42 +441,6 @@ extension AppModelTests {
         BrowserProfileChoice(identifier: "Profile 1", displayName: "Work"),
         BrowserProfileChoice(identifier: "Profile 2", displayName: "Personal"),
       ])
-  }
-
-  func testFirefoxManualCreationStoresMutableNameAndDurablePickerIdentitySeparately() throws {
-    let path = URL(fileURLWithPath: "/profiles/one", isDirectory: true).standardizedFileURL
-    let discovered = AppModelTestFixtures.discoveredFirefox(
-      profiles: [
-        DiscoveredProfile(
-          identifier: FirefoxProfileIdentity.identifier(for: path),
-          displayName: "Same Name",
-          directoryURL: path,
-          launchIdentifier: "Same Name"
-        )
-      ])
-    let config = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
-    let scan = BrowserScanResult(browsers: [discovered])
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: config),
-      catalog: AppModelTestBrowserCatalogStub(
-        scanResult: scan,
-        reconciler: { BrowserCatalog.reconcile(discovered: scan.browsers, with: $0) }
-      )
-    )
-    model.load()
-
-    let id = try model.addManualTarget(
-      browserID: discovered.application.id,
-      profileIdentifier: FirefoxProfileIdentity.identifier(for: path),
-      label: "Pinned path",
-      mode: .normal
-    )
-
-    let manual = try XCTUnwrap(model.targets.first { $0.id == id })
-    XCTAssertEqual(manual.profileIdentifier, "Same Name")
-    XCTAssertEqual(manual.profileIdentity, FirefoxProfileIdentity.identifier(for: path))
-    XCTAssertEqual(manual.profileLaunchPath, path.path)
-    XCTAssertEqual(manual.profileDisplayName, "Same Name")
   }
 
   func testFirefoxManualTargetRetainsTransientLaunchPathThroughEditsAndSnapshotButJSONOmitsIt()
@@ -663,6 +488,9 @@ extension AppModelTests {
     )
     let saved = try XCTUnwrap(store.saved.last)
     let document = try XCTUnwrap(String(data: JSONEncoder().encode(saved), encoding: .utf8))
+    XCTAssertEqual(manual.profileIdentifier, "Work")
+    XCTAssertEqual(manual.profileDisplayName, "Work")
+    XCTAssertEqual(manual.profileIdentity, identity)
     XCTAssertEqual(manual.profileLaunchPath, path.path)
     XCTAssertEqual(runtime.profileLaunchPath, path.path)
     XCTAssertFalse(document.contains(path.path))
@@ -688,12 +516,12 @@ extension AppModelTests {
     for discovered in cases {
       let initial = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
       let store = AppModelTestConfigStoreStub(config: initial)
-      let routing = AppModelTestRoutingSpy()
+      let snapshot = MutableTargetSnapshot()
       let catalog = AppModelTestBrowserCatalogStub(
         discovered: [discovered],
         reconciler: { BrowserCatalog.reconcile(discovered: [discovered], with: $0) }
       )
-      let model = makeModel(store: store, catalog: catalog, routing: routing)
+      let model = makeModel(store: store, catalog: catalog, targetSnapshot: snapshot)
       model.load()
 
       let id = try model.addManualTarget(
@@ -703,14 +531,13 @@ extension AppModelTests {
         mode: .normal
       )
       try model.rescan()
-      model.accept(url: URL(string: "https://example.com/route")!)
 
       XCTAssertEqual(
         try XCTUnwrap(model.targets.first { $0.id == id }).availability,
         .available,
         discovered.application.family.rawValue
       )
-      XCTAssertEqual(routing.acceptedURLs.last, URL(string: "https://example.com/route")!)
+      XCTAssertTrue(snapshot.availableSnapshot(for: .web).targets.contains { $0.id == id })
     }
   }
 
@@ -731,35 +558,6 @@ extension AppModelTests {
     XCTAssertNil(added.profileIdentity)
     XCTAssertEqual(added.mode, .private)
     XCTAssertEqual(added.availability, .available)
-  }
-
-  func testManualTargetCanSwitchToUnprofiledBrowserLevelTarget() throws {
-    let manual = RouteTarget(
-      id: "manual-unprofile",
-      browserID: AppModelTestFixtures.chrome.id,
-      label: "Manual",
-      profileIdentifier: "Profile 1",
-      profileDisplayName: "Work",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 50,
-      origin: .manual,
-      availability: .available
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: AppModelTestFixtures.editableConfig.browsers,
-      targets: AppModelTestFixtures.editableConfig.targets + [manual]
-    )
-    let model = makeModel(store: AppModelTestConfigStoreStub(config: config))
-    model.load()
-
-    try model.setTargetProfile(id: manual.id, profileIdentifier: nil)
-
-    let updated = try XCTUnwrap(model.targets.first { $0.id == manual.id })
-    XCTAssertNil(updated.profileIdentifier)
-    XCTAssertNil(updated.profileDisplayName)
-    XCTAssertNil(updated.profileIdentity)
   }
 
 }

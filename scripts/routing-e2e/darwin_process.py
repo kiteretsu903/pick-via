@@ -5,13 +5,11 @@ from __future__ import annotations
 import ctypes
 import dataclasses
 import errno
-import hashlib
 import os
 import pathlib
 import signal
 import struct
 import subprocess
-import sys
 import time
 
 
@@ -96,11 +94,7 @@ def _raise_identity_query_failure(pid):
             os.kill(pid, 0)
         except ProcessLookupError as error:
             raise _ProcessDisappeared from error
-        except PermissionError:
-            pass
         except OSError as error:
-            if error.errno == errno.ESRCH:
-                raise _ProcessDisappeared from error
             raise _IdentityInspectionError from error
     raise _IdentityInspectionError
 
@@ -141,9 +135,9 @@ def process_invocation(pid):
     return [os.fsdecode(value) for value in arguments[:argc]], environment
 
 
-def _darwin_process_identity(pid, library=None):
+def _darwin_process_identity(pid):
     try:
-        library = library or _load_libproc()
+        library = _load_libproc()
         path_buffer = ctypes.create_string_buffer(4_096)
         ctypes.set_errno(0)
         if library.proc_pidpath(pid, path_buffer, len(path_buffer)) <= 0:
@@ -161,27 +155,20 @@ def _darwin_process_identity(pid, library=None):
             start_microseconds=int(info.pbi_start_tvusec),
             executable=pathlib.Path(os.fsdecode(path_buffer.value)),
         )
-    except (_ProcessDisappeared, _IdentityInspectionError):
-        raise
     except (OSError, ValueError, TypeError) as error:
         raise _IdentityInspectionError from error
 
 
-def _target_generation_is_live(identity, executable):
-    expected = pathlib.Path(executable)
+def _target_generation_is_live(identity):
     try:
         current = _darwin_process_identity(identity.pid)
     except _ProcessDisappeared:
         return False
-    return (
-        current.executable == expected
-        and current.generation_key == identity.generation_key
-    )
+    return current.generation_key == identity.generation_key
 
 
-def _terminate_exact_browser_process(identity, executable, cleanup_deadline):
-    expected = pathlib.Path(executable)
-    if not _target_generation_is_live(identity, expected):
+def _terminate_exact_browser_process(identity, cleanup_deadline):
+    if not _target_generation_is_live(identity):
         return True
     if time.monotonic() >= cleanup_deadline:
         return False
@@ -190,31 +177,12 @@ def _terminate_exact_browser_process(identity, executable, cleanup_deadline):
     except ProcessLookupError:
         return True
     while time.monotonic() < cleanup_deadline:
-        if not _target_generation_is_live(identity, expected):
+        if not _target_generation_is_live(identity):
             return True
         remaining = cleanup_deadline - time.monotonic()
         if remaining > 0:
             time.sleep(min(0.02, remaining))
-    return not _target_generation_is_live(identity, expected)
-
-
-def _derived_profile_target_id(bundle_identifier, strategy, root, mode):
-    if strategy == "chromium":
-        identity = "PickVia E2E"
-    elif strategy == "firefox":
-        profile_path = pathlib.Path(root) / "PickVia E2E"
-        if (
-            sys.platform == "darwin"
-            and profile_path.is_relative_to("/private/tmp")
-            and profile_path.is_dir()
-        ):
-            fixture_relative_path = profile_path.relative_to("/private/tmp")
-            profile_path = pathlib.Path("/tmp") / fixture_relative_path
-        digest = hashlib.sha256(os.fspath(profile_path).encode("utf-8")).hexdigest()
-        identity = f"firefox-profile-v1:{digest}"
-    else:
-        raise ValueError("invalid profile strategy")
-    return f"{bundle_identifier}|{identity}|{mode}"
+    return not _target_generation_is_live(identity)
 
 
 def _validate_running_browser_code(

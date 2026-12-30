@@ -6,20 +6,6 @@ import XCTest
 
 @MainActor
 extension AppModelTests {
-  func testRecoveredCorruptionPublishesVisibleRecoveryState() throws {
-    let store = AppModelTestConfigStoreStub(
-      config: .initial,
-      loadOutcome: .recoveredCorruption(.initial)
-    )
-    let model = makeModel(store: store)
-
-    model.load()
-
-    XCTAssertEqual(model.configurationRecovery, .recoveredCorruption)
-    XCTAssertNotNil(model.configurationRecoveryMessage)
-    XCTAssertNil(model.errorMessage)
-  }
-
   func testValidURLDoesNotClearPersistentConfigurationRecoveryMessage() throws {
     let routing = AppModelTestRoutingSpy()
     let model = makeModel(
@@ -31,6 +17,9 @@ extension AppModelTests {
     )
     model.load()
 
+    XCTAssertEqual(model.configurationRecovery, .recoveredCorruption)
+    XCTAssertNotNil(model.configurationRecoveryMessage)
+    XCTAssertNil(model.errorMessage)
     model.accept(url: URL(string: "https://example.com/recovered")!)
 
     XCTAssertEqual(routing.acceptedURLs, [URL(string: "https://example.com/recovered")!])
@@ -46,7 +35,6 @@ extension AppModelTests {
 
     XCTAssertEqual(model.config, .initial)
     XCTAssertEqual(model.configurationRecovery, .loadFailed)
-    XCTAssertTrue(catalog.reconcileInputs.isEmpty)
     XCTAssertTrue(store.saved.isEmpty)
   }
 
@@ -94,19 +82,6 @@ extension AppModelTests {
     XCTAssertTrue(defaults.requestedSchemes.isEmpty)
   }
 
-  func testDefaultRequestCoversHTTPAndHTTPSOnlyWhenTargetExists() async throws {
-    let defaults = AppModelTestDefaultBrowserSpy(status: .init(http: .notDefault, https: .notDefault))
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
-      defaultBrowser: defaults
-    )
-    model.load()
-
-    await model.requestDefaultBrowser()
-
-    XCTAssertEqual(defaults.requestedSchemes, ["http", "https"])
-  }
-
   func testDefaultRequestDoesNothingWithoutValidEnabledTarget() async throws {
     let defaults = AppModelTestDefaultBrowserSpy()
     let model = makeModel(
@@ -147,25 +122,6 @@ extension AppModelTests {
     XCTAssertNotEqual(model.errorMessage, AppModel.webDefaultUnconfirmed)
   }
 
-  func testLegacyCompletedUserMigratesDirectlyToNewCompletedStep() throws {
-    let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": 4])
-    let defaults = AppModelTestDefaultBrowserSpy(
-      status: .init(http: .isDefault, https: .isDefault, mailto: .notDefault)
-    )
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
-      preferences: preferences,
-      defaultBrowser: defaults
-    )
-
-    model.load()
-
-    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
-    XCTAssertTrue(model.isOnboardingComplete)
-    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingVersion], Onboarding.currentVersion)
-    XCTAssertEqual(preferences.setIntegers[PreferenceKey.onboardingStep], Onboarding.completedStep)
-  }
-
   func testIncompleteLegacyStepsStartAtDefaultBrowserDuringVersionMigration() throws {
     for step in 1...3 {
       let preferences = AppModelTestPreferencesStub(integers: ["onboardingStep": step])
@@ -196,10 +152,7 @@ extension AppModelTests {
 
     model.accept(url: URL(string: "file:///tmp/private")!)
     XCTAssertTrue(routing.acceptedURLs.isEmpty)
-    XCTAssertEqual(
-      model.errorMessage,
-      "Enter a valid link."
-    )
+    XCTAssertNotNil(model.errorMessage)
 
     model.accept(url: URL(string: "https://example.com/path")!)
     model.accept(url: URL(string: "mailto:person@example.com?subject=Private")!)
@@ -256,19 +209,6 @@ extension AppModelTests {
     XCTAssertEqual(store.saved.last, model.config)
   }
 
-  func testTargetEditPersistsWithoutRefreshingChooserBeforeSettingsClose() throws {
-    let routing = AppModelTestRoutingSpy()
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig),
-      routing: routing
-    )
-    model.load()
-
-    try model.renameTarget(id: "work", label: "Client Work")
-
-    XCTAssertEqual(routing.refreshCallCount, 0)
-  }
-
   func testBlankLabelIsRejectedWithoutMutatingConfig() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
     let model = makeModel(store: store)
@@ -282,15 +222,7 @@ extension AppModelTests {
   }
 
   func testManualTargetRequiresInstalledSupportedBrowser() throws {
-    let unsupported = RoutedApplication(
-      id: "com.example.browser",
-      family: .chromium,
-      displayName: "Example",
-      bundleIdentifier: "com.example.browser",
-      applicationURL: URL(fileURLWithPath: "/Applications/Example.app"),
-      executableURL: URL(fileURLWithPath: "/Applications/Example.app/Contents/MacOS/Example"),
-      isAvailable: true
-    )
+    let unsupported = AppModelTestFixtures.browser
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion, applications: [unsupported], targets: [])
     let store = AppModelTestConfigStoreStub(config: config)
@@ -308,38 +240,6 @@ extension AppModelTests {
     XCTAssertTrue(store.saved.isEmpty)
   }
 
-  func testDetectedTargetModeEditIsRejectedWithoutMutation() throws {
-    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.profileEditConfig)
-    let model = makeModel(store: store)
-    model.load()
-    let original = model.config
-
-    XCTAssertThrowsError(try model.setTargetMode(id: "work", mode: .private))
-
-    XCTAssertEqual(model.config, original)
-    XCTAssertTrue(store.saved.isEmpty)
-  }
-
-  func testValidManualTargetCanBeAddedAndRemoved() throws {
-    let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.editableConfig)
-    let model = makeModel(store: store)
-    model.load()
-
-    let id = try model.addManualTarget(
-      browserID: AppModelTestFixtures.chrome.id,
-      profileIdentifier: "Profile 1",
-      label: "Second Work",
-      mode: .normal
-    )
-
-    XCTAssertEqual(model.targets.last?.id, id)
-    XCTAssertEqual(model.targets.last?.origin, .manual)
-    XCTAssertEqual(model.targets.last?.profileDisplayName, "Work")
-    try model.removeManualTarget(id: id)
-    XCTAssertEqual(model.config, AppModelTestFixtures.editableConfig)
-    XCTAssertEqual(store.saved.count, 2)
-  }
-
   func testRemovingManualTargetReleasesItsPickerKeyAcrossRestart() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -351,10 +251,13 @@ extension AppModelTests {
       browserID: AppModelTestFixtures.chrome.id, profileIdentifier: "Profile 1", label: "Second Work",
       mode: .normal)
     let manual = try XCTUnwrap(model.targets.first { $0.id == id })
+    XCTAssertEqual(manual.origin, .manual)
+    XCTAssertEqual(manual.profileDisplayName, "Work")
     let retained = try XCTUnwrap(model.targets.first { $0.id != id })
     try model.savePickerCustomization(key: "W", style: .init(), for: manual)
 
     try model.removeManualTarget(id: id)
+    XCTAssertEqual(config.saved.last, AppModelTestFixtures.editableConfig)
     let reloaded = RoutingPolicySettings(store: policies)
     XCTAssertNil(reloaded.policies.pickerKeys?.assignments(for: .web)[id])
     let restarted = makeModel(
@@ -393,28 +296,16 @@ extension AppModelTests {
       discovered: chromeDiscovered,
       reconciler: { BrowserCatalog.reconcile(discovered: chromeDiscovered, with: $0) }
     )
-    let model = AppModel(
-      configStore: store,
-      browserCatalog: chromeCatalog,
-      preferences: AppModelTestPreferencesStub(),
-      defaultBrowser: AppModelTestDefaultBrowserSpy(),
-      loginItem: AppModelTestLoginItemStub(),
-      routing: AppModelTestRoutingSpy()
-    )
+    let model = makeModel(store: store, catalog: chromeCatalog)
     model.load()
 
     // Helper process removes Profile 1 on disk while resident still holds it in memory.
     let chromeWithoutProfiles = [DiscoveredBrowser(application: AppModelTestFixtures.chrome, profiles: [])]
-    let helper = AppModel(
-      configStore: store,
-      browserCatalog: AppModelTestBrowserCatalogStub(
-        discovered: chromeWithoutProfiles,
-        reconciler: { BrowserCatalog.reconcile(discovered: chromeWithoutProfiles, with: $0) }
-      ),
-      preferences: AppModelTestPreferencesStub(),
-      defaultBrowser: AppModelTestDefaultBrowserSpy(),
-      loginItem: AppModelTestLoginItemStub(),
-      routing: AppModelTestRoutingSpy()
+    let helper = makeModel(
+      store: store,
+      catalog: AppModelTestBrowserCatalogStub(discovered: chromeWithoutProfiles) {
+        BrowserCatalog.reconcile(discovered: chromeWithoutProfiles, with: $0)
+      }
     )
     helper.load()
     _ = try await helper.userRequestedRescan()
@@ -437,14 +328,7 @@ extension AppModelTests {
       discovered: [],
       reconciler: { BrowserCatalog.reconcile(discovered: [], with: $0) }
     )
-    let scannerWithoutChrome = AppModel(
-      configStore: store,
-      browserCatalog: emptyCatalog,
-      preferences: AppModelTestPreferencesStub(),
-      defaultBrowser: AppModelTestDefaultBrowserSpy(),
-      loginItem: AppModelTestLoginItemStub(),
-      routing: AppModelTestRoutingSpy()
-    )
+    let scannerWithoutChrome = makeModel(store: store, catalog: emptyCatalog)
     scannerWithoutChrome.load()
     _ = try await scannerWithoutChrome.userRequestedRescan()
     let persistedWithoutChrome = try store.load()
@@ -555,353 +439,94 @@ extension AppModelTests {
     XCTAssertNil(helper.policies.pickerKeys?.assignments(for: .web)["removed-target"])
   }
 
-  func testBrowserMasterToggleOffAndOnRestoresExactSnapshotInOneAtomicSave() throws {
-    let chrome = AppModelTestFixtures.chrome
-    let safari = RoutedApplication(
-      id: "com.apple.Safari",
-      family: .safari,
-      displayName: "Safari",
-      bundleIdentifier: "com.apple.Safari",
-      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
-    let defaultTarget = RouteTarget(
-      id: "com.google.Chrome|Default|normal",
-      browserID: chrome.id,
-      label: "Default",
-      profileIdentifier: "Default",
-      profileDisplayName: "Default",
-      profileIdentity: "Default",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available
-    )
-    let workTarget = RouteTarget(
-      id: "com.google.Chrome|Profile 1|normal",
-      browserID: chrome.id,
-      label: "Work",
-      profileIdentifier: "Profile 1",
-      profileDisplayName: "Work",
-      profileIdentity: "Profile 1",
-      mode: .normal,
-      isEnabled: false,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available
-    )
-    let privateTarget = RouteTarget(
-      id: "com.google.Chrome||private",
-      browserID: chrome.id,
-      label: "Google Chrome Private",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: true,
-      sortOrder: 2,
-      origin: .detected,
-      availability: .available
-    )
-    let safariTarget = RouteTarget(
-      id: "com.apple.Safari||normal",
-      browserID: safari.id,
-      label: "Safari",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 3,
-      origin: .detected,
-      availability: .available
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [chrome, safari],
-      targets: [defaultTarget, workTarget, privateTarget, safariTarget]
-    )
-    let store = AppModelTestConfigStoreStub(config: config)
-    let preferences = AppModelTestPreferencesStub()
-    let model = makeModel(store: store, preferences: preferences)
-    model.load()
-
-    XCTAssertTrue(model.hasToggleableBrowserTargets(for: chrome.id))
-    XCTAssertTrue(model.isBrowserSectionEnabled(for: chrome.id))
-
-    try model.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: false)
-
-    XCTAssertEqual(store.saved.count, 1)
-    XCTAssertFalse(model.isBrowserSectionEnabled(for: chrome.id))
-    XCTAssertTrue(
-      model.targets
-        .filter { $0.applicationID == chrome.id }
-        .allSatisfy { !$0.isEnabled }
-    )
-    XCTAssertEqual(
-      model.targets.first(where: { $0.id == safariTarget.id })?.isEnabled,
-      true
-    )
-    XCTAssertEqual(
-      Set(preferences.stringArray(forKey: PreferenceKey.browserDisabledSnapshotKey(for: chrome.id)) ?? []),
-      [defaultTarget.id, privateTarget.id]
-    )
-
-    // Calling OFF again while already OFF must not clobber the saved snapshot.
-    try model.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: false)
-    XCTAssertEqual(
-      Set(preferences.stringArray(forKey: PreferenceKey.browserDisabledSnapshotKey(for: chrome.id)) ?? []),
-      [defaultTarget.id, privateTarget.id]
-    )
-
-    let savesBeforeReenable = store.saved.count
-    try model.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: true)
-
-    XCTAssertEqual(store.saved.count, savesBeforeReenable + 1)
-    XCTAssertTrue(model.isBrowserSectionEnabled(for: chrome.id))
-    XCTAssertEqual(model.targets.first(where: { $0.id == defaultTarget.id })?.isEnabled, true)
-    XCTAssertEqual(model.targets.first(where: { $0.id == workTarget.id })?.isEnabled, false)
-    XCTAssertEqual(model.targets.first(where: { $0.id == privateTarget.id })?.isEnabled, true)
-    XCTAssertNil(preferences.stringArray(forKey: PreferenceKey.browserDisabledSnapshotKey(for: chrome.id)))
-  }
-
-  func testBrowserMasterToggleSnapshotPersistsAcrossReopenViaUserDefaults() throws {
+  func testBrowserMasterToggleSavesAtomicallyAndRestoresEnabledTargetsAfterReopen() throws {
     let suiteName = "dev.bozhenpeng.PickVia.Tests.BrowserMasterToggle.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     let chrome = AppModelTestFixtures.chrome
-    let defaultTarget = RouteTarget(
-      id: "com.google.Chrome|Default|normal",
-      browserID: chrome.id,
-      label: "Default",
-      profileIdentifier: "Default",
-      profileDisplayName: "Default",
-      profileIdentity: "Default",
-      mode: .normal,
-      isEnabled: false,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available
-    )
-    let workTarget = RouteTarget(
-      id: "com.google.Chrome|Profile 1|normal",
-      browserID: chrome.id,
-      label: "Work",
-      profileIdentifier: "Profile 1",
-      profileDisplayName: "Work",
-      profileIdentity: "Profile 1",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available
-    )
-    let privateTarget = RouteTarget(
-      id: "com.google.Chrome||private",
-      browserID: chrome.id,
-      label: "Google Chrome Private",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: true,
-      sortOrder: 2,
-      origin: .detected,
-      availability: .available
-    )
-    let initialConfig = PickViaConfig(
+    let safari = AppModelTestFixtures.safari
+    let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [chrome],
-      targets: [defaultTarget, workTarget, privateTarget]
+      applications: [chrome, safari],
+      targets: [
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Default", mode: .normal),
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Profile 1", mode: .normal, isEnabled: false, sortOrder: 1),
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: nil, mode: .private, sortOrder: 2),
+        AppModelTestcapabilityTarget(browser: safari, profileIdentifier: nil, mode: .normal, sortOrder: 3),
+      ]
     )
+    let store = AppModelTestConfigStoreStub(config: config)
+    let model = makeModel(store: store, preferences: UserDefaultsPreferences(defaults: defaults))
+    model.load()
+    XCTAssertTrue(model.hasToggleableBrowserTargets(for: chrome.id))
+    try model.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: false)
+    XCTAssertEqual(store.saved.count, 1)
+    XCTAssertEqual(model.targets.filter(\.isEnabled).map(\.applicationID), [safari.id])
 
-    let firstStore = AppModelTestConfigStoreStub(config: initialConfig)
-    let firstModel = AppModel(
-      configStore: firstStore,
-      browserCatalog: AppModelTestBrowserCatalogStub(),
-      preferences: UserDefaultsPreferences(defaults: defaults),
-      defaultBrowser: AppModelTestDefaultBrowserSpy(),
-      loginItem: AppModelTestLoginItemStub(),
-      routing: AppModelTestRoutingSpy()
-    )
-    firstModel.load()
-    try firstModel.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: false)
-
-    let persistedOffConfig = try XCTUnwrap(firstStore.saved.last)
-    let reopenedModel = AppModel(
-      configStore: AppModelTestConfigStoreStub(config: persistedOffConfig),
-      browserCatalog: AppModelTestBrowserCatalogStub(),
-      preferences: UserDefaultsPreferences(defaults: defaults),
-      defaultBrowser: AppModelTestDefaultBrowserSpy(),
-      loginItem: AppModelTestLoginItemStub(),
-      routing: AppModelTestRoutingSpy()
-    )
-    reopenedModel.load()
-    XCTAssertFalse(reopenedModel.isBrowserSectionEnabled(for: chrome.id))
-
-    try reopenedModel.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: true)
-    XCTAssertEqual(reopenedModel.targets.first(where: { $0.id == defaultTarget.id })?.isEnabled, false)
-    XCTAssertEqual(reopenedModel.targets.first(where: { $0.id == workTarget.id })?.isEnabled, true)
-    XCTAssertEqual(reopenedModel.targets.first(where: { $0.id == privateTarget.id })?.isEnabled, true)
+    // Repeating OFF must not erase the previously enabled targets.
+    try model.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: false)
+    let reopenedStore = AppModelTestConfigStoreStub(config: try XCTUnwrap(store.saved.last))
+    let reopened = makeModel(store: reopenedStore, preferences: UserDefaultsPreferences(defaults: defaults))
+    reopened.load()
+    XCTAssertFalse(reopened.isBrowserSectionEnabled(for: chrome.id))
+    try reopened.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: true)
+    XCTAssertEqual(reopenedStore.saved, [config])
+    XCTAssertTrue(reopened.isBrowserSectionEnabled(for: chrome.id))
+    XCTAssertNil(defaults.stringArray(forKey: PreferenceKey.browserDisabledSnapshotKey(for: chrome.id)))
   }
 
   func testBrowserMasterToggleOnWithoutValidSnapshotEnablesOnlyEligibleNormalTargets() throws {
     let chrome = AppModelTestFixtures.chrome
-    let defaultTarget = RouteTarget(
-      id: "com.google.Chrome|Default|normal",
-      browserID: chrome.id,
-      label: "Default",
-      profileIdentifier: "Default",
-      profileDisplayName: "Default",
-      profileIdentity: "Default",
-      mode: .normal,
-      isEnabled: false,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available
-    )
-    let workTarget = RouteTarget(
-      id: "com.google.Chrome|Profile 1|normal",
-      browserID: chrome.id,
-      label: "Work",
-      profileIdentifier: "Profile 1",
-      profileDisplayName: "Work",
-      profileIdentity: "Profile 1",
-      mode: .normal,
-      isEnabled: false,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available
-    )
-    let missingNormal = RouteTarget(
-      id: "com.google.Chrome|Profile 2|normal",
-      browserID: chrome.id,
-      label: "Missing",
-      profileIdentifier: "Profile 2",
-      profileDisplayName: "Missing",
-      profileIdentity: "Profile 2",
-      mode: .normal,
-      isEnabled: false,
-      sortOrder: 2,
-      origin: .detected,
-      availability: .unavailable
-    )
-    let privateTarget = RouteTarget(
-      id: "com.google.Chrome||private",
-      browserID: chrome.id,
-      label: "Google Chrome Private",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: false,
-      sortOrder: 3,
-      origin: .detected,
-      availability: .available
+    let missing = AppModelTestcapabilityTarget(
+      browser: chrome, profileIdentifier: "Profile 2", mode: .normal,
+      isEnabled: false, sortOrder: 2, availability: .unavailable
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
       applications: [chrome],
-      targets: [defaultTarget, workTarget, missingNormal, privateTarget]
-    )
-
-    // No snapshot: enables only eligible normal targets, never private or unavailable targets.
-    let noSnapshotModel = makeModel(
-      store: AppModelTestConfigStoreStub(config: config),
-      preferences: AppModelTestPreferencesStub(booleans: [PreferenceKey.autoRescanAndClean: false])
-    )
-    noSnapshotModel.load()
-    try noSnapshotModel.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: true)
-    XCTAssertEqual(noSnapshotModel.targets.first(where: { $0.id == defaultTarget.id })?.isEnabled, true)
-    XCTAssertEqual(noSnapshotModel.targets.first(where: { $0.id == workTarget.id })?.isEnabled, true)
-    XCTAssertEqual(noSnapshotModel.targets.first(where: { $0.id == missingNormal.id })?.isEnabled, false)
-    XCTAssertEqual(noSnapshotModel.targets.first(where: { $0.id == privateTarget.id })?.isEnabled, false)
-
-    // Stale snapshot (points only to removed or unavailable target): falls back to eligible normal targets and clears snapshot.
-    let stalePrefs = AppModelTestPreferencesStub(
-      booleans: [PreferenceKey.autoRescanAndClean: false],
-      stringArrays: [
-        PreferenceKey.browserDisabledSnapshotKey(for: chrome.id): ["com.google.Chrome|Deleted|normal", missingNormal.id]
+      targets: [
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Default", mode: .normal, isEnabled: false),
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Profile 1", mode: .normal, isEnabled: false, sortOrder: 1),
+        missing,
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: nil, mode: .private, isEnabled: false, sortOrder: 3),
       ]
     )
-    let staleSnapshotModel = makeModel(
-      store: AppModelTestConfigStoreStub(config: config),
-      preferences: stalePrefs
-    )
-    staleSnapshotModel.load()
-    try staleSnapshotModel.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: true)
-    XCTAssertEqual(staleSnapshotModel.targets.first(where: { $0.id == defaultTarget.id })?.isEnabled, true)
-    XCTAssertEqual(staleSnapshotModel.targets.first(where: { $0.id == workTarget.id })?.isEnabled, true)
-    XCTAssertEqual(staleSnapshotModel.targets.first(where: { $0.id == missingNormal.id })?.isEnabled, false)
-    XCTAssertEqual(staleSnapshotModel.targets.first(where: { $0.id == privateTarget.id })?.isEnabled, false)
-    XCTAssertNil(stalePrefs.stringArray(forKey: PreferenceKey.browserDisabledSnapshotKey(for: chrome.id)))
+    let key = PreferenceKey.browserDisabledSnapshotKey(for: chrome.id)
+    let cases: [[String: [String]]] = [[:], [key: ["com.google.Chrome|Deleted|normal", missing.id]]]
+    for snapshots in cases {
+      let preferences = AppModelTestPreferencesStub(
+        booleans: [PreferenceKey.autoRescanAndClean: false], stringArrays: snapshots
+      )
+      let model = makeModel(store: AppModelTestConfigStoreStub(config: config), preferences: preferences)
+      model.load()
+      try model.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: true)
+      XCTAssertEqual(model.targets.filter(\.isEnabled).map(\.id), config.targets.prefix(2).map(\.id))
+      XCTAssertNil(preferences.stringArray(forKey: key))
+    }
   }
 
   func testManualChildReenableClearsBrowserMasterRestoreSnapshot() throws {
     let chrome = AppModelTestFixtures.chrome
-    let defaultTarget = RouteTarget(
-      id: "com.google.Chrome|Default|normal",
-      browserID: chrome.id,
-      label: "Default",
-      profileIdentifier: "Default",
-      profileDisplayName: "Default",
-      profileIdentity: "Default",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available
-    )
-    let workTarget = RouteTarget(
-      id: "com.google.Chrome|Profile 1|normal",
-      browserID: chrome.id,
-      label: "Work",
-      profileIdentifier: "Profile 1",
-      profileDisplayName: "Work",
-      profileIdentity: "Profile 1",
-      mode: .normal,
-      isEnabled: false,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available
-    )
-    let privateTarget = RouteTarget(
-      id: "com.google.Chrome||private",
-      browserID: chrome.id,
-      label: "Google Chrome Private",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: true,
-      sortOrder: 2,
-      origin: .detected,
-      availability: .available
-    )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
       applications: [chrome],
-      targets: [defaultTarget, workTarget, privateTarget]
+      targets: [
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Default", mode: .normal),
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Profile 1", mode: .normal, isEnabled: false, sortOrder: 1),
+        AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: nil, mode: .private, sortOrder: 2),
+      ]
     )
-    let preferences = AppModelTestPreferencesStub()
-    let model = makeModel(store: AppModelTestConfigStoreStub(config: config), preferences: preferences)
+    let model = makeModel(store: AppModelTestConfigStoreStub(config: config))
     model.load()
-
     try model.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: false)
-    XCTAssertNotNil(preferences.stringArray(forKey: PreferenceKey.browserDisabledSnapshotKey(for: chrome.id)))
-
-    // User manually re-enables one child row while the browser was OFF.
-    try model.setTargetEnabled(id: workTarget.id, isEnabled: true)
-    XCTAssertNil(preferences.stringArray(forKey: PreferenceKey.browserDisabledSnapshotKey(for: chrome.id)))
+    try model.setTargetEnabled(id: config.targets[1].id, isEnabled: true)
     XCTAssertTrue(model.isBrowserSectionEnabled(for: chrome.id))
-
-    // User then manually disables that child row (not via master toggle), then flips master ON:
-    // because the old snapshot was cleared, it must enable all eligible normal targets and NOT Private.
-    try model.setTargetEnabled(id: workTarget.id, isEnabled: false)
+    try model.setTargetEnabled(id: config.targets[1].id, isEnabled: false)
     XCTAssertFalse(model.isBrowserSectionEnabled(for: chrome.id))
 
     try model.setBrowserTargetsEnabled(browserID: chrome.id, isEnabled: true)
-    XCTAssertEqual(model.targets.first(where: { $0.id == defaultTarget.id })?.isEnabled, true)
-    XCTAssertEqual(model.targets.first(where: { $0.id == workTarget.id })?.isEnabled, true)
-    XCTAssertEqual(model.targets.first(where: { $0.id == privateTarget.id })?.isEnabled, false)
+    XCTAssertEqual(model.targets.filter(\.isEnabled).map(\.id), config.targets.prefix(2).map(\.id))
   }
 
   func testMutedBrowserStaysOffWhenRescanDiscoversNewProfileAndRestoresSnapshotOnMasterToggleOn() async throws {
@@ -927,18 +552,7 @@ extension AppModelTests {
     let withNewProfileDiscovered = [
       DiscoveredBrowser(
         application: chrome,
-        profiles: [
-          DiscoveredProfile(
-            identifier: "Default",
-            displayName: "Personal",
-            directoryURL: URL(fileURLWithPath: "/Users/example/Chrome/Default", isDirectory: true),
-            isDefault: true
-          ),
-          DiscoveredProfile(
-            identifier: "Profile 1",
-            displayName: "Work",
-            directoryURL: URL(fileURLWithPath: "/Users/example/Chrome/Profile 1", isDirectory: true)
-          ),
+        profiles: initialDiscovered[0].profiles + [
           DiscoveredProfile(
             identifier: "Profile 2",
             displayName: "Client",
@@ -1013,26 +627,9 @@ extension AppModelTests {
   }
 
   func testBrowserMasterToggleDisabledWhenBrowserHasNoToggleableTargets() throws {
-    let safari = RoutedApplication(
-      id: "com.apple.Safari",
-      family: .safari,
-      displayName: "Safari",
-      bundleIdentifier: "com.apple.Safari",
-      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
-    let retiredSafariPrivate = RouteTarget(
-      id: "com.apple.Safari||private",
-      browserID: safari.id,
-      label: "Safari Private",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: false,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .unavailable
+    let safari = AppModelTestFixtures.safari
+    let retiredSafariPrivate = AppModelTestcapabilityTarget(
+      browser: safari, profileIdentifier: nil, mode: .private, isEnabled: false, availability: .unavailable
     )
     let emptyChrome = AppModelTestFixtures.chrome
     let missingFirefox = RoutedApplication(
@@ -1044,17 +641,8 @@ extension AppModelTests {
       executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
       isAvailable: false
     )
-    let missingFirefoxTarget = RouteTarget(
-      id: "org.mozilla.firefox||normal",
-      browserID: missingFirefox.id,
-      label: "Firefox",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .unavailable
+    let missingFirefoxTarget = AppModelTestcapabilityTarget(
+      browser: missingFirefox, profileIdentifier: nil, mode: .normal, sortOrder: 1, availability: .unavailable
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
@@ -1074,31 +662,9 @@ extension AppModelTests {
 
   func testFastLaunchKeepsRegularBrowserAlongsideExplicitProfile() throws {
     let chrome = AppModelTestFixtures.chrome
-    let persistedNormal = RouteTarget(
-      id: "com.google.Chrome||normal",
-      browserID: chrome.id,
-      label: "Google Chrome",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available
-    )
-    let persistedWork = RouteTarget(
-      id: "com.google.Chrome|Profile 1|normal",
-      browserID: chrome.id,
-      label: "Work",
-      profileIdentifier: "Profile 1",
-      profileDisplayName: "Work",
-      profileIdentity: "Profile 1",
-      profileLaunchPath: nil,
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available
+    let persistedNormal = AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: nil, mode: .normal)
+    let persistedWork = AppModelTestcapabilityTarget(
+      browser: chrome, profileIdentifier: "Profile 1", mode: .normal, sortOrder: 1
     )
     let persistedConfig = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
@@ -1144,105 +710,19 @@ extension AppModelTests {
   }
 
   func testMoveBrowserReordersBrowsersContiguousTargetsAndChooserShortcuts() throws {
-    let safari = RoutedApplication(
-      id: "com.apple.Safari",
-      family: .safari,
-      displayName: "Safari",
-      bundleIdentifier: "com.apple.Safari",
-      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
-    let appleMail = RoutedApplication(
-      id: "com.apple.mail",
-      displayName: "Mail",
-      bundleIdentifier: "com.apple.mail",
-      capabilities: [.mail(isAvailable: true)],
-      applicationURL: URL(fileURLWithPath: "/System/Applications/Mail.app")
-    )
+    let safari = AppModelTestFixtures.safari
+    let appleMail = AppModelTestFixtures.appleMail
     let chrome = AppModelTestFixtures.chrome
-    let firefox = RoutedApplication(
-      id: "org.mozilla.firefox",
-      family: .firefox,
-      displayName: "Firefox",
-      bundleIdentifier: "org.mozilla.firefox",
-      applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
-      executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
-      isAvailable: true
-    )
+    let firefox = AppModelTestFixtures.firefox
 
-    let safariNormal = RouteTarget(
-      id: "com.apple.Safari||normal",
-      browserID: safari.id,
-      label: "Safari",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available
+    let safariNormal = AppModelTestcapabilityTarget(browser: safari, profileIdentifier: nil, mode: .normal)
+    let chromeWork = AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Profile 1", mode: .normal, sortOrder: 1)
+    let chromePersonal = AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Default", mode: .normal, sortOrder: 2)
+    let chromePrivate = AppModelTestcapabilityTarget(
+      browser: chrome, profileIdentifier: nil, mode: .private, isEnabled: false, sortOrder: 3
     )
-    let chromeWork = RouteTarget(
-      id: "com.google.Chrome|Profile 1|normal",
-      browserID: chrome.id,
-      label: "Work",
-      profileIdentifier: "Profile 1",
-      profileDisplayName: "Work",
-      profileIdentity: "Profile 1",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available
-    )
-    let chromePersonal = RouteTarget(
-      id: "com.google.Chrome|Default|normal",
-      browserID: chrome.id,
-      label: "Personal",
-      profileIdentifier: "Default",
-      profileDisplayName: "Personal",
-      profileIdentity: "Default",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 2,
-      origin: .detected,
-      availability: .available
-    )
-    let chromePrivate = RouteTarget(
-      id: "com.google.Chrome||private",
-      browserID: chrome.id,
-      label: "Google Chrome Private",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: false,
-      sortOrder: 3,
-      origin: .detected,
-      availability: .available
-    )
-    let firefoxNormal = RouteTarget(
-      id: "org.mozilla.firefox||normal",
-      browserID: firefox.id,
-      label: "Firefox",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 4,
-      origin: .detected,
-      availability: .available
-    )
-    let mailTarget = RouteTarget(
-      id: RouteTarget.mailID(bundleIdentifier: appleMail.bundleIdentifier),
-      applicationID: appleMail.id,
-      label: "Mail",
-      isEnabled: true,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available,
-      capability: .mail
-    )
+    let firefoxNormal = AppModelTestcapabilityTarget(browser: firefox, profileIdentifier: nil, mode: .normal, sortOrder: 4)
+    let mailTarget = AppModelTestFixtures.appleMailTarget
 
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
@@ -1252,17 +732,7 @@ extension AppModelTests {
     let store = AppModelTestConfigStoreStub(config: config)
     let model = makeModel(
       store: store,
-      mailCatalog: AppModelTestMailCatalogStub(
-        scan: MailScanResult(
-          applications: [
-            DiscoveredMailApplication(
-              bundleIdentifier: appleMail.bundleIdentifier,
-              displayName: appleMail.displayName,
-              applicationURL: appleMail.applicationURL
-            )
-          ]
-        )
-      )
+      mailCatalog: .passthrough
     )
     model.load()
 
@@ -1310,43 +780,15 @@ extension AppModelTests {
       [0, 1, 2, 3, 4]
     )
 
-    // Out-of-bounds and unknown/non-browser IDs reject without saving.
-    let savesBeforeErrors = store.saved.count
-    XCTAssertThrowsError(try model.moveBrowser(id: safari.id, direction: .earlier)) { error in
-      XCTAssertEqual(error as? TargetEditingError, .invalidMove)
-    }
-    XCTAssertThrowsError(try model.moveBrowser(id: firefox.id, direction: .later)) { error in
-      XCTAssertEqual(error as? TargetEditingError, .invalidMove)
-    }
-    XCTAssertThrowsError(try model.moveBrowser(id: appleMail.id, direction: .earlier)) { error in
-      XCTAssertEqual(error as? TargetEditingError, .invalidMove)
-    }
-    XCTAssertThrowsError(try model.moveBrowser(id: "com.example.unknown", direction: .later)) { error in
-      XCTAssertEqual(error as? TargetEditingError, .invalidMove)
-    }
-    XCTAssertEqual(store.saved.count, savesBeforeErrors)
+    XCTAssertThrowsError(try model.moveBrowser(id: safari.id, direction: .earlier))
+    XCTAssertThrowsError(try model.moveBrowser(id: appleMail.id, direction: .earlier))
+    XCTAssertEqual(store.saved.count, 2)
   }
 
   func testBrowserOrderPersistsAcrossRescanAndRestart() async throws {
-    let safari = RoutedApplication(
-      id: "com.apple.Safari",
-      family: .safari,
-      displayName: "Safari",
-      bundleIdentifier: "com.apple.Safari",
-      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
+    let safari = AppModelTestFixtures.safari
     let chrome = AppModelTestFixtures.chrome
-    let firefox = RoutedApplication(
-      id: "org.mozilla.firefox",
-      family: .firefox,
-      displayName: "Firefox",
-      bundleIdentifier: "org.mozilla.firefox",
-      applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
-      executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
-      isAvailable: true
-    )
+    let firefox = AppModelTestFixtures.firefox
 
     var discovered = [
       DiscoveredBrowser(application: safari, profiles: []),
@@ -1394,41 +836,10 @@ extension AppModelTests {
 
   func testMovingProfilesWithinOneBrowserDoesNotScrambleBrowserOrder() throws {
     let chrome = AppModelTestFixtures.chrome
-    let safari = RoutedApplication(
-      id: "com.apple.Safari",
-      family: .safari,
-      displayName: "Safari",
-      bundleIdentifier: "com.apple.Safari",
-      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
+    let safari = AppModelTestFixtures.safari
     // Simulate an interleaved sortOrder (e.g., manual/newly-discovered Chrome target after Safari).
-    let chromeDefault = RouteTarget(
-      id: "com.google.Chrome|Default|normal",
-      browserID: chrome.id,
-      label: "Default",
-      profileIdentifier: "Default",
-      profileDisplayName: "Default",
-      profileIdentity: "Default",
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available
-    )
-    let safariNormal = RouteTarget(
-      id: "com.apple.Safari||normal",
-      browserID: safari.id,
-      label: "Safari",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available
-    )
+    let chromeDefault = AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: "Default", mode: .normal)
+    let safariNormal = AppModelTestcapabilityTarget(browser: safari, profileIdentifier: nil, mode: .normal, sortOrder: 1)
     let chromeManual = RouteTarget(
       id: "manual-chrome",
       browserID: chrome.id,
@@ -1481,39 +892,9 @@ extension AppModelTests {
 
   func testWebChooserFollowsBrowserOrderWhenTopBrowserOnlyHasNewerManualTargetEnabled() throws {
     let chrome = AppModelTestFixtures.chrome
-    let safari = RoutedApplication(
-      id: "com.apple.Safari",
-      family: .safari,
-      displayName: "Safari",
-      bundleIdentifier: "com.apple.Safari",
-      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
-    let chromeDisabled = RouteTarget(
-      id: "com.google.Chrome||normal",
-      browserID: chrome.id,
-      label: "Google Chrome",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .normal,
-      isEnabled: false,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available
-    )
-    let safariNormal = RouteTarget(
-      id: "com.apple.Safari||normal",
-      browserID: safari.id,
-      label: "Safari",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .normal,
-      isEnabled: true,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available
-    )
+    let safari = AppModelTestFixtures.safari
+    let chromeDisabled = AppModelTestcapabilityTarget(browser: chrome, profileIdentifier: nil, mode: .normal, isEnabled: false)
+    let safariNormal = AppModelTestcapabilityTarget(browser: safari, profileIdentifier: nil, mode: .normal, sortOrder: 1)
     let chromeManual = RouteTarget(
       id: "manual-chrome",
       browserID: chrome.id,

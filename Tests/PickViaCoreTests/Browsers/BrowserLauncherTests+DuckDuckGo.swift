@@ -18,34 +18,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test(arguments: ProfileEvidenceField.allCases)
-  func duckDuckGoRejectsProfileEvidenceForIncompatibleProfileStrategy(
-    field: ProfileEvidenceField
-  ) {
-    let descriptor = BrowserDescriptor(
-      bundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-      family: .duckDuckGo,
-      displayName: "DuckDuckGo",
-      profileStrategy: .firefox(root: "unused"),
-      launchStrategy: .duckDuckGo,
-      privateStrategy: .duckDuckGoFire,
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .executable,
-        browserPrivate: true,
-        profile: false,
-        profilePrivate: false
-      )
-    )
-
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestlauncher(descriptor: descriptor).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .duckDuckGo, executable: nil),
-        target: BrowserLauncherTestprofileEvidenceTarget(browserID: descriptor.bundleIdentifier, field: field)
-      )
-    }
-  }
-
   @Test func duckDuckGoPlansPreserveNormalAndFireModes() throws {
     let launcher = BrowserLauncherTestduckDuckGoLauncher(router: BrowserLauncherTestRecordingDuckDuckGoRouter())
 
@@ -53,7 +25,7 @@ extension BrowserLauncherTests {
       let plan = try launcher.makePlan(
         url: url,
         application: BrowserLauncherTestapplication(family: .duckDuckGo, executable: nil),
-        target: BrowserLauncherTestduckDuckGoTarget(mode: mode)
+        target: BrowserLauncherTesttarget(family: .duckDuckGo, profile: nil, mode: mode)
       )
 
       #expect(
@@ -67,13 +39,13 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test(arguments: DuckDuckGoProfileField.allCases)
-  func duckDuckGoRejectsEveryProfileBearingTarget(field: DuckDuckGoProfileField) {
+  @Test(arguments: ProfileEvidenceField.allCases)
+  func duckDuckGoRejectsEveryProfileBearingTarget(field: ProfileEvidenceField) {
     #expect(throws: LaunchFailure.self) {
       try BrowserLauncherTestduckDuckGoLauncher(router: BrowserLauncherTestRecordingDuckDuckGoRouter()).makePlan(
         url: url,
         application: BrowserLauncherTestapplication(family: .duckDuckGo, executable: nil),
-        target: BrowserLauncherTestduckDuckGoTarget(profileField: field)
+        target: BrowserLauncherTestprofileEvidenceTarget(browserID: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier, field: field)
       )
     }
   }

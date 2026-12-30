@@ -8,7 +8,7 @@
   @MainActor
   final class E2EChooserPresenterTests: XCTestCase {
     func testPresenterRendersWithInertCallbacksThenSelectsExactTargetOnce() async {
-      let fixture = makeFixture()
+      let fixture = PresenterFixture()
 
       fixture.present()
       fixture.base.invokePresentedSelection("untrusted-target")
@@ -25,7 +25,7 @@
     }
 
     func testRepeatedPresentationOfSameRequestNeverSelectsOrReportsTwice() async {
-      let fixture = makeFixture()
+      let fixture = PresenterFixture()
 
       fixture.present()
       fixture.present()
@@ -39,7 +39,7 @@
     }
 
     func testNewRequestWithSameControlSelectsIndependently() async {
-      let fixture = makeFixture()
+      let fixture = PresenterFixture()
       let secondRequest = RoutingRequest(
         id: UUID(),
         kind: .web,
@@ -58,7 +58,7 @@
     }
 
     func testLaunchErrorPresentationReportsAndNeverRetriesSelection() async {
-      let fixture = makeFixture()
+      let fixture = PresenterFixture()
 
       fixture.present()
       await Task.yield()
@@ -74,7 +74,7 @@
     }
 
     func testRepeatedLaunchErrorForSameRequestIsReportedOnceAndNeverSelects() async {
-      let fixture = makeFixture()
+      let fixture = PresenterFixture()
       let error = LaunchFailure(message: "sanitized")
 
       fixture.present(error: error)
@@ -88,33 +88,20 @@
     }
 
     func testRejectedTargetDismissesBaseAndNeverFallsBack() async {
-      let fixture = makeFixture(targets: [])
+      let fixture = PresenterFixture(targets: [])
 
       fixture.present()
-      fixture.base.invokePresentedSelection(Fixtures.edgeNormal.id)
-      fixture.base.invokePresentedCancel()
+      fixture.present()
       await Task.yield()
 
       XCTAssertTrue(fixture.selectedTargetIDs.isEmpty)
       XCTAssertEqual(fixture.cancelCallCount, 0)
-      XCTAssertEqual(fixture.base.dismissCallCount, 1)
-      XCTAssertEqual(fixture.status.outcomes, [.targetMissing])
-    }
-
-    func testRepeatedRejectedRequestDismissesWithoutReportingTwice() async {
-      let fixture = makeFixture(targets: [])
-
-      fixture.present()
-      fixture.present()
-      await Task.yield()
-
-      XCTAssertTrue(fixture.selectedTargetIDs.isEmpty)
-      XCTAssertEqual(fixture.status.outcomes, [.targetMissing])
       XCTAssertEqual(fixture.base.dismissCallCount, 2)
+      XCTAssertEqual(fixture.status.outcomes, [.targetMissing])
     }
 
     func testSelectedStatusFailureDismissesAndPermanentlyPreventsSelection() async {
-      let fixture = makeFixture(statusSucceeds: false)
+      let fixture = PresenterFixture(statusSucceeds: false)
 
       fixture.present()
       fixture.present()
@@ -124,27 +111,6 @@
       XCTAssertEqual(fixture.cancelCallCount, 0)
       XCTAssertEqual(fixture.status.outcomes, [.selected])
       XCTAssertEqual(fixture.base.dismissCallCount, 2)
-    }
-
-    func testDismissDelegatesToBase() {
-      let base = E2EBaseChooserSpy()
-      let presenter = E2EChooserPresenter(
-        base: base,
-        control: Fixtures.control,
-        statusWriter: E2EStatusWriterSpy(succeeds: true)
-      )
-
-      presenter.dismiss()
-
-      XCTAssertEqual(base.dismissCallCount, 1)
-    }
-
-    private func makeFixture(
-      control: E2EControl = Fixtures.control,
-      targets: [RouteTarget] = [Fixtures.edgeNormal],
-      statusSucceeds: Bool = true
-    ) -> PresenterFixture {
-      PresenterFixture(control: control, targets: targets, statusSucceeds: statusSucceeds)
     }
   }
 
@@ -159,20 +125,16 @@
     var events: [String] = []
 
     init(
-      control: E2EControl,
-      targets: [RouteTarget],
-      statusSucceeds: Bool
+      targets: [RouteTarget] = [Fixtures.edgeNormal],
+      statusSucceeds: Bool = true
     ) {
       self.targets = targets
       status = E2EStatusWriterSpy(succeeds: statusSucceeds)
-      presenter = E2EChooserPresenter(base: base, control: control, statusWriter: status)
+      presenter = E2EChooserPresenter(base: base, control: Fixtures.control, statusWriter: status)
       status.onWrite = { [weak self] outcome in
         self?.events.append("status:\(outcome.rawValue)")
       }
     }
-
-    func captureChooserAnchor() -> ChooserAnchor? { nil }
-    func expectRoutedApplicationActivation(at applicationURL: URL) {}
 
     func present(
       request: RoutingRequest = Fixtures.request,

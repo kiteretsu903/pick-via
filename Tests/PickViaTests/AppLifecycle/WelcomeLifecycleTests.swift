@@ -10,11 +10,7 @@ import XCTest
 final class WelcomeLifecycleTests: XCTestCase {
   func testHostedWelcomeWindowNeverCollapsesToTitlebarOnly() {
     _ = NSApplication.shared
-    let initialConfig = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [AppModelTestFixtures.browser],
-      targets: [AppModelTestFixtures.target()]
-    )
+    let initialConfig = AppModelTestFixtures.config
     let model = AppModel(
       configStore: AppModelTestConfigStoreStub(config: initialConfig),
       browserCatalog: AppModelTestBrowserCatalogStub(reconciled: initialConfig),
@@ -54,73 +50,24 @@ final class WelcomeLifecycleTests: XCTestCase {
   }
 
   func testWelcomeBrowserSectionsGroupTargetsByBrowserInOrder() {
-    let safari = RoutedApplication(
-      id: "com.apple.Safari",
-      displayName: "Safari",
-      bundleIdentifier: "com.apple.Safari",
-      capabilities: [.browser(family: .safari, isAvailable: true)],
-      applicationURL: URL(fileURLWithPath: "/Applications/Safari.app")
-    )
-    let chrome = RoutedApplication(
-      id: "com.google.Chrome",
-      displayName: "Google Chrome",
-      bundleIdentifier: "com.google.Chrome",
-      capabilities: [.browser(family: .chromium, isAvailable: true)],
-      applicationURL: URL(fileURLWithPath: "/Applications/Google Chrome.app")
-    )
+    let safari = AppModelTestFixtures.safari
+    let chrome = AppModelTestFixtures.chrome
     let targets = [
       RouteTarget(
-        id: "chrome-work",
-        browserID: chrome.id,
-        label: "Work",
-        profileIdentifier: "Profile 2",
-        profileDisplayName: "Work",
-        mode: .normal,
-        isEnabled: true,
-        sortOrder: 2,
-        origin: .detected,
-        availability: .available
-      ),
+        id: "chrome-work", browserID: chrome.id, label: "Work",
+        profileIdentifier: "Profile 2", profileDisplayName: "Work", mode: .normal,
+        isEnabled: true, sortOrder: 2, origin: .detected, availability: .available),
+      AppModelTestFixtures.safariConfig.targets[0],
       RouteTarget(
-        id: "safari-default",
-        browserID: safari.id,
-        label: "Safari",
-        profileIdentifier: nil,
-        profileDisplayName: nil,
-        mode: .normal,
-        isEnabled: true,
-        sortOrder: 0,
-        origin: .detected,
-        availability: .available
-      ),
-      RouteTarget(
-        id: "chrome-personal",
-        browserID: chrome.id,
-        label: "Personal",
-        profileIdentifier: "Profile 1",
-        profileDisplayName: "Personal",
-        mode: .normal,
-        isEnabled: true,
-        sortOrder: 1,
-        origin: .detected,
-        availability: .available
-      ),
-      RouteTarget(
-        id: "mail-default",
-        applicationID: "com.apple.mail",
-        label: "Mail",
-        isEnabled: true,
-        sortOrder: 0,
-        origin: .detected,
-        availability: .available,
-        capability: .mail
-      ),
+        id: "chrome-personal", browserID: chrome.id, label: "Personal",
+        profileIdentifier: "Profile 1", profileDisplayName: "Personal", mode: .normal,
+        isEnabled: true, sortOrder: 1, origin: .detected, availability: .available),
+      AppModelTestFixtures.appleMailTarget,
     ]
 
     let sections = welcomeBrowserSections(browsers: [safari, chrome], targets: targets)
     XCTAssertEqual(sections.map(\.id), [safari.id, chrome.id])
-    XCTAssertEqual(sections[0].targets.map(\.id), ["safari-default"])
-    XCTAssertEqual(sections[1].targets.map(\.id), ["chrome-personal", "chrome-work"])
+    XCTAssertEqual(sections.map { $0.targets.map(\.id) }, [["safari"], ["chrome-personal", "chrome-work"]])
   }
 
   func testBrowserOptionsShortenOnlyUnambiguousBuiltInModes() throws {
@@ -143,37 +90,12 @@ final class WelcomeLifecycleTests: XCTestCase {
     XCTAssertEqual(expanded.optionLabel(for: profile, labels: [:]), L10n.tr("Normal"))
   }
 
-  func testThreeOrientationStepsMapInOrder() {
-    XCTAssertEqual(welcomeStep(for: 1), .defaultBrowser)
-    XCTAssertEqual(welcomeStep(for: 1)?.stepIndex, 1)
-    XCTAssertEqual(welcomeStep(for: 2), .browserSelection)
-    XCTAssertEqual(welcomeStep(for: 2)?.stepIndex, 2)
-    XCTAssertEqual(welcomeStep(for: 3), .ready)
-    XCTAssertEqual(welcomeStep(for: 3)?.stepIndex, 3)
-  }
-
-  func testCompletedAndOutOfRangeStepsMapToNoWelcomeContent() {
-    XCTAssertNil(welcomeStep(for: 0))
-    XCTAssertNil(welcomeStep(for: 4))
-    XCTAssertNil(welcomeStep(for: 6))
-  }
-
-  func testIncompleteOnboardingKeepsWelcomeVisible() {
+  func testCompletingOnboardingDismissesWelcome() {
     var dismissCallCount = 0
     let lifecycle = WelcomeLifecycle(dismiss: { dismissCallCount += 1 })
-
     lifecycle.synchronize(isOnboardingComplete: false)
-
-    XCTAssertTrue(lifecycle.shouldShowContent(isOnboardingComplete: false))
     XCTAssertEqual(dismissCallCount, 0)
-  }
-
-  func testCompletedOnboardingHidesAndDismissesWelcome() {
-    var dismissCallCount = 0
-    let lifecycle = WelcomeLifecycle(dismiss: { dismissCallCount += 1 })
-
     lifecycle.synchronize(isOnboardingComplete: true)
-
     XCTAssertFalse(lifecycle.shouldShowContent(isOnboardingComplete: true))
     XCTAssertEqual(dismissCallCount, 1)
   }

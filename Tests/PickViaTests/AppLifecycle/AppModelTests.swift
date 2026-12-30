@@ -10,7 +10,7 @@ final class AppModelTests: XCTestCase {
     store: any ConfigStoring = AppModelTestConfigStoreStub(config: .initial),
     catalog: any BrowserDiscovering = AppModelTestBrowserCatalogStub(),
     mailCatalog: AppModelTestMailCatalogStub = .missing,
-    preferences: AppModelTestPreferencesStub = AppModelTestPreferencesStub(),
+    preferences: any PreferencesStoring = AppModelTestPreferencesStub(),
     defaultBrowser: AppModelTestDefaultBrowserSpy = AppModelTestDefaultBrowserSpy(),
     loginItem: AppModelTestLoginItemStub = AppModelTestLoginItemStub(),
     routing: AppModelTestRoutingSpy = AppModelTestRoutingSpy(),
@@ -40,29 +40,20 @@ final class AppModelTests: XCTestCase {
     )
   }
 
-  func persistedDocument(in directory: URL) throws -> String {
-    try XCTUnwrap(
-      String(
-        data: Data(contentsOf: directory.appending(path: "PickViaConfig.json")),
-        encoding: .utf8
-      )
-    )
-  }
-
-  func assertStartupFirefoxMigrationSaveFailure(_ saveError: any Error) throws {
+  func testStartupSaveFailureKeepsFirefoxLaunchPathInMemoryOnly() throws {
     let path = URL(fileURLWithPath: "/Users/private-user/Firefox/Profiles/work", isDirectory: true)
     let identity = FirefoxProfileIdentity.identifier(for: path)
     let target = RouteTarget(
       id: BrowserCatalog.targetID(bundleIdentifier: AppModelTestFixtures.firefox.id, profileIdentifier: identity, mode: .normal),
       browserID: AppModelTestFixtures.firefox.id, label: "Pinned Work", profileIdentifier: "Team/Work",
-      profileDisplayName: "Team/Work", profileIdentity: identity, profileLaunchPath: path.path,
+      profileDisplayName: "Team/Work", profileIdentity: identity,
       mode: .normal, isEnabled: true, sortOrder: 0, origin: .detected, availability: .available)
     let loaded = PickViaConfig(schemaVersion: PickViaConfig.currentSchemaVersion,
       applications: [AppModelTestFixtures.firefox], targets: [target])
     let discovered = AppModelTestFixtures.discoveredFirefox(profiles: [DiscoveredProfile(
       identifier: identity, displayName: "Team/Work", directoryURL: path, launchIdentifier: "Team/Work")])
     let scan = BrowserScanResult(browsers: [discovered])
-    let store = AppModelTestConfigStoreStub(config: loaded, saveError: saveError)
+    let store = AppModelTestConfigStoreStub(config: loaded, saveError: CocoaError(.fileWriteNoPermission))
     let snapshot = MutableTargetSnapshot()
     let catalog = AppModelTestBrowserCatalogStub(scanResult: scan, reconciler: {
       BrowserCatalog.reconcile(discovered: scan.browsers, with: $0)
@@ -79,7 +70,7 @@ final class AppModelTests: XCTestCase {
     XCTAssertEqual(runtime.profileIdentifier, "Team/Work")
     XCTAssertEqual(runtime.profileDisplayName, "Team/Work")
     XCTAssertEqual(runtime.profileLaunchPath, path.path)
-    XCTAssertTrue(snapshot.availableSnapshot(for: .web).targets.contains { $0.id == target.id })
+    XCTAssertTrue(snapshot.availableSnapshot(for: .web).targets.contains(runtime))
     let document = try XCTUnwrap(String(data: JSONEncoder().encode(model.config), encoding: .utf8))
     XCTAssertFalse(document.contains("private-user"))
   }

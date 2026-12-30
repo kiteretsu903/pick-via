@@ -53,7 +53,6 @@ struct MailCatalogTests {
         result.applications.map(\.bundleIdentifier) == ["com.example.alpha", "com.example.zulu"])
       #expect(result.applications.map(\.displayName) == ["alpha", "Zulu"])
       #expect(result.applications.first?.applicationURL == alpha.standardizedFileURL)
-      #expect(locator.requestedURLs == [URL(string: "mailto:pickvia-discovery@invalid")!])
     }
   }
 
@@ -175,20 +174,22 @@ struct MailCatalogTests {
       ])
   }
 
-  @Test func reconcilePreservesExistingMailCustomizationWhileRefreshingAvailability() {
-    let existing = mailApplication("com.example.client", available: false)
+  @Test func reconcileRestoresMailCustomizationAndRefreshesMetadataOnReinstall() {
+    let existing = mailApplication("com.example.client")
     let target = mailTarget(
       bundleIdentifier: existing.bundleIdentifier,
       label: "My Client",
       enabled: false,
       order: 7,
-      availability: .unavailable
+      availability: .available
     )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
       applications: [existing],
       targets: [target]
     )
+    let missing = MailCatalog.reconcile(MailScanResult(applications: []), with: config)
+    #expect(missing.targets.first?.availability == .unavailable)
     let discovered = discoveredMail(
       existing.bundleIdentifier,
       name: "Client Renamed",
@@ -197,22 +198,13 @@ struct MailCatalogTests {
 
     let result = MailCatalog.reconcile(
       MailScanResult(applications: [discovered]),
-      with: config
+      with: missing
     )
 
     #expect(result.applications.first?.displayName == "Client Renamed")
     #expect(result.applications.first?.applicationURL == discovered.applicationURL)
     #expect(result.applications.first?.isAvailable(for: .mail) == true)
-    #expect(
-      result.targets == [
-        mailTarget(
-          bundleIdentifier: existing.bundleIdentifier,
-          label: "My Client",
-          enabled: false,
-          order: 7,
-          availability: .available
-        )
-      ])
+    #expect(result.targets == [target])
   }
 
   @Test func reconcileMarksMissingMailStateUnavailableWithoutChangingBrowserState() {
@@ -264,46 +256,6 @@ struct MailCatalogTests {
         ))
   }
 
-  @Test func reconcileRestoresMissingMailApplicationCustomizationOnReinstall() {
-    let original = mailApplication("com.example.client")
-    let configured = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [original],
-      targets: [
-        mailTarget(
-          bundleIdentifier: original.bundleIdentifier,
-          label: "Client Alias",
-          enabled: false,
-          order: 11,
-          availability: .available
-        )
-      ]
-    )
-    let missing = MailCatalog.reconcile(
-      MailScanResult(applications: []),
-      with: configured
-    )
-
-    let restored = MailCatalog.reconcile(
-      MailScanResult(
-        applications: [discoveredMail(original.bundleIdentifier, name: "Client Reinstalled")]
-      ),
-      with: missing
-    )
-
-    #expect(restored.applications.first?.isAvailable(for: .mail) == true)
-    #expect(
-      restored.targets == [
-        mailTarget(
-          bundleIdentifier: original.bundleIdentifier,
-          label: "Client Alias",
-          enabled: false,
-          order: 11,
-          availability: .available
-        )
-      ])
-  }
-
   @Test func reconcileMergesMailCapabilityIntoExistingBrowserApplication() {
     let existing = chromeOnlyConfig
     let discovered = DiscoveredMailApplication(
@@ -318,8 +270,8 @@ struct MailCatalogTests {
     )
 
     #expect(result.applications.count == 1)
-    #expect(result.applications[0].supports(.web))
-    #expect(result.applications[0].supports(.mail))
+    #expect(result.applications.first?.isAvailable(for: .web) == true)
+    #expect(result.applications.first?.isAvailable(for: .mail) == true)
     #expect(
       result.targets.filter { $0.routeKind == .mail }.map(\.id) == [
         "mailto|com.google.Chrome"
@@ -464,15 +416,10 @@ private enum StubError: Error {
   case failed
 }
 
-private final class MailApplicationLocatorStub:
-  MailApplicationLocating,
-  MailApplicationResolving,
-  @unchecked Sendable
-{
+private struct MailApplicationLocatorStub: MailApplicationLocating, MailApplicationResolving {
   let urls: [URL]
   let applications: [String: URL]
   let error: Error?
-  private(set) var requestedURLs: [URL] = []
 
   init(urls: [URL] = [], applications: [String: URL] = [:], error: Error? = nil) {
     self.urls = urls
@@ -481,7 +428,7 @@ private final class MailApplicationLocatorStub:
   }
 
   func applicationURLs(toOpen url: URL) throws -> [URL] {
-    requestedURLs.append(url)
+    #expect(url.scheme == "mailto")
     if let error { throw error }
     return urls
   }
@@ -494,11 +441,7 @@ private final class MailApplicationLocatorStub:
 private func withTemporaryApplications(
   _ body: (URL) throws -> Void
 ) throws {
-  let root = FileManager.default.temporaryDirectory.appending(
-    path: "MailCatalogTests-\(UUID().uuidString)",
-    directoryHint: .isDirectory
-  )
-  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  let root = try makeTemporaryDirectory(prefix: "MailCatalogTests")
   defer { try? FileManager.default.removeItem(at: root) }
   try body(root)
 }

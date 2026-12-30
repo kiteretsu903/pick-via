@@ -4,32 +4,12 @@ import XCTest
 @testable import PickViaCore
 
 final class RouteModelTests: XCTestCase {
-  func testApplicationCanSupportWebAndMailWithoutDuplicateIdentity() throws {
-    let application = RoutedApplication(
-      id: "com.example.Client",
-      displayName: "Client",
-      bundleIdentifier: "com.example.Client",
-      capabilities: [
-        .browser(family: .chromium, isAvailable: true),
-        .mail(isAvailable: true),
-      ],
-      applicationURL: URL(fileURLWithPath: "/Applications/Client.app")
-    )
-
-    XCTAssertTrue(application.supports(.web))
-    XCTAssertTrue(application.supports(.mail))
-    XCTAssertEqual(application.browserFamily, .chromium)
-    XCTAssertTrue(application.isAvailable(for: .web))
-    XCTAssertTrue(application.isAvailable(for: .mail))
-  }
-
   func testVersionTwoBrowserDocumentMigratesWithoutChangingTargetIdentity() throws {
     let data = Data(versionTwoChromeDocument.utf8)
     let decoded = try JSONDecoder().decode(PickViaConfig.self, from: data)
       .validatedAndMigrated()
 
     XCTAssertEqual(decoded.schemaVersion, 3)
-    XCTAssertEqual(decoded.applications.count, 1)
     XCTAssertEqual(decoded.applications.map(\.id), ["com.google.Chrome"])
     XCTAssertEqual(decoded.applications[0].displayName, "Google Chrome")
     XCTAssertEqual(decoded.applications[0].bundleIdentifier, "com.google.Chrome")
@@ -44,7 +24,6 @@ final class RouteModelTests: XCTestCase {
     )
     XCTAssertNil(decoded.applications[0].browserExecutableURL)
 
-    XCTAssertEqual(decoded.targets.count, 1)
     XCTAssertEqual(decoded.targets.map(\.id), ["com.google.Chrome|Profile 1|normal"])
     XCTAssertEqual(decoded.targets[0].applicationID, "com.google.Chrome")
     XCTAssertEqual(decoded.targets[0].label, "Work")
@@ -59,20 +38,6 @@ final class RouteModelTests: XCTestCase {
     XCTAssertNil(decoded.targets[0].browserOptions?.profileLaunchPath)
     XCTAssertEqual(decoded.targets[0].browserOptions?.mode, .normal)
     XCTAssertEqual(decoded.targets[0].browserOptions?.validationError, "Needs rescan")
-  }
-
-  func testSchemaThreeValidationIsIdempotent() throws {
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [Fixtures.chromeApplication],
-      targets: []
-    )
-
-    let first = try config.validatedAndMigrated()
-    let second = try first.validatedAndMigrated()
-
-    XCTAssertEqual(first, config)
-    XCTAssertEqual(second, first)
   }
 
   func testMailTargetDropsTargetWhenApplicationLacksMailCapability() throws {

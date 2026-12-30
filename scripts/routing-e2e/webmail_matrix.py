@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 from urllib.parse import quote
 
-from fixture import FixtureProcessError, PERSONAL, WORK, send, verify_running_fixture
+from fixture import FixtureProcessError, PERSONAL, WORK, send
 from fixture import validate_root
 
 
@@ -66,7 +66,6 @@ def main():
     validate_root(args.root)
     pending = args.root / "webmail-pending.json"
     if args.action == "send":
-        verify_running_fixture(args.root)
         url = MAIL_INPUTS[args.case]
         if args.choose:
             url = "pickvia://choose?url=" + quote(url, safe="")

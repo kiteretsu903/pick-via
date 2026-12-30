@@ -2,7 +2,6 @@
 """Prepare, launch and read receipts from PickVia's isolated native policy fixture."""
 
 import argparse
-import hashlib
 import re
 import signal
 import time
@@ -28,11 +27,13 @@ def executable_uuids(app):
         + macho_uuids(app / "Contents/MacOS/PickViaSettings")
     )
 
+
 def macho_uuids(executable):
     output = subprocess.check_output(
         ["/usr/bin/dwarfdump", "--uuid", str(executable)], text=True
     )
     return sorted(tuple(line.split()[1:3]) for line in output.splitlines() if line.startswith("UUID: "))
+
 
 def signed_candidate(path, expected_team):
     if not re.fullmatch(r"[A-Z0-9]{10}", expected_team):
@@ -48,16 +49,15 @@ def signed_candidate(path, expected_team):
     if not uuids or executable_uuids(team_app) != uuids:
         raise ValueError("The signed copy was built from a different local candidate.")
     metadata = Path("Contents/Resources/Metadata.appintents")
-    hashes = {}
     for name in ("extract.actionsdata", "version.json"):
         expected = (APP / metadata / name).read_bytes()
         if not expected or (team_app / metadata / name).read_bytes() != expected:
             raise ValueError("The signed copy has different App Intents metadata.")
-        hashes[name] = hashlib.sha256(expected).hexdigest()
-    return team_app, {"team": expected_team, "executableUUIDs": [list(item) for item in uuids], "metadata": hashes}
+    return team_app
 
-def receipts_wait(root, expected, timeout=5):
-    deadline = time.monotonic() + timeout
+
+def receipts_wait(root, expected):
+    deadline = time.monotonic() + 5
     while len(list((root / "receipts").glob("*.json"))) < len(expected) and time.monotonic() < deadline:
         time.sleep(0.08)
     files = sorted((path.stat().st_mtime_ns, path) for path in (root / "receipts").glob("*.json"))
@@ -173,10 +173,10 @@ def validate_root(root):
         raise ValueError("Expected a private routing fixture from prepare.")
 
 
-def launch_environment(root, *, policy_fixtures=True, setup_fixture=False):
+def launch_environment(root, *, policy_fixtures):
     values = {
         "TARGET_ID": "pickvia-policy-fixture",
-        "BUNDLE_ID": "dev.bozhenpeng.PickVia.E2E.ReceiverWork",
+        "BUNDLE_ID": WORK,
         "MODE": "normal",
         "SESSION_NONCE": secrets.token_hex(16),
         "REQUEST_NONCE": secrets.token_hex(16),
@@ -186,21 +186,20 @@ def launch_environment(root, *, policy_fixtures=True, setup_fixture=False):
         "MANUAL_UI": "1",
         "POLICY_FIXTURES": "1" if policy_fixtures else "0",
     }
-    if setup_fixture:
-        if not policy_fixtures:
-            raise ValueError("Setup testing requires a separate isolated policy fixture.")
-        values["SETUP_FIXTURE"] = "1"
     return {f"PICKVIA_E2E_{key}": value for key, value in values.items()}
 
 
-def launch(root, *, app=APP, policy_fixtures=True, setup_fixture=False):
+def launch(root, *, app=APP, setup_fixture=False):
     with (app / "Contents" / "Info.plist").open("rb") as f:
         info = plistlib.load(f)
     if info.get("CFBundleIdentifier") != APP_ID or not info.get("PickViaE2EAutomation"):
         raise ValueError("Build the dedicated E2E app first.")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], check=True)
     command = ["/usr/bin/open", "-n", "-a", str(app)]
-    for key, value in launch_environment(root, policy_fixtures=policy_fixtures, setup_fixture=setup_fixture).items():
+    environment = launch_environment(root, policy_fixtures=True)
+    if setup_fixture:
+        environment["PICKVIA_E2E_SETUP_FIXTURE"] = "1"
+    for key, value in environment.items():
         command.extend(["--env", f"{key}={value}"])
     subprocess.run(command, check=True)
 
@@ -218,17 +217,12 @@ class FixtureProcessError(RuntimeError):
     pass
 
 
-def fixture_processes(app=None):
-    target = str((app / "Contents/MacOS/PickVia").resolve()) if app is not None else None
+def fixture_processes():
     listing = subprocess.check_output(["/bin/ps", "-Ao", "pid=,comm="], text=True)
-    pids = []
-    for line in listing.splitlines():
-        pid, _, executable = line.strip().partition(" ")
-        executable = executable.lstrip()
-        if (os.path.realpath(executable) == target if target is not None
-                else executable.endswith("/PickVia E2E.app/Contents/MacOS/PickVia")):
-            pids.append(int(pid))
-    return pids
+    return [
+        int(line.split(maxsplit=1)[0]) for line in listing.splitlines()
+        if line.endswith("/PickVia E2E.app/Contents/MacOS/PickVia")
+    ]
 
 
 def settings_helper_processes(app=None):
@@ -244,8 +238,8 @@ def settings_helper_processes(app=None):
     return pids
 
 
-def verify_running_fixture(root, *, app=APP, policy_fixtures=True, only_app=False):
-    pids = fixture_processes(app if only_app else None)
+def verify_running_fixture(root, *, app=APP, policy_fixtures=True):
+    pids = fixture_processes()
     if len(pids) != 1:
         raise FixtureProcessError("Expected exactly one running PickVia E2E instance.")
     try:
@@ -263,12 +257,12 @@ def verify_running_fixture(root, *, app=APP, policy_fixtures=True, only_app=Fals
     return pids[0]
 
 
-def owned_settings_helper_processes(root, *, app=APP, policy_fixtures=True, host_pid=None):
+def owned_settings_helper_processes(root, *, app, host_pid=None):
     expected_real = str((app / "Contents/MacOS/PickViaSettings").resolve())
     expected = (
         f"PICKVIA_E2E_SUPPORT_DIR={root}",
         "PICKVIA_E2E_MANUAL_UI=1",
-        f"PICKVIA_E2E_POLICY_FIXTURES={int(policy_fixtures)}",
+        "PICKVIA_E2E_POLICY_FIXTURES=1",
     )
     owned = []
     for pid in settings_helper_processes(app):
@@ -294,87 +288,49 @@ def owned_settings_helper_processes(root, *, app=APP, policy_fixtures=True, host
     return owned
 
 
-def verify_running_settings_helper(root, *, app=APP, policy_fixtures=True, only_app=False):
-    host_pid = verify_running_fixture(root, app=app, policy_fixtures=policy_fixtures, only_app=only_app)
-    pids = settings_helper_processes(app if only_app else None)
+def verify_running_settings_helper(root, *, app=APP):
+    host_pid = verify_running_fixture(root, app=app)
+    pids = settings_helper_processes()
     if len(pids) != 1:
         raise FixtureProcessError("Expected exactly one running PickViaSettings E2E helper.")
-    if owned_settings_helper_processes(root, app=app, policy_fixtures=policy_fixtures, host_pid=host_pid) != pids:
+    if owned_settings_helper_processes(root, app=app, host_pid=host_pid) != pids:
         raise FixtureProcessError("The running settings helper is not owned by this disposable fixture.")
     return pids[0]
 
 
-def send(root, url, *, background, app=APP):
-    verify_running_fixture(root, app=app)
+def send(root, *urls, background):
+    verify_running_fixture(root)
     command = ["/usr/bin/open"]
     if background:
         command.append("-g")
-    subprocess.run([*command, "-a", str(app), url], check=True)
+    subprocess.run([*command, "-a", str(APP), *urls], check=True)
 
 
-def stop_fixture(root, *, app=APP, policy_fixtures=True, only_app=False):
-    scoped_app = app if only_app else None
-    if fixture_processes(scoped_app):
-        pid = verify_running_fixture(root, app=app, policy_fixtures=policy_fixtures, only_app=only_app)
+def stop_fixture(root, *, app=APP):
+    if fixture_processes():
+        pid = verify_running_fixture(root, app=app)
         os.kill(pid, signal.SIGTERM)
         deadline = time.monotonic() + 6
-        while pid in fixture_processes(scoped_app) and time.monotonic() < deadline:
+        while pid in fixture_processes() and time.monotonic() < deadline:
             time.sleep(0.1)
-        if pid in fixture_processes(scoped_app):
+        if pid in fixture_processes():
             raise RuntimeError("The isolated app did not stop.")
     helper_deadline = time.monotonic() + 1.0
-    while (owned_settings_helper_processes(root, app=app, policy_fixtures=policy_fixtures)
+    while (owned_settings_helper_processes(root, app=app)
            and time.monotonic() < helper_deadline):
         time.sleep(0.05)
-    for helper_pid in owned_settings_helper_processes(
-        root, app=app, policy_fixtures=policy_fixtures
-    ):
+    for helper_pid in owned_settings_helper_processes(root, app=app):
         try:
             os.kill(helper_pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
     end = time.monotonic() + 4
-    while (owned_settings_helper_processes(root, app=app, policy_fixtures=policy_fixtures)
+    while (owned_settings_helper_processes(root, app=app)
            and time.monotonic() < end):
         time.sleep(0.1)
-    if owned_settings_helper_processes(root, app=app, policy_fixtures=policy_fixtures):
+    if owned_settings_helper_processes(root, app=app):
         raise RuntimeError("The isolated settings helper did not stop.")
 
-
-def captures(root):
-    for path in (root / "receipts").glob("*.json"):
-        receipt = json.loads(path.read_text())
-        for url in receipt["urls"]:
-            yield url, receipt["receiver"][0]
-
-
-def matching(root, url):
-    return [receiver for value, receiver in captures(root) if value == url]
-
-
-def expect_receipt(root, url, receiver):
-    deadline = time.monotonic() + 5
-    while not matching(root, url) and time.monotonic() < deadline:
-        time.sleep(0.08)
-    if matching(root, url) != [receiver]:
-        raise RuntimeError(f"Unexpected receiver or missing exact payload for {url.split(':', 1)[0]}:")
-
-
-def action(target):
-    return {"open": {"_0": target}}
-
-
-def policy_rule(identifier, name, conditions, target):
-    return {"id": identifier, "name": name, "isEnabled": True, "conditions": conditions, "action": action(target)}
-
-
-def assert_receipts(root, expected):
-    files = sorted((path.stat().st_mtime_ns, path) for path in (root / "receipts").glob("*.json"))
-    if len({timestamp for timestamp, _ in files}) != len(files):
-        raise RuntimeError("Receiver timestamps are tied, so delivery order is inconclusive.")
-    records = [json.loads(path.read_text()) for _, path in files]
-    if records != [{"receiver": [receiver], "urls": [url]} for url, receiver in expected]:
-        raise RuntimeError("The ordered URL receipts differ from the expected single deliveries.")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

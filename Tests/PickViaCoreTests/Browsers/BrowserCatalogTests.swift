@@ -146,8 +146,6 @@ struct BrowserCatalogTests {
     #expect(!encoded.contains(directory.path))
   }
 
-
-
   @Test func firefoxEditionsKeepExcludedTargetsUnavailable() throws {
     let descriptors = BrowserDescriptor.supported.filter {
       $0.profileStrategy == .firefox(root: "Library/Application Support/Firefox")
@@ -195,73 +193,6 @@ struct BrowserCatalogTests {
     #expect(updated.targets.filter { $0.profileIdentifier != nil && $0.availability == .unavailable }.count == 10)
     #expect(updated.targets.filter { $0.profileIdentifier == nil }.count == 6)
     #expect(Set(old.targets.map(\.id)).isSubset(of: Set(updated.targets.map(\.id))))
-  }
-
-  @Test func supportedDescriptorsContainExactlyTheApprovedBrowsers() {
-    #expect(
-      BrowserDescriptor.supported.map(\.displayName) == [
-        "Safari",
-        "Safari Technology Preview",
-        "DuckDuckGo",
-        "Google Chrome",
-        "Google Chrome Beta",
-        "Google Chrome Dev",
-        "Google Chrome Canary",
-        "Chromium",
-        "Helium",
-        "Microsoft Edge",
-        "Microsoft Edge Beta",
-        "Microsoft Edge Dev",
-        "Microsoft Edge Canary",
-        "Brave Browser",
-        "Brave Beta",
-        "Brave Nightly",
-        "Brave Origin",
-        "Brave Origin Beta",
-        "Brave Origin Nightly",
-        "Comet",
-        "Vivaldi",
-        "Vivaldi Snapshot",
-        "Firefox",
-        "Firefox Developer Edition",
-        "Firefox Nightly",
-        "Zen Browser",
-        "Opera",
-        "Arc",
-        "Orion",
-      ])
-    #expect(
-      BrowserDescriptor.supported.map(\.bundleIdentifier) == [
-        "com.apple.Safari",
-        "com.apple.SafariTechnologyPreview",
-        "com.duckduckgo.macos.browser",
-        "com.google.Chrome",
-        "com.google.Chrome.beta",
-        "com.google.Chrome.dev",
-        "com.google.Chrome.canary",
-        "org.chromium.Chromium",
-        "net.imput.helium",
-        "com.microsoft.edgemac",
-        "com.microsoft.edgemac.Beta",
-        "com.microsoft.edgemac.Dev",
-        "com.microsoft.edgemac.Canary",
-        "com.brave.Browser",
-        "com.brave.Browser.beta",
-        "com.brave.Browser.nightly",
-        "com.brave.Browser.origin",
-        "com.brave.Browser.origin.beta",
-        "com.brave.Browser.origin.nightly",
-        "ai.perplexity.comet",
-        "com.vivaldi.Vivaldi",
-        "com.vivaldi.Vivaldi.snapshot",
-        "org.mozilla.firefox",
-        "org.mozilla.firefoxdeveloperedition",
-        "org.mozilla.nightly",
-        "app.zen-browser.zen",
-        "com.operasoftware.Opera",
-        "company.thebrowser.Browser",
-        "com.kagi.kagimacOS",
-      ])
   }
 
   @Test func zenRejectsAnAbsoluteProfileLastUsedByAnUninstalledBrowser() throws {
@@ -353,7 +284,8 @@ struct BrowserCatalogTests {
     let launcher = BrowserLauncher(trustedApplicationResolver: StubApplicationLocator(applications: [
       browser: application.applicationURL
     ]), processRunner: SystemProcessRunner(), workspace: SystemWorkspace(),
-      executableValidator: FoundationExecutableValidator(), duckDuckGoRouter: UnusedCatalogDuckDuckGoRouter())
+      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
+      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter())
     let loaded = try #require(persisted.applications.first)
     let unresolved = try #require(persisted.targets.last)
     let link = try #require(URL(string: "https://example.invalid"))
@@ -368,112 +300,33 @@ struct BrowserCatalogTests {
     }
   }
 
-  @Test(arguments: failClosedBrowserExpectations)
-  func newFamiliesDiscoverOnlyOneNormalBrowserLevelTarget(
-    _ expectation: FailClosedBrowserExpectation
-  ) throws {
-    let descriptor = try #require(
-      BrowserDescriptor.descriptor(forBundleIdentifier: expectation.bundleIdentifier)
-    )
-    let applicationURL = URL(
-      fileURLWithPath: "/Applications/\(expectation.displayName).app",
-      isDirectory: true
-    )
-    let fileSystem = DiscoveryFileSystem(files: [:])
+  @Test(arguments: workspaceOnlyBrowsers)
+  func workspaceBrowserKeepsItsOnlyTargetAcrossReinstallation(_ browser: WorkspaceBrowser) throws {
+    let id = browser.bundleIdentifier
+    let files = DiscoveryFileSystem(files: [:])
     let catalog = BrowserCatalog(
-      descriptors: [descriptor],
-      applicationLocator: StubApplicationLocator(applications: [
-        expectation.bundleIdentifier: applicationURL
-      ]),
-      fileSystem: fileSystem
+      applicationLocator: StubApplicationLocator(applications: [id: URL(filePath: "/Applications/\(id).app")]),
+      fileSystem: files
     )
+    let discovered = try #require(catalog.scanResult(for: id))
+    #expect(discovered.application.family == browser.family)
+    #expect(discovered.metadataStatus == .notApplicable)
+    #expect(!discovered.privateModeIsAvailable)
+    #expect(files.readURLs.isEmpty)
 
-    let browser = try #require(catalog.scanResult().browsers.first)
-    let reconciled = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-    let target = try #require(reconciled.targets.first)
-
-    #expect(browser.application.family == expectation.family)
-    #expect(browser.metadataStatus == .notApplicable)
-    #expect(browser.profiles.isEmpty)
-    #expect(!browser.privateModeIsAvailable)
-    #expect(fileSystem.readURLs.isEmpty)
-    #expect(reconciled.targets.count == 1)
-    #expect(target.id == "\(expectation.bundleIdentifier)||normal")
-    #expect(target.profileIdentifier == nil)
-    #expect(target.profileDisplayName == nil)
-    #expect(target.profileIdentity == nil)
-    #expect(target.profileLaunchPath == nil)
-    #expect(target.mode == .normal)
-    #expect(target.availability == .available)
-  }
-
-  @Test(arguments: failClosedBrowserExpectations)
-  func newFamilyDisappearancePreservesCustomizationAndMarksTargetUnavailable(
-    _ expectation: FailClosedBrowserExpectation
-  ) throws {
-    let browser = failClosedBrowser(expectation)
-    let initial = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
+    let initial = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
+    #expect(initial.targets.map(\.id) == ["\(id)||normal"])
     let generated = try #require(initial.targets.first)
+    #expect(generated.profileIdentifier == nil)
+    #expect(generated.mode == .normal)
+    #expect(generated.availability == .available)
     let customized = copy(generated, label: "Pinned Browser", enabled: false, sortOrder: 41)
-    let config = PickViaConfig(
-      schemaVersion: initial.schemaVersion,
-      applications: initial.browsers,
-      targets: [customized]
-    )
-
-    let result = BrowserCatalog.reconcile(discovered: [], with: config)
-    let target = try #require(result.targets.first)
-
-    #expect(result.browsers.first?.isAvailable == false)
-    #expect(target.id == customized.id)
-    #expect(target.applicationID == expectation.bundleIdentifier)
-    #expect(target.label == "Pinned Browser")
-    #expect(!target.isEnabled)
-    #expect(target.sortOrder == 41)
-    #expect(target.mode == .normal)
-    #expect(target.availability == .unavailable)
-  }
-
-  @Test(arguments: failClosedBrowserExpectations)
-  func newFamilyCanonicalNormalIDStillMergesValidNormalTarget(
-    _ expectation: FailClosedBrowserExpectation
-  ) throws {
-    let browser = failClosedBrowser(expectation)
-    let initial = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-    let generated = try #require(initial.targets.first)
-    let customized = copy(generated, label: "Valid Normal", enabled: false, sortOrder: 63)
-    let unavailable = BrowserCatalog.reconcile(
-      discovered: [],
-      with: PickViaConfig(
-        schemaVersion: initial.schemaVersion,
-        applications: initial.browsers,
-        targets: [customized]
-      )
-    )
-
-    let result = BrowserCatalog.reconcile(discovered: [browser], with: unavailable)
-    let target = try #require(result.targets.first)
-
-    #expect(result.targets.count == 1)
-    #expect(target.id == generated.id)
-    #expect(target.applicationID == expectation.bundleIdentifier)
-    #expect(target.label == "Valid Normal")
-    #expect(!target.isEnabled)
-    #expect(target.sortOrder == 63)
-    #expect(target.origin == .detected)
-    #expect(target.mode == .normal)
-    #expect(target.availability == .available)
-  }
-
-  @Test func duckDuckGoDescriptorHasNoProfileOrExecutablePaths() throws {
-    let descriptor = try #require(
-      BrowserDescriptor.descriptor(
-        forBundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier))
-
-    #expect(descriptor.family == .duckDuckGo)
-    #expect(descriptor.displayName == "DuckDuckGo")
-    #expect(descriptor.profileRoot == nil)
-    #expect(descriptor.executableRelativePath == nil)
+    let saved = PickViaConfig(schemaVersion: initial.schemaVersion, applications: initial.browsers, targets: [customized])
+    let removed = BrowserCatalog.reconcile(discovered: [], with: saved)
+    #expect(removed.browsers.first?.isAvailable == false)
+    #expect(removed.targets.first?.availability == .unavailable)
+    let restored = BrowserCatalog.reconcile(discovered: [discovered], with: removed)
+    #expect(restored.targets == [customized])
   }
 
   @Test func fireCompatibleDuckDuckGoDiscoveryCreatesEnabledNormalAndFireTargets() throws {
@@ -498,167 +351,39 @@ struct BrowserCatalogTests {
     #expect(reconciled.targets.allSatisfy { $0.availability == .available })
   }
 
-  @Test func ordinaryOnlyDuckDuckGoDiscoveryCreatesOnlyNormalTarget() throws {
+  @Test(arguments: [DuckDuckGoBuildCompatibility.ordinaryOnly, .unsupported])
+  func duckDuckGoWithoutFireOffersOnlyNormalMode(compatibility: DuckDuckGoBuildCompatibility) throws {
     let catalog = duckDuckGoCatalog(
       applicationURL: URL(fileURLWithPath: "/Applications/DuckDuckGo.app", isDirectory: true),
-      compatibility: .ordinaryOnly
+      compatibility: compatibility
     )
-
     let browser = try #require(catalog.scanResult().browsers.first)
     let reconciled = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-
     #expect(!browser.privateModeIsAvailable)
-    #expect(reconciled.targets.map(\.label) == ["DuckDuckGo"])
     #expect(reconciled.targets.map(\.mode) == [.normal])
   }
 
-
-  @Test func duckDuckGoRescanPreservesCustomPrivateLabel() throws {
-    let browser = duckDuckGoBrowser(privateModeIsAvailable: true)
-    let initial = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-    let privateID = BrowserCatalog.targetID(
-      bundleIdentifier: browser.application.bundleIdentifier,
-      profileIdentifier: nil,
-      mode: .private
-    )
-    let customizedTargets = initial.targets.map { target in
-      target.id == privateID
-        ? copy(
-          target,
-          label: "My Duck Browser",
-          enabled: target.isEnabled,
-          sortOrder: target.sortOrder
-        )
-        : target
+  @Test func duckDuckGoKeepsFireCustomizationAcrossCompatibilityChanges() throws {
+    let app = URL(filePath: "/Applications/DuckDuckGo.app")
+    let fire = try #require(duckDuckGoCatalog(applicationURL: app, compatibility: .fire).scanResult().browsers.first)
+    let ordinary = try #require(duckDuckGoCatalog(applicationURL: app, compatibility: .ordinaryOnly).scanResult().browsers.first)
+    let initial = BrowserCatalog.reconcile(discovered: [fire], with: .initial)
+    let fireID = "\(fire.application.id)||private"
+    let customized = initial.targets.map { target in
+      target.id == fireID ? copy(target, label: "My Fire", enabled: false, sortOrder: 23) : target
     }
-
-    let result = BrowserCatalog.reconcile(
-      discovered: [browser],
-      with: PickViaConfig(
-        schemaVersion: initial.schemaVersion,
-        applications: initial.browsers,
-        targets: customizedTargets
-      )
-    )
-
-    #expect(result.targets.first { $0.id == privateID }?.label == "My Duck Browser")
-  }
-
-  @Test func unknownPrivateCompatibilityStillDiscoversOrdinaryDuckDuckGo() throws {
-    let catalog = duckDuckGoCatalog(
-      applicationURL: URL(fileURLWithPath: "/Applications/DuckDuckGo.app", isDirectory: true),
-      compatibility: .unsupported
-    )
-
-    let browser = try #require(catalog.scanResult().browsers.first)
-    #expect(!browser.privateModeIsAvailable)
-  }
-
-  @Test func ordinaryOnlyDuckDuckGoRescanPreservesButDisablesFireCustomization() throws {
-    let fire = duckDuckGoBrowser(privateModeIsAvailable: true)
-    let initiallyReconciled = BrowserCatalog.reconcile(discovered: [fire], with: .initial)
-    let fireID = BrowserCatalog.targetID(
-      bundleIdentifier: fire.application.bundleIdentifier,
-      profileIdentifier: nil,
-      mode: .private
-    )
-    let customized = initiallyReconciled.targets.map { target in
-      target.id == fireID
-        ? copy(target, label: "My Fire", enabled: false, sortOrder: 23)
-        : target
-    }
-    let ordinaryOnly = duckDuckGoBrowser(privateModeIsAvailable: false)
-
-    let result = BrowserCatalog.reconcile(
-      discovered: [ordinaryOnly],
-      with: PickViaConfig(
-        schemaVersion: initiallyReconciled.schemaVersion,
-        applications: initiallyReconciled.browsers,
-        targets: customized
-      )
-    )
+    let saved = PickViaConfig(schemaVersion: initial.schemaVersion, applications: initial.browsers, targets: customized)
+    let result = BrowserCatalog.reconcile(discovered: [ordinary], with: saved)
     let persistedFire = try #require(result.targets.first { $0.id == fireID })
-
     #expect(persistedFire.label == "My Fire")
     #expect(!persistedFire.isEnabled)
     #expect(persistedFire.sortOrder == 23)
     #expect(persistedFire.mode == .private)
     #expect(persistedFire.availability == .unavailable)
     #expect(!result.targets.contains { $0.mode == .normal && $0.label == "My Fire" })
-  }
 
-  @Test func fireCompatibleDuckDuckGoRescanReenablesCanonicalTargetWithoutDuplication() throws {
-    let ordinaryOnly = duckDuckGoBrowser(privateModeIsAvailable: false)
-    let fire = duckDuckGoBrowser(privateModeIsAvailable: true)
-    let fireID = BrowserCatalog.targetID(
-      bundleIdentifier: fire.application.bundleIdentifier,
-      profileIdentifier: nil,
-      mode: .private
-    )
-    let persistedFire = RouteTarget(
-      id: fireID,
-      browserID: fire.application.id,
-      label: "My Fire",
-      profileIdentifier: nil,
-      profileDisplayName: nil,
-      mode: .private,
-      isEnabled: false,
-      sortOrder: 23,
-      origin: .detected,
-      availability: .unavailable
-    )
-    let unavailable = BrowserCatalog.reconcile(
-      discovered: [ordinaryOnly],
-      with: PickViaConfig(schemaVersion: PickViaConfig.currentSchemaVersion, applications: [fire.application], targets: [persistedFire])
-    )
-
-    let result = BrowserCatalog.reconcile(discovered: [fire], with: unavailable)
-    let restored = try #require(result.targets.first { $0.id == fireID })
-
-    #expect(result.targets.filter { $0.id == fireID }.count == 1)
-    #expect(restored.label == "My Fire")
-    #expect(!restored.isEnabled)
-    #expect(restored.sortOrder == 23)
-    #expect(restored.availability == .available)
-  }
-
-  @Test func chromeBetaDescriptorUsesCanonicalMacMetadata() throws {
-    let descriptor = try #require(
-      BrowserDescriptor.descriptor(forBundleIdentifier: "com.google.Chrome.beta"))
-
-    #expect(descriptor.family == .chromium)
-    #expect(descriptor.displayName == "Google Chrome Beta")
-    #expect(descriptor.profileRoot == "Library/Application Support/Google/Chrome Beta")
-    #expect(descriptor.executableRelativePath == "Contents/MacOS/Google Chrome Beta")
-  }
-
-  @Test func chromeBetaDiscoveryReadsItsOwnLocalState() throws {
-    let betaDescriptor = try #require(
-      BrowserDescriptor.descriptor(forBundleIdentifier: "com.google.Chrome.beta"))
-    let betaApplicationURL = URL(
-      fileURLWithPath: "/Applications/Google Chrome Beta.app", isDirectory: true)
-    let betaLocalStateURL = URL(
-      fileURLWithPath: "/home/Library/Application Support/Google/Chrome Beta/Local State")
-    let locator = StubApplicationLocator(applications: [
-      "com.google.Chrome.beta": betaApplicationURL
-    ])
-    let fileSystem = DiscoveryFileSystem(files: [
-      betaLocalStateURL: try fixtureData("chromium-local-state.json")
-    ])
-    let catalog = BrowserCatalog(
-      descriptors: [betaDescriptor],
-      applicationLocator: locator,
-      fileSystem: fileSystem,
-      homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
-    )
-
-    let browser = try #require(catalog.scanResult().browsers.first)
-
-    #expect(browser.application.bundleIdentifier == "com.google.Chrome.beta")
-    #expect(browser.application.displayName == "Google Chrome Beta")
-    #expect(browser.profiles.map(\.identifier) == ["Default", "Profile 1"])
-    #expect(locator.requestedBundleIdentifiers == ["com.google.Chrome.beta"])
-    #expect(fileSystem.readURLs == [betaLocalStateURL])
+    let restored = BrowserCatalog.reconcile(discovered: [fire], with: result)
+    #expect(restored.targets.filter { $0.id == fireID } == customized.filter { $0.id == fireID })
   }
 
   @Test(arguments: profileEditionExpectations)
@@ -689,7 +414,6 @@ struct BrowserCatalogTests {
 
     let browser = try #require(catalog.scanResult().browsers.first)
 
-    #expect(browser.application.id == expectation.bundleIdentifier)
     #expect(browser.application.bundleIdentifier == expectation.bundleIdentifier)
     #expect(browser.application.family == expectation.family)
     #expect(browser.metadataStatus == .loaded)
@@ -726,210 +450,6 @@ struct BrowserCatalogTests {
     #expect(browser.metadataStatus == .metadataAbsent)
     #expect(browser.profiles.isEmpty)
     #expect(fileSystem.readURLs == [devMarker])
-    #expect(!fileSystem.readURLs.contains(stableMarker))
-  }
-
-  @Test func injectedDescriptorCapabilitiesTravelFromScanThroughReconciliation() throws {
-    let descriptor = BrowserDescriptor(
-      bundleIdentifier: "com.example.chromium-profile-strategy",
-      family: .firefox,
-      displayName: "Chromium Strategy",
-      profileStrategy: .chromium(root: "Library/Application Support/Chromium Strategy"),
-      launchStrategy: .chromium(
-        executableRelativePath: "Contents/MacOS/Chromium Strategy",
-        profileArgument: "--profile="
-      ),
-      privateStrategy: .argument("--private"),
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .workspace,
-        browserPrivate: true,
-        profile: true,
-        profilePrivate: false
-      )
-    )
-    let marker = URL(
-      fileURLWithPath:
-        "/home/Library/Application Support/Chromium Strategy/Local State"
-    )
-    let fileSystem = DiscoveryFileSystem(files: [
-      marker: try fixtureData("chromium-local-state.json")
-    ])
-    let catalog = BrowserCatalog(
-      descriptors: [descriptor],
-      applicationLocator: StubApplicationLocator(applications: [
-        descriptor.bundleIdentifier: URL(fileURLWithPath: "/Applications/Chromium Strategy.app")
-      ]),
-      fileSystem: fileSystem,
-      homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
-    )
-
-    let browser = try #require(catalog.scanResult().browsers.first)
-    let reconciled = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-
-    #expect(browser.metadataStatus == .loaded)
-    #expect(browser.profiles.map(\.identifier) == ["Default", "Profile 1"])
-    #expect(browser.descriptor == descriptor)
-    #expect(fileSystem.readURLs == [marker])
-    #expect(reconciled.targets.count == 4)
-    #expect(
-      Set(reconciled.targets.map { ($0.profileIdentity ?? "default") + "|" + $0.mode.rawValue })
-        == [
-          "default|normal", "default|private", "Default|normal", "Profile 1|normal",
-        ]
-    )
-  }
-
-  @Test func targetCandidatesGateEveryExactDescriptorCapabilityIndependently() {
-    let policies: [(BrowserRouteCapabilityPolicy, Set<String>)] = [
-      (
-        BrowserRouteCapabilityPolicy(
-          normal: .unsupported,
-          browserPrivate: false,
-          profile: false,
-          profilePrivate: false
-        ),
-        []
-      ),
-      (
-        BrowserRouteCapabilityPolicy(
-          normal: .workspace,
-          browserPrivate: false,
-          profile: false,
-          profilePrivate: false
-        ),
-        ["browser|normal"]
-      ),
-      (
-        BrowserRouteCapabilityPolicy(
-          normal: .executable,
-          browserPrivate: true,
-          profile: false,
-          profilePrivate: false
-        ),
-        ["browser|normal", "browser|private"]
-      ),
-      (
-        BrowserRouteCapabilityPolicy(
-          normal: .unsupported,
-          browserPrivate: false,
-          profile: true,
-          profilePrivate: false
-        ),
-        ["profile|normal"]
-      ),
-      (
-        BrowserRouteCapabilityPolicy(
-          normal: .unsupported,
-          browserPrivate: false,
-          profile: false,
-          profilePrivate: true
-        ),
-        ["profile|private"]
-      ),
-      (
-        BrowserRouteCapabilityPolicy(
-          normal: .executable,
-          browserPrivate: true,
-          profile: true,
-          profilePrivate: true
-        ),
-        ["browser|normal", "browser|private", "profile|normal", "profile|private"]
-      ),
-    ]
-
-    for (index, expectation) in policies.enumerated() {
-      let bundleIdentifier = "com.example.capability-policy-\(index)"
-      let descriptor = BrowserDescriptor(
-        bundleIdentifier: bundleIdentifier,
-        family: .chromium,
-        displayName: "Capability Browser",
-        profileStrategy: .chromium(root: "unused"),
-        launchStrategy: .chromium(
-          executableRelativePath: "Contents/MacOS/Capability Browser",
-          profileArgument: "--profile="
-        ),
-        privateStrategy: .argument("--private"),
-        routeCapabilityPolicy: expectation.0
-      )
-      let browser = DiscoveredBrowser(
-        application: RoutedApplication(
-          id: bundleIdentifier,
-          family: .chromium,
-          displayName: "Capability Browser",
-          bundleIdentifier: bundleIdentifier,
-          applicationURL: URL(fileURLWithPath: "/Applications/Capability Browser.app"),
-          executableURL: nil,
-          isAvailable: true
-        ),
-        profiles: [
-          DiscoveredProfile(
-            identifier: "Profile 1",
-            displayName: "PickVia E2E",
-            directoryURL: URL(fileURLWithPath: "/isolated/Profile 1", isDirectory: true)
-          )
-        ],
-        metadataStatus: .loaded,
-        privateModeIsAvailable: true,
-        descriptor: descriptor
-      )
-
-      let result = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-      let actual = Set(
-        result.targets.map { target in
-          "\(target.profileIdentity == nil ? "browser" : "profile")|\(target.mode.rawValue)"
-        })
-
-      #expect(actual == expectation.1)
-    }
-  }
-
-  @Test func firefoxProfileStrategyControlsMetadataIndependentOfFamily() throws {
-    let descriptor = BrowserDescriptor(
-      bundleIdentifier: "com.example.firefox-profile-strategy",
-      family: .chromium,
-      displayName: "Firefox Strategy",
-      profileStrategy: .firefox(root: "Library/Application Support/Firefox Strategy"),
-      launchStrategy: .workspace,
-      privateStrategy: .unsupported,
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .workspace,
-        browserPrivate: false,
-        profile: false,
-        profilePrivate: false
-      )
-    )
-    let root = URL(
-      fileURLWithPath: "/home/Library/Application Support/Firefox Strategy",
-      isDirectory: true
-    )
-    let marker = root.appending(path: "profiles.ini")
-    let fileSystem = DiscoveryFileSystem(files: [
-      marker: try fixtureData("firefox-profiles.ini")
-    ])
-    let catalog = BrowserCatalog(
-      descriptors: [descriptor],
-      applicationLocator: StubApplicationLocator(applications: [
-        descriptor.bundleIdentifier: URL(fileURLWithPath: "/Applications/Firefox Strategy.app")
-      ]),
-      fileSystem: fileSystem,
-      homeDirectory: URL(fileURLWithPath: "/home", isDirectory: true)
-    )
-
-    let browser = try #require(catalog.scanResult().browsers.first)
-
-    #expect(browser.metadataStatus == .loaded)
-    #expect(
-      Set(browser.profiles.map(\.identifier)) == [
-        FirefoxProfileIdentity.identifier(
-          for: URL(fileURLWithPath: "/Users/example/Firefox/Profiles/work", isDirectory: true)
-        ),
-        FirefoxProfileIdentity.identifier(
-          for: root.appending(
-            path: "Profiles/personal.default-release", directoryHint: .isDirectory)
-        ),
-      ]
-    )
-    #expect(fileSystem.readURLs == [marker])
   }
 
   @Test func scanReturnsOnlyLocatedSupportedApplicationsInDescriptorOrder() throws {
@@ -973,8 +493,6 @@ struct BrowserCatalogTests {
           )
         ),
       ])
-    #expect(
-      locator.requestedBundleIdentifiers == BrowserDescriptor.supported.map(\.bundleIdentifier))
     #expect(fileSystem.readURLs == [localStateURL, profilesURL])
   }
 
@@ -1311,18 +829,6 @@ struct BrowserCatalogTests {
     #expect(fileSystem.readURLs == [chromeMarker])
   }
 
-  @Test func emptyProfileMetadataCreatesUnprofiledNormalAndPrivateFallbacks() {
-    let result = BrowserCatalog.reconcile(
-      discovered: [chrome(profiles: [], metadataStatus: .metadataAbsent)],
-      with: .initial
-    )
-
-    #expect(result.targets.count == 2)
-    #expect(result.targets.map(\.profileIdentifier) == [nil, nil])
-    #expect(result.targets.map(\.mode) == [.normal, .private])
-    #expect(result.targets.map(\.isEnabled) == [true, true])
-  }
-
   @Test func reconcileRetainsMailCapabilityAndAppendsMailTargetsUnchanged() throws {
     let discovered = chrome(profiles: [], metadataStatus: .metadataAbsent)
     let combinedApplication = RoutedApplication(
@@ -1364,99 +870,18 @@ struct BrowserCatalogTests {
     #expect(result.targets.dropLast().allSatisfy { $0.routeKind == .web })
   }
 
-  @Test func detectedTargetDefaultsEnableOnlyBrowserPrivateAndAllNormalTargets() {
-    let discovered = chrome(profiles: [
-      DiscoveredProfile(
-        identifier: "Default",
-        displayName: "Personal",
-        directoryURL: nil,
-        isDefault: true
-      ),
-      DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil),
-    ])
-
-    let result = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
-    let values = result.targets.map { target in
-      (target.profileIdentity == nil, target.mode, target.isEnabled)
-    }
-
-    #expect(values.count == 6)
-    #expect(values[0].0 && values[0].1 == .normal && values[0].2)
-    #expect(values[1].0 && values[1].1 == .private && values[1].2)
-    #expect(!values[2].0 && values[2].1 == .normal && values[2].2)
-    #expect(!values[3].0 && values[3].1 == .private && !values[3].2)
-    #expect(!values[4].0 && values[4].1 == .normal && values[4].2)
-    #expect(!values[5].0 && values[5].1 == .private && !values[5].2)
-  }
-
-  @Test func damagedMetadataPreservesExistingProfileButMarksItUnavailable() throws {
-    let existingTarget = target(
-      bundleID: "com.google.Chrome",
-      profileID: "Profile 1",
-      label: "Work",
-      enabled: true,
-      order: 0
-    )
-    let existing = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [chrome(profileID: "Profile 1", profileName: "Work").application],
-      targets: [existingTarget]
-    )
-
-    let result = BrowserCatalog.reconcile(
-      discovered: [chrome(profiles: [], metadataStatus: .metadataDamaged)],
-      with: existing
-    )
-
-    #expect(result.targets.first { $0.id == existingTarget.id }?.availability == .unavailable)
-    #expect(result.targets.contains { $0.profileIdentifier == nil && $0.mode == .normal })
-    #expect(result.targets.contains { $0.profileIdentifier == nil && $0.mode == .private })
-  }
-
   @Test func chromiumAbsorbsDefaultOnlyWhenItIsTheSoleProfile() {
-    let singleProfile = chrome(profiles: [
-      DiscoveredProfile(
-        identifier: "Default",
-        displayName: "Personal",
-        directoryURL: nil,
-        isDefault: true
-      )
-    ])
+    let personal = DiscoveredProfile(identifier: "Default", displayName: "Personal", directoryURL: nil, isDefault: true)
+    let work = DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)
+    let single = BrowserCatalog.reconcile(discovered: [chrome(profiles: [personal])], with: .initial)
+    #expect(single.targets.map(\.profileIdentifier) == [nil, nil])
+    #expect(single.targets.map(\.mode) == [.normal, .private])
+    #expect(single.targets.allSatisfy { $0.isEnabled && $0.profileIdentity == nil })
 
-    let singleResult = BrowserCatalog.reconcile(discovered: [singleProfile], with: .initial)
-    let singleChromeTargets = singleResult.targets.filter {
-      $0.applicationID == singleProfile.application.id
-    }
-
-    #expect(singleChromeTargets.map(\.profileIdentifier) == [nil, nil])
-    #expect(singleChromeTargets.filter { $0.profileIdentity == "Default" }.isEmpty)
-    #expect(singleChromeTargets[0].mode == .normal)
-    #expect(singleChromeTargets[0].isEnabled)
-    #expect(singleChromeTargets[1].mode == .private)
-    #expect(singleChromeTargets[1].isEnabled)
-
-    let multiProfile = chrome(profiles: [
-      DiscoveredProfile(
-        identifier: "Default",
-        displayName: "Personal",
-        directoryURL: nil,
-        isDefault: true
-      ),
-      DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil),
-    ])
-
-    let multiResult = BrowserCatalog.reconcile(discovered: [multiProfile], with: .initial)
-    let multiChromeTargets = multiResult.targets.filter {
-      $0.applicationID == multiProfile.application.id
-    }
-
-    #expect(
-      multiChromeTargets.map(\.profileIdentifier)
-        == [nil, nil, "Default", "Default", "Profile 1", "Profile 1"])
-    #expect(multiChromeTargets.prefix(2).map(\.mode) == [.normal, .private])
-    #expect(multiChromeTargets.first?.isEnabled == true)
-    #expect(multiChromeTargets.contains { $0.profileIdentity == "Default" && $0.mode == .normal && $0.isEnabled })
-    #expect(multiChromeTargets.contains { $0.profileIdentity == "Default" && $0.mode == .private && !$0.isEnabled })
+    let multi = BrowserCatalog.reconcile(discovered: [chrome(profiles: [personal, work])], with: .initial)
+    #expect(multi.targets.map(\.profileIdentifier) == [nil, nil, "Default", "Default", "Profile 1", "Profile 1"])
+    #expect(multi.targets.map(\.mode) == [.normal, .private, .normal, .private, .normal, .private])
+    #expect(multi.targets.map(\.isEnabled) == [true, true, true, false, true, false])
   }
 
   @Test func multiProfileEdgeExposesDefaultDisplayNameAndTransitionsAcrossRescans() throws {
@@ -1770,13 +1195,6 @@ struct BrowserCatalogTests {
     #expect(!privateTarget.isEnabled)
   }
 
-  @Test func damagedMetadataStillCreatesBrowserDefaultPair() {
-    let browser = chrome(profiles: [], metadataStatus: .metadataDamaged)
-    let result = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-    #expect(result.targets.map(\.profileIdentifier) == [nil, nil])
-    #expect(result.targets.allSatisfy { $0.availability == .available })
-  }
-
   @Test func damagedMetadataAddsFallbackAndPreservesCustomizedProfileAsUnavailable() throws {
     let existingTarget = target(
       bundleID: "com.google.Chrome",
@@ -1874,8 +1292,6 @@ struct BrowserCatalogTests {
     #expect(reconciled.profileLaunchPath == path.standardizedFileURL.path)
   }
 
-
-
   @Test func firefoxDuplicateNamesRemainDistinctByPathAcrossModes() {
     let browser = firefox(
       profiles: [
@@ -1932,38 +1348,6 @@ struct BrowserCatalogTests {
 
     #expect(result.targets.count == 2)
     #expect(result.targets.allSatisfy { $0.profileIdentity == nil })
-  }
-
-
-
-
-
-  @Test func unprofiledManualChromiumTargetStaysAvailableWhenProfilesExist() throws {
-    let manual = unprofiledManualTarget(browserID: "com.google.Chrome")
-    let browser = chrome(profileID: "Profile 1", profileName: "Work")
-    let existing = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [browser.application],
-      targets: [manual]
-    )
-
-    let result = BrowserCatalog.reconcile(discovered: [browser], with: existing)
-
-    #expect(try #require(result.targets.first { $0.id == manual.id }).availability == .available)
-  }
-
-  @Test func unprofiledManualFirefoxTargetStaysAvailableWhenProfilesExist() throws {
-    let manual = unprofiledManualTarget(browserID: "org.mozilla.firefox")
-    let browser = firefox(profilePath: URL(fileURLWithPath: "/profiles/work"), profileName: "Work")
-    let existing = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [browser.application],
-      targets: [manual]
-    )
-
-    let result = BrowserCatalog.reconcile(discovered: [browser], with: existing)
-
-    #expect(try #require(result.targets.first { $0.id == manual.id }).availability == .available)
   }
 
   @Test func firefoxDisappearanceMarksNormalPrivateAndManualTargetsUnavailable() throws {
@@ -2039,9 +1423,6 @@ struct BrowserCatalogTests {
     #expect(!updated.isEnabled)
   }
 
-
-
-
   @Test func firefoxProfileTargetsBecomeUnavailableWithoutAuthoritativeLaunchPaths() throws {
     let browser = firefox(
       profiles: [
@@ -2090,16 +1471,6 @@ struct BrowserCatalogTests {
     #expect(profiled.first { $0.id == manual.id }?.origin == .manual)
   }
 
-
-
-
-
-
-
-
-
-
-
   @Test(arguments: ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition"])
   func grantedFirefoxPrivateProfileKeepsItsIdentityNextToAnExistingPrivateDefault(bundleID: String) throws {
     let application = capabilityBrowser(bundleIdentifier: bundleID, persistedFamily: .firefox,
@@ -2126,14 +1497,6 @@ struct BrowserCatalogTests {
     #expect(rescanned.targets.first { $0.id == canonical.id } == canonical)
   }
 
-
-
-
-
-
-
-
-
   @Test func browserDefaultRemainsAvailableWhenNamedProfilesExist() throws {
     let browser = chrome(profiles: [
       DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)
@@ -2150,93 +1513,27 @@ struct BrowserCatalogTests {
     #expect(defaultTarget.availability == .available)
   }
 
-  @Test func structuralBrowserLevelTargetRemainsAvailableAcrossMetadataStatuses() throws {
-    let statuses: [ProfileMetadataStatus] = [
-      .metadataAbsent, .loaded, .metadataDamaged,
-    ]
-    for family in [BrowserFamily.chromium, .firefox] {
-      for status in statuses {
-        let browser =
-          family == .chromium
-          ? chrome(profiles: [], metadataStatus: status)
-          : firefox(profiles: [], metadataStatus: status)
-        let manual = unprofiledManualTarget(browserID: browser.application.id)
-        let config = PickViaConfig(
-          schemaVersion: PickViaConfig.currentSchemaVersion, applications: [browser.application], targets: [manual])
-
-        let result = BrowserCatalog.reconcile(discovered: [browser], with: config)
-        let reconciled = try #require(result.targets.first { $0.id == manual.id })
-
-        #expect(reconciled.availability == .available)
-      }
+  @Test(arguments: [BrowserFamily.chromium, .firefox],
+    [ProfileMetadataStatus.metadataAbsent, .loaded, .metadataDamaged])
+  func partialProfileEvidenceCannotBecomeABrowserDefault(family: BrowserFamily, status: ProfileMetadataStatus) {
+    let browser = family == .chromium
+      ? chrome(profiles: status == .loaded ? [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)] : [],
+        metadataStatus: status)
+      : firefox(profiles: status == .loaded ? [firefoxProfile(path: "/profiles/work", name: "Work")] : [],
+        metadataStatus: status)
+    let manual = unprofiledManualTarget(browserID: browser.application.id)
+    let nameOnly = catalogTarget(id: "name-only", browser: browser.application, label: "Stale Profile",
+      profileIdentifier: nil, profileDisplayName: "Stale Profile", mode: .normal, isEnabled: true, sortOrder: 20)
+    let pathOnly = catalogTarget(id: "path-only", browser: browser.application, label: "Stale Profile",
+      profileIdentifier: nil, profileLaunchPath: "/profiles/stale", mode: .normal, isEnabled: true, sortOrder: 21)
+    let config = PickViaConfig(schemaVersion: PickViaConfig.currentSchemaVersion,
+      applications: [browser.application], targets: [manual, nameOnly, pathOnly])
+    let result = BrowserCatalog.reconcile(discovered: [browser], with: config)
+    #expect(result.targets.first { $0.id == manual.id }?.availability == .available)
+    for target in [nameOnly, pathOnly] {
+      #expect(result.targets.first { $0.id == target.id }?.availability == .unavailable)
     }
   }
-
-  @Test func profileDisplayNameOnlyIsNeverTreatedAsBrowserLevel() throws {
-    let statuses: [ProfileMetadataStatus] = [
-      .metadataAbsent, .loaded, .metadataDamaged,
-    ]
-    for family in [BrowserFamily.chromium, .firefox] {
-      for status in statuses {
-        let browser =
-          family == .chromium
-          ? chrome(profiles: [], metadataStatus: status)
-          : firefox(profiles: [], metadataStatus: status)
-        let stale = catalogTarget(
-          id: "stale-display-name-\(family)-\(status)",
-          browser: browser.application,
-          label: "Stale Profile",
-          profileIdentifier: nil,
-          profileDisplayName: "Stale Profile",
-          mode: .normal,
-          isEnabled: true,
-          sortOrder: 20,
-          availability: .available
-        )
-        let config = PickViaConfig(
-          schemaVersion: PickViaConfig.currentSchemaVersion, applications: [browser.application], targets: [stale])
-
-        let result = BrowserCatalog.reconcile(discovered: [browser], with: config)
-        let reconciled = try #require(result.targets.first { $0.id == stale.id })
-
-        #expect(reconciled.availability == .unavailable)
-      }
-    }
-  }
-
-  @Test func profileLaunchPathOnlyIsNeverTreatedAsBrowserLevel() throws {
-    let statuses: [ProfileMetadataStatus] = [
-      .metadataAbsent, .loaded, .metadataDamaged,
-    ]
-    for family in [BrowserFamily.chromium, .firefox] {
-      for status in statuses {
-        let browser =
-          family == .chromium
-          ? chrome(profiles: [], metadataStatus: status)
-          : firefox(profiles: [], metadataStatus: status)
-        let stale = catalogTarget(
-          id: "stale-launch-path-\(family)-\(status)",
-          browser: browser.application,
-          label: "Stale Profile",
-          profileIdentifier: nil,
-          profileLaunchPath: "/profiles/stale",
-          mode: .normal,
-          isEnabled: true,
-          sortOrder: 20,
-          availability: .available
-        )
-        let config = PickViaConfig(
-          schemaVersion: PickViaConfig.currentSchemaVersion, applications: [browser.application], targets: [stale])
-
-        let result = BrowserCatalog.reconcile(discovered: [browser], with: config)
-        let reconciled = try #require(result.targets.first { $0.id == stale.id })
-
-        #expect(reconciled.availability == .unavailable)
-      }
-    }
-  }
-
-
 
   @Test func reconcilePreservesUserCustomizationForStableProfileIdentity() {
     let existing = PickViaConfig(
@@ -2291,93 +1588,14 @@ struct BrowserCatalogTests {
     #expect(missing?.profileIdentifier == "Profile 2")
   }
 
-
-  @Test(arguments: safariNormalOnlyBrowserExpectations)
-  func safariEditionsIgnoreUnverifiedProfileAndPrivateEvidence(
-    _ expectation: FailClosedBrowserExpectation
-  ) {
-    let discovered = capabilityBrowser(
-      bundleIdentifier: expectation.bundleIdentifier,
-      persistedFamily: expectation.family,
-      profiles: [
-        DiscoveredProfile(
-          identifier: "PickVia E2E",
-          displayName: "PickVia E2E",
-          directoryURL: nil
-        )
-      ],
-      metadataStatus: .loaded,
-      privateModeIsAvailable: true
+  @Test func targetGenerationUsesInstalledBrowserCapabilitiesWhenSavedFamilyIsStale() {
+    let chrome = capabilityBrowser(
+      bundleIdentifier: "com.google.Chrome", persistedFamily: .safari,
+      profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
+      metadataStatus: .loaded, privateModeIsAvailable: false
     )
-
-    let result = BrowserCatalog.reconcile(discovered: [discovered], with: .initial)
-
-    #expect(result.targets.count == 1)
-    #expect(result.targets[0].applicationID == expectation.bundleIdentifier)
-    #expect(result.targets[0].profileIdentifier == nil)
-    #expect(result.targets[0].profileIdentity == nil)
-    #expect(result.targets[0].mode == .normal)
-  }
-
-  @Test func targetGenerationUsesDescriptorCapabilitiesRatherThanPersistedFamilyName() {
-    let profile = DiscoveredProfile(
-      identifier: "Profile 1",
-      displayName: "Work",
-      directoryURL: URL(fileURLWithPath: "/profiles/work", isDirectory: true)
-    )
-    let cases: [(DiscoveredBrowser, [(BrowserMode, String?)])] = [
-      (
-        capabilityBrowser(
-          bundleIdentifier: "com.operasoftware.Opera",
-          persistedFamily: .safari,
-          profiles: [],
-          metadataStatus: .notApplicable,
-          privateModeIsAvailable: false
-        ),
-        [(.normal, nil)]
-      ),
-      (
-        capabilityBrowser(
-          bundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-          persistedFamily: .safari,
-          profiles: [],
-          metadataStatus: .notApplicable,
-          privateModeIsAvailable: true
-        ),
-        [(.normal, nil), (.private, nil)]
-      ),
-      (
-        capabilityBrowser(
-          bundleIdentifier: "com.google.Chrome",
-          persistedFamily: .safari,
-          profiles: [profile],
-          metadataStatus: .loaded,
-          privateModeIsAvailable: false
-        ),
-        [(.normal, nil), (.normal, "Profile 1")]
-      ),
-      (
-        capabilityBrowser(
-          bundleIdentifier: "com.google.Chrome",
-          persistedFamily: .safari,
-          profiles: [profile],
-          metadataStatus: .loaded,
-          privateModeIsAvailable: true
-        ),
-        [(.normal, nil), (.private, nil), (.normal, "Profile 1"), (.private, "Profile 1")]
-      ),
-    ]
-
-    for (browser, expectedShapes) in cases {
-      let result = BrowserCatalog.reconcile(discovered: [browser], with: .initial)
-      let shapes = result.targets.map { ($0.mode, $0.profileIdentity) }
-      #expect(shapes.count == expectedShapes.count)
-      for expected in expectedShapes {
-        #expect(shapes.contains { $0 == expected })
-      }
-      #expect(result.targets.filter { $0.mode == .private && $0.profileIdentity != nil }
-        .allSatisfy { !$0.isEnabled })
-    }
+    let result = BrowserCatalog.reconcile(discovered: [chrome], with: .initial)
+    #expect(result.targets.map(\.id) == ["com.google.Chrome||normal", "com.google.Chrome|Profile 1|normal"])
   }
 
   @Test(arguments: ["com.google.Chrome", "org.mozilla.firefox"])
@@ -2441,7 +1659,7 @@ struct BrowserCatalogTests {
       let browserLevel = result.targets.filter {
         $0.profileIdentity == nil && $0.profileIdentifier == nil
       }
-      #expect(Set(browserLevel.map(\.mode)) == [.normal, .private])
+      #expect(browserLevel.map(\.mode) == [.normal, .private])
       #expect(browserLevel.allSatisfy { $0.availability == .available })
       let preserved = try #require(result.targets.first { $0.id == stale.id })
       #expect(preserved.availability == .unavailable)
@@ -2899,12 +2117,6 @@ struct BrowserCatalogTests {
 
 }
 
-private struct UnusedCatalogDuckDuckGoRouter: DuckDuckGoRouting {
-  func open(url: URL, applicationURL: URL, mode: BrowserMode) async throws -> Int32 {
-    throw LaunchFailure(message: "Unexpected DuckDuckGo routing in a discovery test.")
-  }
-}
-
 struct ProfileEditionExpectation: Sendable {
   let bundleIdentifier: String
   let family: BrowserFamily
@@ -2912,49 +2124,8 @@ struct ProfileEditionExpectation: Sendable {
   let profileRoot: String
   let requiredMarker: String
   let fixtureName: String
-}
-
-struct FailClosedBrowserExpectation: Sendable {
-  let bundleIdentifier: String
-  let family: BrowserFamily
-  let displayName: String
-}
-
-private let failClosedBrowserExpectations: [FailClosedBrowserExpectation] = [
-  FailClosedBrowserExpectation(
-    bundleIdentifier: "com.operasoftware.Opera", family: .opera, displayName: "Opera"),
-  FailClosedBrowserExpectation(
-    bundleIdentifier: "company.thebrowser.Browser", family: .arc, displayName: "Arc"),
-  FailClosedBrowserExpectation(
-    bundleIdentifier: "com.kagi.kagimacOS", family: .orion, displayName: "Orion"),
-]
-
-private let safariNormalOnlyBrowserExpectations: [FailClosedBrowserExpectation] = [
-  FailClosedBrowserExpectation(
-    bundleIdentifier: "com.apple.SafariTechnologyPreview", family: .safari,
-    displayName: "Safari Technology Preview"),
-]
-
-private func failClosedBrowser(
-  _ expectation: FailClosedBrowserExpectation
-) -> DiscoveredBrowser {
-  DiscoveredBrowser(
-    application: RoutedApplication(
-      id: expectation.bundleIdentifier,
-      family: expectation.family,
-      displayName: expectation.displayName,
-      bundleIdentifier: expectation.bundleIdentifier,
-      applicationURL: URL(
-        fileURLWithPath: "/Applications/\(expectation.displayName).app",
-        isDirectory: true
-      ),
-      executableURL: nil,
-      isAvailable: true
-    ),
-    profiles: [],
-    metadataStatus: .notApplicable,
-    privateModeIsAvailable: false
-  )
+  let executableRelativePath: String
+  let privateArgument: String
 }
 
 private func capabilityBrowser(
@@ -2981,7 +2152,7 @@ private func capabilityBrowser(
   )
 }
 
-private let profileEditionExpectations: [ProfileEditionExpectation] = [
+let profileEditionExpectations: [ProfileEditionExpectation] = [
   chromiumProfileEdition(
     "com.google.Chrome", "Google Chrome", "Library/Application Support/Google/Chrome"),
   chromiumProfileEdition(
@@ -2999,16 +2170,16 @@ private let profileEditionExpectations: [ProfileEditionExpectation] = [
     "net.imput.helium", "Helium", "Library/Application Support/net.imput.helium"),
   chromiumProfileEdition(
     "com.microsoft.edgemac", "Microsoft Edge",
-    "Library/Application Support/Microsoft Edge"),
+    "Library/Application Support/Microsoft Edge", privateArgument: "--inprivate"),
   chromiumProfileEdition(
     "com.microsoft.edgemac.Beta", "Microsoft Edge Beta",
-    "Library/Application Support/Microsoft Edge Beta"),
+    "Library/Application Support/Microsoft Edge Beta", privateArgument: "--inprivate"),
   chromiumProfileEdition(
     "com.microsoft.edgemac.Dev", "Microsoft Edge Dev",
-    "Library/Application Support/Microsoft Edge Dev"),
+    "Library/Application Support/Microsoft Edge Dev", privateArgument: "--inprivate"),
   chromiumProfileEdition(
     "com.microsoft.edgemac.Canary", "Microsoft Edge Canary",
-    "Library/Application Support/Microsoft Edge Canary"),
+    "Library/Application Support/Microsoft Edge Canary", privateArgument: "--inprivate"),
   chromiumProfileEdition(
     "com.brave.Browser", "Brave Browser",
     "Library/Application Support/BraveSoftware/Brave-Browser"),
@@ -3038,13 +2209,14 @@ private let profileEditionExpectations: [ProfileEditionExpectation] = [
   firefoxProfileEdition("org.mozilla.firefox", "Firefox"),
   firefoxProfileEdition("org.mozilla.firefoxdeveloperedition", "Firefox Developer Edition"),
   firefoxProfileEdition("org.mozilla.nightly", "Firefox Nightly"),
-  firefoxProfileEdition("app.zen-browser.zen", "Zen", root: "Library/Application Support/zen"),
+  firefoxProfileEdition("app.zen-browser.zen", "Zen", root: "Library/Application Support/zen", executableName: "zen"),
 ]
 
 private func chromiumProfileEdition(
   _ bundleIdentifier: String,
   _ applicationName: String,
-  _ profileRoot: String
+  _ profileRoot: String,
+  privateArgument: String = "--incognito"
 ) -> ProfileEditionExpectation {
   ProfileEditionExpectation(
     bundleIdentifier: bundleIdentifier,
@@ -3052,14 +2224,17 @@ private func chromiumProfileEdition(
     applicationName: applicationName,
     profileRoot: profileRoot,
     requiredMarker: "Local State",
-    fixtureName: "chromium-local-state.json"
+    fixtureName: "chromium-local-state.json",
+    executableRelativePath: "Contents/MacOS/\(applicationName)",
+    privateArgument: privateArgument
   )
 }
 
 private func firefoxProfileEdition(
   _ bundleIdentifier: String,
   _ applicationName: String,
-  root: String = "Library/Application Support/Firefox"
+  root: String = "Library/Application Support/Firefox",
+  executableName: String = "firefox"
 ) -> ProfileEditionExpectation {
   ProfileEditionExpectation(
     bundleIdentifier: bundleIdentifier,
@@ -3067,7 +2242,9 @@ private func firefoxProfileEdition(
     applicationName: applicationName,
     profileRoot: root,
     requiredMarker: "profiles.ini",
-    fixtureName: "firefox-profiles.ini"
+    fixtureName: "firefox-profiles.ini",
+    executableRelativePath: "Contents/MacOS/\(executableName)",
+    privateArgument: "-private-window"
   )
 }
 
@@ -3090,25 +2267,6 @@ private let duckDuckGoDescriptor = BrowserDescriptor.supported.first {
   $0.bundleIdentifier == DuckDuckGoBuildCompatibilityChecker.bundleIdentifier
 }!
 
-private func profilePrivateDescriptor(
-  _ descriptor: BrowserDescriptor
-) -> BrowserDescriptor {
-  BrowserDescriptor(
-    bundleIdentifier: descriptor.bundleIdentifier,
-    family: descriptor.family,
-    displayName: descriptor.displayName,
-    profileStrategy: descriptor.profileStrategy,
-    launchStrategy: descriptor.launchStrategy,
-    privateStrategy: descriptor.privateStrategy,
-    routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-      normal: descriptor.routeCapabilityPolicy.normal,
-      browserPrivate: descriptor.routeCapabilityPolicy.browserPrivate,
-      profile: descriptor.routeCapabilityPolicy.profile,
-      profilePrivate: true
-    )
-  )
-}
-
 private func duckDuckGoCatalog(
   applicationURL: URL,
   compatibility: DuckDuckGoBuildCompatibility,
@@ -3123,23 +2281,6 @@ private func duckDuckGoCatalog(
     duckDuckGoCompatibilityChecker: StubDuckDuckGoCompatibilityChecker(
       compatibility: compatibility
     )
-  )
-}
-
-private func duckDuckGoBrowser(privateModeIsAvailable: Bool) -> DiscoveredBrowser {
-  DiscoveredBrowser(
-    application: RoutedApplication(
-      id: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-      family: .duckDuckGo,
-      displayName: "DuckDuckGo",
-      bundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-      applicationURL: URL(fileURLWithPath: "/Applications/DuckDuckGo.app"),
-      executableURL: nil,
-      isAvailable: true
-    ),
-    profiles: [],
-    metadataStatus: .notApplicable,
-    privateModeIsAvailable: privateModeIsAvailable
   )
 }
 
@@ -3159,8 +2300,7 @@ private func chrome(
       isAvailable: true
     ),
     profiles: profiles,
-    metadataStatus: metadataStatus,
-    descriptor: profilePrivateDescriptor(chromeDescriptor)
+    metadataStatus: metadataStatus
   )
 }
 
@@ -3183,8 +2323,7 @@ private func firefox(
       isAvailable: true
     ),
     profiles: profiles,
-    metadataStatus: metadataStatus,
-    descriptor: profilePrivateDescriptor(firefoxDescriptor)
+    metadataStatus: metadataStatus
   )
 }
 

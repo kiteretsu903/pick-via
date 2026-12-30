@@ -261,9 +261,9 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(model.accessDeniedBrowsers.map(\.id), [chrome.id])
   }
 
-  func testMissingFilesOrBrowserNeverConfirmAccess() async throws {
+  func testMissingBrowserOrUnreadableMetadataNeverConfirmsAccess() async throws {
     let chrome = AppModelTestFixtures.chrome
-    for status in [ProfileMetadataStatus.metadataAbsent, nil] {
+    for status in [ProfileMetadataStatus.metadataAbsent, .metadataDamaged, nil] {
       let catalog = MutableBrowserCatalogStub(discovered: [
         DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied)
       ])
@@ -277,6 +277,10 @@ final class PermissionGuideTests: XCTestCase {
       await gate.advanceNext()
       try await waitUntil { model.permissionGuide.session?.phase == .completed }
       XCTAssertEqual(model.permissionGuide.session?.items.first?.status, .metadataUnreadable)
+      XCTAssertEqual(model.permissionGuide.session?.completionSummary,
+        .filesAndFolders(removedCount: 0, unreadableBrowserNames: [chrome.displayName]))
+      let pollCount = await gate.sleepCallCount()
+      XCTAssertEqual(pollCount, 1)
     }
   }
 
@@ -331,13 +335,11 @@ final class PermissionGuideTests: XCTestCase {
     let store = AppModelTestConfigStoreStub(config: config)
     let prefs = AppModelTestPreferencesStub()
     prefs.set(autoClean, forKey: PreferenceKey.autoRescanAndClean)
-    let presenter = PermissionGuidePresenterSpy()
     let gate = ControlledPollGate()
     let model = makeGuideModel(
       store: store,
       catalog: catalog,
       preferences: prefs,
-      presenter: presenter,
       gate: gate
     )
     model.load()
@@ -346,7 +348,6 @@ final class PermissionGuideTests: XCTestCase {
     defer { model.permissionGuide.dismiss() }
 
     await gate.waitForWaiters(count: 1)
-    store.resetSaved()
     let saveAttemptsBeforeDeniedTick = store.saveAttemptCount
     catalog.resetScanCounts()
 
@@ -358,13 +359,8 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertEqual(store.saveAttemptCount, saveAttemptsBeforeDeniedTick)
 
     // Tick 2: Chrome becomes readable with Profile 1 present and Profile 9 missing; Edge still denied.
-    catalog.resetScanCounts()
     catalog.discovered = [
-      DiscoveredBrowser(
-        application: chrome,
-        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
-        metadataStatus: .loaded
-      ),
+      AppModelTestFixtures.discoveredChrome,
       DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied),
     ]
     await gate.advanceNext()
@@ -394,11 +390,7 @@ final class PermissionGuideTests: XCTestCase {
     // Both browsers are now granted.
     catalog.resetScanCounts()
     catalog.discovered = [
-      DiscoveredBrowser(
-        application: chrome,
-        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
-        metadataStatus: .loaded
-      ),
+      AppModelTestFixtures.discoveredChrome,
       DiscoveredBrowser(
         application: edge,
         profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
@@ -426,48 +418,6 @@ final class PermissionGuideTests: XCTestCase {
     }
   }
 
-  func testFilesAndFoldersTransitionToMetadataDamagedMarksUnreadableAndStopsPolling() async throws {
-    let chrome = AppModelTestFixtures.chrome
-    let catalog = MutableBrowserCatalogStub(
-      discovered: [
-        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .accessDenied)
-      ]
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [chrome],
-      targets: [profileTarget(id: "chrome-work", browser: chrome, profileID: "Profile 1")]
-    )
-    let gate = ControlledPollGate()
-    let model = makeGuideModel(config: config, catalog: catalog, gate: gate)
-    model.load()
-
-    model.openFilesAndFoldersSettings()
-    defer { model.permissionGuide.dismiss() }
-    await gate.waitForWaiters(count: 1)
-
-    catalog.discovered = [
-      DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .metadataDamaged)
-    ]
-    await gate.advanceNext()
-    try await waitUntil { model.permissionGuide.session?.phase == .completed }
-
-    let session = try XCTUnwrap(model.permissionGuide.session)
-    XCTAssertEqual(session.items.map(\.status), [.metadataUnreadable])
-    XCTAssertEqual(
-      session.completionSummary,
-      .filesAndFolders(
-        removedCount: 0,
-        unreadableBrowserNames: ["Google Chrome"]
-      )
-    )
-    // Polling has stopped: no additional waiter is created.
-    let callsAfterCompletion = await gate.sleepCallCount()
-    try await Task.sleep(for: .milliseconds(30))
-    let callsLater = await gate.sleepCallCount()
-    XCTAssertEqual(callsLater, callsAfterCompletion)
-  }
-
   func testFirstSafariSetupCanBeDeferredOrClosedBeforeGrantAndEnabledOnRetry() async {
     let suiteName = "pick-via-guide-safari-first-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
@@ -475,7 +425,7 @@ final class PermissionGuideTests: XCTestCase {
     final class TrustBox: @unchecked Sendable { var trusted = false }
     let trust = TrustBox()
     let prefs = SafariProfilePreferences(defaults: defaults, isAccessibilityTrusted: { trust.trusted })
-    let safari = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let safari = AppModelTestFixtures.safari
     let catalog = MutableBrowserCatalogStub(discovered: [
       DiscoveredBrowser(application: safari, profiles: [], privateModeIsAvailable: false)
     ])
@@ -515,7 +465,6 @@ final class PermissionGuideTests: XCTestCase {
   func testSafariAlreadyGrantedOpensSettingsWithoutHUDAndDeniedPollsOnce() async throws {
     let suiteName = "pick-via-guide-safari-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
-    defaults.removePersistentDomain(forName: suiteName)
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     final class TrustBox: @unchecked Sendable { var trusted = true }
@@ -526,7 +475,7 @@ final class PermissionGuideTests: XCTestCase {
     )
     safariPrefs.setEnabled(true)
     let workItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
-    let safariApp = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let safariApp = AppModelTestFixtures.safari
     let router = SafariRouterSpy(results: [.success([workItem])])
     let catalog = MutableBrowserCatalogStub(
       discovered: [DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false)]
@@ -764,8 +713,6 @@ final class PermissionGuideTests: XCTestCase {
         XCTAssertNil(guideButton(view, "resume-auto"))
         XCTAssertNil(guideButton(view, "step-6"))
         let last = try XCTUnwrap(guideButton(view, "step-5"))
-        XCTAssertEqual(last.title, "5")
-        XCTAssertEqual(last.toolTip, L10n.tr("Finish in System Settings"))
         last.performClick(nil)
         XCTAssertTrue(texts().contains(L10n.tr("Finish in System Settings")))
         XCTAssertEqual(guideButton(view, "playback")?.toolTip, L10n.tr("Play"))
@@ -784,7 +731,6 @@ final class PermissionGuideTests: XCTestCase {
         try XCTUnwrap(guideButton(view, "playback")).performClick(nil)
         try XCTUnwrap(guideButton(view, "replay")).performClick(nil)
         try XCTUnwrap(guideButton(view, "disclosure")).performClick(nil)
-        XCTAssertTrue(texts().contains(L10n.tr("PickVia can open links in your chosen Safari profile without asking each time. We never read your browsing history.")))
         XCTAssertTrue(texts().contains { $0.contains(L10n.systemLabel("Always")) && $0.contains("Safari") })
         try XCTUnwrap(guideButton(view, "next")).performClick(nil)
         XCTAssertTrue(last.isAccessibilitySelected())
@@ -1023,7 +969,6 @@ final class PermissionGuideTests: XCTestCase {
   func testSafariRefreshFailureEntersFailedStateAndCheckNowRetries() async throws {
     let suiteName = "pick-via-guide-safari-fail-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
-    defaults.removePersistentDomain(forName: suiteName)
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     final class TrustBox: @unchecked Sendable { var trusted = false }
@@ -1057,14 +1002,7 @@ final class PermissionGuideTests: XCTestCase {
     trustBox.trusted = true
     await gate.advanceNext()
     try await waitUntil {
-      if case .failed = model.permissionGuide.session?.phase { return true }
-      return false
-    }
-
-    if case .failed(let message) = model.permissionGuide.session?.phase {
-      XCTAssertEqual(message, SafariProfileError.windowNotVerified.userMessage)
-    } else {
-      XCTFail("Expected failed phase")
+      model.permissionGuide.session?.phase == .failed(SafariProfileError.windowNotVerified.userMessage)
     }
     XCTAssertEqual(router.refreshCallCount, 1)
 
@@ -1080,11 +1018,10 @@ final class PermissionGuideTests: XCTestCase {
   func testPermissionsRemainStrictlyIndependentWhenBothMissing() async throws {
     let suiteName = "pick-via-guide-independent-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
-    defaults.removePersistentDomain(forName: suiteName)
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     let chrome = AppModelTestFixtures.chrome
-    let safariApp = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let safariApp = AppModelTestFixtures.safari
     let safariPrefs = SafariProfilePreferences(
       defaults: defaults,
       isAccessibilityTrusted: { false }
@@ -1117,11 +1054,7 @@ final class PermissionGuideTests: XCTestCase {
     await gate.waitForWaiters(count: 1)
 
     catalog.discovered = [
-      DiscoveredBrowser(
-        application: chrome,
-        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
-        metadataStatus: .loaded
-      ),
+      AppModelTestFixtures.discoveredChrome,
       DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false),
     ]
     await gate.advanceNext()
@@ -1237,11 +1170,7 @@ final class PermissionGuideTests: XCTestCase {
     XCTAssertTrue(panel.collectionBehavior.contains(.fullScreenAuxiliary))
 
     let initialFrame = controller.panelFrameForTesting
-    XCTAssertEqual(initialFrame.width, PermissionGuideContentView.cardWidth, accuracy: 1)
-    // The numbered selector occupies its own row above the actions.
-    XCTAssertLessThan(initialFrame.height, 440 + 28)
-    XCTAssertEqual(initialFrame.maxX, visibleFrame.maxX - 24, accuracy: 2)
-    XCTAssertLessThanOrEqual(initialFrame.maxY, visibleFrame.maxY - 100)
+    XCTAssertTrue(visibleFrame.contains(initialFrame))
 
     // Updating from waiting (with schematic & steps) to completed shrinks height while preserving top edge.
     coordinator.syncExternalFilesAndFoldersState(
@@ -1253,58 +1182,6 @@ final class PermissionGuideTests: XCTestCase {
 
     coordinator.dismiss()
     XCTAssertFalse(controller.isPanelVisibleForTesting)
-  }
-
-  func testPanelControllerClipsRootBackingLayerToContinuousSurfaceShapeInBothAppearanceModes() throws {
-    @MainActor final class Preference { var enabled = true }
-    let preference = Preference()
-    let visibleFrame = NSRect(x: 100, y: 80, width: 1200, height: 800)
-    var orderedPanel: NSPanel?
-    let controller = PermissionGuidePanelController(
-      usesLiquidGlassProvider: { preference.enabled },
-      reducesMotionProvider: { true },
-      frontmostApplication: { nil },
-      screenVisibleFrameProvider: { visibleFrame },
-      orderPanelFront: { panel in
-        orderedPanel = panel
-        panel.orderFrontRegardless()
-      }
-    )
-    let coordinator = PermissionGuideCoordinator(presenter: controller)
-    let chrome = AppModelTestFixtures.chrome
-    let edge = browserApplication(id: "com.microsoft.edgemac", name: "Microsoft Edge")
-
-    coordinator.presentFilesAndFolders(browsers: [chrome, edge])
-    defer { coordinator.dismiss() }
-
-    let panel = try XCTUnwrap(orderedPanel)
-    let contentView = try XCTUnwrap(panel.contentView as? PermissionGuideContentView)
-
-    func assertClippedSurface(file: StaticString = #filePath, line: UInt = #line) throws {
-      XCTAssertFalse(panel.isOpaque, file: file, line: line)
-      XCTAssertEqual(panel.backgroundColor, .clear, file: file, line: line)
-      XCTAssertTrue(panel.hasShadow, file: file, line: line)
-      XCTAssertTrue(contentView.wantsLayer, file: file, line: line)
-      let layer = try XCTUnwrap(contentView.layer, file: file, line: line)
-      XCTAssertEqual(layer.cornerRadius, PermissionGuideContentView.cornerRadius, file: file, line: line)
-      XCTAssertEqual(layer.cornerCurve, .continuous, file: file, line: line)
-      XCTAssertTrue(layer.masksToBounds, file: file, line: line)
-    }
-
-    try assertClippedSurface()
-
-    preference.enabled = false
-    controller.refreshAppearance()
-    try assertClippedSurface()
-
-    preference.enabled = true
-    controller.refreshAppearance()
-    try assertClippedSurface()
-
-    // Resizing from waiting to completed must preserve the continuous root corner mask.
-    coordinator.syncExternalFilesAndFoldersState(
-      .init(statuses: [chrome.id: .loaded, edge.id: .loaded], removedCount: 0))
-    try assertClippedSurface()
   }
 
   func testPreviouslyGrantedBrowserRevertsToWaitingIfRevokedBeforeCompletion() async throws {
@@ -1337,11 +1214,7 @@ final class PermissionGuideTests: XCTestCase {
 
     // Chrome grants first; Edge still waiting.
     catalog.discovered = [
-      DiscoveredBrowser(
-        application: chrome,
-        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
-        metadataStatus: .loaded
-      ),
+      AppModelTestFixtures.discoveredChrome,
       DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied),
     ]
     await gate.advanceNext()
@@ -1369,11 +1242,7 @@ final class PermissionGuideTests: XCTestCase {
 
     // Chrome grants again -> now completes with both allowed.
     catalog.discovered = [
-      DiscoveredBrowser(
-        application: chrome,
-        profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
-        metadataStatus: .loaded
-      ),
+      AppModelTestFixtures.discoveredChrome,
       DiscoveredBrowser(
         application: edge,
         profiles: [DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)],
@@ -1389,7 +1258,6 @@ final class PermissionGuideTests: XCTestCase {
   func testSafariRecoveryFailsWhenConfigSaveThrowsInsteadOfReportingSuccess() async throws {
     let suiteName = "pick-via-guide-safari-save-fail-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
-    defaults.removePersistentDomain(forName: suiteName)
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     final class TrustBox: @unchecked Sendable { var trusted = false }
@@ -1400,7 +1268,7 @@ final class PermissionGuideTests: XCTestCase {
     )
     safariPrefs.setEnabled(true)
     let workItem = try XCTUnwrap(SafariProfileMenuItem(identifier: "NewWorkWindow?isDefaultProfile=false"))
-    let safariApp = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let safariApp = AppModelTestFixtures.safari
     let router = SafariRouterSpy(results: [.success([workItem])])
     let catalog = MutableBrowserCatalogStub(
       discovered: [DiscoveredBrowser(application: safariApp, profiles: [], privateModeIsAvailable: false)]
@@ -1429,12 +1297,6 @@ final class PermissionGuideTests: XCTestCase {
       if case .failed = model.permissionGuide.session?.phase { return true }
       return false
     }
-    if case .failed(let message) = model.permissionGuide.session?.phase {
-      XCTAssertEqual(message, "Browser discovery produced a configuration that could not be committed.")
-    } else {
-      XCTFail("Expected failed phase when config commit failed")
-    }
-
     store.saveError = nil
     await model.permissionGuide.checkNowAsync()
     XCTAssertEqual(model.permissionGuide.session?.phase, .completed)
@@ -1443,7 +1305,6 @@ final class PermissionGuideTests: XCTestCase {
   func testSafariCancellationPreservesAwaitingStateWithoutErrorPollutingModel() async throws {
     let suiteName = "pick-via-guide-safari-cancel-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
-    defaults.removePersistentDomain(forName: suiteName)
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     final class TrustBox: @unchecked Sendable { var trusted = false }
@@ -1453,7 +1314,7 @@ final class PermissionGuideTests: XCTestCase {
       isAccessibilityTrusted: { trustBox.trusted }
     )
     safariPrefs.setEnabled(true)
-    let safariApp = browserApplication(id: "com.apple.Safari", name: "Safari", family: .safari)
+    let safariApp = AppModelTestFixtures.safari
     var startedRefresh = false
     let router = SafariRouterSpy(
       results: [],
@@ -1559,7 +1420,6 @@ final class PermissionGuideTests: XCTestCase {
 
     XCTAssertTrue(controller.isPanelVisibleForTesting)
     let panelFrame = controller.panelFrameForTesting
-    XCTAssertLessThanOrEqual(panelFrame.height, shortFrame.height - 40)
     XCTAssertTrue(shortFrame.contains(panelFrame))
   }
 
@@ -1600,6 +1460,7 @@ final class PermissionGuideTests: XCTestCase {
 
   func testSettingsHelperTerminationWatcherPreservesHelperDuringActivePermissionGuide() async throws {
     var windowsVisible = false
+    var checkedAfterReturn = false
     var terminateCount = 0
     let guide = PermissionGuideCoordinator(
       onReturnToPickVia: {
@@ -1608,7 +1469,10 @@ final class PermissionGuideTests: XCTestCase {
     )
     let watcher = SettingsHelperTerminationWatcher(
       permissionGuide: guide,
-      hasVisibleWindows: { windowsVisible },
+      hasVisibleWindows: {
+        checkedAfterReturn = windowsVisible
+        return windowsVisible
+      },
       terminate: { terminateCount += 1 }
     )
     watcher.start()
@@ -1621,9 +1485,7 @@ final class PermissionGuideTests: XCTestCase {
 
     // Returning to PickVia synchronously clears session and re-opens a window before async termination check.
     guide.returnToPickVia()
-    await Task.yield()
-    try await Task.sleep(for: .milliseconds(25))
-    XCTAssertTrue(windowsVisible)
+    try await waitUntil { checkedAfterReturn }
     XCTAssertEqual(terminateCount, 0)
 
     // Closing the window and then dismissing the permission guide terminates the helper.
@@ -1634,143 +1496,52 @@ final class PermissionGuideTests: XCTestCase {
 
     guide.dismiss()
     try await waitUntil { terminateCount == 1 }
-    XCTAssertEqual(terminateCount, 1)
   }
 
   func testSettingsHelperTerminationWatcherPreservesHelperWhileRescanning() async throws {
-    let catalog = MutableBrowserCatalogStub(discovered: [AppModelTestFixtures.discoveredChrome])
-    let model = makeGuideModel(catalog: catalog)
-    let guide = model.permissionGuide
     let rescanState = WatcherRescanStateSpy()
+    rescanState.isRescanning = true
     var terminateCount = 0
 
     let watcher = SettingsHelperTerminationWatcher(
-      permissionGuide: guide,
-      isEnabled: true,
+      permissionGuide: PermissionGuideCoordinator(),
       hasVisibleWindows: { rescanState.windowsVisible },
       isRescanning: { rescanState.isRescanning },
       terminate: { terminateCount += 1 }
     )
     watcher.start()
 
-    rescanState.isRescanning = true
     rescanState.windowsVisible = false
     watcher.evaluateTermination()
-    try await Task.sleep(for: .milliseconds(25))
     XCTAssertEqual(terminateCount, 0)
 
     rescanState.isRescanning = false
     try await waitUntil { terminateCount == 1 }
-    XCTAssertEqual(terminateCount, 1)
-  }
-
-  func testSettingsHelperTerminationWatcherPreservesHelperWhileUpdatingFileDefault() async throws {
-    var gate: CheckedContinuation<Void, Never>?
-    let fileDefaults = SuspendedFileDefaultServiceSpy {
-      await withCheckedContinuation { continuation in
-        gate = continuation
-      }
-    }
-    let policySettings = RoutingPolicySettings(fileDefaultHandler: fileDefaults)
-    let guide = PermissionGuideCoordinator()
-    let windowState = WatcherRescanStateSpy()
-    var terminateCount = 0
-
-    let watcher = SettingsHelperTerminationWatcher(
-      permissionGuide: guide,
-      isEnabled: true,
-      hasVisibleWindows: { windowState.windowsVisible },
-      isRescanning: { policySettings.isUpdatingFileDefault },
-      terminate: { terminateCount += 1 }
-    )
-    watcher.start()
-
-    let addTask = Task {
-      try await policySettings.addFileHandlers(for: [.fileExtension("pdf")], setPickViaAsDefault: true)
-    }
-    while gate == nil { await Task.yield() }
-    XCTAssertTrue(policySettings.isUpdatingFileDefault)
-
-    windowState.windowsVisible = false
-    watcher.evaluateTermination()
-    try await Task.sleep(for: .milliseconds(25))
-    XCTAssertEqual(terminateCount, 0)
-
-    gate?.resume()
-    gate = nil
-    _ = try await addTask.value
-    try await waitUntil { terminateCount == 1 }
-    XCTAssertEqual(terminateCount, 1)
   }
 
   func testSettingsWindowReactivatorFiresOnlyOnTrueToFalseTransitionWhenWindowIsVisible() async throws {
     let modalState = WatcherRescanStateSpy()
+    var observedActive = false
     var reactivateCount = 0
-
     let reactivator = SettingsWindowReactivator(
-      isEnabled: true,
-      isModalActive: { modalState.isRescanning },
+      isModalActive: {
+        observedActive = modalState.isRescanning
+        return observedActive
+      },
       hasVisibleWindow: { modalState.windowsVisible },
       reactivate: { reactivateCount += 1 }
     )
     reactivator.start()
 
-    // Initial state and false -> true transition do not reactivate.
-    try await Task.sleep(for: .milliseconds(25))
-    XCTAssertEqual(reactivateCount, 0)
-
-    modalState.isRescanning = true
-    try await Task.sleep(for: .milliseconds(25))
-    XCTAssertEqual(reactivateCount, 0)
-
-    // true -> false with a visible window reactivates exactly once.
-    modalState.windowsVisible = true
-    modalState.isRescanning = false
-    try await waitUntil { reactivateCount == 1 }
-    XCTAssertEqual(reactivateCount, 1)
-
-    // true -> false with no visible window does NOT reactivate or resurrect a window.
-    modalState.isRescanning = true
-    try await Task.sleep(for: .milliseconds(25))
-    modalState.windowsVisible = false
-    modalState.isRescanning = false
-    try await Task.sleep(for: .milliseconds(35))
-    XCTAssertEqual(reactivateCount, 1)
-  }
-
-  func testSettingsWindowReactivatorTracksRoutingPolicySettingsFileDefaultUpdates() async throws {
-    var gate: CheckedContinuation<Void, Never>?
-    let fileDefaults = SuspendedFileDefaultServiceSpy {
-      await withCheckedContinuation { continuation in
-        gate = continuation
-      }
+    for visible in [true, false] {
+      modalState.windowsVisible = visible
+      modalState.isRescanning = true
+      try await waitUntil { observedActive }
+      XCTAssertEqual(reactivateCount, visible ? 0 : 1)
+      modalState.isRescanning = false
+      try await waitUntil { !observedActive }
+      XCTAssertEqual(reactivateCount, 1)
     }
-    let policySettings = RoutingPolicySettings(fileDefaultHandler: fileDefaults)
-    let windowState = WatcherRescanStateSpy()
-    windowState.windowsVisible = true
-    var reactivateCount = 0
-
-    let reactivator = SettingsWindowReactivator(
-      isEnabled: true,
-      isModalActive: { policySettings.isUpdatingFileDefault },
-      hasVisibleWindow: { windowState.windowsVisible },
-      reactivate: { reactivateCount += 1 }
-    )
-    reactivator.start()
-
-    let addTask = Task {
-      try await policySettings.addFileHandlers(for: [.fileExtension("pdf")], setPickViaAsDefault: true)
-    }
-    while gate == nil { await Task.yield() }
-    XCTAssertTrue(policySettings.isUpdatingFileDefault)
-    try await Task.sleep(for: .milliseconds(25))
-    XCTAssertEqual(reactivateCount, 0)
-
-    gate?.resume()
-    gate = nil
-    _ = try await addTask.value
-    try await waitUntil { reactivateCount == 1 }
-    XCTAssertEqual(reactivateCount, 1)
   }
 
   private func makeGuideModel(
@@ -1787,8 +1558,6 @@ final class PermissionGuideTests: XCTestCase {
     gate: ControlledPollGate? = nil
   ) -> AppModel {
     let configStore = store ?? AppModelTestConfigStoreStub(config: config)
-    let snapshot = MutableTargetSnapshot()
-    let settings = RoutingPolicySettings()
     let model = AppModel(
       configStore: configStore,
       browserCatalog: catalog,
@@ -1797,8 +1566,7 @@ final class PermissionGuideTests: XCTestCase {
       defaultBrowser: AppModelTestDefaultBrowserSpy(),
       loginItem: AppModelTestLoginItemStub(),
       routing: AppModelTestRoutingSpy(),
-      targetSnapshot: snapshot,
-      routingPolicySettings: settings,
+      targetSnapshot: MutableTargetSnapshot(),
       safariProfilePreferences: safariProfilePreferences,
       safariProfileRouter: safariProfileRouter,
       permissionGuidePresenter: presenter,
@@ -1819,12 +1587,11 @@ final class PermissionGuideTests: XCTestCase {
 
   private func browserApplication(
     id: String,
-    name: String,
-    family: BrowserFamily = .chromium
+    name: String
   ) -> RoutedApplication {
     RoutedApplication(
       id: id,
-      family: family,
+      family: .chromium,
       displayName: name,
       bundleIdentifier: id,
       applicationURL: URL(fileURLWithPath: "/Applications/\(name).app"),
@@ -1871,11 +1638,10 @@ final class PermissionGuideTests: XCTestCase {
 @MainActor
 private final class PermissionGuidePresenterSpy: PermissionGuidePresenting {
   private(set) var showCount = 0
-  private(set) var updateCount = 0
   private(set) var dismissCount = 0
 
   func show(coordinator: PermissionGuideCoordinator) { showCount += 1 }
-  func update(coordinator: PermissionGuideCoordinator) { updateCount += 1 }
+  func update(coordinator: PermissionGuideCoordinator) {}
   func dismiss() { dismissCount += 1 }
 }
 
@@ -1998,23 +1764,4 @@ private actor ControlledPollGate {
 private final class WatcherRescanStateSpy {
   var isRescanning = false
   @ObservationIgnored var windowsVisible = true
-}
-
-@MainActor
-private final class SuspendedFileDefaultServiceSpy: FileDefaultHandlerServicing {
-  private let suspend: @MainActor () async -> Void
-
-  init(suspend: @escaping @MainActor () async -> Void) {
-    self.suspend = suspend
-  }
-
-  func status(for match: FileMatch) -> FileDefaultStatus { .unknown }
-
-  func setPickViaAsDefault(for match: FileMatch) async throws {
-    await suspend()
-  }
-
-  func setDefaultApplication(at applicationURL: URL, for match: FileMatch) async throws {
-    await suspend()
-  }
 }

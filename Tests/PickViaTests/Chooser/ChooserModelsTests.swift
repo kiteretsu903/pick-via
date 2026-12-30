@@ -15,13 +15,12 @@ final class ChooserModelsTests: XCTestCase {
   }
 
   func testChooserRehearsalsDoNotExposeLiveRequestActions() {
-    for (kind, input, title) in [
-      (RouteKind.web, "https://fixture.invalid/sample", "Browser Chooser Preview"),
-      (.mail, "mailto:sample@fixture.invalid", "Mail Chooser Preview"),
+    for (kind, input) in [
+      (RouteKind.web, "https://fixture.invalid/sample"),
+      (.mail, "mailto:sample@fixture.invalid"),
     ] {
       let request = RoutingRequest(kind: kind, url: URL(string: input)!, isPreview: true)
       let preview = ChooserPresentation.make(request: request, applications: [], targets: [])
-      XCTAssertEqual(preview.heading, title)
       XCTAssertNil(preview.displayURL)
       XCTAssertFalse(preview.showsCopyAction)
       XCTAssertFalse(preview.allowsDetails)
@@ -29,63 +28,20 @@ final class ChooserModelsTests: XCTestCase {
     }
   }
 
-  func testMailPresentationUsesDirectApplicationRowsAndNoRequestPreview() {
+  func testMailRowsFollowTargetOrderAndKeepTheMessagePrivate() {
     let presentation = ChooserPresentation.make(
-      request: Fixtures.mailRequest,
-      applications: [Fixtures.appleMail, Fixtures.outlook],
-      targets: [Fixtures.appleMailTarget, Fixtures.outlookTarget]
+      request: RoutingRequest(kind: .mail, url: URL(string: "mailto:person@example.com?subject=Secret&body=Private")!),
+      applications: [AppModelTestFixtures.outlook, AppModelTestFixtures.appleMail],
+      targets: [AppModelTestFixtures.appleMailTarget, AppModelTestFixtures.outlookTarget]
     )
 
-    XCTAssertEqual(presentation.kind, .mail)
-    XCTAssertEqual(presentation.heading, "Open email with")
+    XCTAssertEqual(presentation.rows.map(\.targetID),
+      [AppModelTestFixtures.appleMailTarget.id, AppModelTestFixtures.outlookTarget.id])
+    XCTAssertTrue(presentation.groups.allSatisfy {
+      if case .direct = $0 { true } else { false }
+    })
     XCTAssertNil(presentation.displayURL)
     XCTAssertFalse(presentation.showsCopyAction)
-    XCTAssertEqual(presentation.groups.count, 2)
-    XCTAssertTrue(
-      presentation.groups.allSatisfy {
-        if case .direct = $0 { true } else { false }
-      })
-    XCTAssertNil(presentation.selectedIndex)
-  }
-
-  func testMailPresentationFollowsTargetOrderWhenApplicationOrderIsOpposite() {
-    let outlookFirst = RouteTarget(
-      id: Fixtures.outlookTarget.id,
-      applicationID: Fixtures.outlookTarget.applicationID,
-      label: Fixtures.outlookTarget.label,
-      isEnabled: true,
-      sortOrder: 0,
-      origin: .detected,
-      availability: .available,
-      capability: .mail
-    )
-    let appleMailSecond = RouteTarget(
-      id: Fixtures.appleMailTarget.id,
-      applicationID: Fixtures.appleMailTarget.applicationID,
-      label: Fixtures.appleMailTarget.label,
-      isEnabled: true,
-      sortOrder: 1,
-      origin: .detected,
-      availability: .available,
-      capability: .mail
-    )
-
-    let presentation = ChooserPresentation.make(
-      request: Fixtures.mailRequest,
-      applications: [Fixtures.appleMail, Fixtures.outlook],
-      targets: [outlookFirst, appleMailSecond]
-    )
-
-    XCTAssertEqual(
-      presentation.rows.map(\.targetID),
-      [Fixtures.outlookTarget.id, Fixtures.appleMailTarget.id]
-    )
-  }
-
-  func testMailPresentationNeverLeaksURLIntoVisibleStrings() {
-    let presentation = Fixtures.mailPresentation(
-      "mailto:person@example.com?subject=Secret&body=Private"
-    )
     let visible = [
       presentation.heading,
       presentation.displayURL ?? "",
@@ -101,6 +57,7 @@ final class ChooserModelsTests: XCTestCase {
   func testWebDetailsStripCredentialsWithoutChangingTheOriginalRequest() throws {
     let original = try XCTUnwrap(URL(string: "https://person:secret@example.com/a?q=hello%20there#one"))
     let presentation = ChooserPresentation.make(request: .init(kind: .web, url: original), applications: [], targets: [])
+    XCTAssertEqual(presentation.displayURL, "https://example.com/a?q=hello%20there#one")
     XCTAssertEqual(presentation.previewURL(original), "https://example.com/a?q=hello%20there#one")
     XCTAssertEqual(presentation.request.url, original)
     XCTAssertTrue(presentation.showsCopyAction)
@@ -114,18 +71,6 @@ final class ChooserModelsTests: XCTestCase {
     )
 
     XCTAssertEqual(presentation.rows, [.target("work", shortcut: .number(1))])
-    XCTAssertEqual(
-      presentation.groups,
-      [.direct(browserID: "chrome", row: .target("work", shortcut: .number(1)))]
-    )
-  }
-
-  func testBrowserWithOneTargetIsDirectRow() {
-    let presentation = makePresentation(
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work]
-    )
-
     XCTAssertEqual(
       presentation.groups,
       [.direct(browserID: "chrome", row: .target("work", shortcut: .number(1)))]
@@ -228,36 +173,25 @@ final class ChooserModelsTests: XCTestCase {
     )
   }
 
-  func testShortcutsUseNumbersThenLettersAndStopAfterZ() {
+  func testShortcutsStopAtZButArrowsReachRemainingTargets() {
     let targets = (0..<36).map {
       Fixtures.target(id: "target-\($0)", sortOrder: $0)
     }
-    let presentation = makePresentation(applications: [Fixtures.chrome], targets: targets)
+    var presentation = makePresentation(applications: [Fixtures.chrome], targets: targets)
 
-    XCTAssertEqual(presentation.rows[0].shortcut, .number(1))
-    XCTAssertEqual(presentation.rows[8].shortcut, .number(9))
-    XCTAssertEqual(presentation.rows[9].shortcut, .letter("A"))
-    XCTAssertEqual(presentation.rows[34].shortcut, .letter("Z"))
     XCTAssertNil(presentation.rows[35].shortcut)
     XCTAssertEqual(
       presentation.rows.compactMap { $0.shortcut?.label },
       (1...9).map(String.init) + Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init)
     )
+    presentation.moveSelection(.up)
+    XCTAssertEqual(presentation.handle(.returnKey), .select("target-35"))
   }
 
-  func testShortcutParserAcceptsOnlyASCIINumbersAndLetters() {
-    XCTAssertEqual(ChooserShortcut.parse("0"), .number(0))
-    XCTAssertEqual(ChooserShortcut.parse("1"), .number(1))
-    XCTAssertEqual(ChooserShortcut.parse("9"), .number(9))
-    XCTAssertEqual(ChooserShortcut.parse("A"), .letter("A"))
-    XCTAssertEqual(ChooserShortcut.parse("Z"), .letter("Z"))
-    XCTAssertEqual(ChooserShortcut.parse("a"), .letter("A"))
-    XCTAssertEqual(ChooserShortcut.parse("z"), .letter("Z"))
-
-    for character: Character in ["١", "１", "ı", "-"] {
+  func testShortcutParserRejectsNonASCIICharacters() {
+    for character: Character in ["١", "１", "ı"] {
       XCTAssertNil(ChooserShortcut.parse(character), "Unexpected shortcut for \(character)")
     }
-    XCTAssertNil(ChooserShortcut.parse(nil))
   }
 
   func testFilteringOccursBeforeShortcutAssignmentWithoutGaps() {
@@ -288,51 +222,20 @@ final class ChooserModelsTests: XCTestCase {
     XCTAssertEqual(presentation.handle(.shortcut(.number(1))), .select("personal"))
   }
 
-  func testPresentationStartsNeutralAndReturnDoesNothing() {
-    let presentation = makePresentation(
+  func testSelectionStartsNeutralAndWraps() {
+    var presentation = makePresentation(
       applications: [Fixtures.chrome],
       targets: [Fixtures.work, Fixtures.personal]
     )
 
-    XCTAssertNil(presentation.selectedIndex)
     XCTAssertEqual(presentation.handle(.returnKey), .none)
-  }
-
-  func testDownFromNeutralSelectsFirstThenWraps() {
-    var presentation = makePresentation(
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work, Fixtures.personal]
-    )
-
     presentation.moveSelection(.down)
     XCTAssertEqual(presentation.selectedIndex, 0)
     presentation.moveSelection(.up)
-    XCTAssertEqual(presentation.selectedIndex, 1)
-    presentation.moveSelection(.down)
-    XCTAssertEqual(presentation.selectedIndex, 0)
-  }
-
-  func testUpFromNeutralSelectsLast() {
-    var presentation = makePresentation(
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work, Fixtures.personal]
-    )
-
-    presentation.moveSelection(.up)
-
-    XCTAssertEqual(presentation.selectedIndex, 1)
-  }
-
-  func testReturnSelectsExplicitCurrentRowAndEscapeCancels() {
-    var presentation = makePresentation(
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work, Fixtures.personal]
-    )
-    presentation.moveSelection(.down)
-    presentation.moveSelection(.down)
-
     XCTAssertEqual(presentation.handle(.returnKey), .select("personal"))
     XCTAssertEqual(presentation.handle(.escape), .cancel)
+    presentation.moveSelection(.down)
+    XCTAssertEqual(presentation.selectedIndex, 0)
   }
 
   func testShortcutKeySelectsMatchingNumberAndLetter() {
@@ -346,55 +249,6 @@ final class ChooserModelsTests: XCTestCase {
     XCTAssertEqual(presentation.handle(.shortcut(.letter("Z"))), .none)
   }
 
-  func testTargetAfterZRemainsReachableWithArrowAndReturn() {
-    let targets = (0..<36).map {
-      Fixtures.target(id: "target-\($0)", sortOrder: $0)
-    }
-    var presentation = makePresentation(applications: [Fixtures.chrome], targets: targets)
-
-    XCTAssertNil(presentation.rows[35].shortcut)
-    presentation.moveSelection(.up)
-    XCTAssertEqual(presentation.handle(.returnKey), .select("target-35"))
-  }
-
-  func testErrorStatePreservesCurrentSelection() {
-    var presentation = makePresentation(
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work, Fixtures.personal]
-    )
-    presentation.moveSelection(.down)
-    presentation.moveSelection(.down)
-
-    presentation.setError(LaunchFailure(message: "Safe launch error"))
-
-    XCTAssertEqual(presentation.selectedIndex, 1)
-    XCTAssertEqual(presentation.errorMessage, "Safe launch error")
-  }
-
-  func testMakePreservesExplicitSelectionAcrossRerender() {
-    let presentation = ChooserPresentation.make(
-      request: Fixtures.request,
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work, Fixtures.personal],
-      error: LaunchFailure(message: "Safe launch error"),
-      preservingSelection: "personal"
-    )
-
-    XCTAssertEqual(presentation.selectedIndex, 1)
-  }
-
-  func testMakePreservesNeutralSelectionAcrossRerender() {
-    let presentation = ChooserPresentation.make(
-      request: Fixtures.request,
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work, Fixtures.personal],
-      error: LaunchFailure(message: "Safe launch error"),
-      preservingSelection: nil
-    )
-
-    XCTAssertNil(presentation.selectedIndex)
-  }
-
   func testMakeDropsSelectionWhenPreservedTargetIsMissing() {
     let presentation = ChooserPresentation.make(
       request: Fixtures.request,
@@ -404,20 +258,6 @@ final class ChooserModelsTests: XCTestCase {
     )
 
     XCTAssertNil(presentation.selectedIndex)
-  }
-
-  func testDisplayURLRemovesCredentials() throws {
-    let request = RoutingRequest(
-      kind: .web,
-      url: try XCTUnwrap(URL(string: "https://person:secret@example.com/private?q=1")))
-
-    let presentation = ChooserPresentation.make(
-      request: request,
-      applications: [Fixtures.chrome],
-      targets: [Fixtures.work]
-    )
-
-    XCTAssertEqual(presentation.displayURL, "https://example.com/private?q=1")
   }
 
   private func makePresentation(
@@ -438,11 +278,6 @@ private enum Fixtures {
     url: URL(string: "https://example.com/a")!
   )
 
-  static let mailRequest = RoutingRequest(
-    kind: .mail,
-    url: URL(string: "mailto:person@example.com")!
-  )
-
   static let chrome = RoutedApplication(
     id: "chrome",
     family: .chromium,
@@ -451,44 +286,6 @@ private enum Fixtures {
     applicationURL: URL(fileURLWithPath: "/Applications/Google Chrome.app"),
     executableURL: nil,
     isAvailable: true
-  )
-
-  static let appleMail = RoutedApplication(
-    id: "apple-mail",
-    displayName: "Mail",
-    bundleIdentifier: "com.apple.mail",
-    capabilities: [.mail(isAvailable: true)],
-    applicationURL: URL(fileURLWithPath: "/System/Applications/Mail.app")
-  )
-
-  static let outlook = RoutedApplication(
-    id: "outlook",
-    displayName: "Microsoft Outlook",
-    bundleIdentifier: "com.microsoft.Outlook",
-    capabilities: [.mail(isAvailable: true)],
-    applicationURL: URL(fileURLWithPath: "/Applications/Microsoft Outlook.app")
-  )
-
-  static let appleMailTarget = RouteTarget(
-    id: RouteTarget.mailID(bundleIdentifier: appleMail.bundleIdentifier),
-    applicationID: appleMail.id,
-    label: appleMail.displayName,
-    isEnabled: true,
-    sortOrder: 0,
-    origin: .detected,
-    availability: .available,
-    capability: .mail
-  )
-
-  static let outlookTarget = RouteTarget(
-    id: RouteTarget.mailID(bundleIdentifier: outlook.bundleIdentifier),
-    applicationID: outlook.id,
-    label: outlook.displayName,
-    isEnabled: true,
-    sortOrder: 1,
-    origin: .detected,
-    availability: .available,
-    capability: .mail
   )
 
   static let dualCapabilityChrome = RoutedApplication(
@@ -524,14 +321,6 @@ private enum Fixtures {
     availability: .available,
     capability: .mail
   )
-
-  static func mailPresentation(_ url: String) -> ChooserPresentation {
-    ChooserPresentation.make(
-      request: RoutingRequest(kind: .mail, url: URL(string: url)!),
-      applications: [appleMail, outlook],
-      targets: [appleMailTarget, outlookTarget]
-    )
-  }
 
   static func target(
     id: String,

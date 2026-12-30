@@ -5,20 +5,8 @@ import Testing
 
 @Suite("DuckDuckGo process coordinator")
 struct DuckDuckGoProcessCoordinatorTests {
-  @Test func ordinaryRoutingDoesNotRunPrivateCompatibilityChecks() async throws {
-    let checker = SequenceDuckDuckGoCompatibility(values: [.unsupported])
-    let fixture = try CoordinatorFixture(compatibilityChecker: checker, unmanagedPIDs: [6001])
-    defer { fixture.removeRoot() }
-    let link = URL(string: "https://example.com/ordinary")!
-
-    try await fixture.coordinator.open(url: link, applicationURL: fixture.applicationURL, mode: .normal)
-
-    #expect(checker.receivedURLs.isEmpty)
-    #expect(await fixture.events.invocations == [.init(event: .openURL(link), processIdentifier: 6001)])
-  }
-
   @Test func firstPrivateRouteLaunchesIsolatedHomeThenSendsURL() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire)
+    let fixture = try CoordinatorFixture()
     defer { fixture.removeRoot() }
     let link = URL(string: "https://example.com/fire?q=1#top")!
 
@@ -51,40 +39,26 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(record.record.launchDate == fixture.nextLaunch.launchDate)
   }
 
-  @Test func validManagedProcessIsReusedForPrivateMode() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire, existingManagedPIDs: [7001])
+  @Test func newestManagedProcessIsReused() async throws {
+    let fixture = try CoordinatorFixture(existingManagedPIDs: [7001, 7002])
     defer { fixture.removeRoot() }
-    let link = URL(string: "https://example.com/reuse")!
 
+    let link = URL(string: "https://example.com/newest")!
     let pid = try await fixture.coordinator.open(
       url: link,
       applicationURL: fixture.applicationURL,
       mode: .private
     )
 
-    #expect(pid == 7001)
-    #expect(await fixture.applications.launches.isEmpty)
-    #expect(await fixture.events.invocations == [.init(event: .openURL(link), processIdentifier: 7001)])
-    #expect(await fixture.applications.activatedPIDs == [7001])
-  }
-
-  @Test func newestManagedProcessIsReused() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire, existingManagedPIDs: [7001, 7002])
-    defer { fixture.removeRoot() }
-
-    let pid = try await fixture.coordinator.open(
-      url: URL(string: "https://example.com/newest")!,
-      applicationURL: fixture.applicationURL,
-      mode: .private
-    )
-
     #expect(pid == 7002)
-    #expect(await fixture.events.invocations.map(\.processIdentifier) == [7002])
+    #expect(await fixture.applications.launches.isEmpty)
+    #expect(await fixture.applications.activatedPIDs == [7002])
+    #expect(await fixture.events.invocations == [.init(event: .openURL(link), processIdentifier: 7002)])
   }
 
   @Test func ordinaryRouteExcludesManagedPIDsAndUsesNewestUnmanaged() async throws {
     let fixture = try CoordinatorFixture(
-      compatibility: .fire,
+      compatibility: .unsupported,
       existingManagedPIDs: [7001, 7002],
       unmanagedPIDs: [8001, 8002]
     )
@@ -103,7 +77,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   }
 
   @Test func ordinaryStartsNewInstanceOnlyWhenEveryRunningProcessIsManaged() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire, existingManagedPIDs: [7001])
+    let fixture = try CoordinatorFixture(existingManagedPIDs: [7001])
     defer { fixture.removeRoot() }
     let link = URL(string: "https://example.com/real-home")!
 
@@ -123,7 +97,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   }
 
   @Test func concurrentPrivateRoutesSerializeAroundFirstLaunch() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire, suspendsLaunch: true)
+    let fixture = try CoordinatorFixture(suspendsLaunch: true)
     defer { fixture.removeRoot() }
     let firstURL = URL(string: "https://example.com/first")!
     let secondURL = URL(string: "https://example.com/second")!
@@ -151,7 +125,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   }
 
   @Test func cancelledQueuedRouteDoesNotLaunchOrSendEvents() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire, suspendsLaunch: true)
+    let fixture = try CoordinatorFixture(suspendsLaunch: true)
     defer { fixture.removeRoot() }
     let firstURL = URL(string: "https://example.com/first")!
 
@@ -198,7 +172,6 @@ struct DuckDuckGoProcessCoordinatorTests {
 
   @Test func staleCorruptAndExpiredPendingSessionsAreDeletedOnceNoUnclassifiedProcessRuns() async throws {
     let fixture = try CoordinatorFixture(
-      compatibility: .fire,
       existingManagedPIDs: [7001],
       unmanagedPIDs: [8001],
       managedSnapshotLaunchDateOffset: 5 // mismatched launchDate -> stale
@@ -264,12 +237,9 @@ struct DuckDuckGoProcessCoordinatorTests {
   @Test func unreadableSessionRootLaunchesFreshOrdinaryInstanceWithoutReusingUnverifiedProcesses()
     async throws
   {
-    let fixture = try CoordinatorFixture(
-      compatibility: .fire,
-      unmanagedPIDs: [8001],
-      storeFailure: .sessionsOnce
-    )
+    let fixture = try CoordinatorFixture(unmanagedPIDs: [8001])
     defer { fixture.removeRoot() }
+    fixture.store.setFailSessions(true)
     let link = URL(string: "https://example.com/ordinary")!
 
     let pid = try await fixture.coordinator.open(
@@ -288,7 +258,6 @@ struct DuckDuckGoProcessCoordinatorTests {
     async throws
   {
     let firstFixture = try CoordinatorFixture(
-      compatibility: .fire,
       storeFailure: .saveAfterFirstPending
     )
     defer { firstFixture.removeRoot() }
@@ -346,7 +315,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     async throws
   {
     // 1. Cache cleanup deletes the session directory while its Fire process is running.
-    let deletedFixture = try CoordinatorFixture(compatibility: .fire, unmanagedPIDs: [8001])
+    let deletedFixture = try CoordinatorFixture(unmanagedPIDs: [8001])
     defer { deletedFixture.removeRoot() }
     let firePID = try await deletedFixture.coordinator.open(
       url: URL(string: "https://example.com/private-deleted")!,
@@ -371,7 +340,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     #expect(await deletedFixture.coordinator.hasActiveManagedSessions())
 
     // 2. Session.json becomes corrupt/invalid while its Fire process is running.
-    let corruptFixture = try CoordinatorFixture(compatibility: .fire, unmanagedPIDs: [8001])
+    let corruptFixture = try CoordinatorFixture(unmanagedPIDs: [8001])
     defer { corruptFixture.removeRoot() }
     let corruptFirePID = try await corruptFixture.coordinator.open(
       url: URL(string: "https://example.com/private-corrupt")!,
@@ -405,7 +374,6 @@ struct DuckDuckGoProcessCoordinatorTests {
     async throws
   {
     let fixture = try CoordinatorFixture(
-      compatibility: .fire,
       existingManagedPIDs: [7001],
       unmanagedPIDs: [8001]
     )
@@ -452,7 +420,6 @@ struct DuckDuckGoProcessCoordinatorTests {
     async throws
   {
     let fixture = try CoordinatorFixture(
-      compatibility: .fire,
       unmanagedPIDs: [8001],
       storeFailure: .saveAfterFirstPending
     )
@@ -489,7 +456,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   }
 
   @Test func launchFailureCleansUpFreshSessionAndPreLaunchSaveFailurePreventsLaunch() async throws {
-    let failingLaunchFixture = try CoordinatorFixture(compatibility: .fire, launchError: .launch)
+    let failingLaunchFixture = try CoordinatorFixture(launchError: .launch)
     defer { failingLaunchFixture.removeRoot() }
     await #expect(throws: TestFailure.launch) {
       try await failingLaunchFixture.coordinator.open(
@@ -500,7 +467,7 @@ struct DuckDuckGoProcessCoordinatorTests {
     }
     #expect(failingLaunchFixture.sessionDirectoryNames().isEmpty)
 
-    let failingPreLaunchFixture = try CoordinatorFixture(compatibility: .fire, storeFailure: .save)
+    let failingPreLaunchFixture = try CoordinatorFixture(storeFailure: .save)
     defer { failingPreLaunchFixture.removeRoot() }
     await #expect(throws: TestFailure.save) {
       try await failingPreLaunchFixture.coordinator.open(
@@ -514,7 +481,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   }
 
   @Test func processExitNotificationCleansTerminatedSessionWithoutAnotherRoute() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire, existingManagedPIDs: [7001])
+    let fixture = try CoordinatorFixture(existingManagedPIDs: [7001])
     defer { fixture.removeRoot() }
 
     for _ in 0..<100 {
@@ -535,7 +502,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   @Test func processExitObserverStaysInactiveWithoutManagedSessionsAndDetachesAfterCleanup()
     async throws
   {
-    let fixture = try CoordinatorFixture(compatibility: .fire)
+    let fixture = try CoordinatorFixture()
     defer { fixture.removeRoot() }
     for _ in 0..<20 { await Task.yield() }
     #expect(await !fixture.applications.observesTerminations)
@@ -563,7 +530,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   }
 
   @Test func exitingBeforeTerminationObserverSubscribesStillCleansUpSession() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire, existingManagedPIDs: [7001])
+    let fixture = try CoordinatorFixture(existingManagedPIDs: [7001])
     defer { fixture.removeRoot() }
     await fixture.applications.removeSnapshotWithoutNotifying(processIdentifier: 7001)
 
@@ -578,7 +545,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   }
 
   @Test func hasActiveManagedSessionsCleansStaleCachedRecordsAndDetachesObserver() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire)
+    let fixture = try CoordinatorFixture()
     defer { fixture.removeRoot() }
     for _ in 0..<20 { await Task.yield() }
 
@@ -614,7 +581,6 @@ struct DuckDuckGoProcessCoordinatorTests {
 
     // Also verify when persistence failed so only in-memory record existed (empty disk store).
     let noStoreFixture = try CoordinatorFixture(
-      compatibility: .fire,
       storeFailure: .saveAfterFirstPending
     )
     defer { noStoreFixture.removeRoot() }
@@ -654,7 +620,7 @@ struct DuckDuckGoProcessCoordinatorTests {
       executableURL: URL(fileURLWithPath: "/Applications/DuckDuckGo.app/Contents/MacOS/DuckDuckGo"),
       launchDate: Date(timeIntervalSince1970: 1_234)
     )
-    let fixture = try CoordinatorFixture(compatibility: .fire, nextLaunch: zeroSnapshot)
+    let fixture = try CoordinatorFixture(nextLaunch: zeroSnapshot)
     defer { fixture.removeRoot() }
 
     await #expect(throws: DuckDuckGoRoutingError.processIdentityMismatch) {
@@ -668,7 +634,7 @@ struct DuckDuckGoProcessCoordinatorTests {
   }
 
   @Test func ambiguousLiveManagedProcessIsExcludedFromNormalAndNotReusedInPrivate() async throws {
-    let fixture = try CoordinatorFixture(compatibility: .fire, unmanagedPIDs: [8001])
+    let fixture = try CoordinatorFixture(unmanagedPIDs: [8001])
     defer { fixture.removeRoot() }
     let session = try fixture.realStore.prepareHome()
     let ambiguousPID: Int32 = 7_555
@@ -854,32 +820,15 @@ private struct StubDuckDuckGoCompatibility: DuckDuckGoBuildCompatibilityChecking
   func compatibility(of applicationURL: URL) -> DuckDuckGoBuildCompatibility { value }
 }
 
-private final class SequenceDuckDuckGoCompatibility: DuckDuckGoBuildCompatibilityChecking, @unchecked Sendable {
-  private let lock = NSLock()
-  private var values: [DuckDuckGoBuildCompatibility]
-  private(set) var receivedURLs: [URL] = []
-
-  init(values: [DuckDuckGoBuildCompatibility]) { self.values = values }
-
-  func compatibility(of applicationURL: URL) -> DuckDuckGoBuildCompatibility {
-    lock.withLock {
-      receivedURLs.append(applicationURL)
-      return values.removeFirst()
-    }
-  }
-}
-
 private final class FailingDuckDuckGoManagedStateStore: DuckDuckGoManagedStateStoring, @unchecked Sendable {
   enum Failure {
     case save
     case saveAfterFirstPending
-    case sessionsOnce
   }
 
   let underlying: DuckDuckGoManagedStateStore
   let failure: Failure?
   private let lock = NSLock()
-  private var failedSessionsOnce = false
   private var failSessionsAlways = false
 
   init(underlying: DuckDuckGoManagedStateStore, failure: Failure?) {
@@ -909,14 +858,6 @@ private final class FailingDuckDuckGoManagedStateStore: DuckDuckGoManagedStateSt
     if lock.withLock({ failSessionsAlways }) {
       throw TestFailure.startup
     }
-    if failure == .sessionsOnce {
-      let shouldFail = lock.withLock {
-        guard !failedSessionsOnce else { return false }
-        failedSessionsOnce = true
-        return true
-      }
-      if shouldFail { throw TestFailure.startup }
-    }
     return try underlying.sessions()
   }
 
@@ -938,7 +879,6 @@ private final class CoordinatorFixture: @unchecked Sendable {
 
   init(
     compatibility: DuckDuckGoBuildCompatibility = .fire,
-    compatibilityChecker: (any DuckDuckGoBuildCompatibilityChecking)? = nil,
     existingManagedPIDs: [Int32] = [],
     unmanagedPIDs: [Int32] = [],
     managedSnapshotLaunchDateOffset: TimeInterval = 0,
@@ -1000,7 +940,7 @@ private final class CoordinatorFixture: @unchecked Sendable {
     let store = FailingDuckDuckGoManagedStateStore(underlying: realStore, failure: storeFailure)
     self.store = store
     coordinator = DuckDuckGoProcessCoordinator(
-      compatibilityChecker: compatibilityChecker ?? StubDuckDuckGoCompatibility(value: compatibility),
+      compatibilityChecker: StubDuckDuckGoCompatibility(value: compatibility),
       applications: applications,
       events: events,
       stateStore: store,

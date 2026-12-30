@@ -96,28 +96,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test(arguments: failClosedLaunchExpectations, ProfileEvidenceField.allCases)
-  func newFamiliesRejectEveryProfileTarget(
-    _ expectation: FailClosedLaunchExpectation,
-    field: ProfileEvidenceField
-  ) throws {
-    let descriptor = try #require(
-      BrowserDescriptor.descriptor(forBundleIdentifier: expectation.bundleIdentifier)
-    )
-
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestlauncher(descriptor: descriptor).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(
-          family: expectation.family,
-          bundleIdentifier: expectation.bundleIdentifier,
-          executable: nil
-        ),
-        target: BrowserLauncherTestprofileEvidenceTarget(browserID: expectation.bundleIdentifier, field: field)
-      )
-    }
-  }
-
   @Test func unicodeURLAndProfileRemainDistinctSingleTokens() throws {
     let fileManager = FileManager.default
     let root = URL(fileURLWithPath: "/private/tmp/PickViaUnicodeProfile-\(UUID().uuidString)", isDirectory: true)

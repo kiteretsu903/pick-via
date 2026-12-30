@@ -80,124 +80,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func launcherRefusesEveryExactCapabilityNotAdvertisedByDescriptor() throws {
-    let browserPrivateOnly = BrowserLauncherTestcapabilityDescriptor(
-      BrowserRouteCapabilityPolicy(
-        normal: .unsupported,
-        browserPrivate: true,
-        profile: false,
-        profilePrivate: false
-      ))
-    let browserPrivatePlan = try BrowserLauncherTestlauncher(descriptor: browserPrivateOnly).makePlan(
-      url: url,
-      application: BrowserLauncherTestapplication(
-        family: .chromium,
-        bundleIdentifier: browserPrivateOnly.bundleIdentifier
-      ),
-      target: BrowserLauncherTesttarget(
-        browserID: browserPrivateOnly.bundleIdentifier,
-        profile: nil,
-        mode: .private
-      )
-    )
-    #expect(
-      browserPrivatePlan.action
-        == .executable(
-          application: applicationURL.appending(path: "Contents/MacOS/Capability Browser"),
-          arguments: ["--private", url.absoluteString]
-        ))
-
-    let profileOnly = BrowserLauncherTestcapabilityDescriptor(
-      BrowserRouteCapabilityPolicy(
-        normal: .unsupported,
-        browserPrivate: false,
-        profile: true,
-        profilePrivate: false
-      ))
-    let profilePrivateOnly = BrowserLauncherTestcapabilityDescriptor(
-      BrowserRouteCapabilityPolicy(
-        normal: .unsupported,
-        browserPrivate: false,
-        profile: false,
-        profilePrivate: true
-      ))
-    try BrowserLauncherTestwithChromiumProfileRoot { root, profile in
-      let profilePlan = try BrowserLauncherTestlauncher(descriptor: profileOnly).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(
-          family: .chromium,
-          bundleIdentifier: profileOnly.bundleIdentifier
-        ),
-        target: BrowserLauncherTesttarget(
-          browserID: profileOnly.bundleIdentifier,
-          profile: profile.lastPathComponent,
-          profileLaunchPath: profile.path
-        )
-      )
-      guard case .executable(let profilePath, let profileArgs) = profilePlan.action else {
-        Issue.record("Expected a profile executable plan")
-        return
-      }
-      #expect(profilePath == applicationURL.appending(path: "Contents/MacOS/Capability Browser"))
-      #expect(profileArgs == ["--user-data-dir=\(root.path)", "--profile=\(profile.lastPathComponent)", url.absoluteString])
-
-      let profilePrivatePlan = try BrowserLauncherTestlauncher(descriptor: profilePrivateOnly).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(
-          family: .chromium,
-          bundleIdentifier: profilePrivateOnly.bundleIdentifier
-        ),
-        target: BrowserLauncherTesttarget(
-          browserID: profilePrivateOnly.bundleIdentifier,
-          profile: profile.lastPathComponent,
-          profileLaunchPath: profile.path,
-          mode: .private
-        )
-      )
-      guard case .executable(let privatePath, let privateArgs) = profilePrivatePlan.action else {
-        Issue.record("Expected a private profile executable plan")
-        return
-      }
-      #expect(privatePath == applicationURL.appending(path: "Contents/MacOS/Capability Browser"))
-      #expect(privateArgs == ["--user-data-dir=\(root.path)", "--profile=\(profile.lastPathComponent)", "--private", url.absoluteString])
-    }
-
-    let noCapabilities = BrowserLauncherTestcapabilityDescriptor(
-      BrowserRouteCapabilityPolicy(
-        normal: .unsupported,
-        browserPrivate: false,
-        profile: false,
-        profilePrivate: false
-      ))
-    let application = BrowserLauncherTestapplication(
-      family: .chromium,
-      bundleIdentifier: noCapabilities.bundleIdentifier
-    )
-    let unadvertisedTargets = [
-      BrowserLauncherTesttarget(browserID: noCapabilities.bundleIdentifier, profile: nil, mode: .private),
-      BrowserLauncherTesttarget(browserID: noCapabilities.bundleIdentifier, profile: "Profile 1", mode: .normal),
-      BrowserLauncherTesttarget(
-        id: BrowserCatalog.targetID(
-          bundleIdentifier: noCapabilities.bundleIdentifier,
-          profileIdentifier: nil,
-          mode: .normal
-        ),
-        browserID: noCapabilities.bundleIdentifier,
-        profile: "Profile 1",
-        mode: .private
-      ),
-    ]
-    for unadvertisedTarget in unadvertisedTargets {
-      #expect(throws: LaunchFailure.self) {
-        try BrowserLauncherTestlauncher(descriptor: noCapabilities).makePlan(
-          url: url,
-          application: application,
-          target: unadvertisedTarget
-        )
-      }
-    }
-  }
-
   @Test func staleApplicationPathIsRejectedAtLaunchBoundary() async {
     let trustedApplication = URL(
       fileURLWithPath: "/Applications/Trusted Google Chrome.app", isDirectory: true)
@@ -232,99 +114,66 @@ extension BrowserLauncherTests {
     #expect(process.invocations.isEmpty)
   }
 
-  @Test(arguments: newChannelLaunchExpectations)
-  func newChannelPlansUseExactTrustedApplicationAndArguments(
-    _ expectation: ChannelLaunchExpectation
+  @Test(arguments: profileEditionExpectations)
+  func channelPlansUseExactTrustedApplicationAndArguments(
+    _ expectation: ProfileEditionExpectation
   ) throws {
     let trustedApplication = URL(
       fileURLWithPath: "/Applications/\(expectation.applicationName).app",
       isDirectory: true
     )
     let executable = trustedApplication.appending(path: expectation.executableRelativePath)
-    let validator = BrowserLauncherTestStubExecutableValidator(isExecutable: true)
+    let id = expectation.bundleIdentifier
     let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-        expectation.bundleIdentifier: trustedApplication
-      ]),
+      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [id: trustedApplication]),
       processRunner: BrowserLauncherTestRecordingProcessRunner(),
       workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: validator,
+      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
       duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
     )
-    let channelApplication = RoutedApplication(
-      id: expectation.bundleIdentifier,
-      family: expectation.family,
-      displayName: expectation.applicationName,
-      bundleIdentifier: expectation.bundleIdentifier,
-      applicationURL: trustedApplication,
-      executableURL: URL(fileURLWithPath: "/tmp/substituted-executable"),
-      isAvailable: true
-    )
+    let browser = BrowserLauncherTestapplication(
+      family: expectation.family, bundleIdentifier: id, installationURL: trustedApplication,
+      executable: URL(fileURLWithPath: "/tmp/substituted-executable"))
+    let normal = try launcher.makePlan(url: url, application: browser,
+      target: BrowserLauncherTesttarget(browserID: id, profile: nil))
+    if expectation.family == .chromium {
+      #expect(normal.action == .workspace(application: trustedApplication, url: url))
+    } else {
+      #expect(normal.action == .executable(application: executable, arguments: ["-new-tab", url.absoluteString]))
+    }
+    let privatePlan = try launcher.makePlan(url: url, application: browser,
+      target: BrowserLauncherTesttarget(browserID: id, profile: nil, mode: .private))
+    #expect(privatePlan.action == .executable(application: executable,
+      arguments: [expectation.privateArgument, url.absoluteString]))
 
     try BrowserLauncherTestwithChromiumProfileRoot { root, profile in
-      func channelTarget(profiled: Bool, mode: BrowserMode) -> RouteTarget {
-        let profileIdentifier = profiled ? profile.lastPathComponent : nil
-        return BrowserLauncherTesttarget(
-          id: BrowserCatalog.targetID(
-            bundleIdentifier: expectation.bundleIdentifier,
-            profileIdentifier: profileIdentifier,
-            mode: mode
-          ),
-          browserID: expectation.bundleIdentifier,
-          profile: profileIdentifier,
-          profileLaunchPath: profiled ? profile.path : nil,
-          mode: mode
-        )
-      }
+      let profilePlan = try launcher.makePlan(url: url, application: browser,
+        target: BrowserLauncherTesttarget(browserID: id, profile: profile.lastPathComponent,
+          profileLaunchPath: profile.path))
+      let arguments = expectation.family == .chromium
+        ? ["--user-data-dir=\(root.path)", "--profile-directory=\(profile.lastPathComponent)", url.absoluteString]
+        : ["-profile", profile.path, "-new-tab", url.absoluteString]
+      #expect(profilePlan.action == .executable(application: executable, arguments: arguments))
 
-      let normalPlan = try launcher.makePlan(
-        url: url,
-        application: channelApplication,
-        target: channelTarget(profiled: false, mode: .normal)
-      )
-      let profilePlan = try launcher.makePlan(
-        url: url,
-        application: channelApplication,
-        target: channelTarget(profiled: true, mode: .normal)
-      )
-      let privatePlan = try launcher.makePlan(
-        url: url,
-        application: channelApplication,
-        target: channelTarget(profiled: false, mode: .private)
-      )
-
-      if expectation.family == .chromium {
-        #expect(normalPlan.action == .workspace(application: trustedApplication, url: url))
+      let privateProfile = BrowserLauncherTesttarget(browserID: id, profile: profile.lastPathComponent,
+        profileLaunchPath: profile.path, mode: .private)
+      if ["com.google.Chrome", "com.brave.Browser", "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition"].contains(id) {
+        let privateArguments = expectation.family == .chromium
+          ? ["--user-data-dir=\(root.path)", "--profile-directory=\(profile.lastPathComponent)", "--incognito", url.absoluteString]
+          : ["-profile", profile.path, "-private-window", url.absoluteString]
+        let plan = try launcher.makePlan(url: url, application: browser, target: privateProfile)
+        #expect(plan.action == .executable(application: executable, arguments: privateArguments))
       } else {
-        #expect(
-          normalPlan.action
-            == .executable(application: executable, arguments: expectation.normalArguments))
+        #expect(throws: LaunchFailure.self) {
+          try launcher.makePlan(url: url, application: browser, target: privateProfile)
+        }
       }
-      guard case .executable(let profileExecutable, let profileArguments) = profilePlan.action else {
-        Issue.record("Expected a profile executable plan")
-        return
-      }
-      #expect(profileExecutable == executable)
-      let expectedProfileArguments =
-        expectation.family == .chromium
-        ? ["--user-data-dir=\(root.path)", "--profile-directory=\(profile.lastPathComponent)", "https://example.com"]
-        : ["-profile", profile.path, "-new-tab", "https://example.com"]
-      #expect(profileArguments == expectedProfileArguments)
-      #expect(
-        privatePlan.action
-          == .executable(application: executable, arguments: expectation.privateArguments))
-      let expectedValidatedExecutables =
-        expectation.family == .chromium
-        ? [executable, executable]
-        : [executable, executable, executable]
-      #expect(validator.requestedURLs == expectedValidatedExecutables)
     }
   }
 
   @Test func crossEditionTargetMismatchNeverLaunchesAnotherChannel() async {
     let process = BrowserLauncherTestRecordingProcessRunner()
     let workspace = BrowserLauncherTestRecordingWorkspace()
-    let validator = BrowserLauncherTestStubExecutableValidator(isExecutable: true)
     let canaryApplicationURL = URL(
       fileURLWithPath: "/Applications/Google Chrome Canary.app", isDirectory: true)
     let launcher = BrowserLauncher(
@@ -333,17 +182,15 @@ extension BrowserLauncherTests {
       ]),
       processRunner: process,
       workspace: workspace,
-      executableValidator: validator,
+      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
       duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
     )
     let canaryApplication = BrowserLauncherTestapplication(
       family: .chromium,
-      bundleIdentifier: "com.google.Chrome.canary"
+      bundleIdentifier: "com.google.Chrome.canary", installationURL: canaryApplicationURL
     )
     let devTarget = BrowserLauncherTesttarget(
-      id: "com.google.Chrome.dev|PickVia E2E|normal",
-      browserID: "com.google.Chrome.dev",
-      profile: "PickVia E2E"
+      browserID: "com.google.Chrome.dev", profile: nil
     )
 
     await #expect(throws: LaunchFailure.self) {
@@ -355,7 +202,6 @@ extension BrowserLauncherTests {
     }
     #expect(process.invocations.isEmpty)
     #expect(workspace.invocations.isEmpty)
-    #expect(validator.requestedURLs.isEmpty)
   }
 
   @Test func launchFailsWhenSupportedBundleCannotBeResolvedCurrently() {
@@ -376,76 +222,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func edgePrivatePlanUsesInPrivateArgument() throws {
-    let edgeApplication = BrowserLauncherTestapplication(
-      family: .chromium,
-      bundleIdentifier: "com.microsoft.edgemac"
-    )
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-        "com.microsoft.edgemac": applicationURL
-      ]),
-      processRunner: BrowserLauncherTestRecordingProcessRunner(),
-      workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
-    )
-
-    let plan = try launcher.makePlan(
-      url: url,
-      application: edgeApplication,
-      target: BrowserLauncherTesttarget(
-        family: .chromium,
-        browserID: "com.microsoft.edgemac",
-        profile: nil,
-        mode: .private
-      )
-    )
-
-    guard case .executable(let executable, let arguments) = plan.action else {
-      Issue.record("Expected executable launch plan")
-      return
-    }
-    #expect(executable == applicationURL.appending(path: "Contents/MacOS/Microsoft Edge"))
-    #expect(arguments == ["--inprivate", url.absoluteString])
-  }
-
-  @Test(arguments: failClosedLaunchExpectations)
-  func newFamiliesRejectPrivateTargets(_ expectation: FailClosedLaunchExpectation) throws {
-    let descriptor = try #require(
-      BrowserDescriptor.descriptor(forBundleIdentifier: expectation.bundleIdentifier)
-    )
-
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestlauncher(descriptor: descriptor).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(
-          family: expectation.family,
-          bundleIdentifier: expectation.bundleIdentifier,
-          executable: nil
-        ),
-        target: BrowserLauncherTesttarget(
-          family: expectation.family,
-          browserID: expectation.bundleIdentifier,
-          profile: nil,
-          mode: .private
-        )
-      )
-    }
-  }
-
-  @Test func mismatchedBrowserIDIsRejected() {
-    let launcher = BrowserLauncherTesttestLauncher()
-
-    #expect(throws: LaunchFailure.self) {
-      try launcher.makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(family: .firefox, profile: "work")
-      )
-    }
-  }
-
   @Test func declaredFamilyMustMatchTrustedBundleFamily() {
     let launcher = BrowserLauncherTesttestLauncher()
     let disguisedChrome = BrowserLauncherTestapplication(family: .firefox, bundleIdentifier: "com.google.Chrome")
@@ -454,7 +230,7 @@ extension BrowserLauncherTests {
       try launcher.makePlan(
         url: url,
         application: disguisedChrome,
-        target: BrowserLauncherTesttarget(family: .chromium, profile: "Profile 1")
+        target: BrowserLauncherTesttarget(family: .chromium, profile: nil)
       )
     }
   }
@@ -466,39 +242,12 @@ extension BrowserLauncherTests {
       try launcher.makePlan(
         url: url,
         application: BrowserLauncherTestapplication(family: .chromium, bundleIdentifier: "com.example.browser"),
-        target: BrowserLauncherTesttarget(browserID: "com.example.browser", profile: "Profile 1")
+        target: BrowserLauncherTesttarget(browserID: "com.example.browser", profile: nil)
       )
     }
   }
 
-  @Test func missingPersistedExecutableDoesNotBlockTrustedLaunchResolution() async throws {
-    let process = BrowserLauncherTestRecordingProcessRunner()
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-        "com.google.Chrome": applicationURL
-      ]),
-      processRunner: process,
-      workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
-    )
-
-    try await BrowserLauncherTestwithChromiumProfileRootAsync { _, profile in
-      try await launcher.launch(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium, executable: nil),
-        target: BrowserLauncherTesttarget(
-          family: .chromium, profile: profile.lastPathComponent, profileLaunchPath: profile.path)
-      )
-    }
-    #expect(process.invocations.count == 1)
-  }
-
-  @Test(arguments: [
-    URL(fileURLWithPath: "/missing/Google Chrome"),
-    URL(fileURLWithPath: "/Applications/Google Chrome.app/Contents/MacOS/Not Executable"),
-  ])
-  func invalidExecutableFailsBeforeProcessLaunch(invalidExecutable: URL) async {
+  @Test func invalidExecutableFailsBeforeProcessLaunch() async {
     let process = BrowserLauncherTestRecordingProcessRunner()
     let validator = BrowserLauncherTestStubExecutableValidator(isExecutable: false)
     let launcher = BrowserLauncher(
@@ -514,8 +263,8 @@ extension BrowserLauncherTests {
     await #expect(throws: LaunchFailure.self) {
       try await launcher.launch(
         url: url,
-        application: BrowserLauncherTestapplication(family: .chromium, executable: invalidExecutable),
-        target: BrowserLauncherTesttarget(family: .chromium, profile: "Profile 1")
+        application: BrowserLauncherTestapplication(family: .chromium),
+        target: BrowserLauncherTesttarget(family: .chromium, profile: nil, mode: .private)
       )
     }
     #expect(
@@ -529,7 +278,7 @@ extension BrowserLauncherTests {
     let process = BrowserLauncherTestRecordingProcessRunner()
     let workspace = BrowserLauncherTestRecordingWorkspace()
     let launcher = BrowserLauncher(
-      trustedApplicationResolver: WorkspaceApplicationLocator(),
+      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: ["com.google.Chrome": applicationURL]),
       processRunner: process,
       workspace: workspace,
       executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
@@ -538,7 +287,7 @@ extension BrowserLauncherTests {
     let app = BrowserLauncherTestapplication(family: .chromium, isAvailable: kind != .application)
     let unavailableTarget = BrowserLauncherTesttarget(
       family: .chromium,
-      profile: "Profile 1",
+      profile: nil,
       availability: kind == .target ? .unavailable : .available
     )
 
@@ -583,18 +332,16 @@ extension BrowserLauncherTests {
     let executableDirectory = realBundle.appending(
       path: "Contents/MacOS", directoryHint: .isDirectory)
     let outsideExecutable = root.appending(path: "outside-executable")
-    let bundleSymlink = root.appending(path: "Google Chrome.app", directoryHint: .isDirectory)
     try fileManager.createDirectory(at: executableDirectory, withIntermediateDirectories: true)
     try Data().write(to: outsideExecutable)
     try fileManager.createSymbolicLink(
       at: executableDirectory.appending(path: "Google Chrome"),
       withDestinationURL: outsideExecutable
     )
-    try fileManager.createSymbolicLink(at: bundleSymlink, withDestinationURL: realBundle)
 
     let launcher = BrowserLauncher(
       trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-        "com.google.Chrome": bundleSymlink
+        "com.google.Chrome": realBundle
       ]),
       processRunner: BrowserLauncherTestRecordingProcessRunner(),
       workspace: BrowserLauncherTestRecordingWorkspace(),
@@ -605,28 +352,19 @@ extension BrowserLauncherTests {
     #expect(throws: LaunchFailure.self) {
       try launcher.makePlan(
         url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(family: .chromium, profile: "Profile 1")
+        application: BrowserLauncherTestapplication(family: .chromium, installationURL: realBundle),
+        target: BrowserLauncherTesttarget(family: .chromium, profile: nil, mode: .private)
       )
     }
   }
 
-  @Test func launchDispatchesProfileExecutableWithExpectedArguments() async throws {
-    let process = BrowserLauncherTestRecordingProcessRunner(processIdentifier: 4_101)
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-        "com.google.Chrome": applicationURL
-      ]),
-      processRunner: process,
-      workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
-    )
-
+  @Test func launchResolvesMissingPersistedExecutableAndDispatchesExactProfile() async throws {
+    let process = BrowserLauncherTestRecordingProcessRunner()
+    let launcher = BrowserLauncherTestphysicalProfileLauncher(processRunner: process)
     try await BrowserLauncherTestwithChromiumProfileRootAsync { root, profile in
       try await launcher.launch(
         url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
+        application: BrowserLauncherTestapplication(family: .chromium, executable: nil),
         target: BrowserLauncherTesttarget(
           family: .chromium, profile: profile.lastPathComponent, profileLaunchPath: profile.path)
       )

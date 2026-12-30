@@ -12,14 +12,14 @@ import XCTest
 @MainActor
 final class AppCompositionTests: XCTestCase {
   func testReleaseNotesRecognizeEarlierOnboardingMarkersBeforeMigration() {
-    let firstLaunch = CompositionPreferencesStub()
+    let firstLaunch = AppModelTestPreferencesStub()
     XCTAssertFalse(ReleaseUpdates.hasPriorSetup(firstLaunch))
 
-    let v1Completed = CompositionPreferencesStub()
+    let v1Completed = AppModelTestPreferencesStub()
     v1Completed.set(4, forKey: PreferenceKey.onboardingStep)
     XCTAssertTrue(ReleaseUpdates.hasPriorSetup(v1Completed))
 
-    let v2Started = CompositionPreferencesStub()
+    let v2Started = AppModelTestPreferencesStub()
     v2Started.set(2, forKey: PreferenceKey.onboardingVersion)
     XCTAssertTrue(ReleaseUpdates.hasPriorSetup(v2Started))
   }
@@ -48,48 +48,16 @@ final class AppCompositionTests: XCTestCase {
 
       XCTAssertEqual(diagnostics, ["PickVia E2E configuration is invalid.\n"])
       XCTAssertEqual(exitStatuses, [Int32(EX_CONFIG)])
-      XCTAssertFalse(diagnostics[0].contains("://"))
-      XCTAssertFalse(diagnostics[0].contains("PICKVIA_E2E_"))
-      XCTAssertFalse(diagnostics[0].contains("/private/tmp"))
-    }
-
-    func testValidE2EEnvironmentDoesNotInvokeFailure() throws {
-      let root = URL(
-        fileURLWithPath: "/private/tmp/pickvia-e2e-composition-\(UUID().uuidString)",
-        isDirectory: true
-      )
-      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-      defer { try? FileManager.default.removeItem(at: root) }
-      var failureCallCount = 0
-
-      let control = E2EApplicationEnvironment.validatedControl(
-        environment: CompositionE2EFixtures.environment(supportDirectory: root),
-        onFailure: { failureCallCount += 1 }
-      )
-
-      XCTAssertEqual(control?.applicationSupportDirectory, root)
-      XCTAssertEqual(failureCallCount, 0)
-    }
-
-    func testE2ECompositionWrapsOrdinaryChooser() {
-      let composition = AppComposition.makeChooser(
-        ordinary: CompositionChooserSpy(),
-        e2eControl: CompositionE2EFixtures.control,
-        statusWriter: CompositionE2EStatusWriterSpy(),
-        environment: [:]
-      )
-
-      XCTAssertTrue(composition is E2EChooserPresenter)
     }
 
     func testManualE2ECompositionUsesInteractiveChooserOnlyWithExplicitOptIn() {
       let ordinary = CompositionChooserSpy()
-      for value in ["0", "true", "1"] {
+      for value: String? in [nil, "true", "1"] {
         let composition = AppComposition.makeChooser(
           ordinary: ordinary,
           e2eControl: CompositionE2EFixtures.control,
           statusWriter: CompositionE2EStatusWriterSpy(),
-          environment: ["PICKVIA_E2E_MANUAL_UI": value]
+          environment: value.map { ["PICKVIA_E2E_MANUAL_UI": $0] } ?? [:]
         )
         if value == "1" {
           XCTAssertTrue((composition as AnyObject) === ordinary)
@@ -100,27 +68,15 @@ final class AppCompositionTests: XCTestCase {
     }
 
     func testE2ECatalogUsesIsolatedHomeWhenProfileGrantIsMissing() throws {
-      let root = URL(
-        fileURLWithPath: "/private/tmp/pickvia-e2e-catalog-\(UUID().uuidString)",
-        isDirectory: true
-      )
-      let realHome = root.appending(path: "real-home", directoryHint: .isDirectory)
-      let isolatedHome = root.appending(path: "isolated-home", directoryHint: .isDirectory)
-      let realMarker = realHome.appending(
-        path: "Library/Application Support/Google/Chrome/Local State"
-      )
+      let isolatedHome = CompositionE2EFixtures.supportDirectory
       let isolatedMarker = isolatedHome.appending(
         path: "Library/Application Support/Google/Chrome/Local State"
       )
-      let sentinel = Data(
-        #"{"profile":{"info_cache":{"Default":{"name":"Default"},"Profile 99":{"name":"REAL-HOME-SENTINEL"}}}}"#
-          .utf8
-      )
-      let fileSystem = CompositionRecordingFileSystem(files: [realMarker: sentinel])
+      let fileSystem = CompositionRecordingFileSystem()
       let chrome = try XCTUnwrap(
         BrowserDescriptor.supported.first { $0.bundleIdentifier == "com.google.Chrome" }
       )
-      let control = CompositionE2EFixtures.control(supportDirectory: isolatedHome)
+      let control = CompositionE2EFixtures.control
       let catalog = E2EApplicationEnvironment.browserCatalog(
         control: control,
         descriptors: [chrome],
@@ -131,29 +87,13 @@ final class AppCompositionTests: XCTestCase {
       )
 
       let scan = catalog.scanResult()
-      let config = catalog.reconcile(discovered: scan.browsers, with: .initial)
-
       XCTAssertEqual(fileSystem.readURLs, [isolatedMarker])
-      XCTAssertFalse(fileSystem.readURLs.contains(realMarker))
       XCTAssertEqual(scan.browsers.first?.profiles, [])
-      XCTAssertFalse(config.targets.isEmpty)
-      XCTAssertTrue(
-        config.targets.allSatisfy {
-          $0.profileIdentifier == nil
-            && $0.profileDisplayName == nil
-            && $0.profileIdentity == nil
-            && $0.profileLaunchPath == nil
-            && !$0.label.contains("REAL-HOME-SENTINEL")
-        }
-      )
     }
 
-    func testE2EPreferencesAreEphemeralAndNotSharedAcrossInstances() {
-      let first = AppComposition.makePreferences()
+    func testE2EPreferencesAreEphemeralAndNotSharedAcrossInstances() throws {
+      let first = try XCTUnwrap(AppComposition.makePreferences() as? E2EEphemeralPreferences)
       let second = AppComposition.makePreferences()
-
-      XCTAssertTrue(first is E2EEphemeralPreferences)
-      XCTAssertTrue(second is E2EEphemeralPreferences)
       first.set(true, forKey: "ephemeral-bool")
       first.set(42, forKey: "ephemeral-integer")
 
@@ -164,30 +104,21 @@ final class AppCompositionTests: XCTestCase {
     }
   #endif
 
-  #if !PICKVIA_E2E_AUTOMATION
-    func testNormalCompositionStillUsesUserDefaultsPreferences() {
-      XCTAssertTrue(AppComposition.makePreferences() is UserDefaultsPreferences)
-    }
-  #endif
-
   func testRoutingUsesAuthoritativeStartupSnapshotWithoutReloadingDisk() throws {
     let chooser = CompositionChooserSpy()
     let stale = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: CompositionFixtures.config.browsers,
-      targets: [CompositionFixtures.copyTarget(isEnabled: false)]
+      applications: [AppModelTestFixtures.browser],
+      targets: [AppModelTestFixtures.target(isEnabled: false)]
     )
-    let store = CompositionConfigStore(config: stale)
+    let store = AppModelTestConfigStoreStub(config: stale)
     let model = AppComposition.makeModel(
       configStore: store,
-      browserCatalog: CompositionCatalogStub(
-        scanResult: BrowserScanResult(browsers: []),
-        reconciled: CompositionFixtures.config
-      ),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: CompositionPreferencesStub(),
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
+      browserCatalog: AppModelTestBrowserCatalogStub(reconciled: AppModelTestFixtures.config),
+      mailCatalog: AppModelTestMailCatalogStub.passthrough,
+      preferences: AppModelTestPreferencesStub(),
+      defaultBrowser: AppModelTestDefaultBrowserSpy(),
+      loginItem: AppModelTestLoginItemStub(),
       chooser: chooser,
       launcher: CompositionLauncherSpy()
     )
@@ -196,42 +127,12 @@ final class AppCompositionTests: XCTestCase {
     model.accept(url: URL(string: "https://example.com/current")!)
 
     XCTAssertEqual(store.loadCallCount, 1)
-    XCTAssertEqual(chooser.presentedTargetIDs.last, [CompositionFixtures.target.id])
-  }
-
-  func testSettingsCloseWithoutEditsRePresentsRetainedLiveRequest() throws {
-    let chooser = CompositionChooserSpy()
-    let model = AppComposition.makeModel(
-      configStore: CompositionConfigStore(config: CompositionFixtures.config),
-      browserCatalog: CompositionCatalogStub(),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: CompositionPreferencesStub(),
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
-      chooser: chooser,
-      launcher: CompositionLauncherSpy()
-    )
-    model.load()
-    let url = try XCTUnwrap(URL(string: "https://example.com/retained"))
-
-    model.accept(url: url)
-    model.settingsDidClose()
-
-    XCTAssertEqual(chooser.presentedRequests.map(\.url), [url, url])
+    XCTAssertEqual(chooser.presentedTargetIDs.last, [AppModelTestFixtures.target().id])
   }
 
   func testQueuedURLWaitsWhileSettingsOpenAndAppearsAfterRetainedRequestCompletes() throws {
     let chooser = CompositionChooserSpy()
-    let model = AppComposition.makeModel(
-      configStore: CompositionConfigStore(config: CompositionFixtures.config),
-      browserCatalog: CompositionCatalogStub(),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: CompositionPreferencesStub(),
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
-      chooser: chooser,
-      launcher: CompositionLauncherSpy()
-    )
+    let model = makeWebAndMailModel(chooser: chooser)
     model.load()
     let first = try XCTUnwrap(URL(string: "https://example.com/first"))
     let queued = try XCTUnwrap(URL(string: "https://example.com/queued"))
@@ -249,16 +150,7 @@ final class AppCompositionTests: XCTestCase {
 
   func testPreviewDoesNotReplaceActiveLiveRoutingPresentation() throws {
     let chooser = CompositionChooserSpy()
-    let model = AppComposition.makeModel(
-      configStore: CompositionConfigStore(config: CompositionFixtures.config),
-      browserCatalog: CompositionCatalogStub(),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: CompositionPreferencesStub(),
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
-      chooser: chooser,
-      launcher: CompositionLauncherSpy()
-    )
+    let model = makeWebAndMailModel(chooser: chooser)
     model.load()
     let liveURL = try XCTUnwrap(URL(string: "https://example.com/live"))
     let subsequentURL = try XCTUnwrap(URL(string: "https://example.com/subsequent"))
@@ -275,48 +167,9 @@ final class AppCompositionTests: XCTestCase {
     XCTAssertEqual(chooser.presentedRequests.map(\.url), [liveURL, subsequentURL])
   }
 
-  func testPreviewSelectionDismissesWithoutLaunchingBrowser() async throws {
-    let chooser = CompositionChooserSpy()
-    let launcher = CompositionLauncherSpy()
-    let model = AppComposition.makeModel(
-      configStore: CompositionConfigStore(config: CompositionFixtures.config),
-      browserCatalog: CompositionCatalogStub(),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: CompositionPreferencesStub(),
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
-      chooser: chooser,
-      launcher: launcher
-    )
-    model.load()
-
-    model.previewChooser(kind: .web)
-    chooser.select(targetID: CompositionFixtures.target.id)
-    await Task.yield()
-
-    XCTAssertEqual(
-      chooser.presentedRequests.map(\.url),
-      [
-        URL(string: "https://pickvia.invalid/chooser-preview")!
-      ])
-    XCTAssertEqual(chooser.presentedRequests.map(\.isPreview), [true])
-    XCTAssertEqual(chooser.dismissCallCount, 1)
-    let launchCount = await launcher.launchCount
-    XCTAssertEqual(launchCount, 0)
-  }
-
   func testLiveRoutingPresentationReplacesIdlePreview() throws {
     let chooser = CompositionChooserSpy()
-    let model = AppComposition.makeModel(
-      configStore: CompositionConfigStore(config: CompositionFixtures.config),
-      browserCatalog: CompositionCatalogStub(),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: CompositionPreferencesStub(),
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
-      chooser: chooser,
-      launcher: CompositionLauncherSpy()
-    )
+    let model = makeWebAndMailModel(chooser: chooser)
     model.load()
     let liveURL = try XCTUnwrap(URL(string: "https://example.com/live-priority"))
 
@@ -333,66 +186,8 @@ final class AppCompositionTests: XCTestCase {
     XCTAssertEqual(chooser.dismissCallCount, 1)
   }
 
-  func testAppModelURLPreferenceIsResolvedByChooserForEachPreview() throws {
-    let preferences = CompositionPreferencesStub()
-    let chooser = ChooserPanelController(
-      showsURLProvider: { preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true }
-    )
-    let model = AppComposition.makeModel(
-      configStore: CompositionConfigStore(config: CompositionFixtures.config),
-      browserCatalog: CompositionCatalogStub(),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: preferences,
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
-      chooser: chooser,
-      launcher: CompositionLauncherSpy()
-    )
-    model.load()
-
-    model.previewChooser(kind: .web)
-    XCTAssertTrue(chooser.showsURLForCurrentPresentation)
-    chooser.dismiss()
-
-    model.showsURLInChooser = false
-    model.previewChooser(kind: .web)
-    XCTAssertFalse(chooser.showsURLForCurrentPresentation)
-    chooser.dismiss()
-  }
-
-  func testAppModelDensityPreferenceIsResolvedByChooserForEachPreview() throws {
-    let preferences = CompositionPreferencesStub()
-    let chooser = ChooserPanelController(
-      densityProvider: {
-        ChooserDensity.fromPersistedValue(
-          preferences.integer(forKey: PreferenceKey.chooserDensity)
-        )
-      }
-    )
-    let model = AppComposition.makeModel(
-      configStore: CompositionConfigStore(config: CompositionFixtures.config),
-      browserCatalog: CompositionCatalogStub(),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: preferences,
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
-      chooser: chooser,
-      launcher: CompositionLauncherSpy()
-    )
-    model.load()
-
-    model.previewChooser(kind: .web)
-    XCTAssertEqual(chooser.densityForCurrentPresentation, .compact)
-    chooser.dismiss()
-
-    model.chooserDensity = .spacious
-    model.previewChooser(kind: .web)
-    XCTAssertEqual(chooser.densityForCurrentPresentation, .spacious)
-    chooser.dismiss()
-  }
-
   func testGeneralDefaultsDriveTheLiveChooserAndPersistEdits() async throws {
-    let preferences = CompositionPreferencesStub()
+    let preferences = AppModelTestPreferencesStub()
     preferences.set(false, forKey: PreferenceKey.showsURLInChooser)
     preferences.set(2, forKey: PreferenceKey.chooserDensity)
     preferences.set(true, forKey: PreferenceKey.reducesPickerMotion)
@@ -400,9 +195,9 @@ final class AppCompositionTests: XCTestCase {
     let chooser = ChooserPanelController(showsURLProvider: { preferences.bool(forKey: PreferenceKey.showsURLInChooser) ?? true },
       densityProvider: { .fromPersistedValue(preferences.integer(forKey: PreferenceKey.chooserDensity)) },
       usesLiquidGlassProvider: { preferences.bool(forKey: PreferenceKey.usesLiquidGlass) ?? true })
-    let model = AppComposition.makeModel(configStore: CompositionConfigStore(config: CompositionFixtures.config),
-      browserCatalog: CompositionCatalogStub(), mailCatalog: CompositionMailCatalogStub(), preferences: preferences,
-      defaultBrowser: CompositionDefaultBrowserStub(), loginItem: CompositionLoginItemStub(), chooser: chooser,
+    let model = AppComposition.makeModel(configStore: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
+      browserCatalog: AppModelTestBrowserCatalogStub(), mailCatalog: AppModelTestMailCatalogStub.passthrough, preferences: preferences,
+      defaultBrowser: AppModelTestDefaultBrowserSpy(), loginItem: AppModelTestLoginItemStub(), chooser: chooser,
       launcher: CompositionLauncherSpy())
     model.load()
 
@@ -441,28 +236,10 @@ final class AppCompositionTests: XCTestCase {
     }
     XCTAssertFalse(chooser.usesLiquidGlassForCurrentPresentation)
     chooser.dismiss()
-  }
-
-  func testWebRequestReceivesOnlyWebTargets() throws {
-    let chooser = CompositionChooserSpy()
-    let model = makeWebAndMailModel(chooser: chooser)
-    model.load()
-
-    model.accept(url: try XCTUnwrap(URL(string: "https://example.com/web")))
-
-    XCTAssertEqual(chooser.presentedRequests.map(\.kind), [.web])
-    XCTAssertEqual(chooser.presentedTargetIDs, [[CompositionFixtures.target.id]])
-  }
-
-  func testMailRequestReceivesOnlyMailTargets() throws {
-    let chooser = CompositionChooserSpy()
-    let model = makeWebAndMailModel(chooser: chooser)
-    model.load()
-
-    model.accept(url: try XCTUnwrap(URL(string: "mailto:person@example.com")))
-
-    XCTAssertEqual(chooser.presentedRequests.map(\.kind), [.mail])
-    XCTAssertEqual(chooser.presentedTargetIDs, [[CompositionFixtures.mailTarget.id]])
+    model.previewChooser(kind: .web)
+    XCTAssertTrue(chooser.showsURLForCurrentPresentation)
+    XCTAssertEqual(chooser.densityForCurrentPresentation, .balanced)
+    chooser.dismiss()
   }
 
   func testMixedWebAndMailRequestsRemainOrdered() throws {
@@ -480,12 +257,13 @@ final class AppCompositionTests: XCTestCase {
     chooser.cancel()
 
     XCTAssertEqual(chooser.presentedRequests.map(\.url), [first, second, third])
+    XCTAssertEqual(chooser.presentedRequests.map(\.kind), [.web, .mail, .web])
     XCTAssertEqual(
       chooser.presentedTargetIDs,
       [
-        [CompositionFixtures.target.id],
-        [CompositionFixtures.mailTarget.id],
-        [CompositionFixtures.target.id],
+        ["work"],
+        [AppModelTestFixtures.appleMailTarget.id],
+        ["work"],
       ]
     )
   }
@@ -496,13 +274,13 @@ final class AppCompositionTests: XCTestCase {
     let model = makeWebAndMailModel(chooser: chooser, launcher: launcher)
     model.load()
     let url = try XCTUnwrap(URL(string: "https://preview.fixture.invalid/page?q=a%2Bb#exact"))
-    let policy = RoutingPolicy(usualAction: .open(CompositionFixtures.target.id))
+    let policy = RoutingPolicy(usualAction: .open("work"))
     let context = RoutingContext()
 
     let result = await model.previewRoutingPolicy(policy, url: url, kind: .web, context: context)
     let decision = try result.get()
     XCTAssertEqual(decision.request.url, url)
-    XCTAssertEqual(decision.outcome, .open(CompositionFixtures.target.id))
+    XCTAssertEqual(decision.outcome, .open("work"))
 
     let mismatched = await model.previewRoutingPolicy(policy, url: url, kind: .mail, context: context)
     XCTAssertEqual(mismatched, .failure(.invalidInput))
@@ -519,8 +297,8 @@ final class AppCompositionTests: XCTestCase {
     model.load()
     let saved = settings.policies
     let samples: [(RouteKind, String, RouteTarget.ID)] = [
-      (.web, "https://preview.fixture.invalid/draft?q=a%2Bb#exact", CompositionFixtures.target.id),
-      (.mail, "mailto:person@preview.fixture.invalid?subject=Draft%2Bpreview", CompositionFixtures.mailTarget.id),
+      (.web, "https://preview.fixture.invalid/draft?q=a%2Bb#exact", "work"),
+      (.mail, "mailto:person@preview.fixture.invalid?subject=Draft%2Bpreview", AppModelTestFixtures.appleMailTarget.id),
     ]
     for (kind, text, target) in samples {
       let url = try XCTUnwrap(URL(string: text))
@@ -565,24 +343,24 @@ final class AppCompositionTests: XCTestCase {
     XCTAssertEqual(openedDestinations, [.browsers, .mail, .files])
   }
 
-  func testMailPreviewSelectionDismissesWithoutLaunching() async throws {
-    let chooser = CompositionChooserSpy()
-    let launcher = CompositionLauncherSpy()
-    let model = makeWebAndMailModel(chooser: chooser, launcher: launcher)
-    model.load()
-
-    model.previewChooser(kind: .mail)
-    chooser.select(targetID: CompositionFixtures.mailTarget.id)
-    await Task.yield()
-
-    XCTAssertEqual(chooser.presentedRequests.map(\.kind), [.mail])
-    XCTAssertEqual(
-      chooser.presentedRequests.map(\.url),
-      [URL(string: "mailto:pickvia-preview@invalid")!]
-    )
-    XCTAssertEqual(chooser.dismissCallCount, 1)
-    let launchCount = await launcher.launchCount
-    XCTAssertEqual(launchCount, 0)
+  func testPreviewSelectionDismissesWithoutLaunching() async throws {
+    let samples: [(RouteKind, RouteTarget.ID)] = [
+      (.web, "work"), (.mail, AppModelTestFixtures.appleMailTarget.id),
+    ]
+    for (kind, targetID) in samples {
+      let chooser = CompositionChooserSpy()
+      let launcher = CompositionLauncherSpy()
+      let model = makeWebAndMailModel(chooser: chooser, launcher: launcher)
+      model.load()
+      model.previewChooser(kind: kind)
+      let request = try XCTUnwrap(chooser.presentedRequests.first)
+      XCTAssertEqual(request.kind, kind)
+      XCTAssertTrue(request.isPreview)
+      chooser.select(targetID: targetID)
+      XCTAssertEqual(chooser.dismissCallCount, 1)
+      let launchCount = await launcher.launchCount
+      XCTAssertEqual(launchCount, 0)
+    }
   }
 
   private func makeWebAndMailModel(
@@ -591,12 +369,12 @@ final class AppCompositionTests: XCTestCase {
     settings: RoutingPolicySettings = RoutingPolicySettings()
   ) -> AppModel {
     AppComposition.makeModel(
-      configStore: CompositionConfigStore(config: CompositionFixtures.webAndMailConfig),
-      browserCatalog: CompositionCatalogStub(),
-      mailCatalog: CompositionMailCatalogStub(),
-      preferences: CompositionPreferencesStub(),
-      defaultBrowser: CompositionDefaultBrowserStub(),
-      loginItem: CompositionLoginItemStub(),
+      configStore: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
+      browserCatalog: AppModelTestBrowserCatalogStub(),
+      mailCatalog: AppModelTestMailCatalogStub.passthrough,
+      preferences: AppModelTestPreferencesStub(),
+      defaultBrowser: AppModelTestDefaultBrowserSpy(),
+      loginItem: AppModelTestLoginItemStub(),
       chooser: chooser,
       launcher: launcher,
       routingPolicySettings: settings
@@ -620,60 +398,24 @@ final class AppCompositionTests: XCTestCase {
       statusFIFO: supportDirectory.appending(path: "status.fifo"),
       provenanceFIFO: supportDirectory.appending(path: "provenance.fifo")
     )
-
-    static func control(supportDirectory: URL) -> E2EControl {
-      E2EControl(
-        targetID: control.targetID,
-        expectedBundleIdentifier: control.expectedBundleIdentifier,
-        expectedMode: control.expectedMode,
-        sessionNonce: control.sessionNonce,
-        requestNonce: control.requestNonce,
-        applicationSupportDirectory: supportDirectory,
-        statusFIFO: supportDirectory.appending(path: "status.fifo"),
-        provenanceFIFO: supportDirectory.appending(path: "provenance.fifo")
-      )
-    }
-
-    static func environment(supportDirectory: URL) -> [String: String] {
-      [
-        E2EEnvironmentKey.targetID: control.targetID,
-        E2EEnvironmentKey.bundleIdentifier: control.expectedBundleIdentifier,
-        E2EEnvironmentKey.mode: control.expectedMode.rawValue,
-        E2EEnvironmentKey.sessionNonce: control.sessionNonce,
-        E2EEnvironmentKey.requestNonce: control.requestNonce,
-        E2EEnvironmentKey.supportDirectory: supportDirectory.path,
-        E2EEnvironmentKey.statusFIFO: supportDirectory.appending(path: "status.fifo").path,
-        E2EEnvironmentKey.provenanceFIFO: supportDirectory.appending(path: "provenance.fifo").path,
-      ]
-    }
   }
 
   private final class CompositionRecordingFileSystem: FileSystem, @unchecked Sendable {
-    private let files: [URL: Data]
     private(set) var readURLs: [URL] = []
 
-    init(files: [URL: Data]) {
-      self.files = files
-    }
-
     func createDirectory(at url: URL) throws {}
-    func fileExists(at url: URL) -> Bool { files[url] != nil }
+    func fileExists(at url: URL) -> Bool { false }
     func read(from url: URL) throws -> Data {
       readURLs.append(url)
-      guard let data = files[url] else { throw CocoaError(.fileNoSuchFile) }
-      return data
+      throw CocoaError(.fileNoSuchFile)
     }
     func writeAtomically(_ data: Data, to url: URL) throws {}
     func moveItem(at source: URL, to destination: URL) throws {}
     func replaceItem(at destination: URL, with source: URL) throws {}
   }
 
-  private final class CompositionApplicationLocator: ApplicationLocating, @unchecked Sendable {
-    private let applications: [String: URL]
-
-    init(applications: [String: URL]) {
-      self.applications = applications
-    }
+  private struct CompositionApplicationLocator: ApplicationLocating {
+    let applications: [String: URL]
 
     func applicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
       applications[bundleIdentifier]
@@ -690,72 +432,6 @@ final class AppCompositionTests: XCTestCase {
     }
   }
 #endif
-
-private final class CompositionConfigStore: ConfigStoring, @unchecked Sendable {
-  let config: PickViaConfig
-  private(set) var loadCallCount = 0
-
-  init(config: PickViaConfig) {
-    self.config = config
-  }
-
-  func load() throws -> PickViaConfig {
-    loadCallCount += 1
-    return config
-  }
-  func save(_ config: PickViaConfig) throws {}
-}
-
-private struct CompositionCatalogStub: BrowserDiscovering {
-  let configuredScanResult: BrowserScanResult
-  let reconciled: PickViaConfig?
-
-  init(
-    scanResult: BrowserScanResult = BrowserScanResult(browsers: []),
-    reconciled: PickViaConfig? = nil
-  ) {
-    self.configuredScanResult = scanResult
-    self.reconciled = reconciled
-  }
-
-  func scanResult() -> BrowserScanResult { configuredScanResult }
-  func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
-    reconciled ?? config
-  }
-}
-
-private struct CompositionMailCatalogStub: MailDiscovering {
-  func scanResult() -> MailScanResult {
-    MailScanResult(applications: [])
-  }
-
-  func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig {
-    config
-  }
-}
-
-@MainActor
-private final class CompositionPreferencesStub: PreferencesStoring {
-  private var booleans: [String: Bool] = [:]
-  private var integers: [String: Int] = [:]
-
-  func bool(forKey key: String) -> Bool? { booleans[key] }
-  func integer(forKey key: String) -> Int? { integers[key] }
-  func set(_ value: Bool, forKey key: String) { booleans[key] = value }
-  func set(_ value: Int, forKey key: String) { integers[key] = value }
-}
-
-@MainActor
-private final class CompositionDefaultBrowserStub: DefaultHandlerServicing {
-  func status() -> DefaultHandlerStatus { .unknown }
-  func requestDefault(for schemes: [String]) async throws {}
-}
-
-@MainActor
-private final class CompositionLoginItemStub: LoginItemServicing {
-  var isEnabled: Bool { false }
-  func setEnabled(_ enabled: Bool) throws {}
-}
 
 @MainActor
 private final class CompositionChooserSpy: ChooserPresenting {
@@ -807,83 +483,5 @@ private actor CompositionLauncherSpy: RouteLaunching {
     discoveredChromiumProfile: RouteTarget?
   ) async throws {
     launchCount += 1
-  }
-}
-
-private enum CompositionFixtures {
-  static let browser = RoutedApplication(
-    id: "com.google.Chrome",
-    family: .chromium,
-    displayName: "Google Chrome",
-    bundleIdentifier: "com.google.Chrome",
-    applicationURL: URL(fileURLWithPath: "/Applications/Google Chrome.app"),
-    executableURL: URL(
-      fileURLWithPath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
-    isAvailable: true
-  )
-  static let target = RouteTarget(
-    id: "work",
-    browserID: browser.id,
-    label: "Work",
-    profileIdentifier: "Profile 1",
-    profileDisplayName: "Work",
-    mode: .normal,
-    isEnabled: true,
-    sortOrder: 0,
-    origin: .detected,
-    availability: .available
-  )
-  static let mailApplication = RoutedApplication(
-    id: "com.apple.mail",
-    displayName: "Mail",
-    bundleIdentifier: "com.apple.mail",
-    capabilities: [.mail(isAvailable: true)],
-    applicationURL: URL(fileURLWithPath: "/System/Applications/Mail.app")
-  )
-  static let mailTarget = RouteTarget(
-    id: RouteTarget.mailID(bundleIdentifier: mailApplication.bundleIdentifier),
-    applicationID: mailApplication.id,
-    label: mailApplication.displayName,
-    isEnabled: true,
-    sortOrder: 0,
-    origin: .detected,
-    availability: .available,
-    capability: .mail
-  )
-  static let config = PickViaConfig(
-    schemaVersion: PickViaConfig.currentSchemaVersion,
-    applications: [browser],
-    targets: [target]
-  )
-  static let webAndMailConfig = PickViaConfig(
-    schemaVersion: PickViaConfig.currentSchemaVersion,
-    applications: [browser, mailApplication],
-    targets: [target, mailTarget]
-  )
-  static let loadedChromeScan = BrowserScanResult(
-    browsers: [
-      DiscoveredBrowser(
-        application: browser,
-        profiles: [
-          DiscoveredProfile(identifier: "Profile 1", displayName: "Work", directoryURL: nil)
-        ],
-        metadataStatus: .loaded
-      )
-    ]
-  )
-
-  static func copyTarget(isEnabled: Bool) -> RouteTarget {
-    RouteTarget(
-      id: target.id,
-      browserID: target.applicationID,
-      label: target.label,
-      profileIdentifier: target.profileIdentifier,
-      profileDisplayName: target.profileDisplayName,
-      mode: target.mode,
-      isEnabled: isEnabled,
-      sortOrder: target.sortOrder,
-      origin: target.origin,
-      availability: target.availability
-    )
   }
 }

@@ -8,7 +8,7 @@ import time
 
 from fixture import (
     APP,
-    assert_receipts,
+    receipts_wait,
     fixture_processes,
     launch,
     localized_app,
@@ -72,7 +72,7 @@ def main():
         print(json.dumps(json.loads(owners.read_text(encoding="utf-8")), sort_keys=True))
         return
     if args.stage == "verify-empty":
-        assert_receipts(root, [])
+        receipts_wait(root, [])
         print("No receiver launches.")
         return
     native_report(root, app)
@@ -81,7 +81,7 @@ def main():
     expected = {"http": "pickvia", "https": "pickvia", "mailto": "pickvia" if args.stage == "verify-owned" else "competing"}
     if json.loads(owners.read_text(encoding="utf-8"))["owners"] != expected:
         raise RuntimeError("Native onboarding changed an unexpected simulated default owner.")
-    assert_receipts(root, [])
+    receipts_wait(root, [])
     if args.stage == "verify-owned":
         print("Native Continue actions completed setup with existing ownership and no default claim or receiver launch.")
     else:

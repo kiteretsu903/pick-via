@@ -40,7 +40,8 @@ final class FileDefaultHandlerTests: XCTestCase {
     )
 
     var persistedPreviousBeforeClaim: FileDefaultApplication?
-    mockDefaults.onSetPickViaAsDefault = { match in
+    mockDefaults.onSetPickViaAsDefault = { [unowned settings] match in
+      XCTAssertTrue(settings.isUpdatingFileDefault)
       if match == .fileExtension("pdf") {
         let onDisk = try? store.load()
         persistedPreviousBeforeClaim = onDisk?.fileHandlers?
@@ -54,6 +55,7 @@ final class FileDefaultHandlerTests: XCTestCase {
       setPickViaAsDefault: true
     )
 
+    XCTAssertFalse(settings.isUpdatingFileDefault)
     XCTAssertEqual(result.addedHandlers.count, 2)
     XCTAssertTrue(result.failedDefaultMatches.isEmpty)
     XCTAssertEqual(settings.fileHandlers.map(\.matches), [[.fileExtension("pdf")], [.fileExtension("png")]])
@@ -150,25 +152,45 @@ final class FileDefaultHandlerTests: XCTestCase {
     let added = try await settings.addFileHandlers(for: [.fileExtension("pdf")], setPickViaAsDefault: false)
     let handlerID = try XCTUnwrap(added.addedHandlers.first?.id)
 
+    mockDefaults.onSetPickViaAsDefault = { [unowned settings] _ in
+      XCTAssertTrue(settings.isUpdatingFileDefault)
+    }
+    mockDefaults.onSetDefaultApplication = { [unowned settings] _, _ in
+      XCTAssertTrue(settings.isUpdatingFileDefault)
+    }
+
     // Failure while claiming default rolls back previousDefaultApplication.
-    mockDefaults.shouldFailSetPickVia = true
+    mockDefaults.failingSetPickViaMatches = [.fileExtension("pdf")]
     do {
       try await settings.setPickViaAsDefault(for: handlerID)
       XCTFail("Expected setPickViaAsDefault failure")
     } catch let error as FileDefaultHandlerError {
       XCTAssertEqual(error, .systemUpdateFailed)
     }
+    XCTAssertFalse(settings.isUpdatingFileDefault)
     XCTAssertNil(settings.fileHandlers.first?.previousDefaultApplication)
 
     // Succeeding setPickViaAsDefault records Preview and switches status to PickVia.
-    mockDefaults.shouldFailSetPickVia = false
+    mockDefaults.failingSetPickViaMatches = []
     try await settings.setPickViaAsDefault(for: handlerID)
     XCTAssertEqual(mockDefaults.status(for: .fileExtension("pdf")), .isPickVia)
     XCTAssertEqual(settings.fileHandlers.first?.previousDefaultApplication?.bundleIdentifier, "com.apple.Preview")
 
-    // Restore brings Preview back and clears previousDefaultApplication.
+    // A failed restore must leave a previous default to retry.
+    mockDefaults.shouldFailSetApplication = true
+    do {
+      try await settings.restorePreviousDefault(for: handlerID)
+      XCTFail("Expected restore failure")
+    } catch let error as FileDefaultHandlerError {
+      XCTAssertEqual(error, .systemUpdateFailed)
+    }
+    XCTAssertFalse(settings.isUpdatingFileDefault)
+    XCTAssertEqual(settings.fileHandlers.first?.previousDefaultApplication, previewDefault)
+
+    mockDefaults.shouldFailSetApplication = false
     try await settings.restorePreviousDefault(for: handlerID)
     XCTAssertEqual(mockDefaults.restoredCalls.last?.0.path, previewURL.resolvingSymlinksInPath().standardizedFileURL.path)
+    XCTAssertFalse(settings.isUpdatingFileDefault)
     XCTAssertNil(settings.fileHandlers.first?.previousDefaultApplication)
 
     // Re-claim and switch to arbitrary compatible app (Acrobat).
@@ -176,6 +198,7 @@ final class FileDefaultHandlerTests: XCTestCase {
     let acrobatApp = try XCTUnwrap(catalog.application(at: acrobatURL))
     try await settings.setSystemDefaultApplication(acrobatApp, for: handlerID)
     XCTAssertEqual(mockDefaults.restoredCalls.last?.0.path, acrobatURL.resolvingSymlinksInPath().standardizedFileURL.path)
+    XCTAssertFalse(settings.isUpdatingFileDefault)
     XCTAssertNil(settings.fileHandlers.first?.previousDefaultApplication)
 
     // Re-claim from Acrobat, then test remove-with-restore failure keeps handler intact.
@@ -189,6 +212,7 @@ final class FileDefaultHandlerTests: XCTestCase {
       XCTAssertEqual(error, .systemUpdateFailed)
     }
     XCTAssertEqual(settings.fileHandlers.count, 1)
+    XCTAssertFalse(settings.isUpdatingFileDefault)
 
     // Succeeding remove-with-restore restores Acrobat and removes handler.
     mockDefaults.shouldFailSetApplication = false
@@ -264,7 +288,8 @@ final class FileDefaultHandlerTests: XCTestCase {
     try settings.saveFileHandler(handler)
 
     let chooser = RecordingFileChooserPresenter()
-    let launcher = RecordingFileRouteLauncher()
+    let launched = expectation(description: "Launch file without modifier")
+    let launcher = RecordingFileRouteLauncher(launched: launched)
     let coordinator = RoutingCoordinator(
       targetProvider: MutableTargetSnapshot(),
       chooser: chooser,
@@ -278,13 +303,13 @@ final class FileDefaultHandlerTests: XCTestCase {
     coordinator.enqueue(invocation, context: RoutingContext(modifiers: [.option]))
     XCTAssertEqual(chooser.presentedRequests.count, 1)
     XCTAssertEqual(chooser.presentedRequests[0].trace?.explanation, .userRequestedChooser)
-    let launchCountAfterModifier = await launcher.launchCount
-    XCTAssertEqual(launchCountAfterModifier, 0)
+    let launchesAfterModifier = await launcher.launchedTargetIDs
+    XCTAssertTrue(launchesAfterModifier.isEmpty)
     coordinator.cancelCurrent()
 
     // Without modifiers held, auto-opens Preview directly.
     coordinator.enqueue(invocation, context: RoutingContext(modifiers: []))
-    try await Task.sleep(for: .milliseconds(50))
+    await fulfillment(of: [launched], timeout: 1)
     let launchedTargets = await launcher.launchedTargetIDs
     XCTAssertEqual(launchedTargets, [previewTargetID])
   }
@@ -333,7 +358,7 @@ final class FileDefaultHandlerTests: XCTestCase {
     let pngID = try XCTUnwrap(added.addedHandlers.first { $0.matches == [.fileExtension("png")] }?.id)
 
     // Case 1: Concurrent app toggle edit during restorePreviousDefault is preserved.
-    mockDefaults.onSetDefaultApplication = { _, match in
+    mockDefaults.onSetDefaultApplication = { [unowned settings] _, match in
       guard match == .fileExtension("pdf"),
         var current = settings.fileHandlers.first(where: { $0.id == pdfID })
       else { return }
@@ -347,131 +372,12 @@ final class FileDefaultHandlerTests: XCTestCase {
 
     // Case 2: Concurrent handler removal during setSystemDefaultApplication does not resurrect the removed handler.
     let acrobatApp = try XCTUnwrap(catalog.application(at: acrobatURL))
-    mockDefaults.onSetDefaultApplication = { _, match in
+    mockDefaults.onSetDefaultApplication = { [unowned settings] _, match in
       guard match == .fileExtension("png") else { return }
       try? settings.saveFileHandlers(settings.fileHandlers.filter { $0.id != pngID })
     }
     try await settings.setSystemDefaultApplication(acrobatApp, for: pngID)
     XCTAssertFalse(settings.fileHandlers.contains { $0.id == pngID })
-  }
-
-  func testIsUpdatingFileDefaultTracksSuspendedAsyncMutationsAcrossSuccessAndFailure() async throws {
-    let root = try makeRoot()
-    defer { try? FileManager.default.removeItem(at: root) }
-
-    let previewURL = try makeApplication(in: root, name: "Preview", id: "com.apple.Preview")
-    let acrobatURL = try makeApplication(in: root, name: "Acrobat", id: "com.adobe.Acrobat")
-    let catalog = FileCatalog(
-      lookupType: { _ in [previewURL, acrobatURL] },
-      applicationURL: { id in
-        if id == "com.apple.Preview" { return previewURL }
-        if id == "com.adobe.Acrobat" { return acrobatURL }
-        return nil
-      }
-    )
-    let previewDefault = FileDefaultApplication(
-      bundleIdentifier: "com.apple.Preview",
-      applicationPath: previewURL.resolvingSymlinksInPath().standardizedFileURL.path,
-      displayName: "Preview"
-    )
-    let mockDefaults = MockFileDefaultHandlerService(initialStatuses: [
-      .fileExtension("pdf"): .otherApp(previewDefault),
-      .fileExtension("png"): .otherApp(previewDefault),
-    ])
-    let settings = RoutingPolicySettings(
-      store: RoutingPolicyStore(directory: root),
-      fileCatalog: catalog,
-      fileDefaultHandler: mockDefaults
-    )
-
-    XCTAssertFalse(settings.isUpdatingFileDefault)
-
-    // 1. addFileHandlers (suspended success)
-    var gate: CheckedContinuation<Void, Never>?
-    mockDefaults.suspendSetPickVia = {
-      await withCheckedContinuation { continuation in
-        gate = continuation
-      }
-    }
-    let addTask = Task {
-      try await settings.addFileHandlers(for: [.fileExtension("pdf")], setPickViaAsDefault: true)
-    }
-    while gate == nil { await Task.yield() }
-    XCTAssertTrue(settings.isUpdatingFileDefault)
-    gate?.resume()
-    gate = nil
-    let added = try await addTask.value
-    let pdfID = try XCTUnwrap(added.addedHandlers.first?.id)
-    XCTAssertFalse(settings.isUpdatingFileDefault)
-
-    // 2. restorePreviousDefault (suspended failure)
-    mockDefaults.shouldFailSetApplication = true
-    mockDefaults.suspendSetApplication = {
-      await withCheckedContinuation { continuation in
-        gate = continuation
-      }
-    }
-    let failingRestoreTask = Task {
-      try await settings.restorePreviousDefault(for: pdfID)
-    }
-    while gate == nil { await Task.yield() }
-    XCTAssertTrue(settings.isUpdatingFileDefault)
-    gate?.resume()
-    gate = nil
-    do {
-      try await failingRestoreTask.value
-      XCTFail("Expected restore failure")
-    } catch let error as FileDefaultHandlerError {
-      XCTAssertEqual(error, .systemUpdateFailed)
-    }
-    XCTAssertFalse(settings.isUpdatingFileDefault)
-
-    // 3. setSystemDefaultApplication (suspended success)
-    mockDefaults.shouldFailSetApplication = false
-    let acrobatApp = try XCTUnwrap(catalog.application(at: acrobatURL))
-    let switchTask = Task {
-      try await settings.setSystemDefaultApplication(acrobatApp, for: pdfID)
-    }
-    while gate == nil { await Task.yield() }
-    XCTAssertTrue(settings.isUpdatingFileDefault)
-    gate?.resume()
-    gate = nil
-    try await switchTask.value
-    XCTAssertFalse(settings.isUpdatingFileDefault)
-
-    // 4. setPickViaAsDefault (suspended failure, then success)
-    mockDefaults.shouldFailSetPickVia = true
-    let failingClaimTask = Task {
-      try await settings.setPickViaAsDefault(for: pdfID)
-    }
-    while gate == nil { await Task.yield() }
-    XCTAssertTrue(settings.isUpdatingFileDefault)
-    gate?.resume()
-    gate = nil
-    do {
-      try await failingClaimTask.value
-      XCTFail("Expected claim failure")
-    } catch let error as FileDefaultHandlerError {
-      XCTAssertEqual(error, .systemUpdateFailed)
-    }
-    XCTAssertFalse(settings.isUpdatingFileDefault)
-
-    mockDefaults.shouldFailSetPickVia = false
-    mockDefaults.suspendSetPickVia = nil
-    try await settings.setPickViaAsDefault(for: pdfID)
-    XCTAssertFalse(settings.isUpdatingFileDefault)
-
-    // 5. removeFileHandler(restorePreviousDefault: true) (suspended success)
-    let removeTask = Task {
-      try await settings.removeFileHandler(id: pdfID, restorePreviousDefault: true)
-    }
-    while gate == nil { await Task.yield() }
-    XCTAssertTrue(settings.isUpdatingFileDefault)
-    gate?.resume()
-    gate = nil
-    try await removeTask.value
-    XCTAssertFalse(settings.isUpdatingFileDefault)
-    XCTAssertTrue(settings.fileHandlers.isEmpty)
   }
 
   func testSharedUTTypeBatchAddDeduplicatesClaimPropagatesPreviousAndRollsBackBothOnFailure() async throws {
@@ -499,7 +405,7 @@ final class FileDefaultHandlerTests: XCTestCase {
     )
 
     // Failure case: single claim fails -> both .jpg and .jpeg report failure and clear previousDefaultApplication.
-    mockDefaults.shouldFailSetPickVia = true
+    mockDefaults.failingSetPickViaMatches = [.fileExtension("jpg")]
     let failedResult = try await settings.addFileHandlers(
       for: [.fileExtension("jpg"), .fileExtension("jpeg")],
       setPickViaAsDefault: true
@@ -512,7 +418,7 @@ final class FileDefaultHandlerTests: XCTestCase {
     // Remove both and retry with success: setPickViaAsDefault is called ONCE for public.jpeg,
     // and both handlers record Preview as previousDefaultApplication.
     try settings.saveFileHandlers([])
-    mockDefaults.shouldFailSetPickVia = false
+    mockDefaults.failingSetPickViaMatches = []
     let revisionBefore = settings.fileDefaultStatusRevision
     let batchResult = try await settings.addFileHandlers(
       for: [.fileExtension("jpg"), .fileExtension("jpeg")],
@@ -756,7 +662,8 @@ final class FileDefaultHandlerTests: XCTestCase {
     // Fail .png while letting .jpg/.jpeg (shared UTType) and .pdf succeed.
     mockDefaults.failingSetPickViaMatches = [.fileExtension("png")]
     var persistedJPGPreviousBeforeClaim: FileDefaultApplication?
-    mockDefaults.onSetPickViaAsDefault = { match in
+    mockDefaults.onSetPickViaAsDefault = { [unowned settings] match in
+      XCTAssertTrue(settings.isUpdatingFileDefault)
       if match == .fileExtension("jpg") {
         let onDisk = try? store.load()
         persistedJPGPreviousBeforeClaim = onDisk?.fileHandlers?
@@ -768,6 +675,7 @@ final class FileDefaultHandlerTests: XCTestCase {
     let revBefore = settings.fileDefaultStatusRevision
     let failedMatches = try await settings.setPickViaAsDefaultForAllNonDefaultHandlers()
 
+    XCTAssertFalse(settings.isUpdatingFileDefault)
     XCTAssertEqual(failedMatches, [.fileExtension("png")])
     XCTAssertGreaterThan(settings.fileDefaultStatusRevision, revBefore)
     // .jpg and .jpeg deduplicated to a single claim; .txt skipped because already PickVia.
@@ -793,24 +701,15 @@ final class FileDefaultHandlerTests: XCTestCase {
     XCTAssertNil(updatedPNG.previousDefaultApplication)
 
     // Failing a shared-UTType claim (.jpg + .jpeg) rolls back both handlers and returns both matches.
-    let failJPG = FileHandler(name: ".jpg", matches: [.fileExtension("jpg")], applications: [])
-    let failJPEG = FileHandler(name: ".jpeg", matches: [.fileExtension("jpeg")], applications: [])
-    try settings.saveFileHandlers([failJPG, failJPEG])
-    let sharedFailDefaults = MockFileDefaultHandlerService(initialStatuses: [
-      .fileExtension("jpg"): .otherApp(previewDefault)
-    ])
-    sharedFailDefaults.shouldFailSetPickVia = true
-    let sharedSettings = RoutingPolicySettings(
-      store: RoutingPolicyStore(directory: root),
-      fileCatalog: catalog,
-      fileDefaultHandler: sharedFailDefaults
-    )
-    try sharedSettings.saveFileHandlers([failJPG, failJPEG])
-    let sharedRevBefore = sharedSettings.fileDefaultStatusRevision
-    let sharedFailed = try await sharedSettings.setPickViaAsDefaultForAllNonDefaultHandlers()
+    try await settings.restorePreviousDefault(for: emptyJPG.id)
+    try settings.saveFileHandlers([emptyJPG, disabledJPEG])
+    mockDefaults.onSetPickViaAsDefault = nil
+    mockDefaults.failingSetPickViaMatches = [.fileExtension("jpg")]
+    let sharedRevBefore = settings.fileDefaultStatusRevision
+    let sharedFailed = try await settings.setPickViaAsDefaultForAllNonDefaultHandlers()
     XCTAssertEqual(sharedFailed, [.fileExtension("jpg"), .fileExtension("jpeg")])
-    XCTAssertEqual(sharedSettings.fileDefaultStatusRevision, sharedRevBefore)
-    XCTAssertTrue(sharedSettings.fileHandlers.allSatisfy { $0.previousDefaultApplication == nil })
+    XCTAssertEqual(settings.fileDefaultStatusRevision, sharedRevBefore)
+    XCTAssertTrue(settings.fileHandlers.allSatisfy { $0.previousDefaultApplication == nil })
   }
 
   private func makeRoot() throws -> URL {
@@ -838,13 +737,10 @@ private final class MockFileDefaultHandlerService: FileDefaultHandlerServicing {
   private var statusesByKey: [String: FileDefaultStatus]
   var claimedMatches: [FileMatch] = []
   var restoredCalls: [(URL, FileMatch)] = []
-  var shouldFailSetPickVia = false
   var failingSetPickViaMatches: Set<FileMatch> = []
   var shouldFailSetApplication = false
   var onSetPickViaAsDefault: ((FileMatch) -> Void)?
   var onSetDefaultApplication: ((URL, FileMatch) -> Void)?
-  var suspendSetPickVia: (@MainActor () async -> Void)?
-  var suspendSetApplication: (@MainActor () async -> Void)?
 
   init(initialStatuses: [FileMatch: FileDefaultStatus] = [:]) {
     var mapped: [String: FileDefaultStatus] = [:]
@@ -864,10 +760,7 @@ private final class MockFileDefaultHandlerService: FileDefaultHandlerServicing {
 
   func setPickViaAsDefault(for match: FileMatch) async throws {
     onSetPickViaAsDefault?(match)
-    if let suspendSetPickVia {
-      await suspendSetPickVia()
-    }
-    if shouldFailSetPickVia || failingSetPickViaMatches.contains(match) {
+    if failingSetPickViaMatches.contains(match) {
       throw FileDefaultHandlerError.systemUpdateFailed
     }
     claimedMatches.append(match)
@@ -876,9 +769,6 @@ private final class MockFileDefaultHandlerService: FileDefaultHandlerServicing {
 
   func setDefaultApplication(at applicationURL: URL, for match: FileMatch) async throws {
     onSetDefaultApplication?(applicationURL, match)
-    if let suspendSetApplication {
-      await suspendSetApplication()
-    }
     if shouldFailSetApplication { throw FileDefaultHandlerError.systemUpdateFailed }
     let resolved = applicationURL.resolvingSymlinksInPath().standardizedFileURL
     restoredCalls.append((resolved, match))
@@ -913,7 +803,11 @@ private final class RecordingFileChooserPresenter: ChooserPresenting {
 
 private actor RecordingFileRouteLauncher: RouteLaunching {
   private(set) var launchedTargetIDs: [RouteTarget.ID] = []
-  var launchCount: Int { launchedTargetIDs.count }
+  let launched: XCTestExpectation
+
+  init(launched: XCTestExpectation) {
+    self.launched = launched
+  }
 
   func launch(
     url: URL,
@@ -922,5 +816,6 @@ private actor RecordingFileRouteLauncher: RouteLaunching {
     discoveredChromiumProfile: RouteTarget?
   ) async throws {
     launchedTargetIDs.append(target.id)
+    launched.fulfill()
   }
 }

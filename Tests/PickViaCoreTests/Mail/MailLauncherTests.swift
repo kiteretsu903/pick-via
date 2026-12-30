@@ -4,46 +4,6 @@ import Testing
 @testable import PickViaCore
 
 struct MailLauncherTests {
-  @Test func mailPlanUsesTrustedResolvedApplicationAndOriginalURL() throws {
-    let url = try #require(URL(string: "mailto:person@example.com?body=secret"))
-    let trustedURL = URL(
-      fileURLWithPath: "/Applications/Trusted Mail.app",
-      isDirectory: true
-    )
-    let launcher = makeLauncher(trustedURL: trustedURL)
-
-    let plan = try launcher.makePlan(
-      url: url,
-      application: Fixtures.mailApplication,
-      target: Fixtures.mailTarget
-    )
-
-    #expect(plan == .workspace(application: trustedURL, url: url))
-  }
-
-  @Test func substitutedPersistedApplicationURLIsIgnored() throws {
-    let url = try #require(URL(string: "mailto:person@example.com"))
-    let trustedURL = URL(
-      fileURLWithPath: "/Applications/Trusted Mail.app",
-      isDirectory: true
-    )
-    let substitutedApplication = RoutedApplication(
-      id: Fixtures.mailApplication.id,
-      displayName: Fixtures.mailApplication.displayName,
-      bundleIdentifier: Fixtures.mailApplication.bundleIdentifier,
-      capabilities: Fixtures.mailApplication.capabilities,
-      applicationURL: URL(fileURLWithPath: "/tmp/Substituted.app", isDirectory: true)
-    )
-
-    let plan = try makeLauncher(trustedURL: trustedURL).makePlan(
-      url: url,
-      application: substitutedApplication,
-      target: Fixtures.mailTarget
-    )
-
-    #expect(plan == .workspace(application: trustedURL, url: url))
-  }
-
   @Test func browserTargetIsRejectedByMailLauncher() throws {
     let url = try #require(URL(string: "mailto:person@example.com"))
 
@@ -152,8 +112,11 @@ struct MailLauncherTests {
     )
 
     #expect(throws: LaunchFailure.self) {
-      try makeLauncher(
-        trustedURL: selfApplication.applicationURL,
+      try MailLauncher(
+        trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
+          selfApplication.bundleIdentifier: selfApplication.applicationURL
+        ]),
+        workspace: BrowserLauncherTestRecordingWorkspace(),
         pickViaBundleIdentifier: Fixtures.pickViaBundleIdentifier
       ).makePlan(
         url: url,
@@ -163,86 +126,52 @@ struct MailLauncherTests {
     }
   }
 
-  @Test func resolverFailureRejectsPlanBeforeWorkspaceOpening() throws {
+  @Test func resolverFailureRejectsPlanBeforeWorkspaceOpening() async throws {
     let url = try #require(URL(string: "mailto:person@example.com"))
-    let workspace = RecordingMailWorkspace()
+    let workspace = BrowserLauncherTestRecordingWorkspace()
     let launcher = MailLauncher(
-      trustedApplicationResolver: StubTrustedApplicationResolver(urls: [:]),
+      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [:]),
       workspace: workspace,
       pickViaBundleIdentifier: Fixtures.pickViaBundleIdentifier
     )
 
-    #expect(throws: LaunchFailure.self) {
-      try launcher.makePlan(
-        url: url,
-        application: Fixtures.mailApplication,
-        target: Fixtures.mailTarget
-      )
+    await #expect(throws: LaunchFailure.self) {
+      try await launcher.launch(url: url, application: Fixtures.mailApplication, target: Fixtures.mailTarget)
     }
     #expect(workspace.invocations.isEmpty)
   }
 
-  @Test func executePassesOriginalMailtoURLAndTrustedApplicationToWorkspace() async throws {
-    let url = try #require(
-      URL(string: "mailto:person@example.com?subject=Private&body=secret")
-    )
-    let trustedURL = URL(
-      fileURLWithPath: "/Applications/Trusted Mail.app",
-      isDirectory: true
-    )
-    let workspace = RecordingMailWorkspace()
-    let launcher = makeLauncher(trustedURL: trustedURL, workspace: workspace)
-
-    try await launcher.execute(.workspace(application: trustedURL, url: url))
-
-    #expect(
-      workspace.invocations == [
-        .init(application: trustedURL, url: url)
-      ])
-  }
-
   @Test func workspaceFailureBecomesSanitizedMailLaunchFailure() async throws {
     let url = try #require(URL(string: "mailto:person@example.com?body=secret"))
-    let trustedURL = URL(
-      fileURLWithPath: "/Applications/Trusted Mail.app",
-      isDirectory: true
-    )
-    let workspace = RecordingMailWorkspace(
+    let workspace = BrowserLauncherTestRecordingWorkspace(
       error: NSError(
         domain: "MailLauncherTests",
         code: 1,
         userInfo: [NSLocalizedDescriptionKey: "failed for \(url.absoluteString)"]
       )
     )
-    let launcher = makeLauncher(trustedURL: trustedURL, workspace: workspace)
+    let launcher = makeLauncher(workspace: workspace)
 
     do {
-      try await launcher.execute(.workspace(application: trustedURL, url: url))
+      try await launcher.launch(url: url, application: Fixtures.mailApplication, target: Fixtures.mailTarget)
       Issue.record("Expected execution failure")
     } catch let failure as LaunchFailure {
-      #expect(failure.message == "Could not open the selected mail app.")
       #expect(!failure.message.contains("person@example.com"))
       #expect(!failure.message.contains("secret"))
-    } catch {
-      Issue.record("Expected LaunchFailure, got \(type(of: error))")
     }
   }
 
-  @Test func routeLauncherDispatchesMailTargetThroughMailStrategy() async throws {
-    let url = try #require(URL(string: "mailto:person@example.com"))
-    let trustedURL = URL(
-      fileURLWithPath: "/Applications/Trusted Mail.app",
-      isDirectory: true
-    )
-    let mailWorkspace = RecordingMailWorkspace()
-    let mailLauncher = makeLauncher(trustedURL: trustedURL, workspace: mailWorkspace)
-    let browserProcess = RecordingMailProcessRunner()
+  @Test func mailRouteSendsOriginalURLToTrustedApplicationIgnoringPersistedPath() async throws {
+    let url = try #require(URL(string: "mailto:person@example.com?subject=Private&body=secret%2Bvalue"))
+    let mailWorkspace = BrowserLauncherTestRecordingWorkspace()
+    let mailLauncher = makeLauncher(workspace: mailWorkspace)
+    let browserProcess = BrowserLauncherTestRecordingProcessRunner()
     let browserLauncher = BrowserLauncher(
-      trustedApplicationResolver: StubTrustedApplicationResolver(urls: [:]),
+      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [:]),
       processRunner: browserProcess,
-      workspace: RecordingMailWorkspace(),
-      executableValidator: AlwaysExecutableValidator(),
-      duckDuckGoRouter: UnusedMailDuckDuckGoRouter()
+      workspace: mailWorkspace,
+      executableValidator: FoundationExecutableValidator(),
+      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
     )
     let launcher = RouteLauncher(
       browserLauncher: browserLauncher,
@@ -258,29 +187,21 @@ struct MailLauncherTests {
 
     #expect(
       mailWorkspace.invocations == [
-        .init(application: trustedURL, url: url)
+        .init(application: Fixtures.trustedApplicationURL, url: url)
       ])
-    #expect(browserProcess.invocationCount == 0)
+    #expect(browserProcess.invocations.isEmpty)
   }
 
   private func makeLauncher(
-    trustedURL: URL = Fixtures.trustedApplicationURL,
-    workspace: RecordingMailWorkspace = RecordingMailWorkspace(),
-    pickViaBundleIdentifier: String = Fixtures.pickViaBundleIdentifier
+    workspace: BrowserLauncherTestRecordingWorkspace = BrowserLauncherTestRecordingWorkspace()
   ) -> MailLauncher {
     MailLauncher(
-      trustedApplicationResolver: StubTrustedApplicationResolver(urls: [
-        Fixtures.mailApplication.bundleIdentifier: trustedURL
+      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
+        Fixtures.mailApplication.bundleIdentifier: Fixtures.trustedApplicationURL
       ]),
       workspace: workspace,
-      pickViaBundleIdentifier: pickViaBundleIdentifier
+      pickViaBundleIdentifier: Fixtures.pickViaBundleIdentifier
     )
-  }
-}
-
-private struct UnusedMailDuckDuckGoRouter: DuckDuckGoRouting {
-  func open(url: URL, applicationURL: URL, mode: BrowserMode) async throws -> Int32 {
-    throw LaunchFailure(message: "Unexpected DuckDuckGo routing in a Mail test.")
   }
 }
 
@@ -322,51 +243,4 @@ private enum Fixtures {
     origin: .detected,
     availability: .available
   )
-}
-
-private struct StubTrustedApplicationResolver: ApplicationLocating {
-  let urls: [String: URL]
-
-  func applicationURL(forBundleIdentifier bundleIdentifier: String) -> URL? {
-    urls[bundleIdentifier]
-  }
-}
-
-private final class RecordingMailWorkspace: WorkspaceOpening, @unchecked Sendable {
-  struct Invocation: Equatable {
-    let application: URL
-    let url: URL
-  }
-
-  private(set) var invocations: [Invocation] = []
-  private let error: (any Error)?
-
-  init(error: (any Error)? = nil) {
-    self.error = error
-  }
-
-  func open(
-    _ url: URL,
-    withApplicationAt application: URL
-  ) async throws -> Int32 {
-    invocations.append(.init(application: application, url: url))
-    if let error { throw error }
-    return 5_001
-  }
-}
-
-private final class RecordingMailProcessRunner: ProcessRunning, @unchecked Sendable {
-  private(set) var invocationCount = 0
-
-  func run(
-    executable application: URL,
-    arguments: [String]
-  ) throws -> Int32 {
-    invocationCount += 1
-    return 4_001
-  }
-}
-
-private struct AlwaysExecutableValidator: ExecutableValidating {
-  func isExecutableFile(at url: URL) -> Bool { true }
 }

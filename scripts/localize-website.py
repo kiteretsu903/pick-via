@@ -2,7 +2,6 @@
 """Validate catalogs and deterministically render PickVia's static locale routes.
 
 Source: Localization/website/templates/*.html and <locale>.json.
-Use --available only for development previews while translations are in progress.
 The default requires all 12 catalogs; --check additionally rejects stale output.
 """
 from __future__ import annotations
@@ -11,41 +10,17 @@ from collections import Counter
 import hashlib
 import html
 from html.parser import HTMLParser
-import json
-from pathlib import Path
 import re
 import sys
-import unicodedata
 from urllib.parse import unquote, urljoin, urlparse
 
-ROOT = Path(__file__).resolve().parents[1]
+from l10n import ROOT, read_json, validate_copy, validate_translation
+
 CATALOGS = ROOT / 'Localization/website'
 SITE = ROOT / 'site'
 BASE = 'https://kiteretsu903.github.io/pick-via/'
 PAGES = ('index.html', 'changelog.html', 'privacy.html', 'terms.html')
 VOID = {'br', 'wbr', 'img', 'input', 'meta', 'link', 'hr'}
-MIDDLE_DOT = '\u00b7'
-BANNED_TOKENS = (
-    'выборщик',
-    'チューザー',
-    'Dateiauswähler',
-    'PickViaSettings',
-    'Developer ID signed',
-    'Signed & notarized',
-)
-
-
-def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f'duplicate JSON key: {key}')
-        result[key] = value
-    return result
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_object)
 
 
 class Markup(HTMLParser):
@@ -92,9 +67,8 @@ class Markup(HTMLParser):
 
 def numeric_tokens(value):
     # Compare meaning across Unicode digits, leading zeros and digit shaping.
-    digits = ''.join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value)
     return Counter('.'.join(str(int(part)) for part in number.split('.'))
-                   for number in re.findall(r'\d+(?:\.\d+)*', digits))
+                   for number in re.findall(r'\d+(?:\.\d+)*', value))
 
 
 def validate_numbers(locale, key, source, translated):
@@ -112,39 +86,19 @@ def validate_numbers(locale, key, source, translated):
         'nov': '11', 'november': '11',
         'dec': '12', 'december': '12',
     }
-    month_pattern = r'\b(?:' + '|'.join(months) + r')\b'
+    words = Counter(re.findall(r'\w+', source.lower()))
+    optional = Counter(months[word] for word in words.keys() & months.keys())
     # A dotted three-part calendar date is a date here, not a software version.
-    if re.search(month_pattern, source, re.I):
+    if optional:
         translated = re.sub(r'(?<!\d)(\d{1,4})\.(\d{1,2})\.(\d{1,4})(?!\d)', r'\1 \2 \3', translated)
     original, target = numeric_tokens(source), numeric_tokens(translated)
-    # Month names may become numeric months (for example 14 August -> 8/14),
-    # and the words one/first may legitimately become a digit. These permitted
-    # additions are semantic, not arbitrary placeholder-count exemptions.
-    optional = Counter()
-    for month, number in months.items():
-        if re.search(r'\b' + month + r'\b', source, re.I):
-            optional[number] += 1
-    number_words = {'1': 'one|first', '2': 'two|second', '3': 'three|third'}
-    for number, words in number_words.items():
-        optional[number] += len(re.findall(r'\b(?:' + words + r')\b', source, re.I))
+    # Translations may use digits for English month names and number words.
+    optional['1'] += words['one'] + words['first']
+    optional['2'] += words['two'] + words['second']
+    optional['3'] += words['three'] + words['third']
     missing, added = original - target, target - original
     if missing or added - optional:
         raise ValueError(f'{locale}:{key}: altered number/version/date')
-
-
-def validate_copy_hygiene(label, text, *, allow_technical=False):
-    unescaped = html.unescape(text)
-    if MIDDLE_DOT in text or MIDDLE_DOT in unescaped:
-        raise ValueError(f'{label}: forbidden middle dot character')
-    if not allow_technical:
-        lowered = unescaped.casefold()
-        for token in BANNED_TOKENS:
-            if token.casefold() in lowered:
-                raise ValueError(f'{label}: forbidden token {token!r}')
-
-
-def validate_template(page, template):
-    validate_copy_hygiene(f'template:{page}', template, allow_technical=(page == 'privacy.html'))
 
 
 def validate_catalog(locale, catalog, english):
@@ -154,11 +108,8 @@ def validate_catalog(locale, catalog, english):
         raise ValueError(f'{locale}: missing keys {sorted(missing)}; extra keys {sorted(extra)}')
     for key, source in english.items():
         value = catalog[key]
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(f'{locale}:{key}: empty or non-string translation')
-        if any(0xD800 <= ord(c) <= 0xDFFF or (ord(c) < 32 and c not in '\n\t') or c in '\ufffd\ufffe\uffff' for c in value):
-            raise ValueError(f'{locale}:{key}: invalid Unicode/control character')
-        validate_copy_hygiene(f'{locale}:{key}', value, allow_technical=key.startswith('privacy.'))
+        validate_translation(locale, key, value)
+        validate_copy(f'{locale}:{key}', value, allow_technical=key.startswith('privacy.'))
         original, translated = Markup(source), Markup(value)
         if original.signature != translated.signature:
             raise ValueError(f'{locale}:{key}: altered HTML tags, attributes or URLs')
@@ -249,39 +200,30 @@ def validate_references(expected):
                 raise ValueError(f'{path.relative_to(SITE)}: broken anchor {reference}')
 
 
-def generate(*, available=False, check=False):
+def generate(*, check=False):
     registry = read_json(ROOT / 'Localization/locales.json')
     if len(registry) != 12 or len({entry['code'] for entry in registry}) != 12:
         raise ValueError('registry must contain exactly 12 unique locale codes')
     english = read_json(CATALOGS / 'en.json')
-    catalogs = {}
-    for entry in registry:
-        code = entry['code']
-        path = CATALOGS / (code + '.json')
-        if available and not path.exists():
-            continue
-        catalog = read_json(path)
-        validate_catalog(code, catalog, english)
-        catalogs[code] = catalog
-    # A preview lists only actual available translations and never English filler.
-    active_registry = [entry for entry in registry if entry['code'] in catalogs]
     templates = {}
     for page in PAGES:
         template = (CATALOGS / 'templates' / page).read_text(encoding='utf-8')
-        validate_template(page, template)
+        validate_copy(f'template:{page}', template, allow_technical=page == 'privacy.html')
         templates[page] = template
     expected = {}
-    for entry in active_registry:
-        for page in PAGES:
-            template = templates[page]
-            expected[SITE / entry['code'] / page] = build_page(template, page, entry, active_registry, catalogs[entry['code']])
-            if entry['code'] == 'en':
-                expected[SITE / page] = build_page(template, page, entry, active_registry, catalogs['en'], legacy=True)
+    for entry in registry:
+        code = entry['code']
+        catalog = english if code == 'en' else read_json(CATALOGS / (code + '.json'))
+        validate_catalog(code, catalog, english)
+        for page, template in templates.items():
+            expected[SITE / code / page] = build_page(template, page, entry, registry, catalog)
+            if code == 'en':
+                expected[SITE / page] = build_page(template, page, entry, registry, catalog, legacy=True)
     sitemap = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
-    for entry in active_registry:
+    for entry in registry:
         for page in PAGES:
             sitemap.append('  <url><loc>' + url_for(entry['code'], page) + '</loc>')
-            for alternate in active_registry:
+            for alternate in registry:
                 sitemap.append(f'    <xhtml:link rel="alternate" hreflang="{alternate["code"]}" href="{url_for(alternate["code"], page)}" />')
             sitemap.append(f'    <xhtml:link rel="alternate" hreflang="x-default" href="{BASE + ("" if page == "index.html" else page)}" />')
             sitemap.append('  </url>')
@@ -295,16 +237,15 @@ def generate(*, available=False, check=False):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding='utf-8')
-    print(f'Website: {len(catalogs)}/12 complete catalogs; {len(english)} keys each; {len(catalogs) * len(PAGES)} locale pages; deterministic output {"checked" if check else "generated"}.')
+    print(f'Website: {len(registry)}/12 complete catalogs; {len(english)} keys each; {len(registry) * len(PAGES)} locale pages; deterministic output {"checked" if check else "generated"}.')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--available', action='store_true', help='development preview: render only complete available catalogs')
     parser.add_argument('--check', action='store_true', help='validate catalogs and reject stale generated pages')
     args = parser.parse_args()
     try:
-        generate(available=args.available, check=args.check)
+        generate(check=args.check)
     except (OSError, ValueError, TypeError) as error:
         print(error, file=sys.stderr)
         sys.exit(1)

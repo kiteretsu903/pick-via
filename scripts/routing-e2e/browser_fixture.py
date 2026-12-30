@@ -2,21 +2,18 @@
 """Prepare isolated Firefox profiles and verify receiving process identity."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
-import secrets
 import subprocess
 import tempfile
 
-from fixture import fixture_processes, verify_running_fixture
-from fixture import APP
-from fixture import signed_candidate
+from fixture import APP, fixture_processes, launch_environment, signed_candidate, verify_running_fixture
 
 from darwin_process import (
     _ProcessDisappeared,
     _darwin_process_identity,
-    _derived_profile_target_id,
     process_invocation,
 )
 
@@ -45,7 +42,7 @@ def prepare(*, browser_level=False):
     print(root)
 
 
-def prepare_named_profile(root, *, bundle=BUNDLE_ID):
+def prepare_named_profile(root):
     profile_root = root / RELATIVE_ROOT
     profile = profile_root / PROFILE_NAME
     profile.mkdir(parents=True)
@@ -56,7 +53,7 @@ def prepare_named_profile(root, *, bundle=BUNDLE_ID):
         'user_pref("browser.startup.page", 0);\n'
         'user_pref("datareporting.healthreport.uploadEnabled", false);\n', encoding="utf-8")
     (root / "profile-grant.json").write_text(json.dumps({
-        "schemaVersion": 1, "bundleIdentifier": bundle,
+        "schemaVersion": 1, "bundleIdentifier": BUNDLE_ID,
         "strategy": "firefox", "relativeRoot": str(RELATIVE_ROOT),
     }), encoding="utf-8")
 
@@ -103,11 +100,12 @@ def firefox_processes():
 def target_id(root, mode):
     # Keep Foundation's persisted spelling even while a test moves the physical profile aside.
     identity_root = Path("/tmp") / root.relative_to("/private/tmp") / RELATIVE_ROOT
-    return _derived_profile_target_id(BUNDLE_ID, "firefox", identity_root, mode)
+    digest = hashlib.sha256(os.fsencode(identity_root / PROFILE_NAME)).hexdigest()
+    return f"{BUNDLE_ID}|firefox-profile-v1:{digest}|{mode}"
 
 
-def verify_receiver_host(root, app, mode, *, browser_level=False):
-    pid = verify_running_fixture(root, app=app, policy_fixtures=False)
+def verify_receiver_host(root, mode):
+    pid = verify_running_fixture(root, policy_fixtures=False)
     _, environment = process_invocation(pid)
     expected = {
         "PICKVIA_E2E_SUPPORT_DIR": str(root),
@@ -115,10 +113,9 @@ def verify_receiver_host(root, app, mode, *, browser_level=False):
         "PICKVIA_E2E_POLICY_FIXTURES": "0",
         "PICKVIA_E2E_BUNDLE_ID": BUNDLE_ID,
         "PICKVIA_E2E_MODE": mode,
-        "PICKVIA_E2E_TARGET_ID": f"{BUNDLE_ID}||{mode}" if browser_level else target_id(root, mode),
+        "PICKVIA_E2E_TARGET_ID": f"{BUNDLE_ID}||{mode}",
+        "CFFIXED_USER_HOME": str(root),
     }
-    if browser_level:
-        expected["CFFIXED_USER_HOME"] = str(root)
     if any(environment.get(key) != value for key, value in expected.items()):
         raise RuntimeError("The live PickVia instance is outside this exact Firefox fixture.")
     return pid
@@ -129,19 +126,13 @@ def launch(root, app, *, mode, browser_level=False):
         raise RuntimeError("Close existing PickVia E2E and Firefox sessions before starting the fixture.")
     if browser_level:
         verify_browser_home(root, fresh=True)
-    environment = {
-        "PICKVIA_E2E_TARGET_ID": f"{BUNDLE_ID}||{mode}" if browser_level else target_id(root, mode),
-        "PICKVIA_E2E_BUNDLE_ID": BUNDLE_ID,
-        "PICKVIA_E2E_MODE": mode,
-        "PICKVIA_E2E_SESSION_NONCE": secrets.token_hex(16),
-        "PICKVIA_E2E_REQUEST_NONCE": secrets.token_hex(16),
-        "PICKVIA_E2E_SUPPORT_DIR": str(root),
-        "PICKVIA_E2E_STATUS_FIFO": str(root / "status.fifo"),
-        "PICKVIA_E2E_PROVENANCE_FIFO": str(root / "provenance.fifo"),
-        "PICKVIA_E2E_MANUAL_UI": "1",
-        "PICKVIA_E2E_POLICY_FIXTURES": "0",
-        "CFFIXED_USER_HOME": str(root),
-    }
+    environment = launch_environment(root, policy_fixtures=False)
+    environment.update(
+        PICKVIA_E2E_TARGET_ID=f"{BUNDLE_ID}||{mode}" if browser_level else target_id(root, mode),
+        PICKVIA_E2E_BUNDLE_ID=BUNDLE_ID,
+        PICKVIA_E2E_MODE=mode,
+        CFFIXED_USER_HOME=str(root),
+    )
     command = ["/usr/bin/open", "-n", "-a", str(app), "--stderr", str(root / "app-stderr.log")]
     for key, value in environment.items():
         command.extend(["--env", f"{key}={value}"])
@@ -158,21 +149,17 @@ def main():
     parser.add_argument("--mode", choices=("normal", "private"), default="normal")
     parser.add_argument("--browser-level", action="store_true")
     args = parser.parse_args()
-    if args.browser_level and (args.stage not in ("prepare", "launch") or args.team_app):
+    if args.browser_level and args.team_app:
         parser.error("Use --browser-level to prepare or launch the isolated chooser fixture.")
     if args.stage == "prepare":
         prepare(browser_level=args.browser_level)
         return
     if args.root is None or bool(args.team_app) != bool(args.team_id):
         parser.error("Pass the fixture ROOT, and both signing options when using a signed copy.")
-    validate(args.root)
-    app = APP
-    if args.team_app:
-        app = signed_candidate(args.team_app, args.team_id)[0]
-    if args.stage == "launch":
-        launch(args.root, app, mode=args.mode, browser_level=args.browser_level)
-        return
-
+    if not args.browser_level:
+        validate(args.root)
+    app = signed_candidate(args.team_app, args.team_id) if args.team_app else APP
+    launch(args.root, app, mode=args.mode, browser_level=args.browser_level)
 
 
 if __name__ == "__main__":

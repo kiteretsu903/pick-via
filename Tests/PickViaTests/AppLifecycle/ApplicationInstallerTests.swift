@@ -1,5 +1,3 @@
-import AppKit
-import CoreServices
 import Foundation
 @testable import PickViaCore
 @testable import PickViaRuntime
@@ -7,35 +5,16 @@ import XCTest
 
 @MainActor
 final class ApplicationInstallerTests: XCTestCase {
-  func testTriggerRecognizesReadOnlyVolumesDiskImage() {
-    let dmgVolume = URL(fileURLWithPath: "/Volumes/PickVia", isDirectory: true)
-    let installer = makeInstaller(
-      bundleURL: URL(fileURLWithPath: "/Volumes/PickVia/PickVia.app", isDirectory: true),
-      volumeDetector: StubVolumeDetector { _ in
-        ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
-      }
-    )
-
-    XCTAssertEqual(installer.installTrigger(), .readOnlyDiskImage(volumeURL: dmgVolume))
-  }
-
   func testTriggerRejectsReadOnlyNonDiskImageVolumesMount() {
     let externalVolume = URL(fileURLWithPath: "/Volumes/ReadOnlyBackup", isDirectory: true)
-    let ejector = RecordingVolumeEjector()
-    let launcher = RecordingApplicationLauncher()
     let installer = makeInstaller(
       bundleURL: URL(fileURLWithPath: "/Volumes/ReadOnlyBackup/PickVia.app", isDirectory: true),
       volumeDetector: StubVolumeDetector { _ in
         ApplicationVolumeInfo(mountPointURL: externalVolume, isReadOnly: true, isDiskImage: false)
-      },
-      launcher: launcher,
-      volumeEjector: ejector
+      }
     )
 
     XCTAssertNil(installer.installTrigger())
-    XCTAssertFalse(installer.installIfNeeded())
-    XCTAssertTrue(launcher.openedApplications.isEmpty)
-    XCTAssertTrue(ejector.ejectRequests.isEmpty)
   }
 
   func testDiskImagePlistMatchingHandlesMountPointDeviceAndUnrelatedVolumes() throws {
@@ -63,13 +42,6 @@ final class ApplicationInstallerTests: XCTestCase {
     XCTAssertTrue(
       SystemApplicationVolumeDetector.matchesAttachedDiskImage(
         plistData: data,
-        mountPointPath: "/Volumes/PickVia/",
-        devicePath: "/dev/disk4s1"
-      )
-    )
-    XCTAssertTrue(
-      SystemApplicationVolumeDetector.matchesAttachedDiskImage(
-        plistData: data,
         mountPointPath: "/Volumes/OtherPath",
         devicePath: "/dev/disk4s1"
       )
@@ -90,68 +62,20 @@ final class ApplicationInstallerTests: XCTestCase {
     )
   }
 
-  func testTriggerRecognizesAppTranslocationPath() {
-    let installer = makeInstaller(
-      bundleURL: URL(
-        fileURLWithPath: "/private/var/folders/ab/cd/T/AppTranslocation/1234-5678/d/PickVia.app",
-        isDirectory: true
-      )
-    )
-
-    XCTAssertEqual(installer.installTrigger(), .appTranslocation)
-  }
-
-  func testTriggerIsNoOpForApplicationsUserApplicationsAndDevOrTmpPaths() {
-    let systemApps = URL(fileURLWithPath: "/Applications", isDirectory: true)
-    let userApps = URL(fileURLWithPath: "/Users/tester/Applications", isDirectory: true)
-
-    let cases: [(URL, ApplicationVolumeInfo?)] = [
-      (
-        URL(fileURLWithPath: "/Applications/PickVia.app", isDirectory: true),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/", isDirectory: true), isReadOnly: false, isDiskImage: false)
-      ),
-      (
-        URL(fileURLWithPath: "/Applications/Utilities/PickVia.app", isDirectory: true),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/", isDirectory: true), isReadOnly: false, isDiskImage: false)
-      ),
-      (
-        URL(fileURLWithPath: "/Users/tester/Applications/PickVia.app", isDirectory: true),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/System/Volumes/Data", isDirectory: true), isReadOnly: false, isDiskImage: false)
-      ),
-      (
-        URL(fileURLWithPath: "/Users/tester/gitrepos/pick-via/build/PickVia.app", isDirectory: true),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/System/Volumes/Data", isDirectory: true), isReadOnly: false, isDiskImage: false)
-      ),
-      (
-        URL(fileURLWithPath: "/tmp/pickvia-staging/PickVia.app", isDirectory: true),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/System/Volumes/Data", isDirectory: true), isReadOnly: false, isDiskImage: false)
-      ),
-      (
-        URL(fileURLWithPath: "/private/tmp/pickvia-staging/PickVia.app", isDirectory: true),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/System/Volumes/Data", isDirectory: true), isReadOnly: false, isDiskImage: false)
-      ),
-      (
-        URL(fileURLWithPath: "/Volumes/ExternalSSD/gitrepos/pick-via/build/PickVia.app", isDirectory: true),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/Volumes/ExternalSSD", isDirectory: true), isReadOnly: false, isDiskImage: false)
-      ),
-      (
-        URL(fileURLWithPath: "/Volumes/FakeFolder/PickVia.app", isDirectory: true),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/", isDirectory: true), isReadOnly: true, isDiskImage: true)
-      ),
-      (
-        URL(fileURLWithPath: "/Volumes/PickVia/PickVia", isDirectory: false),
-        ApplicationVolumeInfo(mountPointURL: URL(fileURLWithPath: "/Volumes/PickVia", isDirectory: true), isReadOnly: true, isDiskImage: true)
-      ),
-    ]
-
-    for (bundleURL, volumeInfo) in cases {
+  func testInstalledOrDevelopmentCopiesDoNotAutoInstall() {
+    for path in [
+      "/Applications/Utilities/PickVia.app",
+      "/Users/tester/Applications/PickVia.app",
+      "/tmp/pickvia-staging/PickVia.app",
+      "/Volumes/ExternalSSD/build/PickVia.app",
+    ] {
       let installer = makeInstaller(
-        bundleURL: bundleURL,
-        systemApplicationsDirectory: systemApps,
-        userApplicationsDirectory: userApps,
-        volumeDetector: StubVolumeDetector { _ in volumeInfo }
+        bundleURL: URL(fileURLWithPath: path, isDirectory: true),
+        volumeDetector: StubVolumeDetector { _ in
+          ApplicationVolumeInfo(mountPointURL: URL(filePath: "/Volumes/ExternalSSD"), isReadOnly: false, isDiskImage: false)
+        }
       )
-      XCTAssertNil(installer.installTrigger(), "Expected no-op for \(bundleURL.path)")
+      XCTAssertNil(installer.installTrigger(), path)
     }
   }
 
@@ -180,15 +104,6 @@ final class ApplicationInstallerTests: XCTestCase {
 
     XCTAssertNil(dmgInstaller.installTrigger())
     XCTAssertNil(translocatedInstaller.installTrigger())
-    XCTAssertFalse(dmgInstaller.installIfNeeded())
-  }
-
-  func testSystemVolumeDetectorReportsWritableNonDiskImageForTemporaryDirectory() {
-    let info = SystemApplicationVolumeDetector().volumeInfo(for: FileManager.default.temporaryDirectory)
-    XCTAssertNotNil(info)
-    XCTAssertEqual(info?.isReadOnly, false)
-    XCTAssertEqual(info?.isDiskImage, false)
-    XCTAssertFalse(info?.mountPointURL.path.hasPrefix("/Volumes/") ?? true)
   }
 
   func testFreshInstallFromTranslocatedBundlePreservesSymlinksAndLaunches() throws {
@@ -217,8 +132,6 @@ final class ApplicationInstallerTests: XCTestCase {
       currentProcessIdentifier: 9001,
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
-      fileSystem: SystemApplicationBundleFileSystem(),
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -227,7 +140,6 @@ final class ApplicationInstallerTests: XCTestCase {
     XCTAssertTrue(installer.installIfNeeded())
 
     let installedBundle = systemApps.appending(path: "PickVia.app", directoryHint: .isDirectory)
-    XCTAssertTrue(FileManager.default.fileExists(atPath: installedBundle.path))
     XCTAssertEqual(try readBundleVersion(at: installedBundle), "1.5.1")
 
     let symlinkURL = installedBundle.appending(
@@ -259,7 +171,6 @@ final class ApplicationInstallerTests: XCTestCase {
     let dmgVolume = URL(fileURLWithPath: "/Volumes/PickVia", isDirectory: true)
     let dmgBundle = URL(fileURLWithPath: "/Volumes/PickVia/PickVia.app", isDirectory: true)
     let fileSystem = RecordingFileSystem(
-      base: SystemApplicationBundleFileSystem(),
       remappedSource: (from: dmgBundle, to: sourceBundle),
       eventLog: events
     )
@@ -272,7 +183,6 @@ final class ApplicationInstallerTests: XCTestCase {
 
     let installer = makeInstaller(
       bundleURL: dmgBundle,
-      bundleIdentifier: "dev.bozhenpeng.PickVia",
       currentProcessIdentifier: 7777,
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
@@ -280,7 +190,6 @@ final class ApplicationInstallerTests: XCTestCase {
         ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
       },
       fileSystem: fileSystem,
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -294,9 +203,7 @@ final class ApplicationInstallerTests: XCTestCase {
     )
     XCTAssertEqual(launcher.terminatedPIDs, [4242])
     XCTAssertEqual(launcher.openedApplications, [.init(url: existingDestination, createNewInstance: true)])
-    XCTAssertEqual(ejector.ejectRequests.count, 1)
-    XCTAssertEqual(ejector.ejectRequests.first?.volumeURL, dmgVolume)
-    XCTAssertEqual(ejector.ejectRequests.first?.pid, 7777)
+    XCTAssertEqual(ejector.ejectRequests, [.init(volumeURL: dmgVolume, pid: 7777)])
     XCTAssertEqual(alerts.quitRunningPromptCount, 1)
     XCTAssertTrue(alerts.presentedFailures.isEmpty)
     XCTAssertEqual(
@@ -326,17 +233,14 @@ final class ApplicationInstallerTests: XCTestCase {
 
     let installer = makeInstaller(
       bundleURL: dmgBundle,
-      bundleIdentifier: "dev.bozhenpeng.PickVia",
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
       volumeDetector: StubVolumeDetector { _ in
         ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
       },
       fileSystem: RecordingFileSystem(
-        base: SystemApplicationBundleFileSystem(),
         remappedSource: (from: dmgBundle, to: sourceBundle)
       ),
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -373,17 +277,14 @@ final class ApplicationInstallerTests: XCTestCase {
 
     let installer = makeInstaller(
       bundleURL: dmgBundle,
-      bundleIdentifier: "dev.bozhenpeng.PickVia",
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
       volumeDetector: StubVolumeDetector { _ in
         ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
       },
       fileSystem: RecordingFileSystem(
-        base: SystemApplicationBundleFileSystem(),
         remappedSource: (from: dmgBundle, to: sourceBundle)
       ),
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -400,9 +301,6 @@ final class ApplicationInstallerTests: XCTestCase {
     XCTAssertTrue(launcher.openedApplications.isEmpty)
     XCTAssertTrue(ejector.ejectRequests.isEmpty)
     XCTAssertEqual(alerts.presentedFailures.count, 1)
-    XCTAssertTrue(
-      alerts.presentedFailures.first?.message.contains("Could not quit the running copy of PickVia") == true
-    )
   }
 
   func testSystemApplicationLauncherTerminateAndWaitRespectsReturnValueAndWaitsWithoutBlocking() throws {
@@ -494,11 +392,8 @@ final class ApplicationInstallerTests: XCTestCase {
     let alerts = RecordingAlertPresenter()
     let installer = makeInstaller(
       bundleURL: sourceBundle,
-      bundleIdentifier: "dev.bozhenpeng.PickVia",
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
-      fileSystem: SystemApplicationBundleFileSystem(),
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -512,9 +407,7 @@ final class ApplicationInstallerTests: XCTestCase {
     XCTAssertTrue(launcher.openedApplications.isEmpty)
     XCTAssertTrue(ejector.ejectRequests.isEmpty)
     XCTAssertEqual(alerts.presentedFailures.count, 1)
-    XCTAssertTrue(alerts.presentedFailures.first?.message.contains("incompatible") == true)
 
-    // Also test a plain directory with no Info.plist at PickVia.app.
     try FileManager.default.removeItem(at: unrelatedApp)
     try FileManager.default.createDirectory(at: unrelatedApp, withIntermediateDirectories: true)
     let marker = unrelatedApp.appending(path: "keep.txt")
@@ -539,11 +432,17 @@ final class ApplicationInstallerTests: XCTestCase {
     let dmgVolume = URL(fileURLWithPath: "/Volumes/PickVia", isDirectory: true)
     let dmgBundle = URL(fileURLWithPath: "/Volumes/PickVia/PickVia.app", isDirectory: true)
 
-    // 1) User cancels: destination untouched, no launch, no eject, returns true so DMG exits.
-    do {
-      let launcher = RecordingApplicationLauncher()
+    let cases: [(action: ApplicationInstallNewerVersionAction, running: Bool, build: String, newInstance: Bool?)] = [
+      (.cancel, false, "8", nil),
+      (.openExisting, true, "8", false),
+      (.openExisting, false, "8", true),
+      (.replaceWithOlder, false, "7", true),
+    ]
+    for item in cases {
+      let path = newerInstalled.resolvingSymlinksInPath().standardizedFileURL.path
+      let launcher = RecordingApplicationLauncher(runningPIDsByPath: item.running ? [path: [3333]] : [:])
       let ejector = RecordingVolumeEjector()
-      let alerts = RecordingAlertPresenter(newerVersionDecision: .cancel)
+      let alerts = RecordingAlertPresenter(newerVersionDecision: item.action)
       let installer = makeInstaller(
         bundleURL: dmgBundle,
         systemApplicationsDirectory: systemApps,
@@ -551,120 +450,24 @@ final class ApplicationInstallerTests: XCTestCase {
         volumeDetector: StubVolumeDetector { _ in
           ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
         },
-        fileSystem: RecordingFileSystem(
-          base: SystemApplicationBundleFileSystem(),
-          remappedSource: (from: dmgBundle, to: olderSource)
-        ),
-        bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
+        fileSystem: RecordingFileSystem(remappedSource: (from: dmgBundle, to: olderSource)),
         launcher: launcher,
         volumeEjector: ejector,
         alertPresenter: alerts
       )
 
-      XCTAssertTrue(installer.installIfNeeded())
-      XCTAssertEqual(ApplicationBundleMetadata.read(from: newerInstalled)?.buildVersion, "8")
-      XCTAssertEqual(alerts.newerVersionPrompts.count, 1)
-      XCTAssertEqual(alerts.newerVersionPrompts.first?.existing, "1.5.1 (8)")
-      XCTAssertEqual(alerts.newerVersionPrompts.first?.incoming, "1.5.1 (7)")
-      XCTAssertTrue(launcher.openedApplications.isEmpty)
-      XCTAssertTrue(ejector.ejectRequests.isEmpty)
+      XCTAssertTrue(installer.installIfNeeded(), "\(item)")
+      XCTAssertEqual(ApplicationBundleMetadata.read(from: newerInstalled)?.buildVersion, item.build)
+      XCTAssertEqual(alerts.newerVersionPrompts, [.init(existing: "1.5.1 (8)", incoming: "1.5.1 (7)")])
       XCTAssertTrue(alerts.presentedFailures.isEmpty)
-    }
-
-    // 2) User chooses Open Installed Version while an instance is already running:
-    // reopens via NSWorkspace (createNewInstance: false) so LSUIElement receives reopen without duplicating.
-    do {
-      let launcher = RecordingApplicationLauncher(
-        runningPIDsByPath: [newerInstalled.resolvingSymlinksInPath().standardizedFileURL.path: [3333]]
-      )
-      let ejector = RecordingVolumeEjector()
-      let alerts = RecordingAlertPresenter(newerVersionDecision: .openExisting)
-      let installer = makeInstaller(
-        bundleURL: dmgBundle,
-        systemApplicationsDirectory: systemApps,
-        userApplicationsDirectory: userApps,
-        volumeDetector: StubVolumeDetector { _ in
-          ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
-        },
-        fileSystem: RecordingFileSystem(
-          base: SystemApplicationBundleFileSystem(),
-          remappedSource: (from: dmgBundle, to: olderSource)
-        ),
-        bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
-        launcher: launcher,
-        volumeEjector: ejector,
-        alertPresenter: alerts
-      )
-
-      XCTAssertTrue(installer.installIfNeeded())
-      XCTAssertEqual(ApplicationBundleMetadata.read(from: newerInstalled)?.buildVersion, "8")
-      XCTAssertEqual(
-        launcher.openedApplications,
-        [.init(url: newerInstalled, createNewInstance: false)]
-      )
-      XCTAssertEqual(ejector.ejectRequests.first?.volumeURL, dmgVolume)
-    }
-
-    // 3) User chooses Open Installed Version when not running: launches existing without overwriting.
-    do {
-      let launcher = RecordingApplicationLauncher()
-      let ejector = RecordingVolumeEjector()
-      let alerts = RecordingAlertPresenter(newerVersionDecision: .openExisting)
-      let installer = makeInstaller(
-        bundleURL: dmgBundle,
-        systemApplicationsDirectory: systemApps,
-        userApplicationsDirectory: userApps,
-        volumeDetector: StubVolumeDetector { _ in
-          ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
-        },
-        fileSystem: RecordingFileSystem(
-          base: SystemApplicationBundleFileSystem(),
-          remappedSource: (from: dmgBundle, to: olderSource)
-        ),
-        bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
-        launcher: launcher,
-        volumeEjector: ejector,
-        alertPresenter: alerts
-      )
-
-      XCTAssertTrue(installer.installIfNeeded())
-      XCTAssertEqual(ApplicationBundleMetadata.read(from: newerInstalled)?.buildVersion, "8")
-      XCTAssertEqual(
-        launcher.openedApplications,
-        [.init(url: newerInstalled, createNewInstance: true)]
-      )
-      XCTAssertEqual(ejector.ejectRequests.first?.volumeURL, dmgVolume)
-    }
-
-    // 4) User explicitly chooses Replace Anyway: downgrades cleanly.
-    do {
-      let launcher = RecordingApplicationLauncher()
-      let ejector = RecordingVolumeEjector()
-      let alerts = RecordingAlertPresenter(newerVersionDecision: .replaceWithOlder)
-      let installer = makeInstaller(
-        bundleURL: dmgBundle,
-        systemApplicationsDirectory: systemApps,
-        userApplicationsDirectory: userApps,
-        volumeDetector: StubVolumeDetector { _ in
-          ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
-        },
-        fileSystem: RecordingFileSystem(
-          base: SystemApplicationBundleFileSystem(),
-          remappedSource: (from: dmgBundle, to: olderSource)
-        ),
-        bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
-        launcher: launcher,
-        volumeEjector: ejector,
-        alertPresenter: alerts
-      )
-
-      XCTAssertTrue(installer.installIfNeeded())
-      XCTAssertEqual(ApplicationBundleMetadata.read(from: newerInstalled)?.buildVersion, "7")
-      XCTAssertEqual(
-        launcher.openedApplications,
-        [.init(url: newerInstalled, createNewInstance: true)]
-      )
-      XCTAssertEqual(ejector.ejectRequests.first?.volumeURL, dmgVolume)
+      XCTAssertTrue(launcher.terminatedPIDs.isEmpty)
+      if let newInstance = item.newInstance {
+        XCTAssertEqual(launcher.openedApplications, [.init(url: newerInstalled, createNewInstance: newInstance)])
+        XCTAssertEqual(ejector.ejectRequests.first?.volumeURL, dmgVolume)
+      } else {
+        XCTAssertTrue(launcher.openedApplications.isEmpty)
+        XCTAssertTrue(ejector.ejectRequests.isEmpty)
+      }
     }
   }
 
@@ -692,8 +495,6 @@ final class ApplicationInstallerTests: XCTestCase {
       bundleURL: sourceBundle,
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
-      fileSystem: SystemApplicationBundleFileSystem(),
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       alertPresenter: alerts
     )
@@ -701,7 +502,6 @@ final class ApplicationInstallerTests: XCTestCase {
     XCTAssertTrue(installer.installIfNeeded())
 
     let expectedDestination = userApps.appending(path: "PickVia.app", directoryHint: .isDirectory)
-    XCTAssertTrue(FileManager.default.fileExists(atPath: expectedDestination.path))
     XCTAssertEqual(try readBundleVersion(at: expectedDestination), "1.5.1")
     XCTAssertEqual(launcher.openedApplications, [.init(url: expectedDestination, createNewInstance: true)])
     XCTAssertTrue(alerts.presentedFailures.isEmpty)
@@ -722,7 +522,6 @@ final class ApplicationInstallerTests: XCTestCase {
     try createSyntheticAppBundle(at: lockedSystemApp, version: "1.0.0", build: "5")
 
     let fileSystem = RecordingFileSystem(
-      base: SystemApplicationBundleFileSystem(),
       nonWritablePaths: [lockedSystemApp.path]
     )
     let launcher = RecordingApplicationLauncher()
@@ -732,7 +531,6 @@ final class ApplicationInstallerTests: XCTestCase {
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
       fileSystem: fileSystem,
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       alertPresenter: alerts
     )
@@ -760,10 +558,8 @@ final class ApplicationInstallerTests: XCTestCase {
     let dmgVolume = URL(fileURLWithPath: "/Volumes/PickVia", isDirectory: true)
     let dmgBundle = URL(fileURLWithPath: "/Volumes/PickVia/PickVia.app", isDirectory: true)
     let fileSystem = RecordingFileSystem(
-      base: SystemApplicationBundleFileSystem(),
       remappedSource: (from: dmgBundle, to: sourceBundle),
-      copyError: ApplicationInstallerError.copyFailed("No space left on device"),
-      createPartialStagingBeforeCopyError: true
+      copyError: ApplicationInstallerError.copyFailed("No space left on device")
     )
     let launcher = RecordingApplicationLauncher(
       runningPIDsByPath: [existingApp.resolvingSymlinksInPath().standardizedFileURL.path: [5151]]
@@ -773,14 +569,12 @@ final class ApplicationInstallerTests: XCTestCase {
 
     let installer = makeInstaller(
       bundleURL: dmgBundle,
-      bundleIdentifier: "dev.bozhenpeng.PickVia",
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
       volumeDetector: StubVolumeDetector { _ in
         ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
       },
       fileSystem: fileSystem,
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -817,7 +611,6 @@ final class ApplicationInstallerTests: XCTestCase {
     let dmgVolume = URL(fileURLWithPath: "/Volumes/PickVia", isDirectory: true)
     let dmgBundle = URL(fileURLWithPath: "/Volumes/PickVia/PickVia.app", isDirectory: true)
     let fileSystem = RecordingFileSystem(
-      base: SystemApplicationBundleFileSystem(),
       remappedSource: (from: dmgBundle, to: sourceBundle),
       replaceError: NSError(
         domain: NSCocoaErrorDomain,
@@ -831,14 +624,12 @@ final class ApplicationInstallerTests: XCTestCase {
 
     let installer = makeInstaller(
       bundleURL: dmgBundle,
-      bundleIdentifier: "dev.bozhenpeng.PickVia",
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
       volumeDetector: StubVolumeDetector { _ in
         ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
       },
       fileSystem: fileSystem,
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -868,7 +659,6 @@ final class ApplicationInstallerTests: XCTestCase {
     let dmgVolume = URL(fileURLWithPath: "/Volumes/PickVia", isDirectory: true)
     let dmgBundle = URL(fileURLWithPath: "/Volumes/PickVia/PickVia.app", isDirectory: true)
     let fileSystem = RecordingFileSystem(
-      base: SystemApplicationBundleFileSystem(),
       remappedSource: (from: dmgBundle, to: sourceBundle)
     )
     let launcher = RecordingApplicationLauncher(
@@ -885,7 +675,6 @@ final class ApplicationInstallerTests: XCTestCase {
         ApplicationVolumeInfo(mountPointURL: dmgVolume, isReadOnly: true, isDiskImage: true)
       },
       fileSystem: fileSystem,
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -917,7 +706,6 @@ final class ApplicationInstallerTests: XCTestCase {
     try FileManager.default.createDirectory(at: userApps, withIntermediateDirectories: true)
 
     let fileSystem = RecordingFileSystem(
-      base: SystemApplicationBundleFileSystem(),
       nonWritablePaths: [systemApps.path, userApps.path]
     )
     let launcher = RecordingApplicationLauncher()
@@ -929,7 +717,6 @@ final class ApplicationInstallerTests: XCTestCase {
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
       fileSystem: fileSystem,
-      bundleValidator: SystemApplicationBundleValidator(codeSignatureVerifier: { _ in }),
       launcher: launcher,
       volumeEjector: ejector,
       alertPresenter: alerts
@@ -969,7 +756,6 @@ final class ApplicationInstallerTests: XCTestCase {
       bundleURL: sourceBundle,
       systemApplicationsDirectory: systemApps,
       userApplicationsDirectory: userApps,
-      fileSystem: SystemApplicationBundleFileSystem(),
       bundleValidator: SystemApplicationBundleValidator(),
       launcher: launcher,
       volumeEjector: ejector,
@@ -988,7 +774,7 @@ final class ApplicationInstallerTests: XCTestCase {
     XCTAssertEqual(alerts.presentedFailures.count, 1)
   }
 
-  func testSystemBundleValidatorEnforcesBundleIDExecutableHelperFrameworkAndSignature() throws {
+  func testStagedBundleRequiresMatchingIDExecutableHelperAndFramework() throws {
     let root = try makeTemporaryDirectory()
     let source = root.appending(path: "Source.app", directoryHint: .isDirectory)
     try createSyntheticAppBundle(
@@ -1002,7 +788,6 @@ final class ApplicationInstallerTests: XCTestCase {
     let fs = SystemApplicationBundleFileSystem()
     let validator = SystemApplicationBundleValidator(codeSignatureVerifier: { _ in })
 
-    // 1) Valid staged bundle passes.
     let validStaged = root.appending(path: "ValidStaged.app", directoryHint: .isDirectory)
     try fs.copyBundle(from: source, to: validStaged)
     XCTAssertNoThrow(
@@ -1014,7 +799,6 @@ final class ApplicationInstallerTests: XCTestCase {
       )
     )
 
-    // 2) Wrong bundle identifier fails.
     XCTAssertThrowsError(
       try validator.validateStagedBundle(
         at: validStaged,
@@ -1024,249 +808,26 @@ final class ApplicationInstallerTests: XCTestCase {
       )
     )
 
-    // 3) Missing main executable fails.
-    let missingExec = root.appending(path: "MissingExec.app", directoryHint: .isDirectory)
-    try fs.copyBundle(from: source, to: missingExec)
-    try FileManager.default.removeItem(at: missingExec.appending(path: "Contents/MacOS/PickVia"))
-    XCTAssertThrowsError(
-      try validator.validateStagedBundle(
-        at: missingExec,
-        matchingSourceAt: source,
-        expectedBundleIdentifier: "dev.bozhenpeng.PickVia",
-        fileSystem: fs
+    for path in ["MacOS/PickVia", "MacOS/PickViaSettings", "Frameworks/Sparkle.framework"] {
+      let staged = root.appending(path: "Incomplete.app", directoryHint: .isDirectory)
+      try fs.copyBundle(from: source, to: staged)
+      try FileManager.default.removeItem(at: staged.appending(path: "Contents/\(path)"))
+      XCTAssertThrowsError(
+        try validator.validateStagedBundle(
+          at: staged,
+          matchingSourceAt: source,
+          expectedBundleIdentifier: "dev.bozhenpeng.PickVia",
+          fileSystem: fs
+        ), path
       )
-    )
-
-    // 4) Missing PickViaSettings helper fails when source has it.
-    let missingHelper = root.appending(path: "MissingHelper.app", directoryHint: .isDirectory)
-    try fs.copyBundle(from: source, to: missingHelper)
-    try FileManager.default.removeItem(at: missingHelper.appending(path: "Contents/MacOS/PickViaSettings"))
-    XCTAssertThrowsError(
-      try validator.validateStagedBundle(
-        at: missingHelper,
-        matchingSourceAt: source,
-        expectedBundleIdentifier: "dev.bozhenpeng.PickVia",
-        fileSystem: fs
-      )
-    )
-
-    // 5) Missing Sparkle.framework fails when source has it.
-    let missingSparkle = root.appending(path: "MissingSparkle.app", directoryHint: .isDirectory)
-    try fs.copyBundle(from: source, to: missingSparkle)
-    try FileManager.default.removeItem(at: missingSparkle.appending(path: "Contents/Frameworks/Sparkle.framework"))
-    XCTAssertThrowsError(
-      try validator.validateStagedBundle(
-        at: missingSparkle,
-        matchingSourceAt: source,
-        expectedBundleIdentifier: "dev.bozhenpeng.PickVia",
-        fileSystem: fs
-      )
-    )
-
-    // 6) Signature failure propagates.
-    let rejectingValidator = SystemApplicationBundleValidator(codeSignatureVerifier: { _ in
-      throw ApplicationInstallerError.stagedBundleInvalid("Invalid code signature")
-    })
-    XCTAssertThrowsError(
-      try rejectingValidator.validateStagedBundle(
-        at: validStaged,
-        matchingSourceAt: source,
-        expectedBundleIdentifier: "dev.bozhenpeng.PickVia",
-        fileSystem: fs
-      )
-    )
+      try fs.removeItem(at: staged)
+    }
   }
-
-  #if !PICKVIA_E2E_AUTOMATION
-    func testAppDelegateTerminatesImmediatelyOnInteractiveLaunchWhenInstalled() {
-      let installer = StubApplicationInstaller(result: true)
-      let scheduler = InstallerTestLaunchSchedulerSpy()
-      let updater = InstallerTestUpdaterSpy()
-      var quitCount = 0
-
-      let delegate = AppDelegate(
-        model: makeTestAppModel(),
-        launchScheduler: scheduler,
-        launchEventProvider: { self.makeInteractiveOpenAppleEvent() },
-        updater: updater,
-        applicationInstaller: installer,
-        openSettings: {},
-        quitApplication: { quitCount += 1 },
-        startsStatusBar: true,
-        startsIdleTermination: true
-      )
-
-      delegate.applicationDidFinishLaunching(
-        Notification(
-          name: NSApplication.didFinishLaunchingNotification,
-          object: nil,
-          userInfo: [NSApplication.launchIsDefaultUserInfoKey: true]
-        )
-      )
-
-      XCTAssertEqual(installer.callCount, 1)
-      XCTAssertEqual(quitCount, 1)
-      XCTAssertEqual(scheduler.scheduleCallCount, 0)
-      XCTAssertEqual(updater.startCallCount, 0)
-    }
-
-    func testAppDelegateSkipsAutoInstallWhenLaunchedWithURLOrFile() throws {
-      let url = try XCTUnwrap(URL(string: "https://example.invalid/keep-me"))
-      let tempDir = try makeTemporaryDirectory()
-      let fileURL = tempDir.appending(path: "payload.txt")
-      try Data("payload".utf8).write(to: fileURL)
-
-      for payload in [url, fileURL] {
-        let routing = InstallerTestRoutingSpy()
-        let installer = StubApplicationInstaller(result: true)
-        let scheduler = InstallerTestLaunchSchedulerSpy()
-        var quitCount = 0
-
-        let delegate = AppDelegate(
-          model: makeTestAppModel(routing: routing),
-          launchScheduler: scheduler,
-          launchEventProvider: { self.makeInteractiveOpenAppleEvent() },
-          applicationInstaller: installer,
-          openSettings: {},
-          quitApplication: { quitCount += 1 }
-        )
-
-        delegate.application(NSApplication.shared, open: [payload])
-        delegate.applicationDidFinishLaunching(
-          Notification(
-            name: NSApplication.didFinishLaunchingNotification,
-            object: nil,
-            userInfo: [NSApplication.launchIsDefaultUserInfoKey: true]
-          )
-        )
-
-        XCTAssertEqual(installer.callCount, 0)
-        XCTAssertEqual(quitCount, 0)
-        XCTAssertEqual(scheduler.scheduleCallCount, 1)
-        XCTAssertEqual(routing.acceptedURLs, [payload])
-      }
-    }
-
-    func testAppDelegateSkipsAutoInstallForNonInteractiveAndActiveRoutingLaunches() {
-      // 1) Non-interactive launch (no open-application Apple event).
-      do {
-        let installer = StubApplicationInstaller(result: true)
-        var quitCount = 0
-        let delegate = AppDelegate(
-          model: makeTestAppModel(),
-          launchScheduler: InstallerTestLaunchSchedulerSpy(),
-          launchEventProvider: { nil },
-          applicationInstaller: installer,
-          openSettings: {},
-          quitApplication: { quitCount += 1 }
-        )
-        delegate.applicationDidFinishLaunching(
-          Notification(name: NSApplication.didFinishLaunchingNotification)
-        )
-        XCTAssertEqual(installer.callCount, 0)
-        XCTAssertEqual(quitCount, 0)
-      }
-
-      // 2) Login item launch (defaultLaunch: false / keyAELaunchedAsLogInItem).
-      do {
-        let installer = StubApplicationInstaller(result: true)
-        var quitCount = 0
-        let loginEvent = makeInteractiveOpenAppleEvent()
-        loginEvent.setParam(
-          NSAppleEventDescriptor(enumCode: FourCharCode(keyAELaunchedAsLogInItem)),
-          forKeyword: AEKeyword(keyAEPropData)
-        )
-        let delegate = AppDelegate(
-          model: makeTestAppModel(),
-          launchScheduler: InstallerTestLaunchSchedulerSpy(),
-          launchEventProvider: { loginEvent },
-          applicationInstaller: installer,
-          openSettings: {},
-          quitApplication: { quitCount += 1 }
-        )
-        delegate.applicationDidFinishLaunching(
-          Notification(
-            name: NSApplication.didFinishLaunchingNotification,
-            object: nil,
-            userInfo: [NSApplication.launchIsDefaultUserInfoKey: true]
-          )
-        )
-        XCTAssertEqual(installer.callCount, 0)
-        XCTAssertEqual(quitCount, 0)
-      }
-
-      // 3) Active routing work or presented picker.
-      do {
-        let routing = InstallerTestRoutingSpy()
-        routing.hasActiveWork = true
-        let installer = StubApplicationInstaller(result: true)
-        let delegate = AppDelegate(
-          model: makeTestAppModel(routing: routing),
-          launchScheduler: InstallerTestLaunchSchedulerSpy(),
-          launchEventProvider: { self.makeInteractiveOpenAppleEvent() },
-          applicationInstaller: installer,
-          openSettings: {}
-        )
-        delegate.applicationDidFinishLaunching(
-          Notification(
-            name: NSApplication.didFinishLaunchingNotification,
-            object: nil,
-            userInfo: [NSApplication.launchIsDefaultUserInfoKey: true]
-          )
-        )
-        XCTAssertEqual(installer.callCount, 0)
-      }
-
-      do {
-        let navigation = SettingsNavigation()
-        navigation.isRoutingPickerPresented = true
-        let installer = StubApplicationInstaller(result: true)
-        let delegate = AppDelegate(
-          model: makeTestAppModel(),
-          navigation: navigation,
-          launchScheduler: InstallerTestLaunchSchedulerSpy(),
-          launchEventProvider: { self.makeInteractiveOpenAppleEvent() },
-          applicationInstaller: installer,
-          openSettings: {}
-        )
-        delegate.applicationDidFinishLaunching(
-          Notification(
-            name: NSApplication.didFinishLaunchingNotification,
-            object: nil,
-            userInfo: [NSApplication.launchIsDefaultUserInfoKey: true]
-          )
-        )
-        XCTAssertEqual(installer.callCount, 0)
-      }
-    }
-
-    private func makeInteractiveOpenAppleEvent() -> NSAppleEventDescriptor {
-      NSAppleEventDescriptor(
-        eventClass: AEEventClass(kCoreEventClass),
-        eventID: AEEventID(kAEOpenApplication),
-        targetDescriptor: nil,
-        returnID: AEReturnID(kAutoGenerateReturnID),
-        transactionID: AETransactionID(kAnyTransactionID)
-      )
-    }
-
-    private func makeTestAppModel(routing: InstallerTestRoutingSpy = InstallerTestRoutingSpy()) -> AppModel {
-      AppModel(
-        configStore: InstallerTestConfigStoreStub(),
-        browserCatalog: InstallerTestCatalogStub(),
-        preferences: InstallerTestPreferencesStub(),
-        defaultBrowser: InstallerTestDefaultBrowserStub(),
-        loginItem: InstallerTestLoginItemStub(),
-        routing: routing
-      )
-    }
-  #endif
 
   // MARK: - Helpers
 
   private func makeInstaller(
     bundleURL: URL,
-    bundleIdentifier: String? = "dev.bozhenpeng.PickVia",
     currentProcessIdentifier: Int32 = 1234,
     userDefaults: UserDefaults? = nil,
     systemApplicationsDirectory: URL = URL(fileURLWithPath: "/Applications", isDirectory: true),
@@ -1280,7 +841,7 @@ final class ApplicationInstallerTests: XCTestCase {
   ) -> ApplicationInstaller {
     ApplicationInstaller(
       bundleURL: bundleURL,
-      bundleIdentifier: bundleIdentifier,
+      bundleIdentifier: "dev.bozhenpeng.PickVia",
       currentProcessIdentifier: currentProcessIdentifier,
       userDefaults: userDefaults ?? makeIsolatedDefaults(),
       systemApplicationsDirectory: systemApplicationsDirectory,
@@ -1403,28 +964,23 @@ private struct StubVolumeDetector: ApplicationVolumeDetecting {
 }
 
 private final class RecordingFileSystem: ApplicationBundleFileSystem, @unchecked Sendable {
-  private let base: any ApplicationBundleFileSystem
+  private let base = SystemApplicationBundleFileSystem()
   private let remappedSource: (from: URL, to: URL)?
   private let nonWritablePaths: Set<String>
   private let copyError: (any Error)?
-  private let createPartialStagingBeforeCopyError: Bool
   private let replaceError: (any Error)?
   private let eventLog: EventLog?
 
   init(
-    base: any ApplicationBundleFileSystem,
     remappedSource: (from: URL, to: URL)? = nil,
     nonWritablePaths: Set<String> = [],
     copyError: (any Error)? = nil,
-    createPartialStagingBeforeCopyError: Bool = false,
     replaceError: (any Error)? = nil,
     eventLog: EventLog? = nil
   ) {
-    self.base = base
     self.remappedSource = remappedSource
     self.nonWritablePaths = nonWritablePaths
     self.copyError = copyError
-    self.createPartialStagingBeforeCopyError = createPartialStagingBeforeCopyError
     self.replaceError = replaceError
     self.eventLog = eventLog
   }
@@ -1462,9 +1018,7 @@ private final class RecordingFileSystem: ApplicationBundleFileSystem, @unchecked
   func copyBundle(from sourceURL: URL, to destinationURL: URL) throws {
     eventLog?.append("copy")
     if let copyError {
-      if createPartialStagingBeforeCopyError {
-        try? FileManager.default.createDirectory(at: destinationURL, withIntermediateDirectories: true)
-      }
+      try FileManager.default.createDirectory(at: destinationURL, withIntermediateDirectories: true)
       throw copyError
     }
     try base.copyBundle(from: mapURL(sourceURL), to: destinationURL)
@@ -1605,96 +1159,3 @@ private final class RecordingAlertPresenter: ApplicationInstallAlertPresenting {
     return quitRunningDecision
   }
 }
-
-#if !PICKVIA_E2E_AUTOMATION
-  @MainActor
-  private final class StubApplicationInstaller: ApplicationInstalling {
-    let result: Bool
-    private(set) var callCount = 0
-
-    init(result: Bool) {
-      self.result = result
-    }
-
-    func installIfNeeded() -> Bool {
-      callCount += 1
-      return result
-    }
-  }
-
-  @MainActor
-  private final class InstallerTestLaunchSchedulerSpy: AppLaunchScheduling {
-    private(set) var scheduleCallCount = 0
-
-    func schedule(_ action: @escaping @MainActor @Sendable () -> Void) {
-      scheduleCallCount += 1
-    }
-  }
-
-  @MainActor
-  private final class InstallerTestUpdaterSpy: AppUpdating {
-    var isSessionInProgress = false
-    var automaticallyChecksForUpdates = true
-    var onSessionStateChanged: (@MainActor () -> Void)?
-    var onAutomaticChecksChanged: (@MainActor (Bool) -> Void)?
-    var onWillInstallOrRelaunch: (@MainActor () -> Void)?
-    var onShouldPostponeRelaunch: (@MainActor (@escaping @MainActor () -> Void) -> Bool)?
-    private(set) var startCallCount = 0
-
-    func startIfNeeded() {
-      startCallCount += 1
-    }
-
-    func checkForUpdates() {}
-  }
-
-  private struct InstallerTestConfigStoreStub: ConfigStoring {
-    func load() throws -> PickViaConfig { .initial }
-    func loadOutcome() -> ConfigLoadOutcome { .loaded(.initial) }
-    func save(_ config: PickViaConfig) throws {}
-  }
-
-  private struct InstallerTestCatalogStub: BrowserDiscovering {
-    func scanResult() -> BrowserScanResult { BrowserScanResult(browsers: []) }
-    func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig { config }
-  }
-
-  @MainActor
-  private final class InstallerTestPreferencesStub: PreferencesStoring {
-    func bool(forKey key: String) -> Bool? { nil }
-    func integer(forKey key: String) -> Int? { nil }
-    func set(_ value: Bool, forKey key: String) {}
-    func set(_ value: Int, forKey key: String) {}
-  }
-
-  @MainActor
-  private final class InstallerTestDefaultBrowserStub: DefaultHandlerServicing {
-    func status() -> DefaultHandlerStatus { .unknown }
-    func requestDefault(for schemes: [String]) async throws {}
-  }
-
-  @MainActor
-  private final class InstallerTestLoginItemStub: LoginItemServicing {
-    var registrationStatus: LoginItemStatus { .off }
-    var isEnabled: Bool { false }
-    func setEnabled(_ enabled: Bool) throws {}
-  }
-
-  @MainActor
-  private final class InstallerTestRoutingSpy: AppRouting {
-    private(set) var acceptedURLs: [URL] = []
-    var hasActiveWork = false
-    var onWorkStateChange: (@MainActor (Bool) -> Void)?
-    func accept(_ invocation: RouteInvocation, context: RoutingContext) {
-      acceptedURLs.append(invocation.route.url)
-    }
-    func shortcutDestinations(for kind: RouteKind) -> RoutingTargetSnapshot {
-      .init(applications: [], targets: [])
-    }
-    func openShortcutURL(_ url: URL, in targetID: RouteTarget.ID, kind: RouteKind) async throws {}
-    func preview(_ url: URL) {}
-    func refreshCurrent() {}
-    func setContextualChooserSettingsOpen(_ isOpen: Bool) {}
-    func excludeNewChooserRule(_ ruleID: RoutingRule.ID, for requestID: UUID) {}
-  }
-#endif

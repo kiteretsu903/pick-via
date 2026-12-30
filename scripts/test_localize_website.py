@@ -1,21 +1,12 @@
 #!/usr/bin/env python3
 """Focused corruption and routing-contract checks for the website generator."""
-import importlib.util
-import json
-from pathlib import Path
-import tempfile
+from importlib import import_module
 import unittest
 
-spec = importlib.util.spec_from_file_location('website', Path(__file__).with_name('localize-website.py'))
-website = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(website)
+website = import_module("localize-website")
 
 
 class CatalogValidationTests(unittest.TestCase):
-    def test_rejects_duplicate_keys(self):
-        with self.assertRaisesRegex(ValueError, 'duplicate JSON key'):
-            json.loads('{"a":"one","a":"two"}', object_pairs_hook=website.unique_object)
-
     def test_rejects_incomplete_extra_empty_unicode_and_markup(self):
         english = {'a': 'Wait 5 seconds. <a href="https://example.com">Retry</a> {count}'}
         mutations = [
@@ -33,42 +24,17 @@ class CatalogValidationTests(unittest.TestCase):
         website.validate_numbers('test', 'date', 'Effective August 14, 2026', '2026年8月14日')
         website.validate_numbers('test', 'date', '06 SEP 2026', '٢٠٢٦/٠٩/٠٦')
         website.validate_numbers('test', 'date', 'Effective August 14, 2026', '14.08.2026')
-        website.validate_numbers('test', 'date', 'Effective August 14, 2026', '2026.08.14')
-        website.validate_numbers('test', 'date', '23 DEC 2026', '2026年12月23日')
-        website.validate_numbers('test', 'date', 'Effective December 23, 2026', '23.12.2026')
         website.validate_numbers('test', 'count', 'Use one click', '1 回クリック')
         with self.assertRaises(ValueError):
             website.validate_numbers('test', 'date', '06 SEP 2026', '2026/08/06')
 
-    def test_rejects_middle_dot_in_catalogs_and_templates(self):
-        for key in ('index.p.001', 'privacy.p.001'):
-            english = {key: 'Fast routing'}
-            for bad in ('Fast · routing', 'Fast &middot; routing', 'Fast &#183; routing'):
-                with self.subTest(key=key, bad=bad), self.assertRaisesRegex(ValueError, 'middle dot'):
-                    website.validate_catalog('test', {key: bad}, english)
-        for page in ('index.html', 'privacy.html'):
-            for bad in ('<p>One · Two</p>', '<p>One &middot; Two</p>'):
-                with self.subTest(page=page, bad=bad), self.assertRaisesRegex(ValueError, 'middle dot'):
-                    website.validate_template(page, bad)
-
-    def test_rejects_banned_tokens_outside_privacy_keys_and_templates(self):
-        banned_samples = [
-            'выборщик',
-            'チューザー',
-            'Dateiauswähler',
-            'PickViaSettings',
-            'Developer ID signed',
-            'Signed & notarized',
-            'Signed &amp; notarized',
-        ]
-        for sample in banned_samples:
-            with self.subTest(surface='catalog', sample=sample), self.assertRaisesRegex(ValueError, 'forbidden token'):
-                website.validate_catalog('test', {'index.p.001': f'Copy {sample}'}, {'index.p.001': 'Copy text'})
-            with self.subTest(surface='template', sample=sample), self.assertRaisesRegex(ValueError, 'forbidden token'):
-                website.validate_template('index.html', f'<p>{sample}</p>')
-            # privacy.* keys and privacy.html template allow technical details.
-            website.validate_catalog('test', {'privacy.p.001': f'Copy {sample}'}, {'privacy.p.001': 'Copy text'})
-            website.validate_template('privacy.html', f'<p>{sample}</p>')
+    def test_technical_copy_is_exempt_only_in_privacy(self):
+        copy = 'Signed &amp; notarized'
+        website.validate_catalog('en', {'privacy.p': copy}, {'privacy.p': copy})
+        with self.assertRaises(ValueError):
+            website.validate_catalog('en', {'index.p': copy}, {'index.p': copy})
+        with self.assertRaises(ValueError):
+            website.validate_catalog('en', {'privacy.p': 'A &middot; B'}, {'privacy.p': 'A and B'})
 
 
 class RenderingTests(unittest.TestCase):

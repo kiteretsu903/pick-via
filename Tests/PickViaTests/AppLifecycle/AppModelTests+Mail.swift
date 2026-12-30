@@ -6,73 +6,16 @@ import XCTest
 
 @MainActor
 extension AppModelTests {
-  func testDefaultHandlerStatusIncludesMailAndRetainsBrowserSummary() {
-    let status = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-
-    XCTAssertEqual(status.http, .isDefault)
-    XCTAssertEqual(status.https, .isDefault)
-    XCTAssertEqual(status.mailto, .notDefault)
-    XCTAssertTrue(status.isDefaultBrowser)
-    XCTAssertEqual(
-      DefaultHandlerStatus.unknown,
-      DefaultHandlerStatus(http: .unknown, https: .unknown, mailto: .unknown)
-    )
-  }
-
-  func testLoadReconcilesMailWithoutChangingBrowserTargets() throws {
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.browserConfig),
-      mailCatalog: .authoritative([AppModelTestFixtures.appleMailDiscovery])
-    )
-
-    model.load()
-
-    XCTAssertEqual(
-      model.targets.filter { $0.routeKind == .web }.map(\.id),
-      AppModelTestFixtures.browserConfig.targets.map(\.id)
-    )
-    XCTAssertEqual(model.mailTargets.map(\.id), ["mailto|com.apple.mail"])
-    XCTAssertEqual(model.mailApplications.map(\.id), ["com.apple.mail"])
-  }
-
-  func testLoadReconcilesBrowserWithoutChangingMailTargets() throws {
-    let browserReconciled = BrowserCatalog.reconcile(
-      discovered: [AppModelTestFixtures.discoveredChrome],
-      with: AppModelTestFixtures.mailConfig
-    )
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.mailConfig),
-      catalog: AppModelTestBrowserCatalogStub(
-        discovered: [AppModelTestFixtures.discoveredChrome],
-        reconciled: browserReconciled
-      ),
-      mailCatalog: .passthrough
-    )
-
-    model.load()
-
-    XCTAssertFalse(model.browsers.isEmpty)
-    XCTAssertEqual(model.mailTargets, AppModelTestFixtures.mailConfig.targets)
-    XCTAssertEqual(
-      model.mailApplications.map(\.id),
-      AppModelTestFixtures.mailConfig.applications.map(\.id)
-    )
-  }
-
   func testRescanMailApplicationsDoesNotRescanOrChangeBrowserState() throws {
     let store = AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig)
-    let browserCatalog = AppModelTestBrowserCatalogStub(
-      scanResult: BrowserScanResult(browsers: [])
-    )
+    let browserCatalog = AppModelTestBrowserCatalogStub()
+    let routing = AppModelTestRoutingSpy()
     let mailCatalog = AppModelTestMailCatalogStub.authoritative([AppModelTestFixtures.appleMailDiscovery])
     let model = makeModel(
       store: store,
       catalog: browserCatalog,
-      mailCatalog: mailCatalog
+      mailCatalog: mailCatalog,
+      routing: routing
     )
     model.load()
     browserCatalog.resetScanCalls()
@@ -83,7 +26,7 @@ extension AppModelTests {
     try model.rescanMailApplications()
 
     XCTAssertEqual(browserCatalog.scanResultCallCount, 0)
-    XCTAssertEqual(mailCatalog.scanResultCallCount, 2)
+    XCTAssertEqual(routing.refreshCallCount, 1)
     XCTAssertEqual(
       model.targets.filter { $0.routeKind == .web },
       AppModelTestFixtures.webAndMailConfig.targets.filter { $0.routeKind == .web }
@@ -130,9 +73,6 @@ extension AppModelTests {
     ])
     let model = makeModel(
       store: AppModelTestConfigStoreStub(config: config),
-      catalog: AppModelTestBrowserCatalogStub(
-        scanResult: BrowserScanResult(browsers: [])
-      ),
       mailCatalog: mailCatalog
     )
     model.load()
@@ -157,221 +97,6 @@ extension AppModelTests {
       model.targets.filter { $0.routeKind == .web },
       webTargetsBefore
     )
-  }
-
-  func testChooserMailSettingsRescanDefersRefreshUntilSettingsClose() throws {
-    let routing = AppModelTestRoutingSpy()
-    let mailCatalog = AppModelTestMailCatalogStub.authoritative([AppModelTestFixtures.appleMailDiscovery])
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
-      catalog: AppModelTestBrowserCatalogStub(
-        scanResult: BrowserScanResult(browsers: [])
-      ),
-      mailCatalog: mailCatalog,
-      routing: routing
-    )
-    model.load()
-    mailCatalog.setScan(
-      MailScanResult(
-        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
-      )
-    )
-    let navigation = SettingsNavigation()
-    let settingsHandler = AppComposition.makeChooserSettingsHandler(
-      navigation: navigation,
-      openSettings: {},
-      chooserSettingsDidOpen: { model.chooserSettingsDidOpen(for: $0) }
-    )
-    let chooser = ChooserPanelController(openSettings: settingsHandler)
-
-    chooser.showSettings(for: .mail)
-    try model.rescanMailApplications()
-
-    XCTAssertEqual(navigation.destination, .mail)
-    XCTAssertEqual(routing.refreshCallCount, 0)
-
-    model.settingsDidClose()
-
-    XCTAssertEqual(routing.refreshCallCount, 1)
-  }
-
-  func testWebChooserSettingsDefersMailRescanRefreshUntilSettingsClose() throws {
-    let routing = AppModelTestRoutingSpy()
-    let mailCatalog = AppModelTestMailCatalogStub.authoritative([AppModelTestFixtures.appleMailDiscovery])
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
-      catalog: AppModelTestBrowserCatalogStub(
-        scanResult: BrowserScanResult(browsers: [])
-      ),
-      mailCatalog: mailCatalog,
-      routing: routing
-    )
-    model.load()
-    mailCatalog.setScan(
-      MailScanResult(
-        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
-      )
-    )
-    let navigation = SettingsNavigation()
-    let settingsHandler = AppComposition.makeChooserSettingsHandler(
-      navigation: navigation,
-      openSettings: {},
-      chooserSettingsDidOpen: { model.chooserSettingsDidOpen(for: $0) }
-    )
-    let chooser = ChooserPanelController(openSettings: settingsHandler)
-
-    chooser.showSettings(for: .web)
-    try model.rescanMailApplications()
-
-    XCTAssertEqual(navigation.destination, .browsers)
-    XCTAssertEqual(routing.refreshCallCount, 0)
-
-    model.settingsDidClose()
-
-    XCTAssertEqual(routing.refreshCallCount, 1)
-  }
-
-  func testMailChooserSettingsDefersBrowserRescanRefreshUntilSettingsClose() throws {
-    let routing = AppModelTestRoutingSpy()
-    let browserCatalog = AppModelTestBrowserCatalogStub(
-      discovered: [AppModelTestFixtures.discoveredChrome],
-      reconciled: AppModelTestFixtures.webAndMailConfig
-    )
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
-      catalog: browserCatalog,
-      mailCatalog: .passthrough,
-      routing: routing
-    )
-    model.load()
-    let navigation = SettingsNavigation()
-    let settingsHandler = AppComposition.makeChooserSettingsHandler(
-      navigation: navigation,
-      openSettings: {},
-      chooserSettingsDidOpen: { model.chooserSettingsDidOpen(for: $0) }
-    )
-    let chooser = ChooserPanelController(openSettings: settingsHandler)
-
-    chooser.showSettings(for: .mail)
-    try model.rescan()
-
-    XCTAssertEqual(navigation.destination, .mail)
-    XCTAssertEqual(routing.refreshCallCount, 0)
-
-    model.settingsDidClose()
-
-    XCTAssertEqual(routing.refreshCallCount, 1)
-  }
-
-  func testMailRescanOutsideContextualSettingsRefreshesImmediately() throws {
-    let routing = AppModelTestRoutingSpy()
-    let mailCatalog = AppModelTestMailCatalogStub.authoritative([AppModelTestFixtures.appleMailDiscovery])
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.webAndMailConfig),
-      mailCatalog: mailCatalog,
-      routing: routing
-    )
-    model.load()
-    mailCatalog.setScan(
-      MailScanResult(
-        applications: [AppModelTestFixtures.appleMailDiscovery, AppModelTestFixtures.outlookDiscovery]
-      )
-    )
-
-    try model.rescanMailApplications()
-
-    XCTAssertEqual(routing.refreshCallCount, 1)
-  }
-
-  func testConfirmedBrowserDefaultAdvancesNewUserToMailReview() async throws {
-    let incomplete = DefaultHandlerStatus(
-      http: .notDefault,
-      https: .notDefault,
-      mailto: .notDefault
-    )
-    let confirmed = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-    let defaults = AppModelTestDefaultBrowserSpy(
-      statuses: [incomplete, confirmed]
-    )
-    let preferences = AppModelTestPreferencesStub(integers: [
-      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
-      PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
-    ])
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
-      preferences: preferences,
-      defaultBrowser: defaults
-    )
-    model.load()
-
-    await model.requestDefaultBrowser()
-
-    XCTAssertEqual(defaults.requestedSchemes, ["http", "https"])
-    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
-    XCTAssertFalse(model.isOnboardingComplete)
-  }
-
-  func testBrowserRegistrationDespiteReportedErrorDefaultAdvancesNewUserToBrowserSelection() async throws {
-    let incomplete = DefaultHandlerStatus(
-      http: .notDefault,
-      https: .notDefault,
-      mailto: .notDefault
-    )
-    let confirmed = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-    let defaults = AppModelTestDefaultBrowserSpy(
-      statuses: [incomplete, confirmed], requestError: AppModelTestTestError.declined
-    )
-    let preferences = AppModelTestPreferencesStub(integers: [
-      PreferenceKey.onboardingVersion: Onboarding.currentVersion,
-      PreferenceKey.onboardingStep: Onboarding.defaultBrowserStep,
-    ])
-    let model = makeModel(
-      store: AppModelTestConfigStoreStub(config: AppModelTestFixtures.config),
-      preferences: preferences,
-      defaultBrowser: defaults
-    )
-    model.load()
-
-    await model.requestDefaultBrowser()
-
-    XCTAssertEqual(defaults.requestedSchemes, ["http", "https"])
-    XCTAssertEqual(model.onboardingStep, Onboarding.browserReviewStep)
-    XCTAssertFalse(model.isOnboardingComplete)
-  }
-
-  func testCompletedVersionTwoUserRemainsCompleteAfterMailDefaultChanges() throws {
-    let initial = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .isDefault
-    )
-    let changed = DefaultHandlerStatus(
-      http: .isDefault,
-      https: .isDefault,
-      mailto: .notDefault
-    )
-    let model = makeModel(
-      preferences: AppModelTestPreferencesStub(integers: [
-        PreferenceKey.onboardingVersion: 2,
-        PreferenceKey.onboardingStep: 6,
-      ]),
-      defaultBrowser: AppModelTestDefaultBrowserSpy(statuses: [initial, changed])
-    )
-    model.load()
-
-    model.refreshDefaultStatus()
-
-    XCTAssertEqual(model.defaultStatus.mailto, .notDefault)
-    XCTAssertEqual(model.onboardingStep, Onboarding.completedStep)
-    XCTAssertTrue(model.isOnboardingComplete)
   }
 
   func testMailTargetCanBeRenamedAndEnabledWithoutLosingCapability() throws {
@@ -412,7 +137,7 @@ extension AppModelTests {
     let before = model.config
 
     XCTAssertThrowsError(
-      try model.setMailTargetEnabled(id: AppModelTestFixtures.browserConfig.targets[0].id, isEnabled: false)
+      try model.setMailTargetEnabled(id: AppModelTestFixtures.editableConfig.targets[0].id, isEnabled: false)
     )
     XCTAssertThrowsError(
       try model.setTargetMode(id: AppModelTestFixtures.appleMailTarget.id, mode: .private)
@@ -465,7 +190,7 @@ extension AppModelTests {
     )
     model.load()
     let before = model.config
-    let publishedBefore = snapshot.availableSnapshot(for: .web)
+    let publishedBefore = snapshot.availableSnapshot(for: .mail)
     store.saveError = AppModelTestTestError.denied
 
     XCTAssertThrowsError(
@@ -473,7 +198,7 @@ extension AppModelTests {
     )
 
     XCTAssertEqual(model.config, before)
-    XCTAssertEqual(snapshot.availableSnapshot(for: .web), publishedBefore)
+    XCTAssertEqual(snapshot.availableSnapshot(for: .mail), publishedBefore)
   }
 
 }

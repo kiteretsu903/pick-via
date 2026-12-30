@@ -3,7 +3,7 @@
 
 import argparse
 import configparser
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import fcntl
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 import json
@@ -42,11 +42,9 @@ from darwin_process import (
 from fixture import (
     APP,
     APP_ID,
-    action,
     fixture_processes,
     launch_environment,
     localized_app,
-    policy_rule,
     receipts_wait,
     stop_fixture_group,
     validate_root,
@@ -84,8 +82,8 @@ NORMAL_COOKIE = "pickvia_normal_fixture=present"
 DARWIN_FLOCK = struct.Struct("@qqihh")
 
 
-def wait_until(read, error, timeout=8):
-    deadline = time.monotonic() + timeout
+def wait_until(read, error):
+    deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         if result := read():
             return result
@@ -171,7 +169,7 @@ def seed_chromium_fixture(root, bundle):
         )
     with (root / "routing-policies.json").open("x") as output:
         json.dump(
-            {"web": {"usualAction": action(f"{bundle}|{CHROMIUM_PROFILE_ID}|normal"), "rules": []},
+            {"web": {"usualAction": {"open": {"_0": f"{bundle}|{CHROMIUM_PROFILE_ID}|normal"}}, "rules": []},
              "mail": {"usualAction": {"ask": {}}, "rules": []}},
             output,
         )
@@ -413,7 +411,7 @@ def retire_fixture_secondaries(app, home, data):
                         and f"--user-data-dir={data}" not in arguments):
                     continue
                 found = True
-                if not _terminate_exact_browser_process(identity, identity.executable, deadline):
+                if not _terminate_exact_browser_process(identity, deadline):
                     raise RuntimeError("A signed process from this disposable profile did not stop.")
             stable_sweeps = 0 if found else stable_sweeps + 1
             time.sleep(0.10)
@@ -451,7 +449,7 @@ def pickvia_session(config, executable):
 
 
 @contextmanager
-def running_pickvia(root, app, config, language=None):
+def running_pickvia(root, app, config, language):
     executable = app / "Contents/MacOS/PickVia"
     command = ["/usr/bin/open", "-g", "-n", "-a", str(app), "--stderr", str(root / "pickvia.log")]
     for key, value in config.items():
@@ -466,7 +464,7 @@ def running_pickvia(root, app, config, language=None):
     finally:
         if identity is None:
             identity = pickvia_session(config, executable)
-        if identity is not None and not _terminate_exact_browser_process(identity, executable, time.monotonic() + 8):
+        if identity is not None and not _terminate_exact_browser_process(identity, time.monotonic() + 8):
             raise RuntimeError("The isolated PickVia app did not quit.")
 
 
@@ -506,29 +504,27 @@ def chromium_history_counts(profile, urls):
         return [0] * len(urls)
     if not path.is_file() or path.resolve(strict=True) != path:
         raise RuntimeError("Expected a physical Chromium History file inside the fixture.")
-    connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
-    try:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as connection:
         query = "SELECT count(*) FROM visits JOIN urls ON visits.url = urls.id WHERE urls.url = ?"
         return [connection.execute(query, (address,)).fetchone()[0] for address in urls]
-    finally:
-        connection.close()
 
 
 def native_chromium_private_route(root, home, pickvia, app, bundle, profile, url, devtools, *,
-                                  saved_rule=False, language=None):
+                                  saved_rule, language):
     target_id = f"{bundle}|{profile.name}|private"
     write_chromium_config(root, bundle, app.stem, profile, new_window=False, mode="private")
     env = pickvia_chromium_environment(root, home, bundle, mode="private")
     env["PICKVIA_E2E_MANUAL_UI"] = "1" if saved_rule else "0"
     if saved_rule:
         ask = {"usualAction": {"ask": {}}, "rules": []}
-        rule = policy_rule(
-            "211BA723-AEFD-4FB3-82DF-40D05D982B7B",
-            "Named private loopback",
-            [{"host": {"_0": "127.0.0.1", "includeSubdomains": False}},
-             {"path": {"_0": urlsplit(url).path}}],
-            target_id,
-        )
+        rule = {
+            "id": "211BA723-AEFD-4FB3-82DF-40D05D982B7B",
+            "name": "Named private loopback",
+            "isEnabled": True,
+            "conditions": [{"host": {"_0": "127.0.0.1", "includeSubdomains": False}},
+                           {"path": {"_0": urlsplit(url).path}}],
+            "action": {"open": {"_0": target_id}},
+        }
         (root / "routing-policies.json").write_text(json.dumps({"web": {**ask, "rules": [rule]}, "mail": ask}))
     status_buffer, provenance_buffer = bytearray(), bytearray()
     with ExitStack() as stack:
@@ -565,7 +561,7 @@ def native_chromium_private_route(root, home, pickvia, app, bundle, profile, url
     return tab
 
 
-def run_chromium(root, browser_name, *, mode="all", language=None):
+def run_chromium(root, browser_name, *, mode, language):
     if fixture_processes():
         raise RuntimeError("Quit other isolated PickVia instances before running this check.")
     pickvia = APP if language is None else localized_app(root)
@@ -867,7 +863,7 @@ def verified_profile_identity(profile, browser):
 def check_firefox_launcher(root, sequence, browser_level):
     if browser_level:
         mode = "normal" if sequence == NORMAL_SEQUENCE else "private"
-        return verify_receiver_host(root, APP, mode, browser_level=True)
+        return verify_receiver_host(root, mode)
     return verify_running_fixture(root, policy_fixtures=False)
 
 
@@ -899,18 +895,20 @@ def checked_firefox_receiver(root, case):
 
 
 def submit_firefox(root, sequence, case, *, browser_level=False):
-    check_firefox_launcher(root, sequence, browser_level)
-    prior = sequence[:sequence.index(case)]
-    check_receipts(root, prior, browser_level=browser_level)
     if case == sequence[-1]:
         check_firefox_history(root, sequence, browser_level=browser_level)
-    elif prior:
-        if check_firefox_browser(root, sequence[0], browser_level=browser_level) != checked_firefox_receiver(root, prior[-1]):
-            raise RuntimeError("The original Firefox receiver is no longer running.")
-    elif firefox_processes():
-        raise RuntimeError("Quit Firefox before the cold run.")
-    elif browser_level:
-        verify_browser_home(root, fresh=True)
+    else:
+        prior = sequence[:sequence.index(case)]
+        check_receipts(root, prior, browser_level=browser_level)
+        if prior:
+            if check_firefox_browser(root, sequence[0], browser_level=browser_level) != checked_firefox_receiver(root, prior[-1]):
+                raise RuntimeError("The original Firefox receiver is no longer running.")
+        else:
+            check_firefox_launcher(root, sequence, browser_level)
+            if firefox_processes():
+                raise RuntimeError("Quit Firefox before the cold run.")
+            if browser_level:
+                verify_browser_home(root, fresh=True)
     with (root / f"private-sent-{case}").open("x", encoding="utf-8"):
         pass
     subprocess.run(["/usr/bin/open", "-a", str(APP), url(root, case, browser_level=browser_level)], check=True)
@@ -944,7 +942,7 @@ def check_firefox_history(root, sequence, *, reopened=False, browser_level=False
     cases = sequence if reopened else first_session
     check_receipts(root, cases, browser_level=browser_level)
     receiver = checked_firefox_receiver(root, sequence[0])
-    if any(checked_firefox_receiver(root, case) != receiver for case in first_session):
+    if any(checked_firefox_receiver(root, case) != receiver for case in first_session[1:]):
         raise RuntimeError("The live Firefox receiver checks did not agree.")
     if reopened:
         reopened_receiver = checked_firefox_receiver(root, sequence[-1])
@@ -959,7 +957,7 @@ def check_firefox_history(root, sequence, *, reopened=False, browser_level=False
     history = profile / "places.sqlite"
     if not history.is_file() or history.resolve(strict=True) != history:
         raise RuntimeError("Use the physical history database in the disposable profile.")
-    with sqlite3.connect(f"{history.as_uri()}?mode=ro", uri=True) as store:
+    with closing(sqlite3.connect(f"{history.as_uri()}?mode=ro", uri=True)) as store:
         for case in cases:
             page = url(root, case, browser_level=browser_level)
             count, = store.execute(

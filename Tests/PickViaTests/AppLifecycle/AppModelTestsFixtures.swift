@@ -7,7 +7,10 @@ import XCTest
 func AppModelTestcapabilityTarget(
   browser: RoutedApplication,
   profileIdentifier: String?,
-  mode: BrowserMode
+  mode: BrowserMode,
+  isEnabled: Bool = true,
+  sortOrder: Int = 0,
+  availability: TargetAvailability = .available
 ) -> RouteTarget {
   RouteTarget(
     id: BrowserCatalog.targetID(
@@ -21,10 +24,10 @@ func AppModelTestcapabilityTarget(
     profileDisplayName: profileIdentifier,
     profileIdentity: profileIdentifier,
     mode: mode,
-    isEnabled: true,
-    sortOrder: 0,
+    isEnabled: isEnabled,
+    sortOrder: sortOrder,
     origin: .detected,
-    availability: .available
+    availability: availability
   )
 }
 
@@ -45,14 +48,13 @@ enum AppModelTestFixtures {
   )
 
   static func target(
-    label: String = "Default",
     isEnabled: Bool = true,
     availability: TargetAvailability = .available
   ) -> RouteTarget {
     RouteTarget(
       id: "target",
       browserID: browser.id,
-      label: label,
+      label: "Default",
       profileIdentifier: "Default",
       profileDisplayName: "Default",
       mode: .normal,
@@ -113,8 +115,6 @@ enum AppModelTestFixtures {
     ]
   )
 
-  static let browserConfig = editableConfig
-
   static let appleMail = RoutedApplication(
     id: "com.apple.mail",
     displayName: "Mail",
@@ -165,12 +165,6 @@ enum AppModelTestFixtures {
     capability: .mail
   )
 
-  static let mailConfig = PickViaConfig(
-    schemaVersion: PickViaConfig.currentSchemaVersion,
-    applications: [appleMail],
-    targets: [appleMailTarget]
-  )
-
   static let webAndMailConfig = PickViaConfig(
     schemaVersion: PickViaConfig.currentSchemaVersion,
     applications: editableConfig.applications + [appleMail],
@@ -183,40 +177,8 @@ enum AppModelTestFixtures {
     targets: editableConfig.targets + [appleMailTarget, outlookTarget]
   )
 
-  static func installedBrowser(
-    _ bundleIdentifier: String,
-    status: ProfileMetadataStatus,
-    profiles: [DiscoveredProfile] = []
-  ) -> DiscoveredBrowser {
-    let descriptor = BrowserDescriptor.descriptor(forBundleIdentifier: bundleIdentifier)!
-    return DiscoveredBrowser(
-      application: RoutedApplication(
-        id: descriptor.bundleIdentifier,
-        family: descriptor.family,
-        displayName: descriptor.displayName,
-        bundleIdentifier: descriptor.bundleIdentifier,
-        applicationURL: URL(fileURLWithPath: "/Applications/\(descriptor.displayName).app"),
-        executableURL: nil,
-        isAvailable: true
-      ),
-      profiles: profiles,
-      metadataStatus: status
-    )
-  }
-
   static func discoveredFirefox(profiles: [DiscoveredProfile]) -> DiscoveredBrowser {
-    DiscoveredBrowser(
-      application: RoutedApplication(
-        id: "org.mozilla.firefox",
-        family: .firefox,
-        displayName: "Firefox",
-        bundleIdentifier: "org.mozilla.firefox",
-        applicationURL: URL(fileURLWithPath: "/Applications/Firefox.app"),
-        executableURL: URL(fileURLWithPath: "/Applications/Firefox.app/Contents/MacOS/firefox"),
-        isAvailable: true
-      ),
-      profiles: profiles
-    )
+    DiscoveredBrowser(application: firefox, profiles: profiles)
   }
 
   static let editableConfig = PickViaConfig(
@@ -245,15 +207,16 @@ enum AppModelTestFixtures {
     ]
   )
 
+  static let safari = RoutedApplication(
+    id: "com.apple.Safari", family: .safari, displayName: "Safari",
+    bundleIdentifier: "com.apple.Safari",
+    applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"), executableURL: nil,
+    isAvailable: true
+  )
+
   static let safariConfig = PickViaConfig(
     schemaVersion: PickViaConfig.currentSchemaVersion,
-    applications: [
-      RoutedApplication(
-        id: "com.apple.Safari", family: .safari, displayName: "Safari",
-        bundleIdentifier: "com.apple.Safari",
-        applicationURL: URL(fileURLWithPath: "/Applications/Safari.app"), executableURL: nil,
-        isAvailable: true)
-    ],
+    applications: [safari],
     targets: [
       RouteTarget(
         id: "safari", browserID: "com.apple.Safari", label: "Safari", profileIdentifier: nil,
@@ -261,41 +224,6 @@ enum AppModelTestFixtures {
         availability: .available)
     ]
   )
-
-  static func copy(_ target: RouteTarget, label: String) -> RouteTarget {
-    RouteTarget(
-      id: target.id,
-      browserID: target.applicationID,
-      label: label,
-      profileIdentifier: target.profileIdentifier,
-      profileDisplayName: target.profileDisplayName,
-      profileIdentity: target.profileIdentity,
-      profileLaunchPath: target.profileLaunchPath,
-      mode: target.mode,
-      isEnabled: target.isEnabled,
-      sortOrder: target.sortOrder,
-      origin: target.origin,
-      availability: target.availability
-    )
-  }
-
-  static func copy(
-    _ application: RoutedApplication,
-    mailIsAvailable: Bool
-  ) -> RoutedApplication {
-    RoutedApplication(
-      id: application.id,
-      displayName: application.displayName,
-      bundleIdentifier: application.bundleIdentifier,
-      capabilities: application.capabilities.map { capability in
-        capability.routeKind == .mail
-          ? .mail(isAvailable: mailIsAvailable)
-          : capability
-      },
-      applicationURL: application.applicationURL,
-      browserExecutableURL: application.browserExecutableURL
-    )
-  }
 }
 
 final class AppModelTestConfigStoreStub: ConfigStoring, @unchecked Sendable {
@@ -331,36 +259,9 @@ final class AppModelTestConfigStoreStub: ConfigStoring, @unchecked Sendable {
   func resetSaved() { saved.removeAll() }
 }
 
-final class AppModelTestFailOnceConfigStore: ConfigStoring, @unchecked Sendable {
-  private let wrapped: any ConfigStoring
-  private var error: Error?
-
-  init(wrapping wrapped: any ConfigStoring, error: any Error) {
-    self.wrapped = wrapped
-    self.error = error
-  }
-
-  func load() throws -> PickViaConfig {
-    try wrapped.load()
-  }
-
-  func loadOutcome() -> ConfigLoadOutcome {
-    wrapped.loadOutcome()
-  }
-
-  func save(_ config: PickViaConfig) throws {
-    if let error {
-      self.error = nil
-      throw error
-    }
-    try wrapped.save(config)
-  }
-}
-
 final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Sendable {
   var discovered: [DiscoveredBrowser]
   var reconciled: PickViaConfig?
-  private(set) var reconcileInputs: [PickViaConfig] = []
   private let reconciler: ((PickViaConfig) -> PickViaConfig)?
   private var configuredScanResult: BrowserScanResult?
   private let targeted: [String: DiscoveredBrowser]
@@ -402,10 +303,8 @@ final class AppModelTestBrowserCatalogStub: BrowserDiscovering, @unchecked Senda
       )
   }
   func reconcile(discovered: [DiscoveredBrowser], with config: PickViaConfig) -> PickViaConfig {
-    reconcileInputs.append(config)
     return reconciler?(config) ?? reconciled ?? config
   }
-  func resetReconcileInputs() { reconcileInputs.removeAll() }
   func resetScanCalls() { scanResultCallCount = 0 }
   func resetTargetedScanCalls() { targetedScanBundleIdentifiers.removeAll() }
   func setScanResult(_ scanResult: BrowserScanResult) { configuredScanResult = scanResult }
@@ -416,7 +315,6 @@ final class AppModelTestMailCatalogStub: MailDiscovering, @unchecked Sendable {
   private let reconciler: ((MailScanResult, PickViaConfig) -> PickViaConfig)?
   private let fastURLs: [String: URL]
   private(set) var scanResultCallCount = 0
-  private(set) var reconcileInputs: [PickViaConfig] = []
 
   init(
     scan: MailScanResult,
@@ -457,7 +355,6 @@ final class AppModelTestMailCatalogStub: MailDiscovering, @unchecked Sendable {
   }
 
   func reconcile(_ scan: MailScanResult, with config: PickViaConfig) -> PickViaConfig {
-    reconcileInputs.append(config)
     return reconciler?(scan, config) ?? MailCatalog.reconcile(scan, with: config)
   }
 
@@ -473,7 +370,6 @@ final class AppModelTestPreferencesStub: PreferencesStoring {
   var stringArrays: [String: [String]]
   private(set) var setBooleans: [String: Bool] = [:]
   private(set) var setIntegers: [String: Int] = [:]
-  private(set) var setStringArrays: [String: [String]?] = [:]
 
   init(
     booleans: [String: Bool] = [:],
@@ -497,7 +393,6 @@ final class AppModelTestPreferencesStub: PreferencesStoring {
     integers[key] = value
   }
   func set(_ value: [String]?, forKey key: String) {
-    setStringArrays[key] = value
     stringArrays[key] = value
   }
 }

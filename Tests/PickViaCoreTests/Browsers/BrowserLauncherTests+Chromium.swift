@@ -69,31 +69,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func chromiumCustomRootPlanPinsUserDataDirectoryBeforeProfileSelector() throws {
-    try BrowserLauncherTestwithChromiumProfileRoot { root, profile in
-      let plan = try BrowserLauncherTesttestLauncher().makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(
-          family: .chromium,
-          profile: profile.lastPathComponent,
-          profileLaunchPath: profile.path
-        )
-      )
-
-      guard case .executable(_, let arguments) = plan.action else {
-        Issue.record("Expected executable launch plan")
-        return
-      }
-      #expect(
-        arguments == [
-          "--user-data-dir=\(root.path)",
-          "--profile-directory=PickVia E2E",
-          url.absoluteString,
-        ])
-    }
-  }
-
   @Test func chromiumCustomRootRejectsMissingLocalState() throws {
     try BrowserLauncherTestwithChromiumProfileRoot(includeLocalState: false) { _, profile in
       #expect(throws: LaunchFailure.self) {
@@ -223,29 +198,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func chromiumProfileIdentityPreservedExecutesOnce() async throws {
-    try await BrowserLauncherTestwithChromiumProfileRootAsync { root, profile in
-      let process = BrowserLauncherTestRecordingProcessRunner(processIdentifier: 7_001)
-      let launcher = BrowserLauncherTestphysicalProfileLauncher(processRunner: process)
-      let plan = try launcher.makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .chromium),
-        target: BrowserLauncherTesttarget(
-          family: .chromium,
-          profile: profile.lastPathComponent,
-          profileLaunchPath: profile.path
-        )
-      )
-
-      try await launcher.execute(plan)
-
-      #expect(process.invocations.count == 1)
-      #expect(
-        process.invocations.first?.arguments.first
-          == "--user-data-dir=\(root.path)")
-    }
-  }
-
   @Test(arguments: [ProfileEvidenceField.displayName, .identity, .launchPath])
   func chromiumRejectsProfileEvidenceWithoutIdentifier(field: ProfileEvidenceField) {
     #expect(throws: LaunchFailure.self) {
@@ -288,52 +240,6 @@ extension BrowserLauncherTests {
 
     #expect(plan.action == .workspace(application: applicationURL, url: url))
     #expect(validator.requestedURLs.isEmpty)
-  }
-
-  @Test func chromeBetaUsesTrustedBetaExecutableAndChromiumArguments() throws {
-    let betaApplication = RoutedApplication(
-      id: "com.google.Chrome.beta",
-      family: .chromium,
-      displayName: "Google Chrome Beta",
-      bundleIdentifier: "com.google.Chrome.beta",
-      applicationURL: URL(fileURLWithPath: "/Applications/Google Chrome Beta.app", isDirectory: true),
-      executableURL: URL(fileURLWithPath: "/tmp/beta-payload"),
-      isAvailable: true
-    )
-    let trustedBetaApplication = URL(
-      fileURLWithPath: "/Applications/Google Chrome Beta.app", isDirectory: true)
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-        "com.google.Chrome.beta": trustedBetaApplication
-      ]),
-      processRunner: BrowserLauncherTestRecordingProcessRunner(),
-      workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
-    )
-    let betaTarget = BrowserLauncherTesttarget(
-      id: BrowserCatalog.targetID(
-        bundleIdentifier: "com.google.Chrome.beta",
-        profileIdentifier: nil,
-        mode: .private
-      ),
-      browserID: "com.google.Chrome.beta",
-      profile: nil,
-      mode: .private
-    )
-
-    let plan = try launcher.makePlan(url: url, application: betaApplication, target: betaTarget)
-
-    guard case .executable(let executable, let arguments) = plan.action else {
-      Issue.record("Expected executable launch plan")
-      return
-    }
-    #expect(
-      executable
-        == URL(
-          fileURLWithPath: "/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta")
-    )
-    #expect(arguments == ["--incognito", "https://example.com"])
   }
 
   #if PICKVIA_E2E_AUTOMATION
@@ -599,23 +505,6 @@ extension BrowserLauncherTests {
           }
           #expect(arguments.contains("--profile-directory=\(identifier)"))
         }
-      }
-    }
-  }
-
-  @Test func chromiumBuiltInRejectsUnadvertisedProfilePrivateTarget() {
-    let browser = BrowserLauncherTestapplication(family: .chromium, bundleIdentifier: "com.google.Chrome.beta")
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [browser.id: browser.applicationURL]),
-      processRunner: BrowserLauncherTestRecordingProcessRunner(), workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter())
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestwithChromiumProfileRoot { _, profile in
-        _ = try launcher.makePlan(
-          url: url, application: browser,
-          target: BrowserLauncherTesttarget(browserID: browser.id, profile: profile.lastPathComponent,
-            profileLaunchPath: profile.path, mode: .private))
       }
     }
   }

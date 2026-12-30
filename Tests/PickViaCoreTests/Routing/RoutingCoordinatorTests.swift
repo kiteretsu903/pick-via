@@ -67,13 +67,16 @@ final class RoutingCoordinatorTests: XCTestCase {
     let id = coordinator.currentRequest?.id
     await coordinator.selected(targetID: Provider.webTarget.id)
     XCTAssertEqual(coordinator.currentRequest?.id, id)
-    XCTAssertNotNil(coordinator.currentError)
+    let failure = coordinator.currentError?.message
+    XCTAssertNotNil(failure)
     XCTAssertEqual(launcher.recorded().count, 1)
     coordinator.refreshCurrentPresentation()
+    XCTAssertEqual(coordinator.currentError?.message, failure)
     XCTAssertEqual(launcher.recorded().count, 1)
     launcher.allowSuccess()
     await coordinator.selected(targetID: Provider.webTarget.id)
     XCTAssertNil(coordinator.currentRequest)
+    XCTAssertNil(coordinator.currentError)
     XCTAssertEqual(launcher.recorded().map(\.url), [url, url])
   }
 
@@ -323,25 +326,6 @@ final class RoutingCoordinatorTests: XCTestCase {
     try await shortcutTask.value
     XCTAssertFalse(coordinator.hasActiveWork)
     XCTAssertEqual(stateChanges, [true, false])
-  }
-
-  @MainActor
-  func testLaunchFailureSurvivesBackgroundPresentationRefreshUntilRetrySucceeds() async {
-    let chooser = ChooserSpy(), launcher = LauncherSpy(fails: true)
-    let coordinator = RoutingCoordinator(targetProvider: Provider(), chooser: chooser, launcher: launcher)
-    let url = URL(string: "https://warning-survives.fixture.invalid")!
-    coordinator.enqueue(url)
-    await coordinator.selected(targetID: Provider.webTarget.id)
-    let failureMessage = coordinator.currentError?.message
-    XCTAssertNotNil(failureMessage)
-
-    coordinator.refreshCurrentPresentation()
-    XCTAssertEqual(coordinator.currentError?.message, failureMessage)
-
-    launcher.allowSuccess()
-    await coordinator.selected(targetID: Provider.webTarget.id)
-    XCTAssertNil(coordinator.currentRequest)
-    XCTAssertNil(coordinator.currentError)
   }
 
   @MainActor

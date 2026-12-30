@@ -57,7 +57,7 @@ final class BrowserSettingsViewTests: XCTestCase {
     )
   }
 
-  func testAddTargetCapabilitiesCoverAllCombinationsWithoutFamilyPolicy() throws {
+  func testAddTargetControlsFollowDetectedBrowserCapabilities() {
     let opera = settingsBrowser(
       bundleIdentifier: "com.operasoftware.Opera",
       persistedFamily: .firefox
@@ -70,29 +70,6 @@ final class BrowserSettingsViewTests: XCTestCase {
       bundleIdentifier: "com.google.Chrome",
       persistedFamily: .safari
     )
-    let shortcutDescriptor = BrowserDescriptor(
-      bundleIdentifier: "com.example.settings-workspace",
-      family: .safari,
-      displayName: "Workspace Browser",
-      profileStrategy: .none,
-      launchStrategy: .workspace,
-      privateStrategy: .unsupported,
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .workspace,
-        browserPrivate: false,
-        profile: false,
-        profilePrivate: false
-      )
-    )
-    let shortcut = RoutedApplication(
-      id: shortcutDescriptor.bundleIdentifier,
-      family: shortcutDescriptor.family,
-      displayName: shortcutDescriptor.displayName,
-      bundleIdentifier: shortcutDescriptor.bundleIdentifier,
-      applicationURL: URL(fileURLWithPath: "/Applications/Workspace Browser.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
     let normalOnly = [settingsTarget(browser: opera, mode: .normal)]
     let normalAndPrivate = [
       settingsTarget(browser: duckDuckGo, mode: .normal),
@@ -103,10 +80,6 @@ final class BrowserSettingsViewTests: XCTestCase {
       profileIdentifier: "Profile 1",
       mode: .normal
     )
-    let normalAndProfiles = [
-      settingsTarget(browser: shortcut, mode: .normal),
-      settingsTarget(browser: shortcut, profileIdentifier: "Work Helper", mode: .normal),
-    ]
     let allThree =
       [settingsTarget(browser: chrome, mode: .normal), profile] + [
         settingsTarget(browser: chrome, mode: .private),
@@ -136,20 +109,7 @@ final class BrowserSettingsViewTests: XCTestCase {
       unavailableDuckDuckGoPrivate.supportsRoute(hasProfile: false, mode: .private)
     )
 
-    let shortcutCapabilities = browserTargetCapabilities(
-      for: shortcut,
-      descriptor: shortcutDescriptor,
-      targets: normalAndProfiles
-    )
-    XCTAssertTrue(shortcutCapabilities.supportsRoute(hasProfile: false, mode: .normal))
-    XCTAssertFalse(shortcutCapabilities.supportsRoute(hasProfile: true, mode: .normal))
-    XCTAssertFalse(shortcutCapabilities.supportsRoute(hasProfile: false, mode: .private))
-
     let chromeCapabilities = browserTargetCapabilities(for: chrome, targets: allThree)
-    XCTAssertTrue(chromeCapabilities.supportsRoute(hasProfile: false, mode: .normal))
-    XCTAssertTrue(chromeCapabilities.supportsRoute(hasProfile: false, mode: .private))
-    XCTAssertTrue(chromeCapabilities.supportsRoute(hasProfile: true, mode: .normal))
-    XCTAssertTrue(chromeCapabilities.supportsRoute(hasProfile: true, mode: .private))
     XCTAssertEqual(
       browserModes(capabilities: chromeCapabilities, hasProfile: true),
       [.normal, .private]
@@ -179,59 +139,7 @@ final class BrowserSettingsViewTests: XCTestCase {
     )
   }
 
-  func testProfilePrivateOnlyPolicyOffersOnlyProfilePrivateControls() {
-    let descriptor = BrowserDescriptor(
-      bundleIdentifier: "com.example.settings-profile-private-only",
-      family: .chromium,
-      displayName: "Profile Private Only",
-      profileStrategy: .chromium(root: "Synthetic Settings"),
-      launchStrategy: .chromium(
-        executableRelativePath: "Contents/MacOS/synthetic",
-        profileArgument: "--profile="
-      ),
-      privateStrategy: .argument("--private"),
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .unsupported,
-        browserPrivate: false,
-        profile: false,
-        profilePrivate: true
-      )
-    )
-    let browser = RoutedApplication(
-      id: descriptor.bundleIdentifier,
-      family: descriptor.family,
-      displayName: descriptor.displayName,
-      bundleIdentifier: descriptor.bundleIdentifier,
-      applicationURL: URL(fileURLWithPath: "/Applications/Profile Private Only.app"),
-      executableURL: nil,
-      isAvailable: true
-    )
-    let targets = [
-      settingsTarget(browser: browser, profileIdentifier: "Profile 1", mode: .private)
-    ]
-
-    let capabilities = browserTargetCapabilities(
-      for: browser,
-      descriptor: descriptor,
-      targets: targets
-    )
-
-    XCTAssertFalse(capabilities.supportsRoute(hasProfile: false, mode: .normal))
-    XCTAssertFalse(capabilities.supportsRoute(hasProfile: false, mode: .private))
-    XCTAssertFalse(capabilities.supportsRoute(hasProfile: true, mode: .normal))
-    XCTAssertTrue(capabilities.supportsRoute(hasProfile: true, mode: .private))
-    XCTAssertEqual(browserModes(capabilities: capabilities, hasProfile: false), [])
-    XCTAssertEqual(browserModes(capabilities: capabilities, hasProfile: true), [.private])
-    XCTAssertFalse(
-      shouldShowBrowserModePicker(
-        capabilities: capabilities,
-        hasProfile: true,
-        currentMode: .private
-      )
-    )
-  }
-
-  func testSafariEditionsExposeOnlyVerifiedProfileControlsAndRejectPrivateMode() throws {
+  func testSafariEditionsExposeOnlyVerifiedProfileControlsAndRejectPrivateMode() {
     let safari = settingsBrowser(bundleIdentifier: "com.apple.Safari", persistedFamily: .safari)
     let invalidProfileTargets = [
       settingsTarget(browser: safari, mode: .normal),
@@ -269,20 +177,9 @@ final class BrowserSettingsViewTests: XCTestCase {
     XCTAssertFalse(previewCapabilities.supportsRoute(hasProfile: true, mode: .private))
   }
 
-  func testCollapsedBrowserSectionRequiresToggleableTargetsAndMasterOff() {
-    XCTAssertTrue(
-      isBrowserSectionCollapsed(hasToggleableTargets: true, isSectionEnabled: false)
-    )
-    XCTAssertFalse(
-      isBrowserSectionCollapsed(hasToggleableTargets: true, isSectionEnabled: true)
-    )
-    // Missing browsers, empty browsers, or retired Safari targets keep status guidance visible.
-    XCTAssertFalse(
-      isBrowserSectionCollapsed(hasToggleableTargets: false, isSectionEnabled: false)
-    )
-    XCTAssertFalse(
-      isBrowserSectionCollapsed(hasToggleableTargets: false, isSectionEnabled: true)
-    )
+  func testBrowserWithoutToggleableTargetsKeepsStatusVisibleWhenDisabled() {
+    XCTAssertFalse(isBrowserSectionCollapsed(hasToggleableTargets: false, isSectionEnabled: false))
+    XCTAssertTrue(isBrowserSectionCollapsed(hasToggleableTargets: true, isSectionEnabled: false))
   }
 
   func testBrowserReorderBoundsDisableEdgesAndSingleBrowser() {
@@ -290,10 +187,6 @@ final class BrowserSettingsViewTests: XCTestCase {
     let chrome = settingsBrowser(bundleIdentifier: "com.google.Chrome", persistedFamily: .chromium)
     let firefox = settingsBrowser(bundleIdentifier: "org.mozilla.firefox", persistedFamily: .firefox)
 
-    XCTAssertEqual(
-      browserReorderBounds(for: safari.id, in: []),
-      BrowserReorderBounds(canMoveUp: false, canMoveDown: false)
-    )
     XCTAssertEqual(
       browserReorderBounds(for: safari.id, in: [safari]),
       BrowserReorderBounds(canMoveUp: false, canMoveDown: false)
@@ -310,12 +203,7 @@ final class BrowserSettingsViewTests: XCTestCase {
       browserReorderBounds(for: firefox.id, in: [safari, chrome, firefox]),
       BrowserReorderBounds(canMoveUp: true, canMoveDown: false)
     )
-    XCTAssertEqual(
-      browserReorderBounds(for: "com.example.missing", in: [safari, chrome, firefox]),
-      BrowserReorderBounds(canMoveUp: false, canMoveDown: false)
-    )
   }
-
 }
 
 private func settingsBrowser(

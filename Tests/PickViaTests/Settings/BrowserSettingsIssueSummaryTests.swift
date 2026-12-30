@@ -120,48 +120,23 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     XCTAssertEqual(verified.missingEnabledProfileCount, 2)
   }
 
-  func testDamagedMetadataDoesNotCountUnavailableProfilesAsMissing() {
+  func testUnreadableMetadataDoesNotCountUnavailableProfilesAsMissing() {
     let chrome = issueBrowser(id: "com.google.Chrome", family: .chromium, available: true)
-    let scan = BrowserScanResult(
-      browsers: [
-        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: .metadataDamaged)
-      ]
-    )
     let config = PickViaConfig(
       schemaVersion: PickViaConfig.currentSchemaVersion,
       applications: [chrome],
       targets: [issueTarget(id: "work", browserID: chrome.id, profileIdentifier: "Profile 1")]
     )
 
-    let summary = makeBrowserSettingsIssueSummary(
-      authoritativeScan: scan,
-      safariProfilesVerified: false,
-      config: config
-    )
-
-    XCTAssertEqual(summary.missingEnabledProfileCount, 0)
-  }
-
-  func testAccessDeniedDoesNotCountUnavailableProfilesAsMissing() {
-    let edge = issueBrowser(id: "com.microsoft.edgemac", family: .chromium, available: true)
-    let scan = BrowserScanResult(
-      browsers: [
-        DiscoveredBrowser(application: edge, profiles: [], metadataStatus: .accessDenied)
-      ]
-    )
-    let config = PickViaConfig(
-      schemaVersion: PickViaConfig.currentSchemaVersion,
-      applications: [edge],
-      targets: [issueTarget(id: "edge-work", browserID: edge.id, profileIdentifier: "Profile 1")]
-    )
-
-    let summary = makeBrowserSettingsIssueSummary(
-      authoritativeScan: scan,
-      safariProfilesVerified: false,
-      config: config
-    )
-
-    XCTAssertEqual(summary.missingEnabledProfileCount, 0)
+    for status in [ProfileMetadataStatus.metadataDamaged, .accessDenied] {
+      let scan = BrowserScanResult(browsers: [
+        DiscoveredBrowser(application: chrome, profiles: [], metadataStatus: status)
+      ])
+      let summary = makeBrowserSettingsIssueSummary(
+        authoritativeScan: scan, safariProfilesVerified: false, config: config
+      )
+      XCTAssertEqual(summary.missingEnabledProfileCount, 0)
+    }
   }
 
   func testMissingProfileSummaryIgnoresMailTargetForDualCapabilityApplication() {
@@ -203,17 +178,6 @@ final class BrowserSettingsIssueSummaryTests: XCTestCase {
     )
 
     XCTAssertEqual(summary, .init(missingEnabledProfileCount: 0))
-  }
-
-  func testSegmentsUsePluralNeutralLocalizedCounts() {
-    XCTAssertEqual(
-      BrowserSettingsIssueSegment(kind: .missingProfile, count: 1).text,
-      "Missing profiles: 1"
-    )
-    XCTAssertEqual(
-      BrowserSettingsIssueSegment(kind: .missingProfile, count: 3).text,
-      "Missing profiles: 3"
-    )
   }
 }
 

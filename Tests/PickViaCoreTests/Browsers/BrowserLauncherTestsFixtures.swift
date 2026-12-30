@@ -70,97 +70,17 @@ func BrowserLauncherTestphysicalProfileLauncher(
   )
 }
 
-struct ChannelLaunchExpectation: Sendable {
-  let bundleIdentifier: String
-  let family: BrowserFamily
-  let applicationName: String
-  let executableRelativePath: String
-  let profileLaunchPath: String?
-  let normalArguments: [String]
-  let profileArguments: [String]
-  let privateArguments: [String]
-}
-
-struct FailClosedLaunchExpectation: Sendable {
+struct WorkspaceBrowser: Sendable {
   let bundleIdentifier: String
   let family: BrowserFamily
 }
 
-let failClosedLaunchExpectations: [FailClosedLaunchExpectation] = [
-  FailClosedLaunchExpectation(bundleIdentifier: "com.operasoftware.Opera", family: .opera),
-  FailClosedLaunchExpectation(bundleIdentifier: "company.thebrowser.Browser", family: .arc),
-  FailClosedLaunchExpectation(bundleIdentifier: "com.kagi.kagimacOS", family: .orion),
+let workspaceOnlyBrowsers: [WorkspaceBrowser] = [
+  WorkspaceBrowser(bundleIdentifier: "com.apple.SafariTechnologyPreview", family: .safari),
+  WorkspaceBrowser(bundleIdentifier: "com.operasoftware.Opera", family: .opera),
+  WorkspaceBrowser(bundleIdentifier: "company.thebrowser.Browser", family: .arc),
+  WorkspaceBrowser(bundleIdentifier: "com.kagi.kagimacOS", family: .orion),
 ]
-
-let newChannelLaunchExpectations: [ChannelLaunchExpectation] = [
-  BrowserLauncherTestchromiumChannelLaunch(
-    "com.google.Chrome.dev", "Google Chrome Dev", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch(
-    "com.google.Chrome.canary", "Google Chrome Canary", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch("net.imput.helium", "Helium", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch(
-    "com.microsoft.edgemac.Beta", "Microsoft Edge Beta", "--inprivate"),
-  BrowserLauncherTestchromiumChannelLaunch(
-    "com.microsoft.edgemac.Dev", "Microsoft Edge Dev", "--inprivate"),
-  BrowserLauncherTestchromiumChannelLaunch(
-    "com.microsoft.edgemac.Canary", "Microsoft Edge Canary", "--inprivate"),
-  BrowserLauncherTestchromiumChannelLaunch(
-    "com.brave.Browser.beta", "Brave Browser Beta", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch(
-    "com.brave.Browser.nightly", "Brave Browser Nightly", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch("com.brave.Browser.origin", "Brave Origin", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch("com.brave.Browser.origin.beta", "Brave Origin Beta", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch("com.brave.Browser.origin.nightly", "Brave Origin Nightly", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch("ai.perplexity.comet", "Comet", "--incognito"),
-  BrowserLauncherTestchromiumChannelLaunch(
-    "com.vivaldi.Vivaldi.snapshot", "Vivaldi Snapshot", "--incognito"),
-  BrowserLauncherTestfirefoxChannelLaunch(
-    "org.mozilla.firefoxdeveloperedition", "Firefox Developer Edition"),
-  BrowserLauncherTestfirefoxChannelLaunch("org.mozilla.nightly", "Firefox Nightly"),
-  BrowserLauncherTestfirefoxChannelLaunch("app.zen-browser.zen", "Zen", executableName: "zen"),
-]
-
-func BrowserLauncherTestchromiumChannelLaunch(
-  _ bundleIdentifier: String,
-  _ applicationName: String,
-  _ privateArgument: String
-) -> ChannelLaunchExpectation {
-  ChannelLaunchExpectation(
-    bundleIdentifier: bundleIdentifier,
-    family: .chromium,
-    applicationName: applicationName,
-    executableRelativePath: "Contents/MacOS/\(applicationName)",
-    profileLaunchPath: "/profiles/PickVia E2E",
-    normalArguments: ["https://example.com"],
-    profileArguments: ["--user-data-dir=/profiles", "--profile-directory=PickVia E2E", "https://example.com"],
-    privateArguments: [privateArgument, "https://example.com"]
-  )
-}
-
-func BrowserLauncherTestfirefoxChannelLaunch(
-  _ bundleIdentifier: String,
-  _ applicationName: String,
-  executableName: String = "firefox"
-) -> ChannelLaunchExpectation {
-  let profilePath = "/profiles/PickVia E2E"
-  return ChannelLaunchExpectation(
-    bundleIdentifier: bundleIdentifier,
-    family: .firefox,
-    applicationName: applicationName,
-    executableRelativePath: "Contents/MacOS/\(executableName)",
-    profileLaunchPath: profilePath,
-    normalArguments: ["-new-tab", "https://example.com"],
-    profileArguments: ["-profile", profilePath, "-new-tab", "https://example.com"],
-    privateArguments: ["-private-window", "https://example.com"]
-  )
-}
-
-enum DuckDuckGoProfileField: CaseIterable, Sendable {
-  case identifier
-  case displayName
-  case identity
-  case launchPath
-}
 
 enum ProfileEvidenceField: CaseIterable, Sendable {
   case identifier
@@ -225,30 +145,6 @@ func BrowserLauncherTesttarget(
   )
 }
 
-func BrowserLauncherTestduckDuckGoTarget(
-  profileField: DuckDuckGoProfileField? = nil,
-  mode: BrowserMode = .normal
-) -> RouteTarget {
-  RouteTarget(
-    id: BrowserCatalog.targetID(
-      bundleIdentifier: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-      profileIdentifier: nil,
-      mode: mode
-    ),
-    browserID: DuckDuckGoBuildCompatibilityChecker.bundleIdentifier,
-    label: "DuckDuckGo",
-    profileIdentifier: profileField == .identifier ? "Profile 1" : nil,
-    profileDisplayName: profileField == .displayName ? "Profile 1" : nil,
-    profileIdentity: profileField == .identity ? "profile-identity" : nil,
-    profileLaunchPath: profileField == .launchPath ? "/profiles/one" : nil,
-    mode: mode,
-    isEnabled: true,
-    sortOrder: 0,
-    origin: .detected,
-    availability: .available
-  )
-}
-
 func BrowserLauncherTestprofileEvidenceTarget(
   browserID: RoutedApplication.ID,
   field: ProfileEvidenceField
@@ -300,12 +196,8 @@ func BrowserLauncherTestbundleID(for family: BrowserFamily) -> String {
 
 func BrowserLauncherTesttestLauncher() -> BrowserLauncher {
   BrowserLauncher(
-    trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-      "com.apple.Safari": applicationURL,
-      "com.google.Chrome": applicationURL,
-      "org.mozilla.firefox": applicationURL,
-      "org.mozilla.firefoxdeveloperedition": applicationURL,
-    ]),
+    trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(
+      urls: Dictionary(uniqueKeysWithValues: BrowserDescriptor.supported.map { ($0.bundleIdentifier, applicationURL) })),
     processRunner: BrowserLauncherTestRecordingProcessRunner(),
     workspace: BrowserLauncherTestRecordingWorkspace(),
     executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
@@ -324,39 +216,6 @@ func BrowserLauncherTestduckDuckGoLauncher(
     workspace: BrowserLauncherTestRecordingWorkspace(),
     executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
     duckDuckGoRouter: router
-  )
-}
-
-func BrowserLauncherTestlauncher(
-  descriptor: BrowserDescriptor,
-  executableValidator: any ExecutableValidating = BrowserLauncherTestStubExecutableValidator(isExecutable: true)
-) -> BrowserLauncher {
-  BrowserLauncher(
-    trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-      descriptor.bundleIdentifier: applicationURL
-    ]),
-    processRunner: BrowserLauncherTestRecordingProcessRunner(),
-    workspace: BrowserLauncherTestRecordingWorkspace(),
-    executableValidator: executableValidator,
-    duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter(),
-    descriptors: [descriptor]
-  )
-}
-
-func BrowserLauncherTestcapabilityDescriptor(
-  _ policy: BrowserRouteCapabilityPolicy
-) -> BrowserDescriptor {
-  BrowserDescriptor(
-    bundleIdentifier: "com.example.capability-browser",
-    family: .chromium,
-    displayName: "Capability Browser",
-    profileStrategy: .chromium(root: "unused"),
-    launchStrategy: .chromium(
-      executableRelativePath: "Contents/MacOS/Capability Browser",
-      profileArgument: "--profile="
-    ),
-    privateStrategy: .argument("--private"),
-    routeCapabilityPolicy: policy
   )
 }
 

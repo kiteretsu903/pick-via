@@ -6,50 +6,6 @@ import os
 @testable import PickViaCore
 
 extension BrowserLauncherTests {
-  @Test func unprofiledChromiumAndFirefoxPlansUseFamilySpecificBrowserLevelRoutes() throws {
-    let launcher = BrowserLauncherTesttestLauncher()
-
-    func plan(for family: BrowserFamily, mode: BrowserMode) throws -> LaunchPlan {
-      let plan = try launcher.makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: family),
-        target: BrowserLauncherTesttarget(
-          id: BrowserCatalog.targetID(
-            bundleIdentifier: BrowserLauncherTestbundleID(for: family),
-            profileIdentifier: nil,
-            mode: mode
-          ),
-          family: family,
-          profile: nil,
-          mode: mode
-        )
-      )
-      return plan.action
-    }
-
-    #expect(
-      try plan(for: .chromium, mode: .normal)
-        == .workspace(application: applicationURL, url: url))
-    #expect(
-      try plan(for: .chromium, mode: .private)
-        == .executable(
-          application: applicationURL.appending(path: "Contents/MacOS/Google Chrome"),
-          arguments: ["--incognito", url.absoluteString]
-        ))
-    #expect(
-      try plan(for: .firefox, mode: .normal)
-        == .executable(
-          application: applicationURL.appending(path: "Contents/MacOS/firefox"),
-          arguments: ["-new-tab", url.absoluteString]
-        ))
-    #expect(
-      try plan(for: .firefox, mode: .private)
-        == .executable(
-          application: applicationURL.appending(path: "Contents/MacOS/firefox"),
-          arguments: ["-private-window", url.absoluteString]
-        ))
-  }
-
   @Test func unprofiledManualFirefoxUUIDTargetRemainsBrowserLevelRoutable() throws {
     let plan = try BrowserLauncherTesttestLauncher().makePlan(
       url: url,

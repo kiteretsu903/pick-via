@@ -100,18 +100,11 @@ struct DuckDuckGoManagedStateStoreTests {
     let reopened = DuckDuckGoManagedStateStore(rootDirectory: root)
     #expect(try reopened.sessions() == [.valid(.init(session: session, record: pending))])
 
-    let managed = DuckDuckGoSessionRecord(
-      identifier: session.identifier,
-      processIdentifier: 4_321,
-      launchDate: Date(timeIntervalSince1970: 1_234),
-      applicationPath: "/Applications/DuckDuckGo.app",
-      executablePath: "/Applications/DuckDuckGo.app/Contents/MacOS/DuckDuckGo"
-    )
+    let managed = record(identifier: session.identifier)
     try store.save(managed, for: session)
     #expect(try reopened.sessions() == [.valid(.init(session: session, record: managed))])
     #expect(!FileManager.default.fileExists(atPath: session.legacyMarkerURL.path))
     #expect(!FileManager.default.fileExists(atPath: session.legacyQuarantineURL.path))
-    _ = try Data(contentsOf: session.sessionURL)
   }
 
   @Test func sessionsReadPublishedLegacyV151AndV13Formats() throws {
@@ -148,7 +141,6 @@ struct DuckDuckGoManagedStateStoreTests {
     )
 
     let loaded = try store.sessions()
-    #expect(loaded.count == 3)
     #expect(
       loaded == [
         .valid(

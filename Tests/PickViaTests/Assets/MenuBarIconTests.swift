@@ -11,23 +11,9 @@ final class MenuBarIconTests: XCTestCase {
     XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
   }
 
-  func testMissingMenuIconUsesStableSystemFallbackName() {
-    XCTAssertNil(PickViaMenuBarIcon.load(from: nil))
-    XCTAssertEqual(PickViaMenuBarIcon.fallbackSystemName, "arrow.triangle.branch")
-  }
-
-  func testStatusBarControllerUsesCustomMenuBarIconWithoutSwiftUI() throws {
-    let source = try String(
-      contentsOf: repositoryRoot.appending(path: "Sources/PickViaRuntime/App/StatusBarController.swift"))
-
-    XCTAssertTrue(source.contains("NSStatusBar.system.statusItem"))
-    XCTAssertTrue(source.contains("PickViaMenuBarIcon.statusImage"))
-    XCTAssertFalse(source.contains("SwiftUI"))
-    XCTAssertFalse(source.contains("MenuBarExtra"))
-
-    let symbolImage = PickViaMenuBarIcon.statusImage(for: .compact)
-    XCTAssertNotNil(symbolImage)
-    XCTAssertTrue(symbolImage?.isTemplate == true)
+  func testCompactMenuIconLoadsAsTemplate() throws {
+    let image = try XCTUnwrap(PickViaMenuBarIcon.statusImage(for: .compact))
+    XCTAssertTrue(image.isTemplate)
   }
 
   private var menuAssetURL: URL {

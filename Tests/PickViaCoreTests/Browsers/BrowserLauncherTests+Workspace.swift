@@ -145,180 +145,6 @@ extension BrowserLauncherTests {
     }
   }
 
-  @Test func normalCapabilityPolicySelectsUnsupportedWorkspaceAndExecutableExactly() throws {
-    let workspaceDescriptor = BrowserLauncherTestcapabilityDescriptor(
-      BrowserRouteCapabilityPolicy(
-        normal: .workspace,
-        browserPrivate: false,
-        profile: false,
-        profilePrivate: false
-      ))
-    let workspaceValidator = BrowserLauncherTestStubExecutableValidator(isExecutable: false)
-    let workspacePlan = try BrowserLauncherTestlauncher(
-      descriptor: workspaceDescriptor,
-      executableValidator: workspaceValidator
-    ).makePlan(
-      url: url,
-      application: BrowserLauncherTestapplication(
-        family: .chromium,
-        bundleIdentifier: workspaceDescriptor.bundleIdentifier
-      ),
-      target: BrowserLauncherTesttarget(
-        browserID: workspaceDescriptor.bundleIdentifier,
-        profile: nil
-      )
-    )
-    #expect(workspacePlan.action == .workspace(application: applicationURL, url: url))
-    #expect(workspaceValidator.requestedURLs.isEmpty)
-
-    let executableDescriptor = BrowserLauncherTestcapabilityDescriptor(
-      BrowserRouteCapabilityPolicy(
-        normal: .executable,
-        browserPrivate: false,
-        profile: false,
-        profilePrivate: false
-      ))
-    let executableValidator = BrowserLauncherTestStubExecutableValidator(isExecutable: true)
-    let executablePlan = try BrowserLauncherTestlauncher(
-      descriptor: executableDescriptor,
-      executableValidator: executableValidator
-    ).makePlan(
-      url: url,
-      application: BrowserLauncherTestapplication(
-        family: .chromium,
-        bundleIdentifier: executableDescriptor.bundleIdentifier
-      ),
-      target: BrowserLauncherTesttarget(
-        browserID: executableDescriptor.bundleIdentifier,
-        profile: nil
-      )
-    )
-    let executable = applicationURL.appending(path: "Contents/MacOS/Capability Browser")
-    #expect(executablePlan.action == .executable(application: executable, arguments: [url.absoluteString]))
-    #expect(executableValidator.requestedURLs == [executable])
-
-    let unsupportedDescriptor = BrowserLauncherTestcapabilityDescriptor(
-      BrowserRouteCapabilityPolicy(
-        normal: .unsupported,
-        browserPrivate: true,
-        profile: true,
-        profilePrivate: true
-      ))
-    let unsupportedValidator = BrowserLauncherTestStubExecutableValidator(isExecutable: true)
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestlauncher(
-        descriptor: unsupportedDescriptor,
-        executableValidator: unsupportedValidator
-      ).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(
-          family: .chromium,
-          bundleIdentifier: unsupportedDescriptor.bundleIdentifier
-        ),
-        target: BrowserLauncherTesttarget(
-          id: "forged-private-identity",
-          browserID: unsupportedDescriptor.bundleIdentifier,
-          profile: nil,
-          mode: .normal
-        )
-      )
-    }
-    #expect(unsupportedValidator.requestedURLs.isEmpty)
-  }
-
-  @Test(arguments: ProfileEvidenceField.allCases)
-  func workspaceRejectsProfileEvidenceForIncompatibleProfileStrategy(
-    field: ProfileEvidenceField
-  ) {
-    let descriptor = BrowserDescriptor(
-      bundleIdentifier: "com.apple.Safari",
-      family: .safari,
-      displayName: "Safari",
-      profileStrategy: .chromium(root: "unused"),
-      launchStrategy: .workspace,
-      privateStrategy: .unsupported,
-      routeCapabilityPolicy: BrowserRouteCapabilityPolicy(
-        normal: .workspace,
-        browserPrivate: false,
-        profile: false,
-        profilePrivate: false
-      )
-    )
-
-    #expect(throws: LaunchFailure.self) {
-      try BrowserLauncherTestlauncher(descriptor: descriptor).makePlan(
-        url: url,
-        application: BrowserLauncherTestapplication(family: .safari, executable: nil),
-        target: BrowserLauncherTestprofileEvidenceTarget(browserID: descriptor.bundleIdentifier, field: field)
-      )
-    }
-  }
-
-  @Test func safariTechnologyPreviewUsesOnlyItsTrustedWorkspaceApplication() throws {
-    let trustedApplication = URL(
-      fileURLWithPath: "/Applications/Safari Technology Preview.app", isDirectory: true)
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-        "com.apple.SafariTechnologyPreview": trustedApplication
-      ]),
-      processRunner: BrowserLauncherTestRecordingProcessRunner(),
-      workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
-    )
-    let preview = BrowserLauncherTestapplication(
-      family: .safari,
-      bundleIdentifier: "com.apple.SafariTechnologyPreview",
-      installationURL: trustedApplication,
-      executable: nil
-    )
-    let previewTarget = BrowserLauncherTesttarget(
-      id: "com.apple.SafariTechnologyPreview||normal",
-      browserID: "com.apple.SafariTechnologyPreview",
-      profile: nil
-    )
-
-    let plan = try launcher.makePlan(url: url, application: preview, target: previewTarget)
-
-    #expect(plan.action == .workspace(application: trustedApplication, url: url))
-  }
-
-  @Test func edgeBrowserLevelNormalUsesExactTrustedWorkspaceApplication() throws {
-    let trustedEdgeApplication = URL(
-      fileURLWithPath: "/Applications/Microsoft Edge.app",
-      isDirectory: true
-    )
-    let validator = BrowserLauncherTestStubExecutableValidator(isExecutable: false)
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [
-        "com.microsoft.edgemac": trustedEdgeApplication
-      ]),
-      processRunner: BrowserLauncherTestRecordingProcessRunner(),
-      workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: validator,
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
-    )
-
-    let plan = try launcher.makePlan(
-      url: url,
-      application: BrowserLauncherTestapplication(
-        family: .chromium,
-        bundleIdentifier: "com.microsoft.edgemac",
-        installationURL: trustedEdgeApplication,
-        executable: URL(fileURLWithPath: "/tmp/substituted-edge")
-      ),
-      target: BrowserLauncherTesttarget(
-        family: .chromium,
-        browserID: "com.microsoft.edgemac",
-        profile: nil,
-        mode: .normal
-      )
-    )
-
-    #expect(plan.action == .workspace(application: trustedEdgeApplication, url: url))
-    #expect(validator.requestedURLs.isEmpty)
-  }
-
   @Test func safariNormalPlanUsesWorkspaceOpening() throws {
     let launcher = BrowserLauncherTesttestLauncher()
     let safari = BrowserLauncherTestapplication(family: .safari, executable: nil)
@@ -332,66 +158,24 @@ extension BrowserLauncherTests {
     #expect(plan.action == .workspace(application: safari.applicationURL, url: url))
   }
 
-  @Test(arguments: failClosedLaunchExpectations)
-  func newFamiliesUseWorkspaceForNormalBrowserLevelTargets(
-    _ expectation: FailClosedLaunchExpectation
-  ) throws {
-    let descriptor = try #require(
-      BrowserDescriptor.descriptor(forBundleIdentifier: expectation.bundleIdentifier)
-    )
-    let browser = BrowserLauncherTestapplication(
-      family: expectation.family,
-      bundleIdentifier: expectation.bundleIdentifier,
-      executable: nil
-    )
-
-    let plan = try BrowserLauncherTestlauncher(descriptor: descriptor).makePlan(
-      url: url,
-      application: browser,
-      target: BrowserLauncherTesttarget(
-        family: expectation.family,
-        browserID: expectation.bundleIdentifier,
-        profile: nil
-      )
-    )
-
+  @Test(arguments: workspaceOnlyBrowsers)
+  func workspaceOnlyBrowserRejectsPrivateModeAndAnyProfileEvidence(_ browser: WorkspaceBrowser) throws {
+    let id = browser.bundleIdentifier
+    let application = BrowserLauncherTestapplication(family: browser.family, bundleIdentifier: id, executable: nil)
+    let launcher = BrowserLauncherTesttestLauncher()
+    let plan = try launcher.makePlan(url: url, application: application,
+      target: BrowserLauncherTesttarget(browserID: id, profile: nil))
     #expect(plan.action == .workspace(application: applicationURL, url: url))
+
+    #expect(throws: LaunchFailure.self) {
+      try launcher.makePlan(url: url, application: application,
+        target: BrowserLauncherTesttarget(browserID: id, profile: nil, mode: .private))
+    }
+    for field in ProfileEvidenceField.allCases {
+      #expect(throws: LaunchFailure.self) {
+        try launcher.makePlan(url: url, application: application,
+          target: BrowserLauncherTestprofileEvidenceTarget(browserID: id, field: field))
+      }
+    }
   }
-
-  @Test func executeDispatchesExecutablePlanToInjectedProcessRunner() async throws {
-    let process = BrowserLauncherTestRecordingProcessRunner(processIdentifier: 4_001)
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: WorkspaceApplicationLocator(),
-      processRunner: process,
-      workspace: BrowserLauncherTestRecordingWorkspace(),
-      executableValidator: FoundationExecutableValidator(),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
-    )
-    let plan = LaunchPlan.executable(
-      application: executableURL, arguments: ["-P", "work", url.absoluteString])
-
-    try await launcher.execute(plan)
-
-    #expect(
-      process.invocations == [
-        .init(application: executableURL, arguments: ["-P", "work", url.absoluteString])
-      ])
-  }
-
-  @Test func executeDispatchesWorkspacePlanToInjectedWorkspace() async throws {
-    let workspace = BrowserLauncherTestRecordingWorkspace(processIdentifier: 5_001)
-    let launcher = BrowserLauncher(
-      trustedApplicationResolver: WorkspaceApplicationLocator(),
-      processRunner: BrowserLauncherTestRecordingProcessRunner(),
-      workspace: workspace,
-      executableValidator: FoundationExecutableValidator(),
-      duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
-    )
-    let appURL = applicationURL
-
-    try await launcher.execute(.workspace(application: appURL, url: url))
-
-    #expect(workspace.invocations == [.init(application: appURL, url: url)])
-  }
-
 }
