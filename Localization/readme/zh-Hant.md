@@ -1,40 +1,55 @@
 # PickVia
 
-<p align="center"><img src="Support/Icons/PickViaArtwork.png" alt="PickVia App 圖示" width="128"></p>
+<p align="center">
+  <img src="Support/Icons/PickViaArtwork.png" width="96" alt="PickVia App 圖示">
+</p>
 
-PickVia 幫你在 macOS 上把每個網頁連結、郵件與檔案直接交給指定的瀏覽器、設定檔、郵件 App 或編輯器。
+<p align="center"><strong>PickVia</strong> 是一款免費、開源的 macOS App，可將網頁連結、電子郵件連結與檔案路由至你指定的瀏覽器、設定檔、郵件 App 或編輯器。</p>
 
-在 macOS 26 或更新版本中，PickVia 預設使用液態玻璃外觀，隨時可在「一般 → 行為」切回經典 macOS 外觀。macOS 14–15 使用經典外觀。
+<p align="center">
+  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>下載 v2.0.3</strong></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://kiteretsu903.github.io/pick-via/">網站</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://kiteretsu903.github.io/pick-via/features.html">所有功能</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/kiteretsu903/pick-via/releases">發佈版本</a>
+</p>
 
-[網站](https://kiteretsu903.github.io/pick-via/) | [公開版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.3 版本說明](docs/releases/v2.0.3.md)
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/browser-chooser-dark.webp"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="顯示 Chrome、Firefox、Brave 設定檔、私密模式、Safari 與單鍵快速鍵的 PickVia 瀏覽器選擇器" width="900"></picture>
+</p>
 
-## 語言
+使用滑鼠、方向鍵或單鍵快速鍵選擇瀏覽器、設定檔或私密視窗。
 
-PickVia 在 App、網站與 README 中完整涵蓋 12 種語言，包含對阿拉伯文由右至左（RTL）版面的支援。
+## 功能特色
 
-## 下載
-
-[下載 PickVia v2.0.3](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [所有版本](https://github.com/kiteretsu903/pick-via/releases)
-
-PickVia 需要執行 macOS 14 Sonoma 或更新版本的 Apple Silicon Mac。
-
-## 安裝
-
-1. 開啟 `PickVia-v2.0.3.dmg`，雙擊 **PickVia** 即可自動安裝至 **應用程式** 並啟動。
-2. 依照畫面提示選擇瀏覽器。你也可以稍後再將PickVia設為預設瀏覽器。
-3. 郵件設定、實驗性 Safari 設定檔與檔案路由皆為選用項目，可隨時於設定中調整。
-
-## 網頁連結與簡單規則
-
-可選擇已啟用的瀏覽器、設定檔或支援的私密模式。在「瀏覽器」設定中，你可以啟用或停用瀏覽器、收合停用的區段，也可以拖移或使用箭頭調整順序。需要使用瀏覽器設定檔時，按一下「尋找設定檔」。PickVia會在瀏覽器設定中查找設定檔的名稱和ID，不會讀取瀏覽記錄、密碼或Cookie。
-
-你可以每次都詢問，或指定常用目的地，再依網域、路徑、來源 App 或修飾鍵新增有序例外規則，以第一條符合的規則為準。**測試連結** 會在本地說明比對結果，不會開啟任何 App 或發出網路請求。
-
-支援滑鼠、方向鍵、數字鍵或指定單鍵快速鍵、Return 與 Escape。選擇器啟動時採中立鍵盤選取狀態，你也可以複製原始網頁連結。
-
-`pickvia://open?url=…` 會套用已儲存規則；`pickvia://choose?url=…` 則針對該次請求顯示選擇器。請將目的地網址以百分比編碼為單一查詢值。剪貼簿開啟接受明確的 HTTP/HTTPS 連結，一般網頁接力（Handoff）也持續支援。
-
-<p align="center"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="使用虛構瀏覽器設定檔的 PickVia 瀏覽器選擇器" width="900"></p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/rules-settings-dark.webp"><img src="site/assets/screenshots/en/rules-settings.webp" alt="顯示網域例外規則與試用連結預覽的 PickVia 分流與測試視窗"></picture>
+      <br><strong>規則與設定檔</strong><br>
+      指定常用瀏覽器，並依網域、路徑、來源 App 或修飾鍵新增有序例外規則。透過<strong>試用連結</strong>在本機測試規則，或以 <code>pickvia://</code> 觸發路由。
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/mail-chooser-dark.webp"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="顯示 Apple 郵件、Microsoft Outlook 與 Thunderbird 的 PickVia 郵件選擇器"></picture>
+      <br><strong>郵件與網頁郵件</strong><br>
+      以已安裝的郵件 App 開啟 <code>mailto:</code> 連結，或在任意瀏覽器設定檔中開啟 Gmail、Outlook 與 Fastmail。收件人、主旨與郵件內容預設隱藏。
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/files-settings-dark.webp"><img src="site/assets/screenshots/en/files-settings.webp" alt="顯示各副檔名預設設定、選擇器 App、快速鍵與排序的 PickVia 檔案設定"></picture>
+      <br><strong>檔案</strong><br>
+      依副檔名或內容類型指定預設 App 或每次詢問，也可從 Finder 以<strong>打開檔案的應用程式</strong>開啟。檔案會原樣傳遞。
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/settings-dark.webp"><img src="site/assets/screenshots/en/settings.webp" alt="顯示主開關、設定檔、私密模式與分流與測試的 PickVia 瀏覽器設定"></picture>
+      <br><strong>瀏覽器設定</strong><br>
+      在單一原生設定視窗中開關瀏覽器、探索設定檔、調整目標順序並指派單鍵快速鍵。
+    </td>
+  </tr>
+</table>
 
 ## 瀏覽器支援
 
@@ -46,43 +61,24 @@ PickVia 需要執行 macOS 14 Sonoma 或更新版本的 Apple Silicon Mac。
 | Firefox 各版本 | 支援 | 偵測到的設定檔與支援的私密組合 |
 | Opera、Arc 與 Orion | 支援 | 一般 App 層級連結 |
 
-DuckDuckGo 私密模式使用獨立的一次性狀態。PickVia 會將其與一般資料隔離，並在瀏覽器程序結束後清理所屬狀態，即使 PickVia 稍後重新啟動也能復原清理。私密啟動失敗時會停留在目前請求，不會默默改以一般視窗開啟。
+實驗性 Safari 設定檔可在「瀏覽器」設定中選用開啟（不支援 Safari 私密視窗）。DuckDuckGo 私密模式使用隔離的一次性狀態，並在退出後由 PickVia 自動清理。
 
-你可以在「瀏覽器」設定中開啟實驗性的Safari設定檔功能。請依照適用於目前macOS版本的動畫指引授權，可隨時暫停或重播。若指引包含多個步驟，按一下數字即可重複播放該步驟。尚不支援自動開啟Safari私密瀏覽視窗。
+## 安裝
 
-## 郵件與網頁郵件
+需要搭載 Apple Silicon 並執行 macOS 14 Sonoma 或更新版本的 Mac。macOS 26 或更新版本採用液態玻璃外觀，並可在設定中切換經典外觀。
 
-從已安裝的 `mailto:` 應用程式中選擇。選擇器預設隱藏收件人、主旨與郵件內容。郵件目標選擇的是應用程式，而非該應用程式內的特定帳號或寄件身份。
+開啟 [PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) 並雙擊 **PickVia**，即可安裝到「應用程式」並啟動。
 
-PickVia 也內建 Gmail、工作或學校版 Outlook、Outlook.com 與 Fastmail 目的地，可在指定的瀏覽器或設定檔中開啟。支援範圍取決於各服務商可正確帶入的欄位；含副本或密件副本的 Outlook 連結需改選其他目標。寄出前請先確認草稿內容，草稿 URL 可能會出現在目標瀏覽器的瀏覽紀錄中。
-
-<p align="center"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="使用虛構郵件資料的 PickVia 郵件選擇器" width="900"></p>
-
-## 依檔案格式選擇 App
-
-在重新設計的雙欄 **檔案** 設定中，新增副檔名或常見內容類型，並在 **快速選擇** 與 **自訂** 路由模式之間選擇。系統會自動預填預設 App，批次 **全部設為** 可快速對齊多種檔案類型。你可以調整 App 順序與單鍵快速鍵，再決定每次詢問或一律使用特定預設 App。副檔名比對優先於一般內容類型。
-
-從 Finder 使用 **打開檔案的應用程式 → PickVia**，或將 PickVia 設為已設定類型的預設處理程式。PickVia 會將原始檔案原樣傳遞給所選 App。取消不會傳送任何項目；若檔案或 App 無法使用，會讓你選擇復原或取消。
-
-<p align="center"><img src="site/assets/screenshots/en/files-settings.webp" alt="顯示快速選擇與自訂路由模式的 PickVia 檔案設定" width="780"></p>
-
-## 更新
-
-PickVia 支援 App 內自動與手動檢查更新，零遙測，不傳送任何個人、連結、使用或裝置資料。你隨時可以在 **關於** 設定中關閉自動檢查，或透過 **檢查更新** 手動檢查。
-
-## 隱私權
-
-- 路由皆在本機完成。PickVia 不保留已開啟連結、郵件內容或檔案的紀錄。
-- 設定與設定檔存取授權僅保存在這部 Mac 上。設定檔探索只讀取辨識設定檔所需的詮釋資料，不讀取瀏覽紀錄、Cookie、已儲存密碼或網頁內容。
-- 選取的連結與檔案會直接交給你指定的 App。網頁郵件由接收的瀏覽器與服務商處理。
-- 選用的自動或手動更新檢查使用 Sparkle 2 與 Ed25519 簽章驗證，僅從 GitHub Pages 擷取靜態 `appcast.xml` 並以內嵌方式顯示版本說明。無帳號、無廣告、無追蹤或遙測。
-
-不再需要時，請在「瀏覽器」設定中移除設定檔授權。詳見[隱私權政策](https://kiteretsu903.github.io/pick-via/privacy.html)。
+路由皆在本機完成且零遙測，設定檔探索僅讀取本機中繼資料（絕不讀取瀏覽紀錄、Cookie 或密碼），選用的 Sparkle 2 更新則採用 Ed25519 簽章驗證。
 
 ## 本機建置
 
-搭配 `scripts/build-app.sh` 使用 `PICKVIA_SIGNING_IDENTITY` 或 Git 忽略的 `.signing-identity` 指紋檔。本機 Apple Development 或 ad-hoc 建置與經 Developer ID 簽署並公證的公開下載版本不同。
+```sh
+PICKVIA_SIGNING_IDENTITY="<certificate-sha1>" zsh scripts/build-app.sh
+```
 
-## 授權條款
+設定 `PICKVIA_SIGNING_IDENTITY`，或將憑證 SHA-1 寫入 Git 忽略的 `.signing-identity` 檔案。本機 Apple Development 或 ad-hoc 建置與經 Developer ID 簽署並公證的公開下載版本不同。
 
-MIT。請參閱 [LICENSE](LICENSE)。
+---
+
+[所有功能](https://kiteretsu903.github.io/pick-via/features.html) &nbsp;&nbsp; [變更紀錄](https://kiteretsu903.github.io/pick-via/changelog.html) &nbsp;&nbsp; [隱私權政策](https://kiteretsu903.github.io/pick-via/privacy.html) &nbsp;&nbsp; [MIT 授權條款](LICENSE)

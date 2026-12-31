@@ -1,40 +1,55 @@
 # PickVia
 
-<p align="center"><img src="Support/Icons/PickViaArtwork.png" alt="PickVia 앱 아이콘" width="128"></p>
+<p align="center">
+  <img src="Support/Icons/PickViaArtwork.png" width="96" alt="PickVia 앱 아이콘">
+</p>
 
-PickVia는 macOS에서 모든 웹 링크, 이메일, 파일을 원하는 브라우저, 프로필, 메일 앱 또는 편집기로 바로 연결합니다.
+<p align="center"><strong>PickVia</strong>는 웹 링크, 이메일 링크, 파일을 원하는 브라우저, 프로필, 메일 앱 또는 편집기로 연결하는 무료 오픈소스 macOS 앱입니다.</p>
 
-macOS 26 이상에서는 기본적으로 Liquid Glass를 사용하며, 일반 → 동작에서 언제든지 클래식 macOS 모양으로 전환할 수 있습니다. macOS 14–15는 클래식 모양을 사용합니다.
+<p align="center">
+  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>v2.0.3 다운로드</strong></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://kiteretsu903.github.io/pick-via/">웹사이트</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://kiteretsu903.github.io/pick-via/features.html">모든 기능</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/kiteretsu903/pick-via/releases">릴리스</a>
+</p>
 
-[웹사이트](https://kiteretsu903.github.io/pick-via/) | [공개 릴리스](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.3 릴리스 노트](docs/releases/v2.0.3.md)
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/browser-chooser-dark.webp"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="Chrome, Firefox, Brave 프로필, 비공개 모드, Safari와 단일 키 단축키가 표시된 PickVia 브라우저 선택기" width="900"></picture>
+</p>
 
-## 언어
+마우스, 화살표 키 또는 단일 키 단축키로 브라우저, 프로필 또는 비공개 창을 선택하세요.
 
-PickVia는 아랍어 오른쪽에서 왼쪽(RTL) 레이아웃 지원을 포함해 앱, 웹사이트, README 전반에 걸쳐 12개 언어로 현지화되어 있습니다.
+## 주요 기능
 
-## 다운로드
-
-[PickVia v2.0.3 다운로드](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [모든 릴리스](https://github.com/kiteretsu903/pick-via/releases)
-
-PickVia는 Apple Silicon Mac의 macOS 14 Sonoma 이상이 필요합니다.
-
-## 설치
-
-1. `PickVia-v2.0.3.dmg`를 열고 **PickVia**를 더블 클릭하면 **응용 프로그램** 폴더에 자동으로 설치되고 실행됩니다.
-2. 화면에 따라 브라우저를 선택하세요. 나중에 PickVia를 기본 브라우저로 지정해도 됩니다.
-3. 메일 설정, 실험적 Safari 프로필, 파일 라우팅은 선택 사항이며 설정에서 언제든 구성할 수 있습니다.
-
-## 웹 링크와 간단한 규칙
-
-활성화된 브라우저, 발견된 프로필 또는 지원되는 비공개 모드를 선택할 수 있습니다. 브라우저 설정에서 브라우저별 전체 토글, 비활성화된 섹션 접기, 드래그 또는 화살표 재정렬을 사용해 목록을 깔끔하게 관리하세요. 브라우저 프로필을 사용하려면 **프로필 찾기**를 선택하세요. PickVia는 브라우저 설정에서 프로필 이름과 ID를 찾습니다. 방문 기록, 암호, 쿠키는 읽지 않습니다.
-
-매번 묻도록 두거나 기본 대상을 정한 뒤 도메인, 경로, 원본 앱 또는 보조 키 기준의 우선순위 예외 규칙을 추가할 수 있습니다. 먼저 일치하는 예외가 적용됩니다. **링크 시험하기**는 앱을 열거나 네트워크 요청을 보내지 않고 로컬에서 결과를 설명합니다.
-
-마우스, 화살표 키, 숫자 또는 지정한 단일 키 단축키, Return, Escape를 사용할 수 있습니다. 선택기는 중립 키보드 선택 상태로 시작하며 원본 웹 링크를 복사할 수도 있습니다.
-
-`pickvia://open?url=…`은 저장된 규칙을 적용하고 `pickvia://choose?url=…`은 해당 요청에 대해 선택기를 엽니다. 대상 URL은 하나의 쿼리 값으로 퍼센트 인코딩하세요. 클립보드 열기는 명시적인 HTTP/HTTPS 링크를 지원하며 일반 웹 페이지 Handoff도 그대로 작동합니다.
-
-<p align="center"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="가상 브라우저 프로필이 표시된 PickVia 브라우저 선택기" width="900"></p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/rules-settings-dark.webp"><img src="site/assets/screenshots/en/rules-settings.webp" alt="도메인 예외 규칙과 링크 시험하기 미리보기가 표시된 PickVia 연결 규칙 및 테스트 창"></picture>
+      <br><strong>규칙 및 프로필</strong><br>
+      기본 브라우저를 정하고 도메인, 경로, 원본 앱 또는 보조 키 기준의 우선순위 예외 규칙을 추가하세요. <strong>링크 시험하기</strong>로 로컬에서 규칙을 확인하거나 <code>pickvia://</code>로 라우팅을 호출할 수 있습니다.
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/mail-chooser-dark.webp"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="Apple Mail, Microsoft Outlook, Thunderbird가 표시된 PickVia 메일 선택기"></picture>
+      <br><strong>메일 및 웹메일</strong><br>
+      <code>mailto:</code> 링크를 설치된 메일 앱이나 원하는 브라우저 프로필의 Gmail, Outlook, Fastmail에서 열 수 있습니다. 받는 사람, 제목 및 메시지 본문은 기본적으로 숨겨집니다.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/files-settings-dark.webp"><img src="site/assets/screenshots/en/files-settings.webp" alt="확장자별 기본값, 선택기 앱, 단축키 및 정렬 순서를 보여주는 PickVia 파일 설정"></picture>
+      <br><strong>파일</strong><br>
+      확장자나 콘텐츠 유형별로 기본 앱을 지정하거나 매번 묻도록 설정하고, Finder의 <strong>다음으로 열기</strong>로도 열 수 있습니다. 파일은 변경 없이 전달됩니다.
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/settings-dark.webp"><img src="site/assets/screenshots/en/settings.webp" alt="전체 토글, 프로필, 비공개 모드 및 연결 규칙 및 테스트를 보여주는 PickVia 브라우저 설정"></picture>
+      <br><strong>브라우저 설정</strong><br>
+      하나의 네이티브 설정 창에서 브라우저 켜고 끄기, 프로필 탐색, 대상 순서 변경, 단일 키 단축키 지정을 모두 처리할 수 있습니다.
+    </td>
+  </tr>
+</table>
 
 ## 브라우저 지원
 
@@ -46,43 +61,24 @@ PickVia는 Apple Silicon Mac의 macOS 14 Sonoma 이상이 필요합니다.
 | Firefox 에디션 | 지원 | 발견된 프로필 및 지원되는 비공개 조합 |
 | Opera, Arc, Orion | 지원 | 일반 앱 단위 링크 |
 
-DuckDuckGo 비공개 모드는 별도의 일회용 상태를 사용합니다. PickVia는 이를 일반 데이터와 분리해 유지하며 브라우저 프로세스가 종료된 뒤 소유한 상태를 정리하고, PickVia를 나중에 재시작한 경우에도 복구 정리를 수행합니다. 비공개 실행이 실패하면 현재 요청에 머무르며 몰래 일반 창을 열지 않습니다.
+실험적 Safari 프로필은 브라우저 설정에서 선택 활성화할 수 있습니다(Safari 비공개 창은 미지원). DuckDuckGo 비공개 모드는 격리된 일회용 상태를 사용하며 종료 후 PickVia가 정리합니다.
 
-브라우저 설정에서 실험적인 Safari 프로필 기능을 켤 수 있습니다. macOS 버전에 맞춰 권한 설정을 안내하는 애니메이션을 일시 정지하거나 다시 볼 수 있습니다. 여러 단계로 구성된 안내에서는 번호를 클릭하면 해당 단계를 반복해서 볼 수 있습니다. Safari 비공개 브라우징 자동화는 지원하지 않습니다.
+## 설치
 
-## 메일과 웹메일
+macOS 14 Sonoma 이상이 설치된 Apple Silicon Mac이 필요합니다. macOS 26 이상에서는 Liquid Glass가 적용되며 설정에서 클래식 모양으로 전환할 수 있습니다.
 
-설치된 `mailto:` 앱 중에서 선택할 수 있습니다. 선택기는 기본적으로 받는 사람, 제목 및 메시지 본문을 숨깁니다. 메일 대상은 앱 안의 특정 계정이나 신원이 아니라 앱 자체를 선택합니다.
+[PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg)를 열고 **PickVia**를 더블 클릭하면 응용 프로그램 폴더에 설치되고 실행됩니다.
 
-PickVia에는 선택한 브라우저나 프로필에서 열리는 기본 내장 Gmail, 직장 또는 학교용 Outlook, Outlook.com, Fastmail 대상도 포함되어 있습니다. 지원 범위는 각 제공업체가 올바르게 작성할 수 있는 필드로 제한되며, 참조/숨은 참조가 포함된 Outlook 링크는 다른 대상이 필요합니다. 보내기 전에 초안을 확인하세요. 초안 URL은 수신 브라우저의 방문 기록에 남을 수 있습니다.
-
-<p align="center"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="가상 이메일 데이터를 사용한 PickVia 메일 선택기" width="900"></p>
-
-## 파일 형식별 앱 선택
-
-새롭게 디자인된 2열 **파일** 설정에서 파일 확장자나 일반 콘텐츠 유형을 추가하고 **빠른 선택** 또는 **사용자 지정** 라우팅 모드를 선택하세요. 기본 앱이 자동으로 채워지며 일괄 **모두 설정**으로 여러 파일 형식을 빠르게 맞출 수 있습니다. 앱 순서와 단일 키 단축키를 지정하고 매번 물을지 하나의 기본 앱으로 열지 결정하세요. 확장자 일치가 일반 콘텐츠 유형보다 우선합니다.
-
-Finder에서 **다음으로 열기 → PickVia**를 사용하거나 구성된 형식의 기본 처리 앱으로 PickVia를 지정하세요. PickVia는 원본 파일을 변경하지 않고 선택한 앱으로 전달합니다. 취소하면 아무것도 전송되지 않으며, 파일이나 앱을 사용할 수 없는 경우 복구하거나 취소할 수 있습니다.
-
-<p align="center"><img src="site/assets/screenshots/en/files-settings.webp" alt="빠른 선택 및 사용자 지정 라우팅 모드를 보여주는 PickVia 파일 설정" width="780"></p>
-
-## 업데이트
-
-PickVia는 텔레메트리 없이 개인, 링크, 사용 또는 기기 데이터를 전혀 전송하지 않는 자동 및 수동 앱 내 업데이트를 지원합니다. **정보** 설정에서 언제든 자동 확인을 끄거나 **업데이트 확인**으로 직접 확인할 수 있습니다.
-
-## 개인정보 보호
-
-- 라우팅은 로컬에서 이루어집니다. PickVia는 열린 링크, 메일 내용 또는 파일의 기록을 보관하지 않습니다.
-- 설정과 프로필 접근 권한은 이 Mac에만 저장됩니다. 프로필 탐색은 프로필 식별에 필요한 메타데이터만 읽으며 방문 기록, 쿠키, 저장된 암호 또는 페이지 콘텐츠는 읽지 않습니다.
-- 선택한 링크와 파일은 지정한 앱으로 직접 전달됩니다. 웹메일은 수신 브라우저와 제공업체가 처리합니다.
-- 선택형 자동 또는 수동 업데이트 확인은 Ed25519 서명 검증이 적용된 Sparkle 2를 사용해 GitHub Pages의 정적 `appcast.xml`만 가져오며 인라인 릴리스 노트만 표시합니다. 계정, 광고, 추적 또는 텔레메트리가 없습니다.
-
-더 이상 필요하지 않은 프로필 권한은 브라우저 설정에서 제거하세요. 자세한 내용은 [개인정보 처리방침](https://kiteretsu903.github.io/pick-via/privacy.html)을 참고하세요.
+라우팅은 텔레메트리 없이 로컬에서 처리되며, 프로필 탐색은 로컬 프로필 메타데이터만 읽고(방문 기록, 쿠키, 암호는 읽지 않음) 선택형 Sparkle 2 업데이트는 Ed25519 서명 검증을 사용합니다.
 
 ## 로컬 빌드
 
-`scripts/build-app.sh`와 함께 `PICKVIA_SIGNING_IDENTITY` 또는 Git에서 제외된 `.signing-identity` 지문 파일을 사용하세요. 로컬 Apple Development 또는 임시 서명 빌드는 Developer ID로 서명되고 공증된 공개 다운로드 버전과 구분됩니다.
+```sh
+PICKVIA_SIGNING_IDENTITY="<certificate-sha1>" zsh scripts/build-app.sh
+```
 
-## 라이선스
+`PICKVIA_SIGNING_IDENTITY`를 설정하거나 Git에서 제외된 `.signing-identity` 파일에 인증서 SHA-1을 입력하세요. 로컬 Apple Development 또는 임시 서명 빌드는 Developer ID로 서명되고 공증된 공개 다운로드 버전과 구분됩니다.
 
-MIT. [LICENSE](LICENSE)를 참고하세요.
+---
+
+[모든 기능](https://kiteretsu903.github.io/pick-via/features.html) &nbsp;&nbsp; [변경 로그](https://kiteretsu903.github.io/pick-via/changelog.html) &nbsp;&nbsp; [개인정보 처리방침](https://kiteretsu903.github.io/pick-via/privacy.html) &nbsp;&nbsp; [MIT 라이선스](LICENSE)

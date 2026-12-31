@@ -1,53 +1,99 @@
-/* Shared localization layout. Keep headings and prose readable in every script. */
-html { text-size-adjust: 100%; }
-body { overflow-x: visible; }
-header, .site-header { min-height: 82px; height: auto; padding-block: 1rem; gap: 1.2rem; flex-wrap: wrap; }
-header nav, nav, .release-links { flex-wrap: wrap; }
-.site-footer, footer { gap: 1rem; flex-wrap: wrap; line-height: 1.7; }
-.site-footer > *, footer > * { min-width: 0; }
-.site-footer > span:last-child, footer > span:last-child { display: inline-flex; flex-wrap: wrap; gap: 16px; }
-h1, h2, h3, p, li, .button, .intro-copy, .release-meta, footer { overflow-wrap: anywhere; }
-h1, h2 { line-height: 1.12; letter-spacing: -.04em; }
-.button { text-align: center; padding-block: .65rem; }
-.star-count { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(21, 21, 21, .08); color: var(--muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
-.star-count[hidden] { display: none; }
-figure { margin-inline: 0; }
-code { direction: ltr; unicode-bidi: isolate; }
-html[dir="rtl"] .release li { padding-left: 0; padding-right: 19px; }
-html[dir="rtl"] .release li::before { left: auto; right: 0; }
-html[dir="rtl"] ul { padding-left: 0; padding-right: 20px; }
-html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3 { letter-spacing: normal; }
-html:lang(zh) h1, html:lang(zh) h2, html:lang(ja) h1, html:lang(ja) h2, html:lang(ko) h1, html:lang(ko) h2 { letter-spacing: normal; word-break: normal; }
-@media (max-width: 600px) {
-  h1 { font-size: clamp(2.25rem, 10vw, 3.25rem); }
-  h2 { font-size: clamp(2rem, 9vw, 3rem); }
-  .release, .hero-top, .section-head, .mail-layout, .setup-grid, .download-inner { min-width: 0; }
+/* Shared localization layout and vertically centered borderless .language picker (ProperMultitask language.css). */
+.language {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  position: relative;
 }
-/* Complex-script shaping needs natural tracking and room for stacked marks.
-   Keep the same type size and let translated headings increase page height. */
-:is(html:lang(ar), html:lang(he), html:lang(fa), html:lang(ur), html:lang(bn), html:lang(ta), html:lang(te), html:lang(mr), html:lang(gu), html:lang(kn), html:lang(ml), html:lang(pa), html:lang(ne), html:lang(si), html:lang(th), html:lang(km), html:lang(lo), html:lang(my), html:lang(am), html:lang(ka), html:lang(hy), html:lang(hi)) :is(h1, h2, h3) {
-  letter-spacing: normal;
-  line-height: 1.4;
-}
-:is(html:lang(ar), html:lang(he), html:lang(fa), html:lang(ur), html:lang(bn), html:lang(ta), html:lang(te), html:lang(mr), html:lang(gu), html:lang(kn), html:lang(ml), html:lang(pa), html:lang(ne), html:lang(si), html:lang(th), html:lang(km), html:lang(lo), html:lang(my), html:lang(am), html:lang(ka), html:lang(hy), html:lang(hi)) :is(p, li, a, label, select, footer) {
-  letter-spacing: normal;
-}
-/* Burmese release prose needs extra leading for stacked vowel and tone marks. */
-html:lang(my) .release li { line-height: 1.85; }
 
-/* Language and Source share the header's pill controls. */
-.header-actions { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.language-picker { position: relative; display: inline-flex; min-width: 0; }
-.header-actions .button, .header-actions select { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 43px; min-height: 43px; border: 1px solid var(--ink); border-radius: 999px; padding: 0 17px; font-family: inherit; font-size: 14px; font-weight: 650; color: var(--ink); background: transparent; white-space: nowrap; }
-.header-actions select { appearance: none; field-sizing: content; max-inline-size: 14rem; padding-inline-end: 35px; cursor: pointer; }
-.language-picker::after { content: ""; position: absolute; top: 50%; inset-inline-end: 16px; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
-.header-actions .button:hover, .header-actions select:hover { background: white; }
-.header-actions :is(.button, select):focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; }
-@media (max-width: 680px) {
-  header, .site-header { gap: 12px; }
-  .header-actions { gap: 8px; }
-  .header-actions .button, .header-actions select { height: 36px; min-height: 36px; padding-inline: 12px; font-size: 12px; }
-  .header-actions select { max-inline-size: 12rem; padding-inline-end: 28px; }
-  .language-picker::after { inset-inline-end: 12px; }
+.language select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  field-sizing: content;
+  display: block;
+  height: 44px;
+  line-height: 44px;
+  background: transparent;
+  background-image: none;
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  padding-inline-end: 16px;
+}
+
+.language select::picker-icon {
+  display: none;
+}
+
+.language select::-ms-expand {
+  display: none;
+}
+
+.language::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 4px;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.25px 1.25px 0;
+  transform: translateY(-60%) rotate(45deg);
+  pointer-events: none;
+}
+
+.language select:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+
+.language select option {
+  color: CanvasText;
+  background: Canvas;
+}
+
+h1, h2, h3 {
+  overflow-wrap: anywhere;
+}
+
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] h3 {
+  letter-spacing: normal;
+}
+
+html:is(:lang(zh), :lang(ja), :lang(ko)) :is(h1, h2) {
+  letter-spacing: normal;
+  line-height: 1.15;
+}
+
+html:is(:lang(zh), :lang(ja)) .page-detail h2 {
+  word-break: keep-all;
+}
+
+html:lang(ja) .page-detail h2 {
+  font-size: 1.375rem;
+}
+
+html:lang(ko) :is(h1, h2) {
+  word-break: keep-all;
+}
+
+/* Complex-script shaping needs natural tracking and room for stacked marks. */
+:is(html:lang(ar), html:lang(he), html:lang(fa), html:lang(ur), html:lang(bn), html:lang(ta), html:lang(te), html:lang(mr), html:lang(gu), html:lang(kn), html:lang(ml), html:lang(pa), html:lang(ne), html:lang(si), html:lang(th), html:lang(km), html:lang(lo), html:lang(my), html:lang(am), html:lang(ka), html:lang(hy), html:lang(hi)) :is(h1, h2, h3, p, li, button, a, select) {
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+
+/* Burmese release prose needs extra leading for stacked vowel and tone marks. */
+html:lang(my) .page-detail li {
+  line-height: 1.85;
 }

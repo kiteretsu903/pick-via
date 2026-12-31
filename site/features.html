@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Complete feature guide for PickVia on macOS: browser profiles, auto-routing rules, mailto webmail, file handling, keyboard shortcuts, and privacy." />
+    <link rel="canonical" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101012" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PickVia" />
+    <meta property="og:title" content="All Features - PickVia" />
+    <meta property="og:description" content="Complete feature guide for PickVia on macOS: browser profiles, auto-routing rules, mailto webmail, file handling, keyboard shortcuts, and privacy." />
+    <meta property="og:url" content="https://kiteretsu903.github.io/pick-via/features.html" />
+    <meta property="og:image" content="https://kiteretsu903.github.io/pick-via/assets/og-card.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="All Features - PickVia" />
+    <meta name="twitter:description" content="Complete feature guide for PickVia on macOS: browser profiles, auto-routing rules, mailto webmail, file handling, keyboard shortcuts, and privacy." />
+    <meta name="twitter:image" content="https://kiteretsu903.github.io/pick-via/assets/og-card.jpg" />
+    <title>All Features - PickVia</title>
+    <script>(()=>{var m=matchMedia('(prefers-color-scheme:dark)'),t;try{t=sessionStorage.getItem('theme')}catch{}document.documentElement.dataset.theme=t==='dark'||t==='light'?t:(m.matches?'dark':'light')})();</script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does PickVia work as a macOS browser chooser and default browser switcher?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Set PickVia as your default browser in macOS Settings. Whenever you click a link in Mail, Slack, Messages, or a terminal, PickVia opens a lightweight native chooser or applies your first matching auto-routing rule by domain, path, source app, or modifier key."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does PickVia support Chrome, Firefox, Edge, Brave, Vivaldi, and Safari profiles?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Use Find Profiles in Browser Settings to discover profiles for Chrome, Edge, Brave, Vivaldi, and Firefox editions, or enable opt-in experimental Safari profiles with guided macOS permission steps. PickVia reads only profile metadata, never history, cookies, or passwords."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can PickVia open mailto links in Gmail, Outlook, Fastmail, or another mail client?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. PickVia acts as a mailto picker for installed macOS mail apps and built-in webmail targets (Gmail, Outlook for work or school, Outlook.com, and Fastmail) inside the browser or profile you pick. Recipients and message bodies stay hidden by default and are never logged."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does PickVia handle files like PDFs, images, and Markdown?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Use the two-column Files settings to configure Quick Pick or Custom rules for extensions and content types, or choose Open With PickVia from Finder. Extension matches override general types, and PickVia hands the original file unchanged to your chosen app."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does PickVia collect analytics, browsing history, or telemetry?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Routing happens strictly on your Mac with zero accounts, analytics, or telemetry. Optional Sparkle 2 updates fetch only a static appcast file with Ed25519 signature verification and can be turned off anytime."
+            }
+          }
+        ]
+      }
+    </script>
+    <script>(()=>{if(new URLSearchParams(location.search).get('lang')==='en')return;try{if(localStorage.getItem('pickvia-locale')==='en'||sessionStorage.getItem('pickvia-locale')==='en')return;}catch{}var l=(navigator.languages&&navigator.languages.length)?navigator.languages:[navigator.language||''];var m={ja:'ja',ko:'ko',de:'de',fr:'fr',es:'es',ru:'ru',ar:'ar',hi:'hi'};for(var i=0;i<l.length;i++){var t=String(l[i]||'').toLowerCase().replace(/_/g,'-');if(!t)continue;if(t==='en'||t.indexOf('en-')===0)return;var c='';if(t==='zh-hant'||t.indexOf('zh-hant-')===0||t==='zh-tw'||t==='zh-hk'||t==='zh-mo'||t.indexOf('zh-tw-')===0||t.indexOf('zh-hk-')===0||t.indexOf('zh-mo-')===0){c='zh-Hant';}else if(t==='zh'||t.indexOf('zh-')===0){c='zh-Hans';}else if(t==='pt'||t.indexOf('pt-')===0){c='pt-BR';}else{var b=t.split('-')[0];if(m[b])c=m[b];}if(c){location.replace(c+'/features.html'+location.search+location.hash);return;}}})();</script>
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="apple-touch-icon" href="assets/icon-512.png" />
+    <link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <link rel="stylesheet" href="assets/site.css?v=9782480b0b40" />
+    <link rel="stylesheet" href="assets/localization.css?v=6865f13cf056" />
+    <script src="assets/theme.js?v=88ad090d7261" defer></script>
+    <script src="assets/localization.js?v=2f2ba53d8643" defer></script>
+  </head>
+  <body class="page-detail">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <nav class="site-nav" aria-label="Primary navigation">
+      <a class="brand" href="index.html" aria-label="PickVia home">
+        <img src="assets/icon.png" alt="" width="29" height="29" />
+        <span>PickVia</span>
+      </a>
+      <a href="index.html">Overview</a>
+      <span aria-current="page">All Features</span>
+      <a href="changelog.html">Changelog</a>
+      <button id="theme" type="button" aria-label="Dark" data-label-light="Light" data-label-dark="Dark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="moon" d="M20.7 14.3a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z" />
+          <g class="sun"><circle cx="12" cy="12" r="4.25" /><path d="M12 1.75V4m0 16v2.25M1.75 12H4m16 0h2.25M4.75 4.75l1.6 1.6m11.3 11.3 1.6 1.6m0-14.5-1.6 1.6m-11.3 11.3-1.6 1.6" /></g>
+        </svg>
+      </button>
+    </nav>
+
+    <main id="main">
+      <h1>All Features</h1>
+
+      <section id="web-links">
+        <h2>Web Links and Profiles</h2>
+        <div>
+          <h3>Chromium and Firefox editions</h3>
+          <ul role="list">
+            <li>Chrome, Chromium, Edge, Brave, and Vivaldi across stable, Beta, Dev, Canary, Nightly, and Snapshot editions</li>
+            <li>Firefox, Firefox Developer Edition, and Nightly with discovered profiles grouped under their matching edition</li>
+            <li>Per-browser toggles, collapsible disabled sections, drag or arrow reordering, and supported Private windows</li>
+          </ul>
+          <h3>Safari and Safari Technology Preview</h3>
+          <ul role="list">
+            <li>Ordinary web links plus opt-in experimental Safari profiles with guided macOS permission steps</li>
+            <li>PickVia cannot automatically open Safari Private windows</li>
+          </ul>
+          <h3>DuckDuckGo</h3>
+          <ul role="list">
+            <li>Ordinary opening plus an isolated disposable Private environment cleaned on exit</li>
+            <li>Limited to compatible official direct-download builds; failed Private launches never fall back silently</li>
+          </ul>
+          <h3>More browsers</h3>
+          <ul role="list">
+            <li>Ordinary app-level link routing for Opera, Arc, and Orion</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="rules-shortcuts">
+        <h2>Rules and Shortcuts</h2>
+        <div>
+          <h3>Auto-routing rules</h3>
+          <ul role="list">
+            <li>Ask every time, or choose a usual destination with ordered exceptions by domain, path, source app, or modifier keys (first match wins)</li>
+            <li>Try a link previews the matching rule locally without opening an app or making a network request</li>
+          </ul>
+          <h3>Keyboard shortcuts</h3>
+          <ul role="list">
+            <li>Single-key pick with <kbd>1</kbd> to <kbd>7</kbd> or custom assigned keys</li>
+            <li>Navigate with <kbd>↑</kbd> <kbd>↓</kbd>, confirm with <kbd>Return</kbd>, cancel with <kbd>Esc</kbd></li>
+            <li>Neutral initial keyboard selection and one-click copy of the original web link</li>
+          </ul>
+          <h3>URL scheme and clipboard</h3>
+          <ul role="list">
+            <li><code>pickvia://open?url=...</code> applies saved rules; <code>pickvia://choose?url=...</code> asks for that request</li>
+            <li>Clipboard opening for explicit HTTP/HTTPS links and ordinary webpage Handoff</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="mail">
+        <h2>Mail and Webmail</h2>
+        <ul role="list">
+          <li>Choose among registered macOS <code>mailto:</code> apps and order them in Mail Settings</li>
+          <li>Built-in Gmail, Outlook for work or school, Outlook.com, and Fastmail destinations in your selected browser or profile</li>
+          <li>Recipients, subjects, and message bodies stay hidden by default and are never logged or saved</li>
+          <li>Support matches the compose fields each webmail provider accepts; Outlook links with Cc or Bcc require another target</li>
+        </ul>
+      </section>
+
+      <section id="files">
+        <h2>Files Routing</h2>
+        <ul role="list">
+          <li>Two-column Files settings with Quick Pick and Custom routing modes for PDFs, images, Markdown, and other file types</li>
+          <li>Automatic seeded defaults and batch Set All to align multiple file types quickly</li>
+          <li>Extension matches take precedence over general content types</li>
+          <li>Open files via Finder Open With PickVia or as the default handler; original files are delivered unchanged</li>
+        </ul>
+      </section>
+
+      <section id="privacy">
+        <h2>Privacy and Updates</h2>
+        <ul role="list">
+          <li>All routing stays local on your Mac with no accounts, analytics, advertising, or telemetry</li>
+          <li>No history of opened links, email content, or files is ever stored</li>
+          <li>Profile discovery reads only the metadata needed to identify profiles, never browsing history, cookies, passwords, or page content</li>
+          <li>Optional automatic or manual Sparkle 2 updates fetch only a static <code>appcast.xml</code> file on GitHub Pages with Ed25519 signature verification</li>
+        </ul>
+      </section>
+
+      <section id="languages">
+        <h2>Languages</h2>
+        <p>Arabic (with right-to-left layout), Chinese (Simplified and Traditional), English, French, German, Hindi, Japanese, Korean, Portuguese (Brazil), Russian, and Spanish.</p>
+      </section>
+
+      <section id="requirements">
+        <h2>System Requirements</h2>
+        <ul role="list">
+          <li>Mac with Apple Silicon</li>
+          <li>macOS 14 Sonoma or later</li>
+          <li>Liquid Glass on macOS 26 or later (classic appearance available anytime in General settings)</li>
+          <li>Free and open source under the MIT License</li>
+        </ul>
+      </section>
+
+      <section id="faq">
+        <h2>Questions</h2>
+        <div>
+          <h3>How does PickVia work as a macOS browser chooser and default browser switcher?</h3>
+          <p>Set PickVia as your default browser in macOS Settings. Whenever you click a link in Mail, Slack, Messages, or a terminal, PickVia opens a lightweight native chooser or applies your first matching auto-routing rule by domain, path, source app, or modifier key.</p>
+          <h3>Does PickVia support Chrome, Firefox, Edge, Brave, Vivaldi, and Safari profiles?</h3>
+          <p>Yes. Use Find Profiles in Browser Settings to discover profiles for Chrome, Edge, Brave, Vivaldi, and Firefox editions, or enable opt-in experimental Safari profiles with guided macOS permission steps. PickVia reads only profile metadata, never history, cookies, or passwords.</p>
+          <h3>Can PickVia open mailto links in Gmail, Outlook, Fastmail, or another mail client?</h3>
+          <p>Yes. PickVia acts as a mailto picker for installed macOS mail apps and built-in webmail targets (Gmail, Outlook for work or school, Outlook.com, and Fastmail) inside the browser or profile you pick. Recipients and message bodies stay hidden by default and are never logged.</p>
+          <h3>How does PickVia handle files like PDFs, images, and Markdown?</h3>
+          <p>Use the two-column Files settings to configure Quick Pick or Custom rules for extensions and content types, or choose Open With PickVia from Finder. Extension matches override general types, and PickVia hands the original file unchanged to your chosen app.</p>
+          <h3>Does PickVia collect analytics, browsing history, or telemetry?</h3>
+          <p>No. Routing happens strictly on your Mac with zero accounts, analytics, or telemetry. Optional Sparkle 2 updates fetch only a static appcast file with Ed25519 signature verification and can be turned off anytime. Read the <a href="privacy.html">Privacy Policy</a>.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <a href="index.html">Overview</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="terms.html">Terms</a>
+      <a href="https://github.com/kiteretsu903/pick-via">GitHub</a>
+      <div class="language"><label class="visually-hidden" for="website-language">Language</label><select id="website-language" data-locale-select aria-label="Choose website language"><option value="features.html" data-locale="en" lang="en" dir="ltr" selected>English</option><option value="zh-Hans/features.html" data-locale="zh-Hans" lang="zh-Hans" dir="ltr">简体中文</option><option value="zh-Hant/features.html" data-locale="zh-Hant" lang="zh-Hant" dir="ltr">繁體中文</option><option value="ja/features.html" data-locale="ja" lang="ja" dir="ltr">日本語</option><option value="ko/features.html" data-locale="ko" lang="ko" dir="ltr">한국어</option><option value="es/features.html" data-locale="es" lang="es" dir="ltr">Español</option><option value="fr/features.html" data-locale="fr" lang="fr" dir="ltr">Français</option><option value="de/features.html" data-locale="de" lang="de" dir="ltr">Deutsch</option><option value="pt-BR/features.html" data-locale="pt-BR" lang="pt-BR" dir="ltr">Português (Brasil)</option><option value="ru/features.html" data-locale="ru" lang="ru" dir="ltr">Русский</option><option value="ar/features.html" data-locale="ar" lang="ar" dir="rtl">العربية</option><option value="hi/features.html" data-locale="hi" lang="hi" dir="ltr">हिन्दी</option></select></div>
+    </footer>
+  </body>
+</html>

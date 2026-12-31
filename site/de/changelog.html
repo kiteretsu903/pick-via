@@ -3,50 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Versionshinweise für PickVia, die native macOS-App zur Linkauswahl." />
+    <meta name="description" content="Versionshinweise für PickVia, die native macOS-App für Browserauswahl, Link-Routing und Dateizuordnung." />
     <link rel="canonical" href="https://kiteretsu903.github.io/pick-via/de/changelog.html" />
-    <meta name="theme-color" content="#f4f3ee" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101012" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PickVia" />
+    <meta property="og:title" content="Versionsverlauf – PickVia" />
+    <meta property="og:description" content="Versionshinweise für PickVia, die native macOS-App für Browserauswahl, Link-Routing und Dateizuordnung." />
+    <meta property="og:url" content="https://kiteretsu903.github.io/pick-via/de/changelog.html" />
+    <meta property="og:image" content="https://kiteretsu903.github.io/pick-via/assets/og-card.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Versionsverlauf – PickVia" />
+    <meta name="twitter:description" content="Versionshinweise für PickVia, die native macOS-App für Browserauswahl, Link-Routing und Dateizuordnung." />
+    <meta name="twitter:image" content="https://kiteretsu903.github.io/pick-via/assets/og-card.jpg" />
     <title>Versionsverlauf – PickVia</title>
-    <style>
-      :root { --paper: #f4f3ee; --ink: #151515; --muted: #696963; --rule: #d9d8d0; --violet: #6149d7; --soft-violet: #eceaff; --radius: 28px; }
-      * { box-sizing: border-box; }
-      html { scroll-behavior: smooth; }
-      body { margin: 0; background: var(--paper); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif; }
-      a { color: inherit; text-decoration: none; }
-      .shell { width: min(980px, calc(100% - 48px)); margin: 0 auto; }
-      .site-header { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--rule); }
-      .brand { display: inline-flex; gap: 10px; align-items: center; font-size: 19px; letter-spacing: -.045em; font-weight: 740; }
-      .brand img { width: 31px; height: 31px; border-radius: 8px; }
-      nav { display: flex; align-items: center; gap: 27px; color: #55554f; font-size: 14px; font-weight: 560; }
-      nav a:hover, .site-footer a:hover { color: var(--violet); }
-      .button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 999px; font-size: 14px; font-weight: 650; transition: transform .18s ease, background .18s ease; }
-      .button:hover { transform: translateY(-1px); background: white; }
-      .page-intro { padding: 76px 0 60px; }
-      h1, h2, p { margin-top: 0; }
-      h1 { max-width: 680px; margin: 0; font-size: clamp(60px, 9vw, 106px); line-height: .9; letter-spacing: -.085em; }
-      h1 em { font-style: normal; color: var(--violet); }
-      .release-list { padding-bottom: 86px; }
-      .release { display: grid; grid-template-columns: 168px 1fr; gap: 38px; padding: 40px 0 52px; border-top: 1px solid var(--ink); }
-      .release-meta { color: var(--muted); font-size: 13px; line-height: 1.45; }
-      .release-meta strong { display: block; margin-bottom: 4px; color: var(--violet); font-size: 12px; letter-spacing: .09em; }
-      h2 { margin: 0; font-size: clamp(38px, 5.2vw, 58px); line-height: .94; letter-spacing: -.07em; }
-      .release-summary { max-width: 600px; margin: 18px 0 27px; color: var(--muted); font-size: 17px; line-height: 1.55; }
-      .release ul { max-width: 650px; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
-      .release li { position: relative; padding: 14px 0 14px 19px; border-bottom: 1px solid var(--rule); color: #3b3b37; font-size: 15px; line-height: 1.45; }
-      .release li::before { position: absolute; left: 0; color: var(--violet); content: "•"; }
-      .release-links { display: flex; gap: 19px; margin-top: 24px; color: var(--violet); font-size: 14px; font-weight: 650; }
-      .release-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
-      .release-current { padding: 6px 10px; border-radius: 999px; color: #39299c; background: var(--soft-violet); font-size: 11px; font-weight: 760; letter-spacing: .08em; text-transform: uppercase; }
-      .site-footer { display: flex; justify-content: space-between; padding: 25px 0 38px; border-top: 1px solid var(--rule); color: #76766f; font-size: 13px; }
-      @media (max-width: 680px) {
-        .shell { width: min(100% - 32px, 980px); }
-        .site-header { height: 72px; } nav { display: none; }
-        .page-intro { padding: 48px 0 40px; }
-        .release { grid-template-columns: 1fr; gap: 18px; padding: 32px 0 42px; }
-        .site-footer { flex-direction: column; gap: 13px; }
-      }
-    </style>
-      <link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <script>(()=>{var m=matchMedia('(prefers-color-scheme:dark)'),t;try{t=sessionStorage.getItem('theme')}catch{}document.documentElement.dataset.theme=t==='dark'||t==='light'?t:(m.matches?'dark':'light')})();</script>
+    <link rel="icon" type="image/png" href="../assets/icon.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-512.png" />
+    <link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -59,122 +36,147 @@
     <link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/changelog.html" />
     <link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/changelog.html" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
-    <link rel="stylesheet" href="../assets/localization.css?v=d5dd61e55200" />
-    <script src="../assets/localization.js?v=26661a33a2d4" defer></script>
+    <link rel="stylesheet" href="../assets/site.css?v=9782480b0b40" />
+    <link rel="stylesheet" href="../assets/localization.css?v=6865f13cf056" />
+    <script src="../assets/theme.js?v=88ad090d7261" defer></script>
+    <script src="../assets/localization.js?v=2f2ba53d8643" defer></script>
   </head>
-  <body>
-    <header class="shell site-header">
-      <a class="brand" href="index.html" aria-label="PickVia-Startseite"><img src="../assets/icon.png" alt="" /><span>PickVia</span></a>
-      <nav aria-label="Hauptnavigation"><a href="index.html#features">Funktionen</a><a href="changelog.html" aria-current="page">Versionsverlauf</a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg">Herunterladen</a></nav>
-      <div class="header-actions"><div class="language-picker"><label class="visually-hidden" for="website-language">Sprache</label><select id="website-language" aria-label="Sprache der Website wählen"><option value="../en/changelog.html" lang="en" dir="ltr">English</option><option value="../zh-Hans/changelog.html" lang="zh-Hans" dir="ltr">简体中文</option><option value="../zh-Hant/changelog.html" lang="zh-Hant" dir="ltr">繁體中文</option><option value="../ja/changelog.html" lang="ja" dir="ltr">日本語</option><option value="../ko/changelog.html" lang="ko" dir="ltr">한국어</option><option value="../es/changelog.html" lang="es" dir="ltr">Español</option><option value="../fr/changelog.html" lang="fr" dir="ltr">Français</option><option value="../de/changelog.html" lang="de" dir="ltr" selected>Deutsch</option><option value="../pt-BR/changelog.html" lang="pt-BR" dir="ltr">Português (Brasil)</option><option value="../ru/changelog.html" lang="ru" dir="ltr">Русский</option><option value="../ar/changelog.html" lang="ar" dir="rtl">العربية</option><option value="../hi/changelog.html" lang="hi" dir="ltr">हिन्दी</option></select></div>
-      <a class="button" href="https://github.com/kiteretsu903/pick-via">Quellcode <span aria-hidden="true">↗</span></a>
-      </div>
-    </header>
-    <main>
-      <section class="shell page-intro">
-        <h1>Was ist <em>neu</em><br />in PickVia?</h1>
+  <body class="page-detail">
+    <a class="skip-link" href="#main">Zum Inhalt springen</a>
+    <nav class="site-nav" aria-label="Hauptnavigation">
+      <a class="brand" href="index.html" aria-label="PickVia-Startseite">
+        <img src="../assets/icon.png" alt="" width="29" height="29" />
+        <span>PickVia</span>
+      </a>
+      <a href="index.html">Überblick</a>
+      <a href="features.html">Alle Funktionen</a>
+      <span aria-current="page">Versionsverlauf</span>
+      <button id="theme" type="button" aria-label="Dunkel" data-label-light="Hell" data-label-dark="Dunkel">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="moon" d="M20.7 14.3a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z" />
+          <g class="sun"><circle cx="12" cy="12" r="4.25" /><path d="M12 1.75V4m0 16v2.25M1.75 12H4m16 0h2.25M4.75 4.75l1.6 1.6m11.3 11.3 1.6 1.6m0-14.5-1.6 1.6m-11.3 11.3-1.6 1.6" /></g>
+        </svg>
+      </button>
+    </nav>
+
+    <main id="main">
+      <h1>Versionsverlauf</h1>
+
+      <section>
+        <div class="release-meta"><strong>31 DEZ 2026</strong><span class="release-current">Aktuelle Version</span></div>
+        <div class="release-body">
+          <h2>Version 2.0.3</h2>
+          <p class="release-summary">Ein Problem wurde behoben, durch das macOS beim Öffnen von Links in Browsern wie Chrome, Brave, Firefox oder Zen eine Warnung zur App-Verwaltung für PickVia anzeigen konnte.</p>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.3">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg">v2.0.3 herunterladen <span aria-hidden="true">↓</span></a></div>
+        </div>
       </section>
-      <section class="shell release-list" aria-label="PickVia-Versionen">
-        <article class="release">
-          <div class="release-meta"><strong>31 DEZ 2026</strong><span class="release-current">Aktuelle Version</span></div>
-          <div>
-            <h2>Version 2.0.3</h2>
-            <p class="release-summary">Ein Problem wurde behoben, durch das macOS beim Öffnen von Links in Browsern wie Chrome, Brave, Firefox oder Zen eine Warnung zur App-Verwaltung für PickVia anzeigen konnte.</p>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.3">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg">v2.0.3 herunterladen <span aria-hidden="true">↓</span></a></div>
-          </div>
-        </article>
-        <article class="release">
-          <div class="release-meta"><strong>27 DEZ 2026</strong></div>
-          <div>
-            <h2>Version 2.0.2</h2>
-            <p class="release-summary">Die Anleitungen für den Zugriff auf Browserprofile sind jetzt übersichtlicher und leichter verständlich.</p>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.2">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg">v2.0.2 herunterladen <span aria-hidden="true">↓</span></a></div>
-          </div>
-        </article>
-        <article class="release">
-          <div class="release-meta"><strong>27 DEZ 2026</strong></div>
-          <div>
-            <h2>Version 2.0.1</h2>
-            <p class="release-summary">Die Einführung passt sich der Fenstergröße an. Animationen zeigen passend zu deiner macOS-Version, wie du den Zugriff auf Ordner und Safari erlaubst. Du kannst sie anhalten und wiederholen.</p>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.1">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg">v2.0.1 herunterladen <span aria-hidden="true">↓</span></a></div>
-          </div>
-        </article>
-        <article class="release">
-          <div class="release-meta"><strong>23 DEZ 2026</strong></div>
-          <div>
-            <h2>Version 2.0.0</h2>
-            <p class="release-summary">Neu gestaltete native macOS-Oberfläche, überarbeitetes Datei-Routing, experimentelle Safari-Profile, geführte Ersteinrichtung, automatische In-App-Updates und 12 synchronisierte Sprachen.</p>
-            <ul>
-              <li>Gestaltet die native macOS-Oberfläche mit Liquid Glass ab macOS 26+ neu und hält Arbeitsspeicher- und CPU-Verbrauch im Hintergrund minimal.</li>
-              <li>Überarbeitet das Datei-Routing mit einer übersichtlicheren Zweispalten-Ansicht, schnellen Standardwerten für gängige Dateitypen und Finder-Öffnen-mit-Routing.</li>
-              <li>Fügt optionales experimentelles Safari-Profil-Routing mit geführten Berechtigungsschritten sowie eine 3-Schritte-Einführung beim ersten Start hinzu.</li>
-              <li>Vereinfacht die Installation mit einem Doppelklick-DMG und ergänzt optionale automatische In-App-Updates ganz ohne Telemetrie.</li>
-              <li>Verbessert die Browser-Einstellungen mit Schaltern pro Browser sowie Sortierung und lokalisiert App, Website und README in 12 Sprachen.</li>
-            </ul>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.0">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">v2.0.0 herunterladen <span aria-hidden="true">↓</span></a></div>
-          </div>
-        </article>
-        <article class="release">
-          <div class="release-meta"><strong>06 SEP 2026</strong></div>
-          <div>
-            <h2>Version 1.4</h2>
-            <p class="release-summary">Mehr Browser und Editionen zur Auswahl, mit Firefox-Profilen nach zugehöriger Edition gruppiert.</p>
-            <ul>
-              <li>Chrome Dev und Canary, Edge Beta, Dev und Canary, Brave Beta und Nightly, Vivaldi Snapshot sowie Firefox Developer Edition und Nightly als separate Browser hinzugefügt.</li>
-              <li>Normales Öffnen von Links auf App-Ebene für Opera, Arc, Orion und Safari Technology Preview hinzugefügt.</li>
-              <li>Firefox-Profile bleiben bei ihrer gespeicherten Edition, sofern diese erkannt werden kann. Beim erneuten Suchen werden zuvor erkannte Duplikate entfernt. Für Profile ohne zuverlässige Zuordnungsmetadaten bleibt das bisherige Ersatzverhalten erhalten.</li>
-              <li>Firefox-Profilpfade korrigiert, die nach der Normalisierung temporärer macOS-Pfade abgelehnt wurden.</li>
-              <li>Es werden nur unterstützte Kombinationen von Zielen angezeigt. Private Fenster bleiben eine Auswahl auf Browser-Ebene; ein privater Modus für bestimmte Profile ist nicht verfügbar.</li>
-            </ul>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.4">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">v1.4 herunterladen <span aria-hidden="true">↓</span></a></div>
-          </div>
-        </article>
-        <article class="release">
-          <div class="release-meta"><strong>20 AUG 2026</strong></div>
-          <div>
-            <h2>Version 1.3</h2>
-            <p class="release-summary">DuckDuckGo steht jetzt als Browser zur Auswahl, mit einer privaten Option bei unterstützten offiziellen Builds.</p>
-            <ul>
-              <li>Normales oder privates DuckDuckGo im selben Auswahlfenster wählen.</li>
-              <li>Der private Modus verwendet isolierte temporäre Daten, benötigt weder Erweiterung noch Bedienungshilfen-Berechtigung und ist auf unterstützte offizielle Builds aus Direktdownloads beschränkt.</li>
-            </ul>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.3">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v1.3/PickVia-v1.3.dmg">v1.3 herunterladen <span aria-hidden="true">↓</span></a></div>
-          </div>
-        </article>
-        <article class="release">
-          <div class="release-meta"><strong>18 AUG 2026</strong></div>
-          <div>
-            <h2>Version 1.2</h2>
-            <p class="release-summary">Google Chrome Beta steht jetzt als separater Browser zur Auswahl, mit eigenen Profilen sowie normalen und privaten Optionen.</p>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.2">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v1.2/PickVia-v1.2.dmg">v1.2 herunterladen <span aria-hidden="true">↓</span></a></div>
-          </div>
-        </article>
-        <article class="release">
-          <div class="release-meta"><strong>15 AUG 2026</strong></div>
-          <div>
-            <h2>Version 1.1</h2>
-            <p class="release-summary">E-Mail-Links lassen sich jetzt in der installierten Mail-App deiner Wahl öffnen.</p>
-            <ul>
-              <li>Aus registrierten Mail-Apps wählen und ihre Reihenfolge in den Mail-Einstellungen verwalten.</li>
-              <li>PickVia zeigt Empfänger, Betreff, Nachrichtentext oder den ursprünglichen Mail-Link weder in einer Vorschau an noch speichert es diese Daten.</li>
-            </ul>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.1">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v1.1/PickVia-v1.1.dmg">v1.1 herunterladen <span aria-hidden="true">↓</span></a></div>
-          </div>
-        </article>
-        <article class="release">
-          <div class="release-meta"><strong>14 AUG 2026</strong><span>Erste öffentliche Version</span></div>
-          <div>
-            <h2>Version 1.0</h2>
-            <p class="release-summary">Die erste öffentliche Version: Für jeden Weblink einen Browser, ein Profil oder einen unterstützten privaten Modus wählen.</p>
-            <ul>
-              <li>Unterstützung für Safari, Chrome, Chromium, Edge, Brave, Vivaldi und Firefox.</li>
-              <li>Installation per DMG durch Ziehen in den Ordner „Programme“.</li>
-            </ul>
-            <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.0">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a></div>
-          </div>
-        </article>
+
+      <section>
+        <div class="release-meta"><strong>27 DEZ 2026</strong></div>
+        <div class="release-body">
+          <h2>Version 2.0.2</h2>
+          <p class="release-summary">Die Anleitungen für den Zugriff auf Browserprofile sind jetzt übersichtlicher und leichter verständlich.</p>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.2">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg">v2.0.2 herunterladen <span aria-hidden="true">↓</span></a></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="release-meta"><strong>27 DEZ 2026</strong></div>
+        <div class="release-body">
+          <h2>Version 2.0.1</h2>
+          <p class="release-summary">Die Einführung passt sich der Fenstergröße an. Animationen zeigen passend zu deiner macOS-Version, wie du den Zugriff auf Ordner und Safari erlaubst. Du kannst sie anhalten und wiederholen.</p>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.1">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.1/PickVia-v2.0.1.dmg">v2.0.1 herunterladen <span aria-hidden="true">↓</span></a></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="release-meta"><strong>23 DEZ 2026</strong></div>
+        <div class="release-body">
+          <h2>Version 2.0.0</h2>
+          <p class="release-summary">Neu gestaltete native macOS-Oberfläche, überarbeitetes Datei-Routing, experimentelle Safari-Profile, geführte Ersteinrichtung, automatische In-App-Updates und 12 synchronisierte Sprachen.</p>
+          <ul role="list">
+            <li>Gestaltet die native macOS-Oberfläche mit Liquid Glass ab macOS 26+ neu und hält Arbeitsspeicher- und CPU-Verbrauch im Hintergrund minimal.</li>
+            <li>Überarbeitet das Datei-Routing mit einer übersichtlicheren Zweispalten-Ansicht, schnellen Standardwerten für gängige Dateitypen und Finder-Öffnen-mit-Routing.</li>
+            <li>Fügt optionales experimentelles Safari-Profil-Routing mit geführten Berechtigungsschritten sowie eine 3-Schritte-Einführung beim ersten Start hinzu.</li>
+            <li>Vereinfacht die Installation mit einem Doppelklick-DMG und ergänzt optionale automatische In-App-Updates ganz ohne Telemetrie.</li>
+            <li>Verbessert die Browser-Einstellungen mit Schaltern pro Browser sowie Sortierung und lokalisiert App, Website und README in 12 Sprachen.</li>
+          </ul>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v2.0.0">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.0/PickVia-v2.0.0.dmg">v2.0.0 herunterladen <span aria-hidden="true">↓</span></a></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="release-meta"><strong>06 SEP 2026</strong></div>
+        <div class="release-body">
+          <h2>Version 1.4</h2>
+          <p class="release-summary">Mehr Browser und Editionen zur Auswahl, mit Firefox-Profilen nach zugehöriger Edition gruppiert.</p>
+          <ul role="list">
+            <li>Chrome Dev und Canary, Edge Beta, Dev und Canary, Brave Beta und Nightly, Vivaldi Snapshot sowie Firefox Developer Edition und Nightly als separate Browser hinzugefügt.</li>
+            <li>Normales Öffnen von Links auf App-Ebene für Opera, Arc, Orion und Safari Technology Preview hinzugefügt.</li>
+            <li>Firefox-Profile bleiben bei ihrer gespeicherten Edition, sofern diese erkannt werden kann. Beim erneuten Suchen werden zuvor erkannte Duplikate entfernt. Für Profile ohne zuverlässige Zuordnungsmetadaten bleibt das bisherige Ersatzverhalten erhalten.</li>
+            <li>Firefox-Profilpfade korrigiert, die nach der Normalisierung temporärer macOS-Pfade abgelehnt wurden.</li>
+            <li>Es werden nur unterstützte Kombinationen von Zielen angezeigt. Private Fenster bleiben eine Auswahl auf Browser-Ebene; ein privater Modus für bestimmte Profile ist nicht verfügbar.</li>
+          </ul>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.4">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v1.4/PickVia-v1.4.dmg">v1.4 herunterladen <span aria-hidden="true">↓</span></a></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="release-meta"><strong>20 AUG 2026</strong></div>
+        <div class="release-body">
+          <h2>Version 1.3</h2>
+          <p class="release-summary">DuckDuckGo steht jetzt als Browser zur Auswahl, mit einer privaten Option bei unterstützten offiziellen Builds.</p>
+          <ul role="list">
+            <li>Normales oder privates DuckDuckGo im selben Auswahlfenster wählen.</li>
+            <li>Der private Modus verwendet isolierte temporäre Daten, benötigt weder Erweiterung noch Bedienungshilfen-Berechtigung und ist auf unterstützte offizielle Builds aus Direktdownloads beschränkt.</li>
+          </ul>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.3">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v1.3/PickVia-v1.3.dmg">v1.3 herunterladen <span aria-hidden="true">↓</span></a></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="release-meta"><strong>18 AUG 2026</strong></div>
+        <div class="release-body">
+          <h2>Version 1.2</h2>
+          <p class="release-summary">Google Chrome Beta steht jetzt als separater Browser zur Auswahl, mit eigenen Profilen sowie normalen und privaten Optionen.</p>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.2">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v1.2/PickVia-v1.2.dmg">v1.2 herunterladen <span aria-hidden="true">↓</span></a></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="release-meta"><strong>15 AUG 2026</strong></div>
+        <div class="release-body">
+          <h2>Version 1.1</h2>
+          <p class="release-summary">E-Mail-Links lassen sich jetzt in der installierten Mail-App deiner Wahl öffnen.</p>
+          <ul role="list">
+            <li>Aus registrierten Mail-Apps wählen und ihre Reihenfolge in den Mail-Einstellungen verwalten.</li>
+            <li>PickVia zeigt Empfänger, Betreff, Nachrichtentext oder den ursprünglichen Mail-Link weder in einer Vorschau an noch speichert es diese Daten.</li>
+          </ul>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.1">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v1.1/PickVia-v1.1.dmg">v1.1 herunterladen <span aria-hidden="true">↓</span></a></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="release-meta"><strong>14 AUG 2026</strong><span>Erste öffentliche Version</span></div>
+        <div class="release-body">
+          <h2>Version 1.0</h2>
+          <p class="release-summary">Die erste öffentliche Version: Für jeden Weblink einen Browser, ein Profil oder einen unterstützten privaten Modus wählen.</p>
+          <ul role="list">
+            <li>Unterstützung für Safari, Chrome, Chromium, Edge, Brave, Vivaldi und Firefox.</li>
+            <li>Installation per DMG durch Ziehen in den Ordner „Programme“.</li>
+          </ul>
+          <div class="release-links"><a href="https://github.com/kiteretsu903/pick-via/releases/tag/v1.0">Vollständige Versionshinweise <span aria-hidden="true">↗</span></a></div>
+        </div>
       </section>
     </main>
-    <footer class="shell site-footer"><span>© 2026 PickVia, MIT-Lizenz</span><span><a href="index.html">Startseite</a><a href="privacy.html">Datenschutz</a><a href="terms.html">Nutzungsbedingungen</a><a href="https://github.com/kiteretsu903/pick-via">Quellcode auf GitHub <span aria-hidden="true">↗</span></a></span></footer>
+
+    <footer>
+      <a href="index.html">Überblick</a>
+      <a href="features.html">Alle Funktionen</a>
+      <a href="privacy.html">Datenschutzerklärung</a>
+      <a href="terms.html">Nutzungsbedingungen</a>
+      <a href="https://github.com/kiteretsu903/pick-via">GitHub</a>
+      <div class="language"><label class="visually-hidden" for="website-language">Sprache</label><select id="website-language" data-locale-select aria-label="Sprache der Website wählen"><option value="../changelog.html" data-locale="en" lang="en" dir="ltr">English</option><option value="../zh-Hans/changelog.html" data-locale="zh-Hans" lang="zh-Hans" dir="ltr">简体中文</option><option value="../zh-Hant/changelog.html" data-locale="zh-Hant" lang="zh-Hant" dir="ltr">繁體中文</option><option value="../ja/changelog.html" data-locale="ja" lang="ja" dir="ltr">日本語</option><option value="../ko/changelog.html" data-locale="ko" lang="ko" dir="ltr">한국어</option><option value="../es/changelog.html" data-locale="es" lang="es" dir="ltr">Español</option><option value="../fr/changelog.html" data-locale="fr" lang="fr" dir="ltr">Français</option><option value="../de/changelog.html" data-locale="de" lang="de" dir="ltr" selected>Deutsch</option><option value="../pt-BR/changelog.html" data-locale="pt-BR" lang="pt-BR" dir="ltr">Português (Brasil)</option><option value="../ru/changelog.html" data-locale="ru" lang="ru" dir="ltr">Русский</option><option value="../ar/changelog.html" data-locale="ar" lang="ar" dir="rtl">العربية</option><option value="../hi/changelog.html" data-locale="hi" lang="hi" dir="ltr">हिन्दी</option></select></div>
+    </footer>
   </body>
 </html>

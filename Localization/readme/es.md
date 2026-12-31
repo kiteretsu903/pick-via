@@ -1,40 +1,55 @@
 # PickVia
 
-<p align="center"><img src="Support/Icons/PickViaArtwork.png" alt="Icono de la app PickVia" width="128"></p>
+<p align="center">
+  <img src="Support/Icons/PickViaArtwork.png" width="96" alt="Icono de la app PickVia">
+</p>
 
-PickVia dirige cada enlace web, correo y archivo al navegador, perfil, app de correo o editor que elijas en macOS.
+<p align="center"><strong>PickVia</strong> es una app gratuita y de código abierto para macOS que dirige enlaces web, enlaces de correo y archivos al navegador, perfil, app de correo o editor que elijas.</p>
 
-En macOS 26 o posterior, PickVia usa Liquid Glass de forma predeterminada y puede volver a la apariencia clásica de macOS en cualquier momento en General → Comportamiento. macOS 14–15 usan la apariencia clásica.
+<p align="center">
+  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>Descargar v2.0.3</strong></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://kiteretsu903.github.io/pick-via/">Sitio web</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://kiteretsu903.github.io/pick-via/features.html">Todas las funciones</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/kiteretsu903/pick-via/releases">Versiones</a>
+</p>
 
-[Sitio web](https://kiteretsu903.github.io/pick-via/) | [Versiones públicas](https://github.com/kiteretsu903/pick-via/releases) | [Notas de la versión v2.0.3](docs/releases/v2.0.3.md)
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/browser-chooser-dark.webp"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="Selector de navegadores de PickVia mostrando perfiles de Chrome, Firefox y Brave, modo privado y Safari con atajos de una sola tecla" width="900"></picture>
+</p>
 
-## Idiomas
+Elige un navegador, un perfil o una ventana privada con el ratón, las teclas de flecha o atajos de una sola tecla.
 
-PickVia está localizado en 12 idiomas en la app, el sitio web y el README, incluido el diseño de derecha a izquierda (RTL) para árabe.
+## Funciones
 
-## Descarga
-
-[Descargar PickVia v2.0.3](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [Todas las versiones](https://github.com/kiteretsu903/pick-via/releases)
-
-PickVia requiere macOS 14 Sonoma o posterior en Apple Silicon.
-
-## Instalación
-
-1. Abre `PickVia-v2.0.3.dmg` y haz doble clic en **PickVia** para instalarlo automáticamente en **Aplicaciones** y abrirlo.
-2. Elige tus navegadores siguiendo las indicaciones. Puedes configurar PickVia como navegador predeterminado más tarde.
-3. La configuración de correo, los perfiles experimentales de Safari y el enrutamiento de archivos son opcionales y pueden configurarse en cualquier momento en Ajustes.
-
-## Enlaces web y reglas sencillas
-
-Elige un navegador habilitado, un perfil detectado o un modo privado compatible. En Ajustes de navegadores, usa los interruptores generales por navegador, las secciones desactivadas plegables y la reordenación por arrastre o flechas para mantener tu lista ordenada. Selecciona **Buscar perfiles** cuando quieras usar los perfiles de un navegador. PickVia busca los nombres e identificadores de los perfiles en los ajustes del navegador. No lee el historial, las contraseñas ni las cookies.
-
-Pregunta cada vez o elige un destino habitual y añade excepciones ordenadas por dominio, ruta, aplicación de origen o teclas modificadoras. Gana la primera excepción coincidente. **Probar un enlace** explica el resultado localmente sin abrir ninguna app ni hacer peticiones de red.
-
-Usa el ratón, las flechas, los números o atajos de una sola tecla asignados, Intro y Escape. El selector se abre con una selección de teclado neutral y te permite copiar el enlace web original.
-
-`pickvia://open?url=…` aplica las reglas guardadas y `pickvia://choose?url=…` pregunta para esa solicitud. Codifica el destino en porcentaje como un único valor de consulta. La apertura desde el portapapeles acepta enlaces HTTP/HTTPS explícitos. El Handoff habitual de páginas web sigue siendo compatible.
-
-<p align="center"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="Selector de navegadores de PickVia con perfiles ficticios" width="900"></p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/rules-settings-dark.webp"><img src="site/assets/screenshots/en/rules-settings.webp" alt="Ventana Enrutamiento y prueba de PickVia mostrando excepciones de dominio y vista previa de Probar un enlace"></picture>
+      <br><strong>Reglas y perfiles</strong><br>
+      Define un navegador habitual y añade excepciones ordenadas por dominio, ruta, app de origen o tecla modificadora. Prueba tus reglas localmente con <strong>Probar un enlace</strong> o activa el enrutamiento con <code>pickvia://</code>.
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/mail-chooser-dark.webp"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="Selector de correo de PickVia mostrando Apple Mail, Microsoft Outlook y Thunderbird"></picture>
+      <br><strong>Correo y correo web</strong><br>
+      Abre enlaces <code>mailto:</code> en tus apps de correo instaladas o en Gmail, Outlook y Fastmail desde cualquier perfil de navegador. Los destinatarios, asuntos y texto del mensaje permanecen ocultos por defecto.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/files-settings-dark.webp"><img src="site/assets/screenshots/en/files-settings.webp" alt="Ajustes de Archivos de PickVia mostrando valores predeterminados por extensión, apps del selector, atajos y orden"></picture>
+      <br><strong>Archivos</strong><br>
+      Define una app predeterminada o pregunta cada vez según extensión o tipo de contenido, o abre desde el Finder con <strong>Abrir con</strong>. Los archivos se entregan sin cambios.
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/settings-dark.webp"><img src="site/assets/screenshots/en/settings.webp" alt="Ajustes de Navegadores de PickVia mostrando interruptores generales, perfiles, modo privado y Enrutamiento y prueba"></picture>
+      <br><strong>Ajustes de navegadores</strong><br>
+      Activa o desactiva navegadores, detecta perfiles, reordena destinos y asigna atajos de una sola tecla en una sola ventana nativa de Ajustes.
+    </td>
+  </tr>
+</table>
 
 ## Compatibilidad de navegadores
 
@@ -46,43 +61,24 @@ Usa el ratón, las flechas, los números o atajos de una sola tecla asignados, I
 | Ediciones de Firefox | Compatible | Perfiles detectados y combinaciones privadas compatibles |
 | Opera, Arc y Orion | Compatible | Enlaces normales a nivel de app |
 
-DuckDuckGo Privado utiliza un estado desechable separado. PickVia lo mantiene aislado de los datos normales y limpia su estado propio al cerrarse el proceso del navegador, incluida la recuperación tras un reinicio posterior de PickVia. Un inicio privado fallido permanece en la solicitud actual y nunca abre silenciosamente una ventana normal.
+Los perfiles experimentales de Safari son opcionales en Ajustes de navegadores (no se admiten ventanas privadas de Safari). DuckDuckGo Privado utiliza un estado desechable aislado que PickVia limpia al cerrarse.
 
-Activa los perfiles experimentales de Safari en los ajustes de navegadores. Puedes pausar o repetir la guía animada de permisos para tu versión de macOS. Si la guía tiene varios pasos, haz clic en un número para repetir ese paso. No se admite la apertura automática de ventanas privadas de Safari.
+## Instalación
 
-## Correo y correo web
+Requiere un Mac con Apple Silicon y macOS 14 Sonoma o posterior. En macOS 26 o posterior se usa Liquid Glass, con un ajuste para la apariencia clásica en Ajustes.
 
-Elige entre las aplicaciones `mailto:` instaladas. El selector oculta destinatarios, asuntos y cuerpo del mensaje por defecto. Los destinos de correo eligen una aplicación, no una cuenta ni identidad dentro de ella.
+Abre [PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) y haz doble clic en **PickVia** para instalarlo en Aplicaciones y abrirlo.
 
-PickVia también incluye destinos integrados para Gmail, Outlook para trabajo o escuela, Outlook.com y Fastmail en el navegador o perfil que elijas. La compatibilidad se limita a los campos que cada proveedor puede rellenar correctamente; los enlaces de Outlook con Cc/Cco requieren otro destino. Revisa el borrador antes de enviarlo; las URL de borrador pueden aparecer en el historial del navegador receptor.
-
-<p align="center"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="Selector de correo de PickVia usando datos ficticios" width="900"></p>
-
-## Elegir apps por formato de archivo
-
-En la renovada sección de **Archivos** en dos columnas, añade una extensión o un tipo de contenido común y elige entre los modos **Selección rápida** y **Personalizado**. Las apps predeterminadas se precargan automáticamente y la acción en lote **Definir todo** ayuda a alinear varios tipos de archivo con rapidez. Define el orden y los atajos de una sola tecla, y decide si preguntar cada vez o abrir siempre con una app predeterminada. Una coincidencia de extensión tiene prioridad sobre un tipo de contenido general.
-
-Desde el Finder, usa **Abrir con → PickVia** o establece PickVia como gestor para los tipos configurados. PickVia entrega el archivo original sin cambios a la app elegida. Cancelar no envía nada; si falta el archivo o la app, puedes recuperarte o cancelar.
-
-<p align="center"><img src="site/assets/screenshots/en/files-settings.webp" alt="Ajustes de Archivos de PickVia mostrando los modos Selección rápida y Personalizado" width="780"></p>
-
-## Actualizaciones
-
-PickVia admite actualizaciones automáticas y manuales dentro de la app sin telemetría y sin enviar datos personales, enlaces, uso ni información del dispositivo. Puedes desactivar las comprobaciones automáticas en cualquier momento en los ajustes de **Acerca de** o comprobar manualmente con **Buscar actualizaciones**.
-
-## Privacidad
-
-- El enrutamiento es local. PickVia no guarda historial de enlaces abiertos, contenido de correo ni archivos.
-- Los ajustes y permisos de acceso a perfiles permanecen en este Mac. La detección de perfiles lee solo los metadatos necesarios para identificarlos, nunca historial de navegación, cookies, contraseñas guardadas ni contenido de páginas.
-- Los enlaces y archivos seleccionados se entregan directamente a la app que elijas. El correo web queda en manos del navegador receptor y el proveedor.
-- Las comprobaciones opcionales automáticas o manuales de actualizaciones usan Sparkle 2 con verificación de firma Ed25519 sobre un archivo estático `appcast.xml` en GitHub Pages con notas de versión integradas únicamente. No hay cuentas, publicidad, seguimiento ni telemetría.
-
-Revoca los permisos de perfiles en Ajustes de navegadores cuando ya no los necesites. Consulta la [Política de privacidad](https://kiteretsu903.github.io/pick-via/privacy.html).
+El enrutamiento es local y sin telemetría, la detección de perfiles lee solo metadatos locales de perfiles (nunca historial, cookies ni contraseñas), y las actualizaciones opcionales con Sparkle 2 usan verificación de firma Ed25519.
 
 ## Compilar en local
 
-Usa `PICKVIA_SIGNING_IDENTITY` o el archivo de huella `.signing-identity` ignorado por Git junto con `scripts/build-app.sh`. Una compilación local con Apple Development o firma ad-hoc es distinta de la descarga pública firmada con Developer ID y notarizada.
+```sh
+PICKVIA_SIGNING_IDENTITY="<certificate-sha1>" zsh scripts/build-app.sh
+```
 
-## Licencia
+Define `PICKVIA_SIGNING_IDENTITY` o guarda el SHA-1 de tu certificado en el archivo `.signing-identity` ignorado por Git. Una compilación local con Apple Development o firma ad-hoc es distinta de la descarga pública firmada con Developer ID y notarizada.
 
-MIT. Consulta [LICENSE](LICENSE).
+---
+
+[Todas las funciones](https://kiteretsu903.github.io/pick-via/features.html) &nbsp;&nbsp; [Historial de cambios](https://kiteretsu903.github.io/pick-via/changelog.html) &nbsp;&nbsp; [Política de privacidad](https://kiteretsu903.github.io/pick-via/privacy.html) &nbsp;&nbsp; [Licencia MIT](LICENSE)

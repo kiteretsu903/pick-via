@@ -3,110 +3,52 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="PickVia は macOS で Web リンク、メール、ファイルを、選んだブラウザやプロファイル、メールアプリ、エディタへ直接振り分けます。" />
+    <meta name="google-site-verification" content="pEFco5X_I4OcT6L19vxsAsnzuTBSjLynLnZBP5qpKx4" />
+    <meta name="description" content="無料・オープンソースのmacOSブラウザ選択＆リンク振り分けアプリ。Chrome、Firefox、Safariプロファイルでリンクを開き、mailtoウェブメールやファイルもプライベートに振り分けます。" />
     <link rel="canonical" href="https://kiteretsu903.github.io/pick-via/ja/" />
-    <meta name="theme-color" content="#f4f3ee" />
-    <title>PickVia - macOS のリンク、メール、ファイルを最適なアプリへ</title>
-    <style>
-      :root {
-        --paper: #f4f3ee;
-        --ink: #151515;
-        --muted: #696963;
-        --rule: #d9d8d0;
-        --violet: #6149d7;
-        --soft-violet: #eceaff;
-        --soft-peach: #fff0e8;
-        --radius: 28px;
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#090a0d" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PickVia" />
+    <meta property="og:title" content="PickVia - macOS用ブラウザ選択、リンク振り分け、ファイル連携アプリ" />
+    <meta property="og:description" content="無料・オープンソースのmacOSブラウザ選択＆リンク振り分けアプリ。Chrome、Firefox、Safariプロファイルでリンクを開き、mailtoウェブメールやファイルもプライベートに振り分けます。" />
+    <meta property="og:url" content="https://kiteretsu903.github.io/pick-via/ja/" />
+    <meta property="og:image" content="https://kiteretsu903.github.io/pick-via/assets/og-card.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="ブラウザプロファイル、プライベートモードの選択肢、キーボードショートカットを表示するPickViaのブラウザ選択画面" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PickVia - macOS用ブラウザ選択、リンク振り分け、ファイル連携アプリ" />
+    <meta name="twitter:description" content="無料・オープンソースのmacOSブラウザ選択＆リンク振り分けアプリ。Chrome、Firefox、Safariプロファイルでリンクを開き、mailtoウェブメールやファイルもプライベートに振り分けます。" />
+    <meta name="twitter:image" content="https://kiteretsu903.github.io/pick-via/assets/og-card.jpg" />
+    <title>PickVia - macOS用ブラウザ選択、リンク振り分け、ファイル連携アプリ</title>
+    <script>(()=>{var m=matchMedia('(prefers-color-scheme:dark)'),t;try{t=sessionStorage.getItem('theme')}catch{}document.documentElement.dataset.theme=t==='dark'||t==='light'?t:(m.matches?'dark':'light')})();</script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "PickVia",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "macOS 14.0 or later (Apple Silicon)",
+        "softwareVersion": "2.0.3",
+        "url": "https://kiteretsu903.github.io/pick-via/ja/",
+        "downloadUrl": "https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg",
+        "installUrl": "https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg",
+        "codeRepository": "https://github.com/kiteretsu903/pick-via",
+        "license": "https://opensource.org/licenses/MIT",
+        "image": "https://kiteretsu903.github.io/pick-via/assets/og-card.jpg",
+        "screenshot": "https://kiteretsu903.github.io/pick-via/assets/screenshots/ja/browser-chooser.webp",
+        "description": "Free, open-source macOS browser chooser, link router, mailto picker, and file handler with zero telemetry.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
       }
-      * { box-sizing: border-box; }
-      html { scroll-behavior: smooth; }
-      body { margin: 0; overflow-x: hidden; background: var(--paper); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif; }
-      a { color: inherit; text-decoration: none; }
-      .shell { width: min(1180px, calc(100% - 48px)); margin: 0 auto; }
-      .site-header { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--rule); }
-      .brand { display: inline-flex; gap: 10px; align-items: center; font-size: 19px; letter-spacing: -.045em; font-weight: 740; }
-      .brand img { width: 31px; height: 31px; border-radius: 8px; }
-      nav { display: flex; align-items: center; gap: 27px; color: #55554f; font-size: 14px; font-weight: 560; }
-      nav a:hover { color: var(--violet); }
-      .button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 43px; padding: 0 17px; border: 1px solid var(--ink); border-radius: 999px; font-size: 14px; font-weight: 650; transition: transform .18s ease, background .18s ease, color .18s ease; }
-      .button:hover { transform: translateY(-1px); }
-      .button-dark { background: var(--ink); color: white; }
-      .button-dark:hover { background: var(--violet); border-color: var(--violet); }
-      .button-light { background: transparent; }
-      .button-light:hover { background: white; }
-
-      .hero { padding: 46px 0 94px; }
-      .hero-top { display: grid; grid-template-columns: .92fr 1.08fr; gap: 48px; align-items: start; }
-      .hero-top > *, .section-head > *, .mail-layout > *, .files-grid > *, .setup-grid > *, .download-inner > * { min-width: 0; }
-      h1, h2, h3, p { margin-top: 0; }
-      h1, h2 { text-wrap: balance; }
-      h1 em, h2 em { font-style: normal; color: var(--violet); }
-      .mail-copy h2 em { color: #d9ceff; }
-      html:is(:lang(zh), :lang(ko)) main :is(h1, h2) { word-break: keep-all; }
-      h1 { max-width: 650px; margin: 0; font-size: clamp(40px, 4.4vw, 56px); font-weight: 740; }
-      .hero-intro { min-width: 0; padding: 0 0 8px; }
-      .hero-intro p { max-width: 515px; margin: 0; color: var(--muted); font-size: 19px; letter-spacing: -.03em; line-height: 1.48; }
-      .hero-actions { display: flex; gap: 11px; flex-wrap: wrap; margin-top: 26px; }
-      .subline { margin: 0; padding-top: 29px; color: #7d7d76; font-size: 13px; }
-      .product-frame { position: relative; margin-top: 58px; overflow: hidden; border: 1px solid rgba(21,21,21,.14); border-radius: var(--radius); background: #d9d6e8; box-shadow: 0 22px 50px rgba(26,22,65,.12); }
-      .product-frame img { display: block; width: 100%; }
-
-      .feature-section { padding: 96px 0; }
-      .section-head { display: grid; grid-template-columns: .85fr 1.15fr; gap: 48px; align-items: end; }
-      h2 { margin: 0; max-width: 620px; font-size: clamp(32px, 3.6vw, 48px); }
-      .section-lede { max-width: 540px; margin: 0; color: var(--muted); font-size: 18px; letter-spacing: -.025em; line-height: 1.55; }
-      .feature-list { margin-top: 58px; border-top: 1px solid var(--ink); }
-      .feature-row { display: grid; grid-template-columns: .85fr 1.15fr; gap: 48px; padding: 27px 0; align-items: start; border-bottom: 1px solid var(--rule); }
-      .feature-row h3 { margin: 0; font-size: 25px; line-height: 1.25; letter-spacing: -.02em; }
-      .feature-row p { max-width: 540px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.52; }
-
-      .mail-section { padding: 0 0 96px; }
-      .files-section { padding: 0 0 96px; }
-      .files-grid { display: grid; grid-template-columns: 1.18fr .82fr; gap: 54px; align-items: center; }
-      .files-copy > p { max-width: 400px; margin: 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.55; }
-      .mail-layout { display: grid; grid-template-columns: 1.02fr .98fr; gap: 20px; align-items: stretch; }
-      .mail-copy { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 507px; padding: 43px; border-radius: var(--radius); background: var(--ink); color: white; }
-      .mail-copy h2 { color: white; }
-      .mail-copy p { max-width: 385px; margin: 20px 0 0; color: #c6c5ca; font-size: 17px; line-height: 1.55; }
-      .privacy-note { display: flex; gap: 12px; padding-top: 24px; border-top: 1px solid #4e4d54; color: #d6d5da; font-size: 13px; line-height: 1.42; }
-      .privacy-note strong { display: block; margin-bottom: 3px; color: white; font-size: 12px; letter-spacing: .08em; }
-      .mail-shot { overflow: hidden; border-radius: var(--radius); border: 1px solid rgba(21,21,21,.12); background: #e4d7ea; }
-      .mail-shot img { display: block; width: 100%; min-height: 507px; object-fit: cover; }
-
-      .setup { padding: 106px 0; background: #e9e8e2; }
-      .setup-grid { display: grid; grid-template-columns: .82fr 1.18fr; gap: 54px; align-items: center; }
-      .setup-copy > p { max-width: 380px; margin: 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.55; }
-      .settings-window { overflow: hidden; padding: 10px; border-radius: 20px; background: #dedde4; box-shadow: 0 22px 40px rgba(21,21,21,.12); }
-      .settings-window img { display: block; width: 100%; border-radius: 13px; }
-
-      .download { padding: 36px 0 62px; }
-      .download-inner { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 40px; padding: 52px 58px; overflow: hidden; border-radius: var(--radius); color: white; background: var(--violet); }
-      .download-inner h2 { color: white; }
-      .download-inner .button { margin-top: 24px; border-color: white; background: white; color: #3d2b99; }
-      .download-inner img { width: 128px; border-radius: 28px; box-shadow: 0 22px 28px rgba(30,18,85,.25); }
-      .site-footer { display: flex; justify-content: space-between; padding: 25px 0 38px; border-top: 1px solid var(--rule); color: #76766f; font-size: 13px; }
-      .site-footer a:hover { color: var(--violet); }
-
-      @media (max-width: 780px) {
-        .site-header { height: 72px; } nav { display: none; }
-        .hero { padding: 55px 0 66px; } .hero-top, .section-head, .mail-layout, .files-grid, .setup-grid { grid-template-columns: 1fr; gap: 30px; }
-        .product-frame { margin-top: 40px; border-radius: 18px; }
-        .feature-section { padding: 76px 0; } .mail-section, .files-section { padding-bottom: 76px; }
-        .mail-copy, .mail-shot img { min-height: auto; } .mail-copy { padding: 34px; }
-        .setup { padding: 80px 0; }
-        .download-inner { grid-template-columns: 1fr; padding: 40px 34px; } .download-inner img { width: 88px; }
-      }
-      @media (max-width: 500px) {
-        .shell { width: min(100% - 32px, 1180px); } .brand { font-size: 18px; }
-        .site-header .button { min-height: 36px; padding: 0 12px; font-size: 12px; }
-        h1 { font-size: 48px; } .hero-intro p, .section-lede { font-size: 17px; }
-        .feature-row { grid-template-columns: 1fr; gap: 12px; }
-        .mail-shot { min-height: 285px; } .mail-shot img { min-height: 285px; }
-        .download-inner { padding: 34px 28px; }
-        .site-footer { flex-direction: column; gap: 13px; }
-      }
-    </style>
-      <link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    </script>
+    <link rel="icon" type="image/png" href="../assets/icon.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-512.png" />
+    <link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -119,45 +61,204 @@
     <link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/" />
     <link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
-    <link rel="stylesheet" href="../assets/localization.css?v=d5dd61e55200" />
-    <script src="../assets/localization.js?v=26661a33a2d4" defer></script>
+    <link rel="stylesheet" href="../assets/site.css?v=9782480b0b40" />
+    <link rel="stylesheet" href="../assets/localization.css?v=6865f13cf056" />
+    <script src="../assets/theme.js?v=88ad090d7261" defer></script>
+    <script src="../assets/localization.js?v=2f2ba53d8643" defer></script>
+    <script src="../assets/home.js?v=46f2b4d020cf" defer></script>
   </head>
-  <body>
-    <header class="shell site-header">
-      <a class="brand" href="#top" aria-label="PickViaホーム"><img src="../assets/icon.png" alt="" /><span>PickVia</span></a>
-      <nav aria-label="メインナビゲーション"><a href="#features">機能</a><a href="changelog.html">変更履歴</a><a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg">ダウンロード</a></nav>
-      <div class="header-actions"><div class="language-picker"><label class="visually-hidden" for="website-language">言語</label><select id="website-language" aria-label="ウェブサイトの言語を選択"><option value="../en/" lang="en" dir="ltr">English</option><option value="../zh-Hans/" lang="zh-Hans" dir="ltr">简体中文</option><option value="../zh-Hant/" lang="zh-Hant" dir="ltr">繁體中文</option><option value="../ja/" lang="ja" dir="ltr" selected>日本語</option><option value="../ko/" lang="ko" dir="ltr">한국어</option><option value="../es/" lang="es" dir="ltr">Español</option><option value="../fr/" lang="fr" dir="ltr">Français</option><option value="../de/" lang="de" dir="ltr">Deutsch</option><option value="../pt-BR/" lang="pt-BR" dir="ltr">Português (Brasil)</option><option value="../ru/" lang="ru" dir="ltr">Русский</option><option value="../ar/" lang="ar" dir="rtl">العربية</option><option value="../hi/" lang="hi" dir="ltr">हिन्दी</option></select></div>
-      <a class="button button-light" href="https://github.com/kiteretsu903/pick-via">ソース <span aria-hidden="true">↗</span></a>
-      </div>
+  <body class="page-home">
+    <a class="skip-link" href="#sky">本文へスキップ</a>
+    <div id="veil"></div>
+    <header class="home-header">
+      <nav aria-label="メインナビゲーション">
+        <button class="brand" type="button" data-to="sky" aria-label="PickViaホーム">
+          <img src="../assets/icon.png" alt="" width="28" height="28" />
+          <span>PickVia</span>
+        </button>
+        <button id="selector" type="button" aria-controls="chapList" aria-expanded="false">
+          <span>メニュー</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5" /></svg>
+        </button>
+        <a id="mini" class="download" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg" inert>ダウンロード</a>
+        <button id="theme" type="button" aria-label="ダーク" data-label-light="ライト" data-label-dark="ダーク">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="moon" d="M20.7 14.3a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z" />
+            <g class="sun"><circle cx="12" cy="12" r="4.25" /><path d="M12 1.75V4m0 16v2.25M1.75 12H4m16 0h2.25M4.75 4.75l1.6 1.6m11.3 11.3 1.6 1.6m0-14.5-1.6 1.6m-11.3 11.3-1.6 1.6" /></g>
+          </svg>
+        </button>
+
+        <div id="chapList" inert>
+          <div class="language"><label class="visually-hidden" for="website-language-nav">言語</label><select id="website-language-nav" data-locale-select aria-label="ウェブサイトの言語を選択"><option value="../" data-locale="en" lang="en" dir="ltr">English</option><option value="../zh-Hans/" data-locale="zh-Hans" lang="zh-Hans" dir="ltr">简体中文</option><option value="../zh-Hant/" data-locale="zh-Hant" lang="zh-Hant" dir="ltr">繁體中文</option><option value="../ja/" data-locale="ja" lang="ja" dir="ltr" selected>日本語</option><option value="../ko/" data-locale="ko" lang="ko" dir="ltr">한국어</option><option value="../es/" data-locale="es" lang="es" dir="ltr">Español</option><option value="../fr/" data-locale="fr" lang="fr" dir="ltr">Français</option><option value="../de/" data-locale="de" lang="de" dir="ltr">Deutsch</option><option value="../pt-BR/" data-locale="pt-BR" lang="pt-BR" dir="ltr">Português (Brasil)</option><option value="../ru/" data-locale="ru" lang="ru" dir="ltr">Русский</option><option value="../ar/" data-locale="ar" lang="ar" dir="rtl">العربية</option><option value="../hi/" data-locale="hi" lang="hi" dir="ltr">हिन्दी</option></select></div>
+          <div id="gallery">
+            <button type="button" data-to="sky">
+              <span class="art art-pair">
+                <img class="art-light" src="../assets/screenshots/ja/browser-chooser.webp" alt="" width="1536" height="1024" loading="lazy" />
+                <img class="art-dark" src="../assets/screenshots/ja/browser-chooser-dark.webp" alt="" width="1536" height="1024" loading="lazy" />
+              </span>
+              選択画面
+            </button>
+            <button type="button" data-to="workspace">
+              <span class="art art-pair">
+                <img class="art-light" src="../assets/screenshots/ja/rules-settings.webp" alt="" width="1140" height="1184" loading="lazy" />
+                <img class="art-dark" src="../assets/screenshots/ja/rules-settings-dark.webp" alt="" width="1140" height="1184" loading="lazy" />
+              </span>
+              ルール
+            </button>
+            <button type="button" data-to="mail">
+              <span class="art art-pair">
+                <img class="art-light" src="../assets/screenshots/ja/mail-chooser.webp" alt="" width="1536" height="1024" loading="lazy" />
+                <img class="art-dark" src="../assets/screenshots/ja/mail-chooser-dark.webp" alt="" width="1536" height="1024" loading="lazy" />
+              </span>
+              メール
+            </button>
+            <button type="button" data-to="files">
+              <span class="art art-pair">
+                <img class="art-light" src="../assets/screenshots/ja/files-settings.webp" alt="" width="1560" height="1264" loading="lazy" />
+                <img class="art-dark" src="../assets/screenshots/ja/files-settings-dark.webp" alt="" width="1560" height="1264" loading="lazy" />
+              </span>
+              ファイル
+            </button>
+            <button type="button" data-to="settings">
+              <span class="art art-pair">
+                <img class="art-light" src="../assets/screenshots/ja/settings.webp" alt="" width="1560" height="1264" loading="lazy" />
+                <img class="art-dark" src="../assets/screenshots/ja/settings-dark.webp" alt="" width="1560" height="1264" loading="lazy" />
+              </span>
+              設定
+            </button>
+          </div>
+          <div id="order"><span>無料・オープンソース。</span></div>
+          <div id="more">
+            <button type="button" data-to="sky">概要</button>
+            <a href="features.html">すべての機能</a>
+            <button type="button" data-to="privacyInfo">プライバシー</button>
+            <a id="source" href="https://github.com/kiteretsu903/pick-via">GitHub <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </nav>
     </header>
-    <main id="top">
-      <section class="shell hero">
-        <div class="hero-top">
-          <h1><em>リンクやファイル</em>の開き方を選ぶ</h1>
-          <div class="hero-intro"><p>macOS でリンク、メール、ファイルを開く前に、ブラウザやプロファイル、メールアプリ、対応アプリを自由に選択。シンプルなルールで自動振り分けもできます。</p><div class="hero-actions"><a class="button button-dark" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg">v2.0.3をダウンロード <span aria-hidden="true">↓</span></a><a class="button button-light" href="https://github.com/kiteretsu903/pick-via" aria-label="GitHubでPickViaにスターを付ける"><span aria-hidden="true">★</span> GitHubでスターを付ける<span class="star-count" data-gh-stars hidden></span></a></div><p class="subline">macOS 14+、Apple Silicon、無料・オープンソース</p></div>
-        </div>
-        <div class="product-frame"><img src="../assets/screenshots/ja/browser-chooser.webp" alt="ブラウザプロファイル、プライベートモードの選択肢、キーボードショートカットを表示するPickViaのブラウザ選択画面" /></div>
+
+    <main>
+      <section id="sky">
+        <h1>違うブラウザ。<span>もう二度と。</span></h1>
+        <div class="actions"><a class="download" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg">Mac用にダウンロード</a><a id="star" href="https://github.com/kiteretsu903/pick-via" aria-label="GitHubでPickViaにスターを付ける"><span aria-hidden="true">★</span> GitHubでスターを付ける<span id="stars" data-gh-stars hidden></span></a><a id="tour" href="#workspace">実際の動きを見る <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3.5v11M4.5 10l4.5 4.5L13.5 10" /></svg></a></div>
+        <figure id="poster">
+          <span class="art-pair">
+            <img class="art-light" src="../assets/screenshots/ja/hero-wide.webp" alt="ブラウザプロファイル、プライベートモードの選択肢、キーボードショートカットを表示するPickViaのブラウザ選択画面" width="2560" height="1160" />
+            <img class="art-dark" src="../assets/screenshots/ja/hero-wide-dark.webp" alt="ブラウザプロファイル、プライベートモードの選択肢、キーボードショートカットを表示するPickViaのブラウザ選択画面" width="2560" height="1160" />
+          </span>
+        </figure>
       </section>
 
-      <section class="shell feature-section" id="features">
-        <div class="section-head"><h2>ブラウザと<em>プロファイル</em>を選ぶ</h2><p class="section-lede">社内の共有資料は仕事用のプロファイルで、友人から届いた動画は個人用のプロファイルで開けます。</p></div>
-        <div class="feature-list">
-          <article class="feature-row"><h3>プロファイルとプライベートウインドウ</h3><p>クリックしたその場で、開きたいブラウザ、プロファイル、プライベートウインドウへ直接渡せます。</p></article>
-          <article class="feature-row"><h3>メールアプリとウェブメール</h3><p><code>mailto:</code> リンクを毎回同じ既定アプリで開かず、使いたいメールアプリやウェブメールへすぐ渡せます。</p></article>
-          <article class="feature-row"><h3>キーボードショートカットとルール</h3><p>よく使う開き先を並べ替えたり、簡単な自動ルールを設定したり。ワンクリックやキーひとつで開けます。</p></article>
-          <article class="feature-row"><h3>同じブラウザの異なるエディション</h3><p>Chrome、Edge、Brave、Vivaldi、Firefox の各エディションを並べて使え、Firefox プロファイルも対応するエディションごとに整理されます。</p></article>
-          <article class="feature-row"><h3>その他のブラウザとSafariのプロファイル</h3><p>Opera、Arc、Orion、Safari Technology Preview にも対応。実験的な Safari プロファイル機能は、わかりやすい手順ガイド付きで有効にできます。<a href="https://github.com/kiteretsu903/pick-via#browser-support">対応ブラウザを見る →</a></p></article>
+      <section id="workspace" class="chapter">
+        <div class="headline">
+          <div>
+            <p class="feature">スマート振り分け</p>
+            <h2>仕事のリンク。<br />個人用Chrome。<span>もう起きない。</span></h2>
+          </div>
+          <div class="tabs" role="group" aria-label="PickViaの活用シーン">
+            <button type="button" data-tab="profiles" data-caption="クリックまたは1-7キーで、リンクを適切なプロファイルやプライベートウインドウへ送れます。" aria-pressed="true">プロファイル</button>
+            <button type="button" data-tab="rules" data-caption="ドメイン、パス、送信元アプリ、修飾キーで自動振り分け。任意のURLをローカルでテストできます。" aria-pressed="false">ルール</button>
+            <button type="button" data-tab="mail" data-caption="宛先や本文を隠したまま、インストール済みメールアプリや内蔵ウェブメールを選べます。" aria-pressed="false">メール</button>
+            <button type="button" data-tab="files" data-caption="PDF、画像、Markdownを開くアプリを、Finderやかんたん選択から直接選べます。" aria-pressed="false">ファイル</button>
+          </div>
         </div>
+
+        <div id="studio">
+          <div class="studio-slide studio-slide--bleed is-active" data-slide="profiles" aria-hidden="false">
+            <span class="art-pair">
+              <img class="art-light" src="../assets/screenshots/ja/browser-chooser.webp" alt="ブラウザプロファイル、プライベートモードの選択肢、キーボードショートカットを表示するPickViaのブラウザ選択画面" width="1536" height="1024" />
+              <img class="art-dark" src="../assets/screenshots/ja/browser-chooser-dark.webp" alt="ブラウザプロファイル、プライベートモードの選択肢、キーボードショートカットを表示するPickViaのブラウザ選択画面" width="1536" height="1024" />
+            </span>
+          </div>
+          <div class="studio-slide studio-slide--window" data-slide="rules" aria-hidden="true">
+            <span class="art-pair">
+              <img class="art-light" src="../assets/screenshots/ja/rules-settings.webp" alt="優先順のドメインルールとローカルのリンクを試すプレビューを表示するPickViaの振り分けとテスト設定" width="1140" height="1184" loading="lazy" />
+              <img class="art-dark" src="../assets/screenshots/ja/rules-settings-dark.webp" alt="優先順のドメインルールとローカルのリンクを試すプレビューを表示するPickViaの振り分けとテスト設定" width="1140" height="1184" loading="lazy" />
+            </span>
+          </div>
+          <div class="studio-slide studio-slide--bleed" data-slide="mail" aria-hidden="true">
+            <span class="art-pair">
+              <img class="art-light" src="../assets/screenshots/ja/mail-chooser.webp" alt="インストール済みメールアプリを選べるPickViaのメール選択画面" width="1536" height="1024" loading="lazy" />
+              <img class="art-dark" src="../assets/screenshots/ja/mail-chooser-dark.webp" alt="インストール済みメールアプリを選べるPickViaのメール選択画面" width="1536" height="1024" loading="lazy" />
+            </span>
+          </div>
+          <div class="studio-slide studio-slide--bleed" data-slide="files" aria-hidden="true">
+            <span class="art-pair">
+              <img class="art-light" src="../assets/screenshots/ja/file-chooser.webp" alt="PDFの開き先アプリとキーボードショートカットを表示するPickViaネイティブLiquid Glassのファイル選択画面" width="1536" height="1024" loading="lazy" />
+              <img class="art-dark" src="../assets/screenshots/ja/file-chooser-dark.webp" alt="PDFの開き先アプリとキーボードショートカットを表示するPickViaネイティブLiquid Glassのファイル選択画面" width="1536" height="1024" loading="lazy" />
+            </span>
+          </div>
+        </div>
+        <p class="studio-caption" aria-live="polite" data-studio-caption>クリックまたは1-7キーで、リンクを適切なプロファイルやプライベートウインドウへ送れます。</p>
       </section>
 
-      <section class="shell mail-section"><div class="mail-layout"><article class="mail-copy"><div><h2>メールリンクを<em>好きなアプリ</em>で開く</h2><p>通常の macOS では <code>mailto:</code> リンクは1つの既定アプリに送られます。PickVia なら、登録済みメールアプリや内蔵ウェブメールから毎回選べます。</p></div><div class="privacy-note"><span aria-hidden="true">◌</span><div><strong>プライバシーに配慮した設計</strong>PickViaは元のリクエストを選択したアプリに直接渡します。メールの内容をログに記録したり、永続保存したりしません。</div></div></article><figure class="mail-shot"><img src="../assets/screenshots/ja/mail-chooser.webp" alt="インストール済みメールアプリを選べるPickViaのメール選択画面" /></figure></div></section>
+      <section id="mail" class="chapter">
+        <div>
+          <p class="feature">メールとウェブメール</p>
+          <h2>メールリンクをクリック。<br /><span>開いたのは別のアプリ。</span></h2>
+        </div>
+        <figure class="chapter-stage">
+          <span class="art-pair">
+            <img class="art-light" src="../assets/screenshots/ja/mail-chooser.webp" alt="インストール済みメールアプリを選べるPickViaのメール選択画面" width="1536" height="1024" loading="lazy" />
+            <img class="art-dark" src="../assets/screenshots/ja/mail-chooser-dark.webp" alt="インストール済みメールアプリを選べるPickViaのメール選択画面" width="1536" height="1024" loading="lazy" />
+          </span>
+        </figure>
+      </section>
 
-      <section class="shell files-section" id="files"><div class="files-grid"><div class="settings-window"><img src="../assets/screenshots/ja/files-settings.webp" alt="クイック選択とカスタムのファイルルーティングモードを表示するPickViaファイル設定画面" /></div><div class="files-copy"><h2><em>ファイルの種類</em>ごとにアプリを指定する</h2><p>PDF、画像、Markdown などのファイル形式ごとに既定のアプリを設定するか、開くたびに選択できます。すっきりした画面で設定でき、Finder からも直接開けます。</p></div></div></section>
+      <section id="files" class="chapter">
+        <div>
+          <p class="feature">ファイル</p>
+          <h2>PDFをダブルクリック。<br /><span>意図したアプリで開く。</span></h2>
+        </div>
+        <figure class="floating-window">
+          <span class="art-pair">
+            <img class="art-light" src="../assets/screenshots/ja/files-settings.webp" alt="クイック選択とカスタムのファイルルーティングモードを表示するPickViaファイル設定画面" width="1560" height="1264" loading="lazy" />
+            <img class="art-dark" src="../assets/screenshots/ja/files-settings-dark.webp" alt="クイック選択とカスタムのファイルルーティングモードを表示するPickViaファイル設定画面" width="1560" height="1264" loading="lazy" />
+          </span>
+        </figure>
+      </section>
 
-      <section class="setup"><div class="shell setup-grid"><div class="setup-copy"><h2><em>選択画面</em>をカスタマイズする</h2><p>ブラウザプロファイル、メールアプリ、ファイルハンドラをネイティブ macOS 設定ウィンドウでまとめて整理。macOS 26+ では Liquid Glass に対応しています。</p></div><div class="settings-window"><img src="../assets/screenshots/ja/settings.webp" alt="ブラウザとプロファイルの例を表示するPickViaのブラウザ設定" /></div></div></section>
+      <section id="settings" class="chapter">
+        <div>
+          <p class="feature">ブラウザとプロファイル</p>
+          <h2>あらゆるブラウザ。<br />あらゆるプロファイル。<br /><span>ひとつのネイティブウインドウに。</span></h2>
+        </div>
+        <figure class="floating-window">
+          <span class="art-pair">
+            <img class="art-light" src="../assets/screenshots/ja/settings.webp" alt="ブラウザとプロファイルの例を表示するPickViaのブラウザ設定" width="1560" height="1264" loading="lazy" />
+            <img class="art-dark" src="../assets/screenshots/ja/settings-dark.webp" alt="ブラウザとプロファイルの例を表示するPickViaのブラウザ設定" width="1560" height="1264" loading="lazy" />
+          </span>
+        </figure>
+      </section>
 
-      <section class="shell download" id="download"><div class="download-inner"><div><h2>PickVia v2.0.3</h2><a class="button" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg">macOS用をダウンロード <span aria-hidden="true">↓</span></a></div><img src="../assets/icon.png" alt="PickViaのアプリアイコン" /></div></section>
+      <footer id="closing">
+        <section id="privacyInfo">
+          <p class="feature">プライバシー</p>
+          <h2>あなたのリンクは、あなたのMacに。</h2>
+          <p>履歴なし。アカウントなし。テレメトリなし。</p>
+          <a href="privacy.html">プライバシーについて詳しく <span aria-hidden="true">↗</span></a>
+        </section>
+
+        <section id="end">
+          <img src="../assets/icon.png" alt="PickViaのアプリアイコン" width="132" height="132" loading="lazy" />
+          <h2>PickVia</h2>
+          <p>無料・オープンソース。プライバシー最優先。</p>
+          <div class="end-actions">
+            <a class="download" href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg">Mac用にダウンロード</a>
+            <a id="github" href="https://github.com/kiteretsu903/pick-via">GitHub <span aria-hidden="true">↗</span></a>
+          </div>
+          <small>Apple Silicon搭載MacおよびmacOS 14以降が必要です。Liquid GlassにはmacOS 26以降が必要です。</small>
+        </section>
+
+        <div class="footerLinks">
+          <a href="features.html">すべての機能</a>
+          <a href="changelog.html">変更履歴</a>
+          <a href="privacy.html">プライバシーポリシー</a>
+          <a href="terms.html">利用規約</a>
+          <div class="language"><label class="visually-hidden" for="website-language">言語</label><select id="website-language" data-locale-select aria-label="ウェブサイトの言語を選択"><option value="../" data-locale="en" lang="en" dir="ltr">English</option><option value="../zh-Hans/" data-locale="zh-Hans" lang="zh-Hans" dir="ltr">简体中文</option><option value="../zh-Hant/" data-locale="zh-Hant" lang="zh-Hant" dir="ltr">繁體中文</option><option value="../ja/" data-locale="ja" lang="ja" dir="ltr" selected>日本語</option><option value="../ko/" data-locale="ko" lang="ko" dir="ltr">한국어</option><option value="../es/" data-locale="es" lang="es" dir="ltr">Español</option><option value="../fr/" data-locale="fr" lang="fr" dir="ltr">Français</option><option value="../de/" data-locale="de" lang="de" dir="ltr">Deutsch</option><option value="../pt-BR/" data-locale="pt-BR" lang="pt-BR" dir="ltr">Português (Brasil)</option><option value="../ru/" data-locale="ru" lang="ru" dir="ltr">Русский</option><option value="../ar/" data-locale="ar" lang="ar" dir="rtl">العربية</option><option value="../hi/" data-locale="hi" lang="hi" dir="ltr">हिन्दी</option></select></div>
+        </div>
+      </footer>
     </main>
-    <footer class="shell site-footer"><span>© 2026 PickVia、MITライセンス</span><span><a href="changelog.html">変更履歴</a><a href="privacy.html">プライバシー</a><a href="terms.html">利用規約</a><a href="https://github.com/kiteretsu903/pick-via">GitHubのソースコード <span aria-hidden="true">↗</span></a></span></footer>
   </body>
 </html>

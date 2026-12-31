@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-  <url><loc>https://kiteretsu903.github.io/pick-via/en/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+  <url><loc>https://kiteretsu903.github.io/pick-via/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -15,8 +15,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
-  <url><loc>https://kiteretsu903.github.io/pick-via/en/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+  <url><loc>https://kiteretsu903.github.io/pick-via/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/changelog.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -30,8 +45,8 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/changelog.html" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
-  <url><loc>https://kiteretsu903.github.io/pick-via/en/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+  <url><loc>https://kiteretsu903.github.io/pick-via/privacy.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -45,8 +60,8 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/privacy.html" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
-  <url><loc>https://kiteretsu903.github.io/pick-via/en/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+  <url><loc>https://kiteretsu903.github.io/pick-via/terms.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -61,7 +76,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hans/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -75,8 +90,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hans/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -91,7 +121,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -106,7 +136,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -121,7 +151,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hant/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -135,8 +165,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hant/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -151,7 +196,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -166,7 +211,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -181,7 +226,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ja/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -195,8 +240,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/ja/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ja/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -211,7 +271,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ja/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -226,7 +286,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ja/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -241,7 +301,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ko/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -255,8 +315,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/ko/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ko/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -271,7 +346,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ko/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -286,7 +361,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ko/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -301,7 +376,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/es/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -315,8 +390,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/es/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/es/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -331,7 +421,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/es/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -346,7 +436,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/es/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -361,7 +451,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/fr/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -375,8 +465,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/fr/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/fr/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -391,7 +496,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/fr/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -406,7 +511,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/fr/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -421,7 +526,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/de/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -435,8 +540,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/de/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/de/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -451,7 +571,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/de/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -466,7 +586,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/de/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -481,7 +601,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/pt-BR/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -495,8 +615,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/pt-BR/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/pt-BR/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -511,7 +646,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/pt-BR/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -526,7 +661,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/pt-BR/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -541,7 +676,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ru/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -555,8 +690,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/ru/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ru/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -571,7 +721,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ru/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -586,7 +736,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ru/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -601,7 +751,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ar/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -615,8 +765,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/ar/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ar/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -631,7 +796,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ar/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -646,7 +811,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/ar/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />
@@ -661,7 +826,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/terms.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/hi/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/" />
@@ -675,8 +840,23 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/" />
   </url>
+  <url><loc>https://kiteretsu903.github.io/pick-via/hi/features.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/features.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://kiteretsu903.github.io/pick-via/ko/features.html" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://kiteretsu903.github.io/pick-via/es/features.html" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://kiteretsu903.github.io/pick-via/fr/features.html" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://kiteretsu903.github.io/pick-via/de/features.html" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kiteretsu903.github.io/pick-via/pt-BR/features.html" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://kiteretsu903.github.io/pick-via/ru/features.html" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://kiteretsu903.github.io/pick-via/ar/features.html" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://kiteretsu903.github.io/pick-via/hi/features.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/features.html" />
+  </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/hi/changelog.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/changelog.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/changelog.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/changelog.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/changelog.html" />
@@ -691,7 +871,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/changelog.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/hi/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/privacy.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/privacy.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/privacy.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/privacy.html" />
@@ -706,7 +886,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kiteretsu903.github.io/pick-via/privacy.html" />
   </url>
   <url><loc>https://kiteretsu903.github.io/pick-via/hi/terms.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/en/terms.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/terms.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/terms.html" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://kiteretsu903.github.io/pick-via/ja/terms.html" />

@@ -1,40 +1,55 @@
 # PickVia
 
-<p align="center"><img src="Support/Icons/PickViaArtwork.png" alt="PickVia app icon" width="128"></p>
+<p align="center">
+  <img src="Support/Icons/PickViaArtwork.png" width="96" alt="PickVia app icon">
+</p>
 
-PickVia routes every web link, email, and file to the browser, profile, mail app, or editor you choose on macOS.
+<p align="center"><strong>PickVia</strong> is a free, open-source macOS app that routes web links, email links, and files to the browser, profile, mail app, or editor you choose.</p>
 
-On macOS 26 or later, PickVia uses Liquid Glass by default and can switch back to the classic macOS appearance anytime in General → Behavior. macOS 14–15 use the classic appearance.
+<p align="center">
+  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>Download v2.0.3</strong></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://kiteretsu903.github.io/pick-via/">Website</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://kiteretsu903.github.io/pick-via/features.html">All Features</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/kiteretsu903/pick-via/releases">Releases</a>
+</p>
 
-[Website](https://kiteretsu903.github.io/pick-via/) | [Public releases](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.3 release notes](docs/releases/v2.0.3.md)
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/browser-chooser-dark.webp"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="PickVia browser chooser displaying Chrome, Firefox, Brave profiles, Private mode, and Safari with single-key shortcuts" width="900"></picture>
+</p>
 
-## Languages
+Pick a browser, profile, or Private window with the mouse, arrow keys, or single-key shortcuts.
 
-PickVia is localized across 12 languages in the app, website, and README, including right-to-left layout support for Arabic.
+## Features
 
-## Download
-
-[Download PickVia v2.0.3](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [All releases](https://github.com/kiteretsu903/pick-via/releases)
-
-PickVia requires macOS 14 Sonoma or later on Apple Silicon.
-
-## Install
-
-1. Open `PickVia-v2.0.3.dmg` and double-click **PickVia** to automatically install it into **Applications** and launch.
-2. Follow the prompts to choose your browsers. You can make PickVia your default browser later.
-3. Mail setup, experimental Safari profiles, and Files routing are optional and can be configured anytime in Settings.
-
-## Web links and simple rules
-
-Choose an enabled browser, discovered profile, or supported Private mode. In Browser Settings, use per-browser master toggles, collapsible disabled sections, and drag or arrow reordering to keep your list tidy. Select **Find Profiles** when you want to use a browser’s profiles. PickVia looks up profile names and IDs in browser settings. It doesn’t read your history, passwords, or cookies.
-
-Ask each time, or choose a usual destination and add ordered exceptions for a domain, path, source app, or modifier keys. The first matching exception wins. **Try a link** explains the result locally without opening an app or making a network request.
-
-Use the mouse, arrow keys, number or assigned single-key shortcuts, Return, and Escape. The chooser starts with a neutral keyboard selection. You can copy the original web link.
-
-`pickvia://open?url=…` applies the saved rules; `pickvia://choose?url=…` asks for that request. Percent-encode the destination as one query value. Clipboard opening accepts explicit HTTP/HTTPS links. Ordinary webpage Handoff remains supported.
-
-<p align="center"><img src="site/assets/screenshots/en/browser-chooser.webp" alt="PickVia browser chooser with synthetic browser profiles" width="900"></p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/rules-settings-dark.webp"><img src="site/assets/screenshots/en/rules-settings.webp" alt="PickVia Routing and Test window showing domain exceptions and Try a link preview"></picture>
+      <br><strong>Rules and Profiles</strong><br>
+      Set a usual browser and add ordered exceptions by domain, path, source app, or modifier key. Test rules locally with <strong>Try a link</strong>, or trigger routing with <code>pickvia://</code>.
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/mail-chooser-dark.webp"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="PickVia mail chooser displaying Apple Mail, Microsoft Outlook, and Thunderbird"></picture>
+      <br><strong>Mail and Webmail</strong><br>
+      Open <code>mailto:</code> links in installed mail apps or Gmail, Outlook, and Fastmail in any browser profile. Recipients, subjects, and message text stay hidden by default.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/files-settings-dark.webp"><img src="site/assets/screenshots/en/files-settings.webp" alt="PickVia Files settings showing per-extension defaults, picker apps, shortcuts, and ordering"></picture>
+      <br><strong>Files</strong><br>
+      Set a default app or ask each time by extension or content type, or open from Finder with <strong>Open With</strong>. Files pass through unchanged.
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screenshots/en/settings-dark.webp"><img src="site/assets/screenshots/en/settings.webp" alt="PickVia Browsers settings showing master toggles, profiles, Private mode, and Routing and Test"></picture>
+      <br><strong>Browser Settings</strong><br>
+      Toggle browsers, discover profiles, reorder targets, and assign single-key shortcuts in one native Settings window.
+    </td>
+  </tr>
+</table>
 
 ## Browser support
 
@@ -46,43 +61,24 @@ Use the mouse, arrow keys, number or assigned single-key shortcuts, Return, and 
 | Firefox editions | Supported | Discovered profiles and supported Private combinations |
 | Opera, Arc and Orion | Supported | Ordinary app-level links |
 
-DuckDuckGo Private uses separate disposable state. PickVia keeps it separate from ordinary data and cleans its owned state after the browser process exits, including recovery after a later PickVia restart. A failed Private launch stays in the current request; it does not silently open an ordinary window.
+Experimental Safari profiles are opt-in in Browser Settings (Safari Private windows are not supported). DuckDuckGo Private uses isolated disposable state that PickVia cleans up after exit.
 
-Turn on experimental Safari profiles in Browser Settings. The animated guide shows how to grant access on your version of macOS. You can pause or replay it at any time. In a multi-step guide, click a number to repeat that step. PickVia cannot automatically open Safari Private windows.
+## Installation
 
-## Mail and Webmail
+Requires a Mac with Apple Silicon running macOS 14 Sonoma or later. Liquid Glass is used on macOS 26 or later, with a classic appearance toggle in Settings.
 
-Choose among installed `mailto:` applications. The chooser hides recipients, subjects, and message text by default. Mail targets select an app, not an account or identity within that app.
+Open [PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) and double-click **PickVia** to install it into Applications and launch.
 
-PickVia also includes built-in Gmail, Outlook for work or school, Outlook.com, and Fastmail destinations in a selected browser or profile. Support is limited to the fields each provider can compose correctly; Outlook links with Cc/Bcc need another target. Check the draft before sending. Draft URLs may appear in the receiving browser's history.
-
-<p align="center"><img src="site/assets/screenshots/en/mail-chooser.webp" alt="PickVia mail chooser using synthetic email data" width="900"></p>
-
-## Choose apps by file format
-
-In the redesigned two-column **Files** settings, add a file extension or common content type and choose between **Quick Pick** and **Custom** routing modes. Default apps are seeded automatically, and batch **Set All** helps align multiple file types quickly. Set app order and single-key shortcuts, then choose whether to ask each time or open with one default app. An extension match takes precedence over a general content type.
-
-From Finder, use **Open With → PickVia** or set PickVia as the handler for configured types. PickVia passes the original file unchanged to your chosen app. Cancelling sends nothing; an unavailable file or app lets you recover or cancel.
-
-<p align="center"><img src="site/assets/screenshots/en/files-settings.webp" alt="PickVia Files settings showing Quick Pick and Custom routing modes" width="780"></p>
-
-## Updates
-
-PickVia supports automatic and manual in-app updates with zero telemetry and no personal, link, usage, or device data sent. You can turn automatic checks off anytime in **About** settings or check manually with **Check for Updates**.
-
-## Privacy
-
-- Routing is local. PickVia keeps no history of opened links, mail content, or files.
-- Settings and profile-access grants stay on this Mac. Profile discovery reads only the metadata needed to identify profiles, not browsing history, cookies, saved passwords, or page content.
-- Selected links and files are delivered to the app you choose. Webmail is handled by the receiving browser and provider.
-- Optional automatic or manual update checks use Sparkle 2 with Ed25519 signature verification against a static `appcast.xml` file on GitHub Pages with inline release notes only. There is no account, advertising, tracking, or telemetry.
-
-Remove profile grants in Browser Settings when no longer needed. See the [Privacy Policy](https://kiteretsu903.github.io/pick-via/privacy.html).
+Routing stays local with zero telemetry, profile discovery reads only local profile metadata (never history, cookies, or passwords), and optional Sparkle 2 updates use Ed25519 signature verification.
 
 ## Build locally
 
-Use `PICKVIA_SIGNING_IDENTITY` or the ignored `.signing-identity` fingerprint file with `scripts/build-app.sh`. A local Apple Development or ad-hoc build is distinct from the Developer ID signed and notarized public download.
+```sh
+PICKVIA_SIGNING_IDENTITY="<certificate-sha1>" zsh scripts/build-app.sh
+```
 
-## License
+Set `PICKVIA_SIGNING_IDENTITY` or put your certificate SHA-1 in the ignored `.signing-identity` file. A local Apple Development or ad-hoc build is distinct from the Developer ID signed and notarized public download.
 
-MIT. See [LICENSE](LICENSE).
+---
+
+[All Features](https://kiteretsu903.github.io/pick-via/features.html) &nbsp;&nbsp; [Changelog](https://kiteretsu903.github.io/pick-via/changelog.html) &nbsp;&nbsp; [Privacy Policy](https://kiteretsu903.github.io/pick-via/privacy.html) &nbsp;&nbsp; [MIT License](LICENSE)
