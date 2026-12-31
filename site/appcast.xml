@@ -8,16 +8,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <language>en</language>
     <sparkle:bundleIdentifier>dev.bozhenpeng.PickVia</sparkle:bundleIdentifier>
     <item>
-      <title>Version 2.0.2</title>
-      <pubDate>Sun, 27 Dec 2026 19:02:17 GMT</pubDate>
-      <sparkle:version>10</sparkle:version>
-      <sparkle:shortVersionString>2.0.2</sparkle:shortVersionString>
+      <title>Version 2.0.3</title>
+      <pubDate>Thu, 31 Dec 2026 21:28:13 GMT</pubDate>
+      <sparkle:version>11</sparkle:version>
+      <sparkle:shortVersionString>2.0.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<ul><li>Improved permission guides with smoother animations and easier navigation.</li><li>Made Safari profile setup clearer and easier to follow.</li></ul>]]></description>
-      <enclosure url="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.zip" length="5682707" type="application/octet-stream" sparkle:edSignature="IAvcWfxpLzRGDT11bi6cUeAJxuKj2ioK3FeN+wr3ME7UoZHVyA3o2GhMeYDtMFF5o/NABEYEnOCZjaQtP6WcAQ=="></enclosure>
+      <description><![CDATA[<ul><li>Fixed an issue that could cause macOS to show an App Management warning about PickVia when opening links in browsers such as Chrome, Brave, Firefox, or Zen.</li></ul>]]></description>
+      <enclosure url="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.zip" length="5687341" type="application/octet-stream" sparkle:edSignature="lccTakxaETwd5Os5TDpVqbudv68x+u6BM3szLf7sr0kocR31Do201F6kk1FcbDhyUXWw4kwYDe9fuz4StxaKDg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ypLf4oto+UAwcfEHZzNqkjY+a5Y9R1vdYKq+vorX51Je9O7s/btHIvo/1t2NrLxkEOjlE7bVRV9OS5LVq5G3Aw==
-length: 1511
+edSignature: MVed8ocKXIyIqDoct5TrkSvES2GwzqLRVh12weSpmPgBwMKaKHBlaPP2B/Azly7FN+5Rg31Wol5q/dpwlV3eDg==
+length: 1529
 -->
