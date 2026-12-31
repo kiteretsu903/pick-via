@@ -10,7 +10,7 @@ PickVia routes every web link, email, and file to the browser, profile, mail app
 
 On macOS 26 or later, PickVia uses Liquid Glass by default and can switch back to the classic macOS appearance anytime in General → Behavior. macOS 14–15 use the classic appearance.
 
-[Website](https://kiteretsu903.github.io/pick-via/) | [Public releases](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.2 release notes](docs/releases/v2.0.2.md)
+[Website](https://kiteretsu903.github.io/pick-via/) | [Public releases](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.3 release notes](docs/releases/v2.0.3.md)
 
 ## Languages
 
@@ -18,13 +18,13 @@ PickVia is localized across 12 languages in the app, website, and README, includ
 
 ## Download
 
-[Download PickVia v2.0.2](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [All releases](https://github.com/kiteretsu903/pick-via/releases)
+[Download PickVia v2.0.3](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [All releases](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia requires macOS 14 Sonoma or later on Apple Silicon.
 
 ## Install
 
-1. Open `PickVia-v2.0.2.dmg` and double-click **PickVia** to automatically install it into **Applications** and launch.
+1. Open `PickVia-v2.0.3.dmg` and double-click **PickVia** to automatically install it into **Applications** and launch.
 2. Follow the prompts to choose your browsers. You can make PickVia your default browser later.
 3. Mail setup, experimental Safari profiles, and Files routing are optional and can be configured anytime in Settings.
 

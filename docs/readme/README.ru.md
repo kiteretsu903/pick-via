@@ -10,7 +10,7 @@ PickVia направляет каждую веб-ссылку, письмо и �
 
 В macOS 26 и новее по умолчанию используется Liquid Glass, и в любой момент можно переключиться на классический вид macOS в разделе Основные → Поведение. В macOS 14–15 используется классический вид.
 
-[Сайт](https://kiteretsu903.github.io/pick-via/) | [Публичные версии](https://github.com/kiteretsu903/pick-via/releases) | [Примечания к выпуску v2.0.2](../../docs/releases/v2.0.2.md)
+[Сайт](https://kiteretsu903.github.io/pick-via/) | [Публичные версии](https://github.com/kiteretsu903/pick-via/releases) | [Примечания к выпуску v2.0.3](../../docs/releases/v2.0.3.md)
 
 ## Языки
 
@@ -18,13 +18,13 @@ PickVia переведён на 12 языков в приложении, на с
 
 ## Скачать
 
-[Скачать PickVia v2.0.2](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [Все выпуски](https://github.com/kiteretsu903/pick-via/releases)
+[Скачать PickVia v2.0.3](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [Все выпуски](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia требует macOS 14 Sonoma или новее на Apple Silicon.
 
 ## Установка
 
-1. Откройте `PickVia-v2.0.2.dmg` и дважды нажмите на **PickVia**, чтобы приложение автоматически установилось в **Программы** и запустилось.
+1. Откройте `PickVia-v2.0.3.dmg` и дважды нажмите на **PickVia**, чтобы приложение автоматически установилось в **Программы** и запустилось.
 2. Выберите браузеры, следуя подсказкам. Назначить PickVia браузером по умолчанию можно позже.
 3. Настройка почты, экспериментальные профили Safari и маршрутизация файлов необязательны и доступны в Настройках в любой момент.
 

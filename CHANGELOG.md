@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.3 - 2026-12-31
+
+- Fixed an issue that could cause macOS to show an App Management warning about PickVia when opening links in browsers such as Chrome, Brave, Firefox, or Zen.
+
 ## v2.0.2 - 2026-12-27
 
 - Improved permission guides with smoother animations and easier navigation.

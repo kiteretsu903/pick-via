@@ -6,7 +6,7 @@
 
 على macOS 26 أو أحدث، يستخدم PickVia مظهر Liquid Glass افتراضياً ويمكن التبديل إلى مظهر macOS الكلاسيكي في أي وقت من عام → السلوك. يستخدم macOS 14–15 المظهر الكلاسيكي.
 
-[الموقع](https://kiteretsu903.github.io/pick-via/) | [الإصدارات العامة](https://github.com/kiteretsu903/pick-via/releases) | [ملاحظات إصدار v2.0.2](docs/releases/v2.0.2.md)
+[الموقع](https://kiteretsu903.github.io/pick-via/) | [الإصدارات العامة](https://github.com/kiteretsu903/pick-via/releases) | [ملاحظات إصدار v2.0.3](docs/releases/v2.0.3.md)
 
 ## اللغات
 
@@ -14,13 +14,13 @@
 
 ## التنزيل
 
-[تنزيل PickVia v2.0.2](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [جميع الإصدارات](https://github.com/kiteretsu903/pick-via/releases)
+[تنزيل PickVia v2.0.3](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [جميع الإصدارات](https://github.com/kiteretsu903/pick-via/releases)
 
 يتطلب PickVia نظام macOS 14 Sonoma أو أحدث على أجهزة Apple Silicon.
 
 ## التثبيت
 
-1. افتح `PickVia-v2.0.2.dmg` وانقر نقراً مزدوجاً على **PickVia** لتثبيته تلقائياً في **التطبيقات** وتشغيله.
+1. افتح `PickVia-v2.0.3.dmg` وانقر نقراً مزدوجاً على **PickVia** لتثبيته تلقائياً في **التطبيقات** وتشغيله.
 2. اتبع التعليمات لاختيار المتصفحات. يمكنك تعيين PickVia متصفحًا افتراضيًا لاحقًا.
 3. إعداد البريد وملفات تعريف Safari التجريبية وتوجيه الملفات كلها اختيارية ويمكن ضبطها في أي وقت من الإعدادات.
 

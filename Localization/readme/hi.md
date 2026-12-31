@@ -6,7 +6,7 @@ PickVia macOS पर हर वेब लिंक, ईमेल और फ़�
 
 macOS 26 या बाद के संस्करण पर PickVia डिफ़ॉल्ट रूप से Liquid Glass का उपयोग करता है और सामान्य → व्यवहार में कभी भी क्लासिक macOS रूप में बदला जा सकता है। macOS 14–15 क्लासिक रूप का उपयोग करते हैं।
 
-[वेबसाइट](https://kiteretsu903.github.io/pick-via/) | [सार्वजनिक रिलीज़](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.2 रिलीज़ नोट्स](docs/releases/v2.0.2.md)
+[वेबसाइट](https://kiteretsu903.github.io/pick-via/) | [सार्वजनिक रिलीज़](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.3 रिलीज़ नोट्स](docs/releases/v2.0.3.md)
 
 ## भाषाएँ
 
@@ -14,13 +14,13 @@ PickVia ऐप, वेबसाइट और README में 12 भाषाओ
 
 ## डाउनलोड
 
-[PickVia v2.0.2 डाउनलोड करें](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [सभी रिलीज़](https://github.com/kiteretsu903/pick-via/releases)
+[PickVia v2.0.3 डाउनलोड करें](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [सभी रिलीज़](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia के लिए Apple Silicon पर macOS 14 Sonoma या बाद का संस्करण आवश्यक है।
 
 ## इंस्टॉल करें
 
-1. `PickVia-v2.0.2.dmg` खोलें और **PickVia** पर डबल-क्लिक करें ताकि यह अपने आप **Applications** में इंस्टॉल होकर लॉन्च हो जाए।
+1. `PickVia-v2.0.3.dmg` खोलें और **PickVia** पर डबल-क्लिक करें ताकि यह अपने आप **Applications** में इंस्टॉल होकर लॉन्च हो जाए।
 2. निर्देशों के अनुसार ब्राउज़र चुनें। आप बाद में भी PickVia को डिफ़ॉल्ट ब्राउज़र बना सकते हैं।
 3. मेल सेटअप, प्रायोगिक Safari प्रोफ़ाइल और फ़ाइल रूटिंग वैकल्पिक हैं और सेटिंग्स में कभी भी कॉन्फ़िगर किए जा सकते हैं।
 

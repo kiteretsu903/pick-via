@@ -6,7 +6,7 @@ PickVia 帮你在 macOS 上把每个网页链接、邮件和文件直接交给�
 
 在 macOS 26 及更高版本中，PickVia 默认使用液态玻璃外观，并可随时在“通用 → 行为”中切回经典 macOS 外观。macOS 14–15 使用经典外观。
 
-[网站](https://kiteretsu903.github.io/pick-via/) | [公开版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.2 版本说明](docs/releases/v2.0.2.md)
+[网站](https://kiteretsu903.github.io/pick-via/) | [公开版本](https://github.com/kiteretsu903/pick-via/releases) | [v2.0.3 版本说明](docs/releases/v2.0.3.md)
 
 ## 语言
 
@@ -14,13 +14,13 @@ PickVia 在应用、网站与 README 中完整支持 12 种语言，包括对阿
 
 ## 下载
 
-[下载 PickVia v2.0.2](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.2/PickVia-v2.0.2.dmg) | [全部版本](https://github.com/kiteretsu903/pick-via/releases)
+[下载 PickVia v2.0.3](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) | [全部版本](https://github.com/kiteretsu903/pick-via/releases)
 
 PickVia 需要运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac。
 
 ## 安装
 
-1. 打开 `PickVia-v2.0.2.dmg`，双击 **PickVia** 即可自动安装到 **应用程序** 并启动。
+1. 打开 `PickVia-v2.0.3.dmg`，双击 **PickVia** 即可自动安装到 **应用程序** 并启动。
 2. 按照屏幕提示选择浏览器。你也可以稍后再将PickVia设为默认浏览器。
 3. 邮件设置、实验性 Safari 个人资料与文件路由均为可选项，随时可在设置中配置。
 
