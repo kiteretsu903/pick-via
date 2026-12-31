@@ -309,6 +309,13 @@ final class BrowserLauncherTestRecordingProcessRunner: ProcessRunning, @unchecke
     self.error = error
   }
 
+  private(set) var launchedApplications: [URL] = []
+
+  func runBrowser(at application: URL, executable: URL, arguments: [String]) async throws -> Int32 {
+    launchedApplications.append(application)
+    return try run(executable: executable, arguments: arguments)
+  }
+
   func run(
     executable application: URL,
     arguments: [String]

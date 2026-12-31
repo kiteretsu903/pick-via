@@ -869,7 +869,7 @@ def check_firefox_launcher(root, sequence, browser_level):
 
 def check_firefox_browser(root, initial_case, *, browser_level=False):
     sequence = PRIVATE_SEQUENCE if initial_case.startswith("private-") else NORMAL_SEQUENCE
-    launcher = check_firefox_launcher(root, sequence, browser_level)
+    check_firefox_launcher(root, sequence, browser_level)
     matches = firefox_processes()
     if len(matches) != 1:
         raise RuntimeError("Expected exactly one Firefox receiver.")
@@ -880,8 +880,8 @@ def check_firefox_browser(root, initial_case, *, browser_level=False):
         initial.extend(["-profile", str(root / FIREFOX_RELATIVE_ROOT / FIREFOX_PROFILE_NAME)])
     initial.extend([window_argument, url(root, initial_case, browser_level=browser_level)])
     arguments, environment = process_invocation(browser.pid)
-    if (browser.parent_pid != launcher or arguments != initial
-            or (browser_level and environment.get("CFFIXED_USER_HOME") != str(root))):
+    # Launch Services starts the browser under launchd, outside PickVia's process tree.
+    if browser.parent_pid != 1 or arguments != initial or environment.get("CFFIXED_USER_HOME") != str(root):
         raise RuntimeError("The receiving Firefox is outside the isolated profile run.")
     _validate_running_browser_code(browser.pid, FIREFOX, FIREFOX_EXECUTABLE, FIREFOX_BUNDLE_ID)
     receiver = [browser.pid, browser.start_seconds, browser.start_microseconds, str(browser.executable)]

@@ -33,7 +33,19 @@ extension BrowserLauncherTests {
     #expect(workspace.invocations == [.init(application: browser.applicationURL, url: url)])
     policy.withLock { $0 = true }
     try await launcher.execute(link)
+    #expect(process.launchedApplications == [app])
     #expect(process.invocations.map(\.arguments) == [["--incognito", url.absoluteString]])
+  }
+
+  @Test func chromiumLaunchRejectsAnAppWhoseMainExecutableDiffersFromThePlannedBrowser() async throws {
+    let app = try makeTestApplicationBundle(bundleIdentifier: "com.google.Chrome")
+    defer { try? FileManager.default.removeItem(at: app) }
+    let info = ["CFBundleIdentifier": "com.google.Chrome", "CFBundleExecutable": "Other"]
+    try PropertyListEncoder().encode(info).write(to: app.appending(path: "Contents/Info.plist"))
+    let executable = app.appending(path: "Contents/MacOS/Google Chrome")
+    await #expect(throws: BrowserLauncher.selectedInstallationChanged) {
+      try await SystemProcessRunner().runBrowser(at: app, executable: executable, arguments: [url.absoluteString])
+    }
   }
 
   @Test func managedPrivatePolicyUsesTheBrowserKeyAndHonorsOnlyKnownValues() {

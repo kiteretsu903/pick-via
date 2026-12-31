@@ -117,16 +117,17 @@ extension BrowserLauncherTests {
   @Test(arguments: profileEditionExpectations)
   func channelPlansUseExactTrustedApplicationAndArguments(
     _ expectation: ProfileEditionExpectation
-  ) throws {
+  ) async throws {
     let trustedApplication = URL(
       fileURLWithPath: "/Applications/\(expectation.applicationName).app",
       isDirectory: true
     )
     let executable = trustedApplication.appending(path: expectation.executableRelativePath)
     let id = expectation.bundleIdentifier
+    let process = BrowserLauncherTestRecordingProcessRunner()
     let launcher = BrowserLauncher(
       trustedApplicationResolver: BrowserLauncherTestStubTrustedApplicationResolver(urls: [id: trustedApplication]),
-      processRunner: BrowserLauncherTestRecordingProcessRunner(),
+      processRunner: process,
       workspace: BrowserLauncherTestRecordingWorkspace(),
       executableValidator: BrowserLauncherTestStubExecutableValidator(isExecutable: true),
       duckDuckGoRouter: BrowserLauncherTestRecordingDuckDuckGoRouter()
@@ -139,7 +140,9 @@ extension BrowserLauncherTests {
     if expectation.family == .chromium {
       #expect(normal.action == .workspace(application: trustedApplication, url: url))
     } else {
-      #expect(normal.action == .executable(application: executable, arguments: ["-new-tab", url.absoluteString]))
+      try await launcher.execute(normal)
+      #expect(process.launchedApplications == [trustedApplication])
+      #expect(process.invocations == [.init(application: executable, arguments: ["-new-tab", url.absoluteString])])
     }
     let privatePlan = try launcher.makePlan(url: url, application: browser,
       target: BrowserLauncherTesttarget(browserID: id, profile: nil, mode: .private))

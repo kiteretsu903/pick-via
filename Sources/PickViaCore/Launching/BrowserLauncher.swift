@@ -63,6 +63,14 @@ public protocol ProcessRunning: Sendable {
     executable application: URL,
     arguments: [String]
   ) throws -> Int32
+
+  func runBrowser(at application: URL, executable: URL, arguments: [String]) async throws -> Int32
+}
+
+extension ProcessRunning {
+  public func runBrowser(at application: URL, executable: URL, arguments: [String]) async throws -> Int32 {
+    try run(executable: executable, arguments: arguments)
+  }
 }
 
 public protocol WorkspaceOpening: Sendable {
@@ -133,6 +141,28 @@ public struct SystemProcessRunner: ProcessRunning {
     process.arguments = arguments
     try process.run()
     return process.processIdentifier
+  }
+
+  public func runBrowser(at application: URL, executable: URL, arguments: [String]) async throws -> Int32 {
+    let bundle = application.standardizedFileURL.resolvingSymlinksInPath()
+    guard let name = ApplicationInfoPlist.read(at: bundle)?["CFBundleExecutable"] as? String,
+      name == executable.lastPathComponent,
+      bundle.appending(path: "Contents/MacOS/\(name)").resolvingSymlinksInPath().path == executable.path
+    else { throw BrowserLauncher.selectedInstallationChanged }
+
+    // Launch Services keeps the browser responsible for its own privacy requests.
+    // A fresh instance receives argv even when it forwards to a running browser.
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = true
+    configuration.arguments = arguments
+    #if PICKVIA_E2E_AUTOMATION
+      // Launch Services doesn't inherit the fixture's disposable home.
+      if let home = ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] {
+        configuration.environment = ["CFFIXED_USER_HOME": home, "HOME": home]
+      }
+    #endif
+    let browser = try await NSWorkspace.shared.openApplication(at: bundle, configuration: configuration)
+    return browser.processIdentifier
   }
 }
 
@@ -628,6 +658,14 @@ public struct BrowserLauncher: Sendable {
     }
   }
 
+  private func runBrowser(_ executable: URL, arguments: [String], installation: PlannedBrowserLaunch?) async throws -> Int32 {
+    if let installation {
+      return try await processRunner.runBrowser(at: installation.applicationURL, executable: executable,
+        arguments: arguments)
+    }
+    return try processRunner.run(executable: executable, arguments: arguments)
+  }
+
   private static func mapExecutionError(_ error: any Error) -> any Error {
     switch error {
     case let error as DuckDuckGoRoutingError: error
@@ -800,10 +838,7 @@ public struct BrowserLauncher: Sendable {
             }
             guard current != nil else { throw ChromiumProfileReceiverError.restartBrowser }
           }
-          processIdentifier = try processRunner.run(
-            executable: application,
-            arguments: arguments
-          )
+          processIdentifier = try await runBrowser(application, arguments: arguments, installation: installation)
           mechanism = .process
         case .safariProfile(let application, let url, let menuIdentifier):
           let router: any SafariProfileRouting = if let safariProfileRouter {
@@ -858,10 +893,7 @@ public struct BrowserLauncher: Sendable {
               bundleIdentifier: receiver.bundleIdentifier, selectedRoot: receiver.root)
             else { throw ChromiumProfileReceiverError.managedDataDirectory }
           }
-          _ = try processRunner.run(
-            executable: application,
-            arguments: arguments
-          )
+          _ = try await runBrowser(application, arguments: arguments, installation: installation)
         case .safariProfile(let application, let url, let menuIdentifier):
           let router: any SafariProfileRouting = if let safariProfileRouter {
             safariProfileRouter
