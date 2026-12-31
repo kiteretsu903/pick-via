@@ -10,6 +10,13 @@ e2e="build-e2e/PickVia E2E.app/Contents"
 test "$(plutil -extract CFBundleIdentifier raw -o - "$normal/Info.plist")" = dev.bozhenpeng.PickVia
 test "$(plutil -extract CFBundleIdentifier raw -o - "$e2e/Info.plist")" = dev.bozhenpeng.PickVia.E2E
 
+normal_signer="$(codesign -dv --verbose=2 "${normal:h}" 2>&1 | grep -E '^(Authority|Signature)=')"
+e2e_signer="$(codesign -dv --verbose=2 "${e2e:h}" 2>&1 | grep -E '^(Authority|Signature)=')"
+if [[ "$normal_signer" != "$e2e_signer" ]]; then
+  print -u2 "Production and E2E builds have different signing identities"
+  exit 1
+fi
+
 for name in PickVia PickViaSettings; do
   # Match the automation namespace, including keys and types added by new drivers.
   literals="$(strings "$normal/MacOS/$name")"

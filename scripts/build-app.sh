@@ -12,19 +12,19 @@ esac
 repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$repo_root"
 sdk_version="$(/usr/bin/xcrun --show-sdk-version)"
+signing_identity="${PICKVIA_SIGNING_IDENTITY:-}"
+if [[ -z "$signing_identity" && -f .signing-identity ]]; then
+  signing_identity="$(<.signing-identity)"
+fi
 if (( e2e_mode )); then
   scratch="$repo_root/.build-e2e"
   app="$repo_root/build-e2e/PickVia E2E.app"
-  signing_identity="-"
+  # Only the isolated E2E host can run without a configured certificate.
+  signing_identity="${signing_identity:--}"
   build=(/usr/bin/swift build --scratch-path "$scratch" -Xswiftc -DPICKVIA_E2E_AUTOMATION -Xswiftc -warnings-as-errors)
 else
   scratch="$repo_root/.build"
   app="$repo_root/build/PickVia.app"
-  # Pin a local certificate fingerprint; never silently fall back to ad-hoc signing.
-  signing_identity="${PICKVIA_SIGNING_IDENTITY:-}"
-  if [[ -z "$signing_identity" && -f .signing-identity ]]; then
-    signing_identity="$(<.signing-identity)"
-  fi
   if [[ -z "$signing_identity" ]]; then
     print -u2 "Set PICKVIA_SIGNING_IDENTITY or create .signing-identity with your codesigning certificate SHA-1."
     exit 1
