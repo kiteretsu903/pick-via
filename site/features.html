@@ -70,8 +70,9 @@
       }
     </script>
     <script>(()=>{if(new URLSearchParams(location.search).get('lang')==='en')return;try{if(localStorage.getItem('pickvia-locale')==='en'||sessionStorage.getItem('pickvia-locale')==='en')return;}catch{}var l=(navigator.languages&&navigator.languages.length)?navigator.languages:[navigator.language||''];var m={ja:'ja',ko:'ko',de:'de',fr:'fr',es:'es',ru:'ru',ar:'ar',hi:'hi'};for(var i=0;i<l.length;i++){var t=String(l[i]||'').toLowerCase().replace(/_/g,'-');if(!t)continue;if(t==='en'||t.indexOf('en-')===0)return;var c='';if(t==='zh-hant'||t.indexOf('zh-hant-')===0||t==='zh-tw'||t==='zh-hk'||t==='zh-mo'||t.indexOf('zh-tw-')===0||t.indexOf('zh-hk-')===0||t.indexOf('zh-mo-')===0){c='zh-Hant';}else if(t==='zh'||t.indexOf('zh-')===0){c='zh-Hans';}else if(t==='pt'||t.indexOf('pt-')===0){c='pt-BR';}else{var b=t.split('-')[0];if(m[b])c=m[b];}if(c){location.replace(c+'/features.html'+location.search+location.hash);return;}}})();</script>
-    <link rel="icon" type="image/png" href="assets/icon.png" />
-    <link rel="apple-touch-icon" href="assets/icon-512.png" />
+    <link rel="icon" href="favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="192x192" href="favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
     <link rel="alternate" hreflang="en" href="https://kiteretsu903.github.io/pick-via/features.html" />
     <link rel="alternate" hreflang="zh-Hans" href="https://kiteretsu903.github.io/pick-via/zh-Hans/features.html" />
     <link rel="alternate" hreflang="zh-Hant" href="https://kiteretsu903.github.io/pick-via/zh-Hant/features.html" />

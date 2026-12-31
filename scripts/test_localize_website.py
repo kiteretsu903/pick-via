@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Focused corruption and routing-contract checks for the website generator."""
 from importlib import import_module
+import html
 import json
 from pathlib import Path
 import re
@@ -69,8 +70,12 @@ class RenderingTests(unittest.TestCase):
         self.assertIn('<option value="../ar/" data-locale="ar" lang="ar" dir="rtl" selected>', rendered)
         self.assertIn('aria-label="Localized star label"', rendered)
         self.assertIn('src="../assets/screenshots/ar/browser-chooser.webp"', rendered)
-        # Non-English routes are authoritative and must not emit browser language auto-detection.
+        # Non-English routes are authoritative and must not emit browser language auto-detection or WebSite JSON-LD.
         self.assertNotIn('pickvia-locale', rendered)
+        self.assertNotIn('"@type":"WebSite"', rendered)
+        self.assertIn('<link rel="icon" href="../favicon.ico" sizes="any" />', rendered)
+        self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="../favicon.png" />', rendered)
+        self.assertIn('<link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />', rendered)
         self.assertNotIn('{{', rendered)
 
         # When a locale has no -dark.webp files on disk, no broken .art-dark <img> is emitted.
@@ -105,14 +110,20 @@ class RenderingTests(unittest.TestCase):
         self.assertIn('property="og:image" content="https://kiteretsu903.github.io/pick-via/assets/og-card.jpg"', rendered)
         self.assertIn('name="google-site-verification" content="pEFco5X_I4OcT6L19vxsAsnzuTBSjLynLnZBP5qpKx4"', rendered)
         self.assertIn('name="twitter:card" content="summary_large_image"', rendered)
+        self.assertIn('<link rel="icon" href="favicon.ico" sizes="any" />', rendered)
+        self.assertIn('<link rel="icon" type="image/png" sizes="192x192" href="favicon.png" />', rendered)
+        self.assertIn('<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />', rendered)
         self.assertIn('theme.js?v=', rendered)
         self.assertIn('home.js?v=', rendered)
         self.assertNotIn('demo.js', rendered)
 
-        match = re.search(r'<script type="application/ld\+json">(.*?)</script>', rendered, re.DOTALL)
-        self.assertIsNotNone(match)
-        data = json.loads(match.group(1))
-        self.assertEqual(data['@type'], 'SoftwareApplication')
+        schemas = [json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', rendered, re.DOTALL)]
+        by_type = {item['@type']: item for item in schemas}
+        self.assertIn('SoftwareApplication', by_type)
+        self.assertIn('WebSite', by_type)
+        self.assertEqual(by_type['WebSite']['name'], 'PickVia')
+        self.assertEqual(by_type['WebSite']['url'], 'https://kiteretsu903.github.io/pick-via/')
+        data = by_type['SoftwareApplication']
         self.assertEqual(data['name'], 'PickVia')
         self.assertEqual(data['url'], 'https://kiteretsu903.github.io/pick-via/')
         self.assertEqual(data['softwareVersion'], '2.0.3')
@@ -148,6 +159,7 @@ class RenderingTests(unittest.TestCase):
         self.assertIn('<option value="ar/" data-locale="ar" lang="ar" dir="rtl">', rendered)
         self.assertNotIn('hreflang="ar"', rendered)
         self.assertIn('pickvia-locale', rendered)
+        self.assertNotIn('"@type":"WebSite"', rendered)
         self.assertIn('theme.js?v=', rendered)
         self.assertNotIn('home.js', rendered)
 
@@ -171,6 +183,16 @@ class RenderingTests(unittest.TestCase):
         self.assertIn('<option value="../terms.html" data-locale="en" lang="en" dir="ltr">', rendered_ar)
         self.assertIn('<option value="../ar/terms.html" data-locale="ar" lang="ar" dir="rtl" selected>', rendered_ar)
         self.assertNotIn('pickvia-locale', rendered_ar)
+
+    def test_all_12_homepage_titles_are_concise_and_em_dash_free(self):
+        cjk = {'ja', 'ko', 'zh-Hans', 'zh-Hant'}
+        for path in sorted(website.CATALOGS.glob('*.json')):
+            code = path.stem
+            title = html.unescape(website.read_json(path)['index.title.001'])
+            self.assertNotIn('\u2014', title, code)
+            self.assertNotIn('\u00b7', title, code)
+            limit = 34 if code in cjk else 58
+            self.assertLessEqual(len(title), limit, f'{code}: {len(title)} > {limit}: {title}')
 
 
 if __name__ == '__main__':

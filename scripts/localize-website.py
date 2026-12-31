@@ -197,8 +197,15 @@ def build_page(template, page, locale, registry, catalog, *, site_dir=SITE, avai
     head = []
     if is_root:
         head.append(auto_detect_script(page))
-    head.append(f'<link rel="icon" type="image/png" href="{prefix}assets/icon.png" />')
-    head.append(f'<link rel="apple-touch-icon" href="{prefix}assets/icon-512.png" />')
+    if is_root and page == 'index.html':
+        head.append(
+            '<script type="application/ld+json">'
+            f'{{"@context":"https://schema.org","@type":"WebSite","name":"PickVia","url":"{BASE}"}}'
+            '</script>'
+        )
+    head.append(f'<link rel="icon" href="{prefix}favicon.ico" sizes="any" />')
+    head.append(f'<link rel="icon" type="image/png" sizes="192x192" href="{prefix}favicon.png" />')
+    head.append(f'<link rel="apple-touch-icon" sizes="180x180" href="{prefix}apple-touch-icon.png" />')
     for entry in registry:
         if page_available(entry['code'], page, available_codes, site_dir=site_dir):
             head.append(f'<link rel="alternate" hreflang="{entry["code"]}" href="{url_for(entry["code"], page)}" />')
