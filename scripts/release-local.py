@@ -503,6 +503,9 @@ def cmd_package(args: argparse.Namespace, config: dict) -> None:
                 capture=True,
             )
             write_sha256(dmg_path)
+            latest_dmg = output_dir / f"{name}.dmg"
+            shutil.copyfile(dmg_path, latest_dmg)
+            write_sha256(latest_dmg)
             print(f"Notarized, stapled, and Gatekeeper-verified {dmg_path.name}.")
 
     # 4. Generate and EdDSA-sign appcast.xml with inline release notes.
@@ -647,7 +650,9 @@ def verify_published(
     name = app_cfg["name"]
     dmg_name = f"{name}-v{version}.dmg"
     zip_name = f"{name}-v{version}.zip"
-    asset_names = (dmg_name, f"{dmg_name}.sha256", zip_name, f"{zip_name}.sha256")
+    latest_name = f"{name}.dmg"
+    asset_names = (dmg_name, f"{dmg_name}.sha256", zip_name, f"{zip_name}.sha256",
+                   latest_name, f"{latest_name}.sha256")
 
     def asset_url(filename: str) -> str:
         return sparkle_cfg["release_url_template"].format(version=version, build="", zip_name=filename)
@@ -688,6 +693,18 @@ def verify_published(
         actual_sha = sha256_file(artifact)
         if actual_sha != expected_sha:
             raise RuntimeError(f"Local checksum mismatch for {artifact.name}: {actual_sha} != {expected_sha}")
+
+    latest_url = config["packaging"]["latest_dmg_url"]
+    status, location = head_fn(latest_url, timeout=timeout)
+    if status != 302 or location != asset_url(latest_name):
+        raise RuntimeError(f"Expected {latest_url} to redirect to {asset_url(latest_name)}, got {status} {location!r}.")
+    status, installer = get_fn(latest_url, timeout=timeout)
+    installer_sha = hashlib.sha256(installer).hexdigest()
+    if status != 200 or installer_sha != sha256_file(dmg_path):
+        raise RuntimeError(f"{latest_url} did not deliver the verified {dmg_name} (HTTP {status}).")
+    status, checksum = get_fn(f"{latest_url}.sha256", timeout=timeout)
+    if status != 200 or checksum != f"{installer_sha}  {latest_name}\n".encode():
+        raise RuntimeError(f"Incorrect checksum file at {latest_url}.sha256 (HTTP {status}).")
 
     local_zip_length = zip_path.stat().st_size
     if live_enclosure["length"] != local_zip_length:
@@ -741,7 +758,7 @@ def verify_published(
                 run([str(sign_update), "--account", account, "--verify", str(tmp_feed)], capture=True)
 
     print(
-        f"Verified published v{version}: 4 GitHub Release URLs (302), live appcast (200), "
+        f"Verified published v{version}: {len(asset_names)} GitHub Release URLs (302), Latest DMG and checksum, live appcast (200), "
         f"enclosure URL/length ({local_zip_length} bytes), and Ed25519 signatures match {output_dir}."
     )
     return live_enclosure

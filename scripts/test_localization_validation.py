@@ -4,6 +4,7 @@ from importlib import import_module
 import json
 import plistlib
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -80,6 +81,12 @@ class CatalogContractTests(unittest.TestCase):
         l10n.validate_app('ja', {'About PickVia': 'PickViaについて'}, {'About PickVia': 'About PickVia'})
         with self.assertRaises(ValueError):
             l10n.validate_app('fr', {'About PickVia': 'À propos de Safari'}, {'About PickVia': 'About PickVia'})
+
+    def test_readme_downloads_use_latest_installer(self):
+        installer = tomllib.loads((l10n.ROOT / 'release.toml').read_text())['packaging']['latest_dmg_url']
+        links = readme.contract((l10n.ROOT / 'README.md').read_text())
+        self.assertEqual(links['hrefs'][installer], 1)
+        self.assertEqual(links['links'][installer], 1)
 
     def test_readme_command_change_rejected(self):
         source = '# App\n\n```sh\ncommand --safe\n```\n'

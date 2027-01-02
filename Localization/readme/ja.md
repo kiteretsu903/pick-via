@@ -7,7 +7,7 @@
 <p align="center"><strong>PickVia</strong> は、Web リンク、メールリンク、ファイルを選んだブラウザ、プロファイル、メールアプリ、またはエディタへ振り分ける無料のオープンソース macOS アプリです。</p>
 
 <p align="center">
-  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>v2.0.3 をダウンロード</strong></a>
+  <a href="https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg"><strong>Mac用にダウンロード</strong></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://kiteretsu903.github.io/pick-via/">ウェブサイト</a>
   &nbsp;&nbsp;&nbsp;
@@ -67,7 +67,7 @@
 
 macOS 14 Sonoma 以降を搭載した Apple Silicon Mac が必要です。macOS 26 以降では Liquid Glass が使用され、設定からクラシック外観に切り替えられます。
 
-[PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) を開き、**PickVia** をダブルクリックすると「アプリケーション」にインストールされて起動します。
+[PickVia.dmg](https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg) を開き、**PickVia** をダブルクリックすると「アプリケーション」にインストールされて起動します。
 
 ルーティングはテレメトリなしでローカル完結し、プロファイル検出はローカルのメタデータのみを読み取り（閲覧履歴、Cookie、パスワードは読み取りません）、任意の Sparkle 2 アップデートは Ed25519 署名検証を使用します。
 

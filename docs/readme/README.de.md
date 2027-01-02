@@ -11,7 +11,7 @@
 <p align="center"><strong>PickVia</strong> ist eine kostenlose Open-Source-App für macOS, die Weblinks, E-Mail-Links und Dateien an den gewählten Browser, das Profil, die Mail-App oder den Editor weiterleitet.</p>
 
 <p align="center">
-  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>v2.0.3 laden</strong></a>
+  <a href="https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg"><strong>Für Mac laden</strong></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://kiteretsu903.github.io/pick-via/">Website</a>
   &nbsp;&nbsp;&nbsp;
@@ -71,7 +71,7 @@ Experimentelle Safari-Profile sind in den Browser-Einstellungen optional aktivie
 
 Erfordert einen Mac mit Apple Silicon und macOS 14 Sonoma oder neuer. Ab macOS 26 wird Liquid Glass verwendet, mit Umschalter für das klassische Erscheinungsbild in den Einstellungen.
 
-Öffne [PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) und klicke doppelt auf **PickVia**, um die App in Programme zu installieren und zu starten.
+Öffne [PickVia.dmg](https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg) und klicke doppelt auf **PickVia**, um die App in Programme zu installieren und zu starten.
 
 Das Routing bleibt lokal ohne Telemetrie, die Profilerkennung liest nur lokale Profil-Metadaten (niemals Verlauf, Cookies oder Passwörter) und optionale Sparkle-2-Updates nutzen eine Ed25519-Signaturprüfung.
 

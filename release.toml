@@ -18,6 +18,7 @@ notary_profile = "notary-C2W74C8UVK"
 [packaging]
 output_dir = "dist"
 dmg_script = "scripts/package-dmg.sh"
+latest_dmg_url = "https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg"
 
 [sparkle]
 public_key = "XeWI7cwM0AZR9CmiYomRegJZGLHfZvd9aw3YSoPtWRU="

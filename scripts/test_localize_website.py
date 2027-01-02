@@ -4,8 +4,10 @@ from importlib import import_module
 import html
 import json
 from pathlib import Path
+import plistlib
 import re
 import tempfile
+import tomllib
 import unittest
 
 website = import_module("localize-website")
@@ -126,8 +128,21 @@ class RenderingTests(unittest.TestCase):
         data = by_type['SoftwareApplication']
         self.assertEqual(data['name'], 'PickVia')
         self.assertEqual(data['url'], 'https://kiteretsu903.github.io/pick-via/')
-        self.assertEqual(data['softwareVersion'], '2.0.3')
+        info = plistlib.loads((website.ROOT / 'Support/Info.plist').read_bytes())
+        self.assertEqual(data['softwareVersion'], info['CFBundleShortVersionString'])
+        installer = tomllib.loads((website.ROOT / 'release.toml').read_text())['packaging']['latest_dmg_url']
+        self.assertEqual(data['downloadUrl'], installer)
+        self.assertEqual(data['installUrl'], installer)
+        self.assertEqual([url for url in website.PageReferences(rendered).references if url.endswith('.dmg')],
+                         [installer] * 3)
         self.assertEqual(data['offers']['price'], '0')
+
+    def test_first_changelog_entry_links_to_current_release(self):
+        template = (website.CATALOGS / 'templates' / 'changelog.html').read_text(encoding='utf-8')
+        rendered = website.build_page(template, 'changelog.html', self.registry[0], self.registry, self.catalog)
+        info = plistlib.loads((website.ROOT / 'Support/Info.plist').read_bytes())
+        first = next(url for url in website.PageReferences(rendered).references if '/releases/tag/' in url)
+        self.assertEqual(first, f"https://github.com/kiteretsu903/pick-via/releases/tag/v{info['CFBundleShortVersionString']}")
 
     def test_legacy_en_redirect_stub(self):
         stub_home = website.build_redirect('index.html')

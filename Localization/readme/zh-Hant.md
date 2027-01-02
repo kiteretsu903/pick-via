@@ -7,7 +7,7 @@
 <p align="center"><strong>PickVia</strong> 是一款免費、開源的 macOS App，可將網頁連結、電子郵件連結與檔案路由至你指定的瀏覽器、設定檔、郵件 App 或編輯器。</p>
 
 <p align="center">
-  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>下載 v2.0.3</strong></a>
+  <a href="https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg"><strong>下載Mac版</strong></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://kiteretsu903.github.io/pick-via/">網站</a>
   &nbsp;&nbsp;&nbsp;
@@ -67,7 +67,7 @@
 
 需要搭載 Apple Silicon 並執行 macOS 14 Sonoma 或更新版本的 Mac。macOS 26 或更新版本採用液態玻璃外觀，並可在設定中切換經典外觀。
 
-開啟 [PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) 並雙擊 **PickVia**，即可安裝到「應用程式」並啟動。
+開啟 [PickVia.dmg](https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg) 並雙擊 **PickVia**，即可安裝到「應用程式」並啟動。
 
 路由皆在本機完成且零遙測，設定檔探索僅讀取本機中繼資料（絕不讀取瀏覽紀錄、Cookie 或密碼），選用的 Sparkle 2 更新則採用 Ed25519 簽章驗證。
 

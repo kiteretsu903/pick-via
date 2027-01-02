@@ -11,7 +11,7 @@
 <p align="center"><strong>PickVia</strong> एक मुफ़्त, ओपन-सोर्स macOS ऐप है जो वेब लिंक, ईमेल लिंक और फ़ाइलों को आपके चुने हुए ब्राउज़र, प्रोफ़ाइल, मेल ऐप या एडिटर में रूट करता है।</p>
 
 <p align="center">
-  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>v2.0.3 डाउनलोड करें</strong></a>
+  <a href="https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg"><strong>Mac के लिए डाउनलोड करें</strong></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://kiteretsu903.github.io/pick-via/">वेबसाइट</a>
   &nbsp;&nbsp;&nbsp;
@@ -71,7 +71,7 @@
 
 Apple Silicon वाले Mac पर macOS 14 Sonoma या बाद का संस्करण आवश्यक है। macOS 26 या बाद के संस्करण पर Liquid Glass का उपयोग होता है, और सेटिंग्स में क्लासिक रूप का टॉगल उपलब्ध है।
 
-[PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) खोलें और इसे Applications में इंस्टॉल और लॉन्च करने के लिए **PickVia** पर डबल-क्लिक करें।
+[PickVia.dmg](https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg) खोलें और इसे Applications में इंस्टॉल और लॉन्च करने के लिए **PickVia** पर डबल-क्लिक करें।
 
 रूटिंग बिना किसी टेलीमेट्री के स्थानीय रहती है, प्रोफ़ाइल खोज केवल स्थानीय प्रोफ़ाइल मेटाडेटा पढ़ती है (कभी भी इतिहास, कुकीज़ या पासवर्ड नहीं), और वैकल्पिक Sparkle 2 अपडेट Ed25519 हस्ताक्षर सत्यापन का उपयोग करते हैं।
 

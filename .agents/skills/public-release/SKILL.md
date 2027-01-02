@@ -28,7 +28,8 @@ Use the approved text across all release channels. If the wording changes, show 
 ## 2. Bump Version, Build, and Download Links
 
 - Update `CFBundleShortVersionString` and `CFBundleVersion` in `Support/Info.plist`.
-- Update version strings and DMG download URLs (`v<version>`, `PickVia-v<version>.dmg`) in `Localization/website/templates/index.html`, all 12 `Localization/website/*.json` catalogs, and all 12 `Localization/readme/*.md` sources.
+- Match the homepage JSON-LD `softwareVersion` to the app version. Add the new entry first in the website changelog template and all 12 catalogs. Keep each changelog entry's tag and DMG links pinned to its own version.
+- Keep the homepage buttons, JSON-LD download and install URLs and both download links in each README on the permanent `latest_dmg_url` in `release.toml`. Use version-free labels and the filename `PickVia.dmg`.
 
 ## 3. Complete All Localizations
 
@@ -44,7 +45,7 @@ Use the approved text across all release channels. If the wording changes, show 
 
 ## 4. Release Notes and Screenshots
 
-- Update `CHANGELOG.md` and create or update `docs/releases/v<version>.md` **before** running `scripts/release-local.py package`, because Sparkle inline release notes in `site/appcast.xml` are rendered from `docs/releases/v<version>.md`.
+- Update `CHANGELOG.md` and create or update `docs/releases/v<version>.md` before packaging. Pass that file to the package command for Sparkle's inline notes.
 - If user-facing UI changed, refresh all 12-locale Light Mode active-focus screenshots via `PICKVIA_CAPTURE_README_SCREENSHOTS=1 PICKVIA_SCREENSHOT_LOCALES=all` (`ReadmeScreenshotCaptureTests`), encode them as WebP under `site/assets/screenshots/<locale>/`, and inspect representative captures (including RTL `ar`) at 1:1 resolution before committing.
 - Obtain final changelog approval as described above for the new entry in `CHANGELOG.md`, `docs/releases/v<version>.md`, and the localized website summaries.
 
@@ -62,8 +63,9 @@ Use the approved text across all release channels. If the wording changes, show 
 
 - Keep Developer ID keys, App Store Connect API / `notarytool` credentials, Sparkle Ed25519 private keys, and `.signing-identity` strictly local (never commit secrets).
 - Run the config-driven local release pipeline defined by `release.toml`:
-  - `python3 scripts/release-local.py package` builds and smoke-tests the production app (`scripts/build-app.sh`, `scripts/smoke-test.sh`), verifies Developer ID signing and Sparkle/privacy defaults (`verify-bundle`), notarizes and staples the app and double-click DMG (`scripts/package-dmg.sh` / `scripts/verify-dmg.sh`), produces `dist/PickVia-v<version>.dmg`, `dist/PickVia-v<version>.zip`, and both `.sha256` files, and signs `site/appcast.xml` with the Sparkle Ed25519 key in macOS Keychain.
+  - Run `python3 scripts/release-local.py package --notes-file "docs/releases/v${version}.md"` with `version` set to the numeric version. It builds and smoke-tests the app, verifies Developer ID and Sparkle settings, notarizes and staples the app and DMG, then copies the finished DMG to `dist/PickVia.dmg`. It signs the versioned ZIP and `dist/appcast.xml` with the Sparkle key in Keychain.
+  - In `dist`, compare `PickVia.dmg` with `PickVia-v${version}.dmg` using `cmp`. Check all three matching checksum files with `shasum -a 256 -c`.
 - Only with explicit user confirmation, publish in safe order so `appcast.xml` never points to a missing download:
-  1. Push the release commit and annotated `v<version>` tag, then publish the GitHub Release attaching the 4 assets (`PickVia-v<version>.dmg`, `PickVia-v<version>.zip`, and both `.sha256` files).
-  2. Verify every GitHub Release asset URL returns HTTP 302.
-  3. Commit and push the updated signed `site/appcast.xml` to `main` (and `dev`), then verify GitHub Actions (`Deploy GitHub Pages`, `Check docs`, `Check localization`) are all green and run `python3 scripts/release-local.py verify-published` to verify GitHub Release HTTP 302 links, live `appcast.xml` HTTP 200, and Ed25519/enclosure parity with `dist/`.
+  1. Push the release commit and annotated `v<version>` tag. Attach `PickVia-v<version>.dmg`, `PickVia.dmg`, `PickVia-v<version>.zip` and their three `.sha256` files to the draft release. Confirm all six assets are uploaded before publishing as Latest.
+  2. Verify every tagged asset URL returns HTTP 302. Follow the permanent URL anonymously and compare the downloaded installer with the final versioned DMG before deploying the feed.
+  3. Copy the signed `dist/appcast.xml` to `site/appcast.xml`, commit and push to main and dev. Verify the Pages deploy, documentation and localization workflows. Run `python3 scripts/release-local.py verify-published` to check the six assets, Latest redirect, installer bytes, checksum, live feed and Sparkle signatures. Check all 12 live homepages, READMEs and changelogs.

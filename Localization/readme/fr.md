@@ -7,7 +7,7 @@
 <p align="center"><strong>PickVia</strong> est une application macOS gratuite et open source qui dirige vos liens web, liens e-mail et fichiers vers le navigateur, le profil, la messagerie ou l’éditeur de votre choix.</p>
 
 <p align="center">
-  <a href="https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg"><strong>Télécharger v2.0.3</strong></a>
+  <a href="https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg"><strong>Télécharger pour Mac</strong></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://kiteretsu903.github.io/pick-via/">Site web</a>
   &nbsp;&nbsp;&nbsp;
@@ -67,7 +67,7 @@ Les profils Safari expérimentaux s’activent sur demande dans les réglages Na
 
 Nécessite un Mac avec Apple Silicon sous macOS 14 Sonoma ou ultérieur. Liquid Glass est utilisé à partir de macOS 26, avec une option d’apparence classique dans les Réglages.
 
-Ouvrez [PickVia-v2.0.3.dmg](https://github.com/kiteretsu903/pick-via/releases/download/v2.0.3/PickVia-v2.0.3.dmg) et double-cliquez sur **PickVia** pour l’installer dans Applications et le lancer.
+Ouvrez [PickVia.dmg](https://github.com/kiteretsu903/pick-via/releases/latest/download/PickVia.dmg) et double-cliquez sur **PickVia** pour l’installer dans Applications et le lancer.
 
 Le routage reste local sans aucune télémétrie, la détection de profils ne lit que les métadonnées locales (jamais l’historique, les cookies ni les mots de passe) et les mises à jour facultatives Sparkle 2 utilisent une vérification de signature Ed25519.
 
